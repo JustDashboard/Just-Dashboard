@@ -349,10 +349,11 @@ test("the address page holds what the sheet held, and its views are in the addre
   await expect(reached).toContainText("TCP/UDP")
   await expect(reached).toContainText("from 51022, 51023, 51024 +15")
   await expect(reached).toContainText("14 established, 3 time-wait, 1 connected")
-  await expect(reached.getByRole("link", { name: "What listens on port 443" })).toHaveAttribute(
-    "href",
-    "/proxy/ports?q=:443",
-  )
+  const listener = reached.getByRole("link", {
+    name: "What listens on port 443 on this server",
+    exact: true,
+  })
+  await expect(listener).toHaveAttribute("href", "/proxy/ports?q=:443")
   const tuples = page.getByLabel("Connections with 198.51.100.23", { exact: true })
   await expect(tuples).toContainText("51022")
   await expect(tuples).toContainText(/≥ 1h \d+m/)

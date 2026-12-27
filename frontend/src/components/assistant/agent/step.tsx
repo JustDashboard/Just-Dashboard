@@ -3,20 +3,14 @@
 import { createContext, useContext, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "motion/react"
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Cross,
-  LockClosed,
-  TerminalWindow,
-  Warning,
-} from "@/components/icons"
+import { ArrowRight, Check, ChevronRight, Cross, TerminalWindow } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { MessageMark } from "@/components/message-mark"
 import { Well } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { Spinner } from "@/components/loading"
+import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -321,7 +315,7 @@ function StepDetails({ step }: { step: AgentStep }) {
       {step.state === "failed" && step.said && step.said.length > 60 && (
         <p className="text-hint leading-relaxed text-muted-foreground">{step.said}</p>
       )}
-      <InputLines input={askedInput(step.call)} flush />
+      <InputLines input={askedInput(step.call)} />
       {step.terminal && <Shortcut label="Terminal" href={terminalHref(step.terminal.session)} />}
       {step.output && FILE_EDITS.has(step.call.tool) ? (
         <DiffOutput diff={step.output} />
@@ -391,20 +385,22 @@ function ChangeCard({
   lit?: boolean
 }) {
   return (
-    <div
+    <Notice
       data-slot="agent-change"
-      className="mx-1 mt-1 mb-1.5 animate-rise space-y-1.5 rounded-lg border border-rule-success bg-wash-success px-2.5 py-2 sm:mr-0 sm:ml-10.5"
+      tone="success"
+      title={
+        <>
+          Changed
+          {reason && (
+            <span className="text-hint font-normal text-muted-foreground"> · {reason}</span>
+          )}
+        </>
+      }
+      action={<Shortcut label={change.label} href={change.href} lit={lit} />}
+      className="mx-1 mt-1 mb-1.5 animate-rise sm:mr-0 sm:ml-10.5"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-        <Check aria-hidden className="size-3.5 shrink-0 text-success" />
-        <span className="min-w-0 flex-1 basis-40 text-hint leading-snug">
-          <span className="font-medium text-success">Changed</span>
-          {reason && <span className="text-muted-foreground"> · {reason}</span>}
-        </span>
-        <Shortcut label={change.label} href={change.href} lit={lit} />
-      </div>
       {change.diff && change.diff.length > 0 && (
-        <ul className="space-y-0.5 pl-5.5 font-mono text-hint">
+        <ul className="space-y-0.5 font-mono text-hint">
           {change.diff.map((line) => (
             <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className="text-muted-foreground">{line.path}</span>
@@ -416,7 +412,7 @@ function ChangeCard({
           ))}
         </ul>
       )}
-    </div>
+    </Notice>
   )
 }
 
@@ -456,14 +452,11 @@ export function LinkCard({ link }: { link: AgentLink }) {
 }
 
 /** What a call would send, a line a value, so it is read rather than parsed. */
-function InputLines({ input, flush }: { input: unknown; flush?: boolean }) {
+function InputLines({ input }: { input: unknown }) {
   const { lines, more } = inputLines(input)
   if (lines.length === 0) return null
   return (
-    <ul
-      data-slot="agent-input"
-      className={cn("space-y-0.5 font-mono text-hint", !flush && "pl-8.5")}
-    >
+    <ul data-slot="agent-input" className="space-y-0.5 font-mono text-hint">
       {lines.map((line) => (
         <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="text-muted-foreground">{line.path}</span>
@@ -516,8 +509,7 @@ export function ApprovalCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: EASE }}
       className={cn(
-        "space-y-2.5 rounded-xl border p-3",
-        destructive ? "border-rule-danger bg-wash-danger" : "border-rule-warning bg-wash-warning",
+        "space-y-2.5 rounded-xl border border-hairline p-3",
         active &&
           (destructive
             ? "agent-attention [--agent-attention:var(--destructive)]"
@@ -525,10 +517,7 @@ export function ApprovalCard({
       )}
     >
       <p className="text-body font-medium">
-        <Warning
-          aria-hidden
-          className={cn("message-mark", destructive ? "text-destructive" : "text-warning")}
-        />
+        <MessageMark tone={destructive ? "danger" : "warning"} />
         {paused
           ? "It has taken many steps since you last asked. Carry on?"
           : steps.length === 1
@@ -595,20 +584,18 @@ export function ApprovalCard({
                   )}
                 </AnimatePresence>
               </div>
-              {routed(step.call) && <ApiRoute route={step.call.route!} className="pl-8.5" />}
+              {routed(step.call) && <ApiRoute route={step.call.route!} />}
               {commandOf(step.call) && (
-                <div className="pl-8.5">
-                  <CommandLine command={commandOf(step.call)!} className="bg-card" />
-                </div>
+                <CommandLine command={commandOf(step.call)!} className="bg-card" />
               )}
               {step.call.reason && (
-                <p className="pl-8.5 text-body leading-relaxed text-muted-foreground">
+                <p className="text-body leading-relaxed text-muted-foreground">
                   {step.call.reason}
                 </p>
               )}
               <InputLines input={askedInput(step.call)} />
               {fileTexts(step.call).map(([key, text]) => (
-                <div key={key} className="ml-8.5 space-y-1">
+                <div key={key} className="space-y-1">
                   <p className="text-hint text-muted-foreground">{FILE_TEXT_WORDS[key] ?? key}</p>
                   <pre
                     data-slot="agent-file-text"
@@ -700,12 +687,12 @@ function PasswordField({ step }: { step: AgentStep }) {
     <div
       data-slot="agent-terminal"
       data-state="password"
-      className="mx-1 mt-1 mb-1.5 animate-rise space-y-2 rounded-lg border border-rule-warning bg-wash-warning px-2.5 py-2 sm:mr-0 sm:ml-10.5"
+      className="mx-1 mt-1 mb-1.5 animate-rise space-y-2 rounded-lg border border-hairline px-2.5 py-2 sm:mr-0 sm:ml-10.5"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-        <LockClosed aria-hidden className="size-3.5 shrink-0 text-warning" />
-        <span className="min-w-0 flex-1 basis-40 text-hint leading-snug">
-          <span className="font-medium text-warning">
+        <span className="min-w-0 flex-1 basis-40 text-hint leading-snug wrap-anywhere">
+          <MessageMark tone={state === "sent" ? "success" : "warning"} />
+          <span className="font-medium">
             {state === "sent" ? "Sent to the terminal" : "Waiting for your password"}
           </span>
           {held.prompt && state !== "sent" && (

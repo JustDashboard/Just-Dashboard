@@ -2615,6 +2615,22 @@ test("the schema and the diagram, state by state @shots", async ({ page }) => {
 test.describe("touch schema actions", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
 
+  test("the bottom of Statistics selects the tab above Add column", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockSchema(page)
+    await page.goto(TABLE)
+    const statistics = page.getByRole("tab", { name: "Statistics" })
+    await expectPressBox(page.getByRole("button", { name: "Add column" }))
+    await expectPressBox(statistics)
+
+    // The wrapped action used to reach into the bottom right of the last tab.
+    const box = (await statistics.boundingBox())!
+    const x = Math.floor(box.x + box.width) - 10
+    await page.touchscreen.tap(x, Math.floor(box.y + box.height) - 1)
+    await expect(statistics).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByRole("dialog", { name: "Add column" })).toHaveCount(0)
+  })
+
   test("short touch shows complete columns before opening table details", async ({ page }) => {
     const comment = "Payment history ".repeat(100) + "x".repeat(120)
     await mockSchema(page, { details: { "public.orders": { comment } } })

@@ -297,9 +297,9 @@ are dated evidence, not proof of current attachment ownership.
   Performance's Statement history (`components/database/ops/performance-history.tsx`) reads
   `GET /databases/{id}/statements/history` every minute over the same per-connection range, and a
   statement's page (`performance-statement.tsx`) its `/statements/history/{statement}` on the same
-  cadence, for its History view and the trends beside its figures; both are the backend's
-  store, which the recorder writes every five minutes. A point no reading falls in is a gap in a
-  statement's charts, and a reset is a mark on their time axis.
+  cadence for its History view. The recorder writes to the backend store every five minutes.
+  An interval without a reading leaves a gap in the chart. A mark on its time axis records
+  a counter reset.
 - The hub link is read in two places, both through `usePoll` (`hooks/use-hub-link.tsx`).
   `HubLinkProvider`, above the dashboard layout's title and shell, reads `GET /dashboard/hub` every
   15 seconds for the switcher, the palette's Servers and the notice card — and is disabled, asking
@@ -499,9 +499,10 @@ are dated evidence, not proof of current attachment ownership.
   establishes a new baseline after reconnects; a ten-second-stale feed says so without hiding
   recorded history, and a stopped container opens no socket at all. The Overview tab's four readings
   (`docker/container-readings.tsx`) open the same socket only while that tab is showing, so the two
-  never run together, and draw the recorded hour as each tile's trend beside the live figure rather
-  than splicing the frames into that line. `hooks/use-metrics.ts` and
-  `hooks/use-metrics-history.ts` are the React surface over those two.
+  never run together. A running container shows current readings. For a stopped container
+  the tab polls the last hour of recorded statistics once a minute for peak values. The Usage
+  view owns the charts. A deployment's live readings use the last recorded minute only until
+  the container socket sends a frame. At that point the history poll stops.
 - `hooks/use-self-update.tsx` is one poll for the whole shell, and its gotcha is the feature's design
   problem: **the API goes away in the middle of the thing it is watching**. A failed poll during a run
   renders as "restarting", never an error, and the cadence is set from the fetch rather than an effect so a

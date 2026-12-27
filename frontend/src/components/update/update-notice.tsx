@@ -62,7 +62,12 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
         section="Dashboard update"
         onDismiss={() => dismiss().catch(() => {})}
         dismissLabel="Dismiss dashboard update"
-        head={<p className="numeric text-xs leading-4 font-medium break-words">{label}</p>}
+        head={(mark) => (
+          <p className="numeric text-xs leading-4 font-medium">
+            {mark}
+            {label}
+          </p>
+        )}
       >
         <Link href="/dashboard" className={RAIL_NOTICE_LINK}>
           {"See what's new"}
@@ -131,7 +136,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
         // available tomorrow, and a notice that can be silenced is one an
         // install is silently three versions behind on.
         onDismiss={mode === "failed" ? () => dismiss().catch(() => {}) : undefined}
-        head={
+        head={(mark) => (
           <BlurFade>
             <p
               className={cn(
@@ -140,6 +145,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
                 tone === "danger" && "text-destructive",
               )}
             >
+              {mark}
               {mode === "running"
                 ? "Updating"
                 : mode === "failed"
@@ -147,7 +153,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
                   : "New version"}
             </p>
           </BlurFade>
-        }
+        )}
       >
         <BlurFade delay={0.06} className="space-y-2.5">
           {/* The two versions said, "0.9.21 to 0.9.22": no line joins them
@@ -163,7 +169,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
           </p>
           {mode === "running" ? (
             <>
-              <p className="truncate text-xs font-medium">
+              <p className="text-xs font-medium">
                 <TextShimmer>{label}</TextShimmer>
               </p>
               <span aria-hidden className="grid grid-cols-3 gap-1">
@@ -189,7 +195,11 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
 
         <BlurFade delay={0.12} className="flex flex-col gap-2">
           {mode === "available" && canInstall && (
-            <Button size="sm" className="w-full" onClick={openUpdate}>
+            <Button
+              size="sm"
+              className="h-auto min-h-8 w-full py-1 whitespace-normal has-[>svg]:px-1.5 pointer-coarse:min-h-10"
+              onClick={openUpdate}
+            >
               <ArrowCircleUp />
               Update now
             </Button>

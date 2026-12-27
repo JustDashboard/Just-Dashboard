@@ -195,33 +195,22 @@ A wide table narrows by dropping columns, and that is the right answer until it 
 half of them the reader is no longer looking at a table — they are looking at the remains of one: a
 wide first cell, a wedge of empty space, and two stubs where seven columns used to be.
 
-**When more than half the columns would go, replace the layout instead.** The containers table was
-nine columns wide and kept three on a phone, so below `xl` the same rows were drawn down the row
-instead of across it. The test of that replacement is that **nothing was dropped to achieve it**:
-the image, the ports, both live readings and the issue count are all present, because a phone is
-where somebody checks whether the thing they just deployed is alive and every one of those is part
-of that answer.
+**When more than half the columns would go, change the layout.** Preserve the readings
+that tell the operator whether a resource is healthy. A name can open a resource page
+while the row still belongs in a table. Use a table when the operator needs to compare
+one column down the list.
 
-**The breakpoint is where the table stops fitting, not where the viewport stops being wide.** That
-one swapped at `xl` (1280) rather than `lg` (1024), because the sidebar takes 256px of it: at 1024 the
-table appeared already scrolling inside its own panel, with Issues and the row's actions past the
-right edge — a table that arrives broken.
+**Set the breakpoint by the space the table needs.** The rail takes 256px from a 1024px
+window. At that width the actions for Containers used to fall beyond the right edge.
+In `components/docker/container-list.tsx`, below `xl` the name and owner or image lead,
+followed by state, CPU, memory and ports. From `sm` the row also shows network rates.
+From `xl` a single grid template aligns the headings and cells as a table. CPU history
+returns and the Network column joins at `2xl`. A sticky heading names each reading.
+The sortable headings use `SortButton`. The sheet provides the frame and the rows extend
+12px past the text on hover. Render one layout with `useBreakpoint` so assistive
+technology and tests find each reading once.
 
-**And a table whose every row is a place to go is not a table at all.** Since 2026-09-23 the
-networks lists are cards at every width (the stacks, containers, images and volumes lists were made tables of readings in 0.7.1 and after — §15 pass 2) — the argument
-`git/repo-card.tsx` made for checkouts, and §16's for anything you take: each row opens a page or a
-panel, so it carries the lit edge. The containers list was the first of them and went back to a
-table in 0.7.1 (§16 says where that leaves the line). `components/docker/container-list.tsx` (the
-Containers page's since 0.9.2, where `containers-table.tsx` (removed) was; the overview's own copy
-went in 0.8.7 with the table it drew) keeps both halves of the paragraphs above: from `xl` a grid
-read as a table (`role="table"`) on one column template, each heading naming its reading and the
-four that order the rows sorting by it (`SortButton`; Network and Ports do not sort), with no frame,
-its heading held to the sheet's top and its rows bled 12px past their words for the wash, as a
-plain panel's rows are; below, the same readings as words beneath the name, without the
-processor's last hour and, below `sm`, the network. Which shape is drawn is chosen once
-(`useBreakpoint`) rather than by `hidden`/`xl:block` twins, because a reading that exists in a
-hidden copy is two answers to every query a test or a screen reader makes. The list around the cards is a plain panel — a frame around framed cards is two nested
-frames, which is the stacking this section refuses. System users took the same argument in 0.7.0:
+System users took the same argument in 0.7.0:
 every account opened its keys, so the eight-column table became cards,
 their groups, last sign-in, keys and state beside the name from `lg` and beneath it below. It became
 a table again in 0.8.2 at the operator's request, when an account came to open a whole page rather
@@ -239,17 +228,18 @@ column. A row that opens a page but is read down its columns is a table of readi
 destination on its name, as Processes, Packages and Services are, and it kept its frame (§2) until
 0.9.22, when the table became the page as the Containers list is (`docker/volume-list.tsx`: one
 column template, no frame, its heading held to the sheet's top, a phone's rows drawn down).
-The images were cards from 2026-09-23 and became a table again on 2026-10-08
-at the operator's request, on the Processes, Packages and Services tables' precedent: a row that
-opens a sheet but is read down its columns — which image is largest, oldest, unused or behind — is
-a table of readings with a destination on its name, and it keeps its frame (§2).
+Images also switched from cards to a table on 2026-10-08. Size, age, use and update
+status are easier to compare in columns. The name opens the image page.
+`docker/image-list.tsx` uses the same wide layout and sticky heading as Containers.
 
 The networks list left the cards on 2026-10-08, at the operator's request, by the argument the
 containers made: eleven networks are compared down their columns — which is busy, which has nothing
 on it, which subnet each holds — far more often than one is opened, and the cards were eleven grey
 copies of one line. In `components/docker/network-table.tsx` the name links to
 `/docker/networks/[name]`. The fixed columns from `xl` give the subnet, members, traffic and
-actions separate space. Below `xl` the menu holds the actions. Below `sm` the subnet, count and
+actions separate space. Container counts and the empty or unread state start at the column edge.
+Product marks follow the counts. Below `xl` the menu holds the actions. A partial running count
+stays visible in the smaller layout when all member states are known. Below `sm` the subnet, count and
 rates move together under the name. Empty and unread counts are distinct. The skeleton uses
 the same row boxes at each width.
 
@@ -318,10 +308,11 @@ needs the same pair.
 service on `/docker/stacks/<name>` opens its container, so it had been a lit card in a
 `ChoiceList`. But a stack is six things read against each other — which one is restarting, which
 one holds the memory — and six cards put each reading in a different place and offered nothing to
-read down. So the services are one framed table (`docker/stack-services-table.tsx`): fixed columns
-for state, CPU (the last hour beside this second's share), memory (against the limit, amber past
-85%) and ports, the service taking what is left, and the compose verbs in a `DimActions` column
-(the network column went with the Overview in 0.9.22). The row still opens its container through
+read down. The services share a framed table (`docker/stack-services-table.tsx`) with columns
+for state, current CPU use, memory and ports. A memory bar compares use with a configured
+limit, turning amber at 85%. Without a limit it compares use with the heaviest service.
+The service name takes the remaining space beside the compose verbs in `DimActions`.
+The network column went with the Overview in 0.9.22. The row still opens its container through
 `onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
 answers the pointer with the row wash (§16). `useColumnWidth` measures what is left after navigation.
 At `TABLE_WIDTH` (48rem) the readings fit across with room for the service name. At 64rem the

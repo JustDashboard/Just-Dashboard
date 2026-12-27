@@ -7,7 +7,7 @@ import { useChoicePress } from "@/components/choice-row"
 import { Linked, Trash } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
-import { ProductLogos, containerProduct } from "@/components/product-logo"
+import { ProductLogos, containerProduct, productsByFrequency } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -25,23 +25,22 @@ import { Cidr } from "@/components/address"
 
 import { membersKnown } from "@/lib/docker-networks"
 import { plural } from "@/lib/format"
-import type { Container, DockerNetwork, NetworkLivePoint } from "@/lib/types"
+import type { Container, DockerNetwork } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import {
   attachRefusal,
   isUnused,
   networkHref,
   networkOwner,
+  networkStanding,
   removeRefusal,
 } from "@/components/docker/networks"
 import { useBreakpoint } from "@/lib/breakpoints"
 
-/** A network's bridge as it is read every two seconds, with its last two minutes. */
+/** A network's bridge as it is read every two seconds. */
 export type NetworkRate = {
-  network: DockerNetwork
   rx: number
   tx: number
-  points: NetworkLivePoint[]
 }
 
 /** The products a network's containers run, most first, for the line after its name. */
@@ -50,9 +49,7 @@ function memberProducts(network: DockerNetwork, containers: Map<string, Containe
     .map((e) => containers.get(e.container))
     .filter((c): c is Container => c !== undefined)
     .map(containerProduct)
-  const counts = new Map<string, number>()
-  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
-  return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!)
+  return productsByFrequency(ids)
 }
 
 type RowsProps = {
@@ -68,13 +65,13 @@ type RowsProps = {
 // readings side by side. Keep room for both rates, even before a bridge
 // reports, and let long names and addresses add lines.
 const NARROW_ROW = cn(
-  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 sm:h-16 sm:grid-cols-[minmax(0,1fr)_17rem_auto] lg:grid-cols-[minmax(0,1fr)_24rem_auto] pointer-coarse:h-28 sm:pointer-coarse:h-18",
+  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 sm:h-16 sm:grid-cols-[minmax(0,1fr)_17rem_auto] pointer-coarse:h-28 sm:pointer-coarse:h-18",
   "@max-3xs/network-list:h-auto! @max-3xs/network-list:min-h-44 @max-3xs/network-list:gap-x-2 @max-3xs/network-list:py-1.5 @max-3xs/network-list:wrap-anywhere",
 )
 const NARROW_MENU =
   "col-start-2 row-start-1 grid size-11 place-items-center sm:col-start-3 @max-3xs/network-list:w-8 @max-3xs/network-list:self-start @max-3xs/network-list:[&>button]:size-8"
 const FACTS = cn(
-  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 lg:grid-cols-[minmax(0,1fr)_12rem]",
+  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1",
   "@max-3xs/network-list:row-auto @max-3xs/network-list:grid-cols-1 @max-3xs/network-list:grid-rows-[auto_2rem] @max-3xs/network-list:justify-items-start @max-3xs/network-list:gap-1",
 )
 const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
@@ -84,7 +81,7 @@ const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
  *
  * Wide, from `xl`, a table with fixed columns, the network taking what is
  * left: where it is in the address space, who is on it drawn as the products
- * they run, and what its bridge is carrying now with its last two minutes.
+ * they run, and what its bridge is carrying now.
  * The name is the link to the network's own page; the row is the pointer's
  * larger target for it.
  *
@@ -103,7 +100,6 @@ export function NetworkRows(
 ) {
   const arrived = useArrivals(props.loading ? [] : props.rows.map((n) => n.id))
   const wide = useBreakpoint("xl")
-  const trend = useBreakpoint("lg")
   if (!wide) {
     return (
       <ul
@@ -128,7 +124,6 @@ export function NetworkRows(
                 key={network.id}
                 network={network}
                 arrived={arrived.has(network.id)}
-                trend={trend}
                 {...props}
               />
             ))}
@@ -142,7 +137,7 @@ export function NetworkRows(
           <TableHead>Network</TableHead>
           <TableHead className="w-48">Subnet</TableHead>
           <TableHead className="w-56">Containers</TableHead>
-          <TableHead className="w-56 text-right">Traffic</TableHead>
+          <TableHead className="w-36 text-right">Traffic</TableHead>
           <TableHead className="w-24 pointer-coarse:w-28">
             <span className="sr-only">Actions</span>
           </TableHead>
@@ -240,8 +235,7 @@ function NetworkNarrowRow({
   containers,
   onAttach,
   onRemove,
-  trend,
-}: RowsProps & { network: DockerNetwork; arrived: boolean; trend: boolean }) {
+}: RowsProps & { network: DockerNetwork; arrived: boolean }) {
   const { onClick } = useChoicePress({ href: networkHref(network.name) })
   const verbs = useNetworkVerbs({ network, onAttach, onRemove, menu: true })
   return (
@@ -273,7 +267,7 @@ function NetworkNarrowRow({
           <SubnetReading network={network} inline />
           <MembersReading network={network} containers={containers} inline />
         </div>
-        <TrafficReading network={network} rate={rates.get(network.id)} trend={trend} />
+        <TrafficReading network={network} rate={rates.get(network.id)} />
       </div>
     </li>
   )
@@ -390,32 +384,36 @@ function MembersReading({
       </span>
     )
   }
+  // The network list and container stream can disagree during a restart.
+  // Keep the attachment count until every member has a live state.
+  const states = (network.endpoints ?? []).map((e) => containers.get(e.container)?.state)
+  const running =
+    states.length === count && states.every((state) => state && state !== "unknown")
+      ? states.filter((state) => state === "running").length
+      : undefined
   if (inline) {
+    const standing = networkStanding(network, running)
+    const warning = standing.tone === "warning"
     return (
-      <span className="numeric text-hint" title={network.usedBy.join(", ")}>
-        {plural(count, "container")}
+      <span
+        className={cn("numeric text-hint", warning && "text-warning")}
+        title={network.usedBy.join(", ")}
+      >
+        {warning ? standing.label : plural(count, "container")}
       </span>
     )
   }
-  const running = (network.endpoints ?? []).filter(
-    (e) => containers.get(e.container)?.state === "running",
-  ).length
   const products = memberProducts(network, containers)
-  // A fixed place for the marks lines up the counts, even on a network with
-  // one product next to one with three.
+  // Counts start under the heading, just like the empty and unread states.
+  // Reserve room for three marks so a single mark starts at the same edge.
   return (
     <span className="flex min-w-0 items-center gap-2.5" title={network.usedBy.join(", ")}>
-      {containers.size > 0 && (
-        <span className="flex w-18 shrink-0">
-          {products.length > 0 && <ProductLogos ids={products} room={3} />}
-        </span>
-      )}
-      <span className="min-w-0">
-        <span className="numeric block text-body">{plural(count, "container")}</span>
-        {containers.size > 0 && (
+      <span className="min-w-0 flex-1">
+        <span className="numeric block truncate text-body">{plural(count, "container")}</span>
+        {running !== undefined && (
           <span
             className={cn(
-              "numeric block text-hint",
+              "numeric block truncate text-hint",
               running < count ? "text-warning" : "text-muted-foreground",
             )}
           >
@@ -423,25 +421,22 @@ function MembersReading({
           </span>
         )}
       </span>
+      {products.length > 0 && (
+        <span data-slot="network-products" className="flex min-w-18 shrink-0">
+          <ProductLogos ids={products} room={3} />
+        </span>
+      )}
     </span>
   )
 }
 
 /**
- * The bridge's in and out now, over its last two minutes. A network with no
+ * The bridge's in and out now. A network with no
  * bridge on this host — host, none, a macvlan riding a card — has no counter
  * of its own to read, and one with nothing attached carries nothing; both say
  * so with a dash rather than drawing a zero.
  */
-function TrafficReading({
-  network,
-  rate,
-  trend = true,
-}: {
-  network: DockerNetwork
-  rate?: NetworkRate
-  trend?: boolean
-}) {
+function TrafficReading({ network, rate }: { network: DockerNetwork; rate?: NetworkRate }) {
   if (!network.bridge || (membersKnown(network) && network.usedBy.length === 0) || !rate) {
     return (
       <p
@@ -464,7 +459,6 @@ function TrafficReading({
       layout="stacked"
       rx={rate.rx}
       tx={rate.tx}
-      trend={trend ? rate.points : undefined}
       className="justify-end whitespace-nowrap [&>.numeric]:text-hint [&>.numeric]:leading-4 @max-3xs/network-list:[&>.numeric]:text-left"
     />
   )

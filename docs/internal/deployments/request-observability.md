@@ -309,7 +309,7 @@ new live file, a vanished inode reading as absent.
 - **Page views** (`Summary.Pages`, `Filter.PagesOnly`) are documents a person opened: `IsPage` drops
   framework prefetches (`_rsc=`, `__nextDataReq`), build-output prefixes (`/_next/`, `/_nuxt/`,
   `/assets/`, …), asset extensions, `HEAD` and `OPTIONS`; a refused scanner probe is not a visit
-  either. The "Pages only" chip filters on it; the readings tile says "N page views" beside the rate.
+  either. The "Pages only" chip filters on it. The project's Overview shows the count under Traffic.
 - **Probes and scanners** (`IsProbe`, `Summary.Probes`, `Summary.Scanners`): a refused request for
   one of the paths every scanner tries — `/.env`, `/wp-login.php`, `/xmlrpc.php`, `/.git`,
   `/phpmyadmin`, … — or for a `.php`/`.asp`/`.sql` file the site does not serve. A client with three
@@ -427,9 +427,8 @@ ever happened".
 
 A window costs one refresh of the held record — a stat and a read of what was appended since —
 plus a pass over the entries in the window, which for an hour of a busy deployment is milliseconds.
-The page's four readings and the Requests view's own poll share that refresh, and the live socket
-is another reader of the same record rather than a second follower of the file: one process reads
-the log, however many pages are open on it.
+The traffic readings, the Requests view's poll and the live socket share the record. One process
+reads the log however many pages are open on it.
 
 The window's filter is `requestFilterFrom`, shared by the window, the socket and the export: `path`,
 `client`, `host`, exact `status` codes, `classes`, `methods`, `pages`, `minMs` and `maxMs`, and `agent`
@@ -916,17 +915,20 @@ so the block is one height either way. What the figure is read from moved behind
 wording is `availability-model.ts` — two decimals, and "100%" only for no downtime at all, since
 99.996% must never round up to a claim the record does not make; steady in the success hue, warning
 under three nines, danger below two or while down now — so `bun test` holds it.
-Its rows are grouped under hour rules, each event drawn on its project's or image's tile with what
-happened as a toned glyph in the corner (`EventMark`, shared with the Docker page's Events through
-`components/docker/event-marks.tsx`), and the rows a poll or the socket brings rise as they
+Events are grouped by hour. `EventMark` (`components/docker/event-marks.tsx`) uses a known
+image's logo or the project's mark for a container, with an action symbol in the corner. A pull
+can identify the image by its reference in the event name. A container name alone cannot
+identify its product. Rows from the poll or the socket rise as they
 arrive. A crash loop is one row: consecutive exit-and-start pairs on one container with one exit code
 fold into "Restarted ×N in M min · exit X" (`foldRestarts` in `logs-model.ts`), an OOM kill folded with
 its exit and a loop of clean exits said to be clean, and the row unfolds onto its events and says
 "docker itself". An exit or an OOM kill has its **Last lines** — the minute before it, through the
 container's lens — folded under it while the container exists, open by default only on the newest
-failure; a removed container's newest failure says it was removed rather than searching. The Overview
-carries the last hour's rate and failing share among its own four readings, and each fleet card a
-sparkline with the rate, both from `/deploy/traffic`. (The run page's Metrics view, which led with
+failure. A removed container's newest failure records that the container is gone.
+
+The project's Overview and fleet card read the last hour's traffic from `/deploy/traffic`. Cards show
+the rate, the failing share from 1%, and page views when space permits. (The run page's Metrics view,
+which led with
 requests/min, failing share and p95 before → after activation, left the page on 2026-10-05.) This
 page's figures are its window's: until 27 Nov 2026 four readings above the views were taken over a
 fixed last hour whatever window was chosen under them, and a week's rows under "48.8 requests a
@@ -1022,7 +1024,7 @@ dnd-kit; faceted counts, drag-to-zoom on a timeline, a live toggle that prepends
 shadcn access-log blocks. The **patterns** were taken: status-family colouring, a latency bar scaled
 against p99, faceted counts on the chips, drag-to-narrow on the chart, live-as-a-toggle rather than a
 tab, and row detail opened in place. The **dependencies** were not. This product already has its own
-`Pane`, `StatTile`, `FilterChip` and log console; adding TanStack Table and three state adapters to
+`Pane`, `ReadingLine`, `FilterChip` and log console. Adding TanStack Table and three state adapters to
 render rows those primitives already render would have put a second design system in one page. The
 registry blocks also draw a filled colour chip per HTTP verb, which turns a column of GETs into a
 column of rectangles competing with the status for attention — the method is a word here, and only

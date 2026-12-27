@@ -305,6 +305,7 @@ function RemovedTunnel({
           label={`About ${name}`}
           slot="tunnel-identity"
           mark="wireguard"
+          fallback={LockClosed}
           className="animate-rise border-b-0 pb-0"
           title={<span className="truncate font-mono">{name}</span>}
           state={

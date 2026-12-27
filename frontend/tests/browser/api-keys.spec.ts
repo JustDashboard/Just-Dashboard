@@ -599,6 +599,11 @@ for (const width of [1280, 390, 320]) {
     const line = page.locator("[data-slot=host-identity]")
     await expect(line).toHaveAttribute("data-layout", "project")
     await expect(line.getByText("API keys", { exact: true })).toBeVisible()
+    const symbol = line.locator('[data-icon="api-key"]')
+    await expect(symbol).toBeVisible()
+    const box = (await symbol.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(width < 640 ? 21 : 26)
+    expect(box.height).toBeCloseTo(box.width)
     await expect(line).toContainText("1 expiring")
     const inUse = page.locator("#keys [data-slot=panel-header]")
     await expect(inUse).toContainText("4 keys")
@@ -610,10 +615,19 @@ for (const width of [1280, 390, 320]) {
     const filters = page.getByRole("group", { name: "Show", exact: true })
     if (width < 640) {
       const trigger = filters.getByRole("button", { name: "Filters" })
+      const yours = inUse.getByRole("button", { name: /^Yours\s*3$/ })
       await expect(trigger).toBeInViewport({ ratio: 1 })
+      await expect(yours).toBeInViewport({ ratio: 1 })
+      expect((await yours.boundingBox())!.y).toBeCloseTo((await trigger.boundingBox())!.y, 0)
+      const search = page.getByRole("textbox", { name: "Search keys" })
+      const sort = page.getByRole("combobox", { name: "Sort keys" })
+      expect((await sort.boundingBox())!.width).toBeCloseTo((await search.boundingBox())!.width, 0)
+      await yours.click()
+      await expect(inUse).toContainText("3 of 4 keys")
       await trigger.click()
       await page.getByRole("menuitemradio", { name: /Expiring soon/ }).click()
       await expect(filters.getByRole("button")).toHaveAccessibleName("Expiring soon")
+      await expect(yours).toHaveAttribute("aria-pressed", "true")
     } else {
       await filters.getByRole("button", { name: /Expiring soon/ }).click()
     }
@@ -653,6 +667,30 @@ for (const width of [1280, 390, 320]) {
     ).toBe(false)
   })
 }
+
+test("large filters keep their counts and selected mark on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await mockKeys(page)
+  await page.goto("/account/keys")
+  const filter = page.getByRole("group", { name: "Show", exact: true }).getByRole("button")
+  await filter.click()
+  const unused = page.getByRole("menuitemradio", { name: /Unused for 30 days/ })
+  await unused.click()
+  await expect(rows(page)).toHaveCount(1)
+  for (const scale of [150, 200]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size + "%"
+    }, scale)
+    await filter.click()
+    await expect(unused).toBeChecked()
+    await unused.scrollIntoViewIfNeeded()
+    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 })
+    await expect(unused.locator("[data-slot=chip-count]")).toBeInViewport({ ratio: 1 })
+    await expect(unused.locator("svg")).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Escape")
+    await expect(unused).toBeHidden()
+  }
+})
 
 test("large text leaves the key, prefix and owner readable below the menu", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 })
@@ -699,9 +737,14 @@ test("the keys page stands where it will while the keys are read, and says so wh
   await expect(line).toContainText("reading")
   await risen(page)
   const waiting = await line.boundingBox()
+  const key = line.locator('[data-icon="api-key"]')
+  const symbol = await key.boundingBox()
   release()
   // Failed: the line stays, the reason is said, and nothing is offered but another try.
   await expect(page.locator("[data-slot=error-state]")).toContainText(/the store is locked/i)
+  await expect(line).toContainText("Unavailable")
+  await expect(line).not.toContainText("reading")
+  expect(await key.boundingBox()).toEqual(symbol)
   expect((await line.boundingBox())!.y).toBe(waiting!.y)
   await expect(page.getByRole("button", { name: "New key" })).toHaveCount(0)
   fail = false
@@ -710,6 +753,7 @@ test("the keys page stands where it will while the keys are read, and says so wh
   await risen(page)
   expect((await line.boundingBox())!.y).toBe(waiting!.y)
   expect(Math.round((await line.boundingBox())!.height)).toBe(Math.round(waiting!.height))
+  expect(await key.boundingBox()).toEqual(symbol)
 })
 
 test("on a phone the keys line is as tall while the keys are read as once they land", async ({

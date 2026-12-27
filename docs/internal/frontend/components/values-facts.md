@@ -16,9 +16,8 @@ now drawn through `FactLine`).
 | figures that need their names, inline | `FormFacts` of `FormFact`s | Entries 1,204   Pending 3 |
 | a record read down a column | `DetailList` of `Detail`s | Image   docker.io/n8n:1.98 |
 
-There are two shapes only: inline and stacked (PRM-28). A figure under a caption (`Metric`) was a
-tile without its border, so it now reads inline. `StatTile` is the readings family's
-([`readings.md`](readings.md)).
+There are two shapes only, inline and stacked (PRM-28). The figures once drawn under captions
+(`Metric`) now read inline. For a current value or a chart over time, see [Readings](readings.md).
 
 ## FactLine and Fact
 

@@ -12,11 +12,10 @@ to save, and route segments. One helper per value, so the same figure reads the 
 `CopyValue` (`components/copy.tsx`), `useCopy`, `copyText`, `saveText`, `saveBlob`
 (`lib/download.ts`), `decodeSegment` (`lib/route-params.ts`), `useNow` (`hooks/use-now.ts`, the one
 clock: `useNow(intervalMs = 1000, enabled = true)`), `useElapsed`, `useDebounced`, `ProductLogo`,
-`ProductGlyph`, `ProductLogos`, `Logo`, `LogoGlyph`, `icons.tsx`.
+`ProductGlyph`, `DockerGlyph`, `Pm2Glyph`, `ProductGlyphs`, `ProductLogos`, `Logo`, `LogoGlyph`, `icons.tsx`.
 
-Products, logos and icons are drawn as themselves; their rules are in
-[`../patterns/drawn-as-itself.md`](../patterns/drawn-as-itself.md) and the brand paragraphs of
-[`README.md`](README.md).
+See [Drawn as itself](../patterns/drawn-as-itself.md) for the rules on artwork and
+[the catalogue](README.md) for the dashboard's brand.
 
 ## Purpose
 
@@ -143,19 +142,38 @@ one's days, then the other states counted short ("7 certificates valid 85 days l
 expiring 9 days left · 6 valid"), with the issuer and "Renewed by Caddy" only when every name shares
 them. Its groups and words are `wiring-model.ts`.
 
+## Product marks
+
+Use `ProductLogo` beside a title or in a picker. It tries the supplied favicon, then the
+bundled product file, then the caller's `fallback` symbol in the same space. `ProductGlyph`
+draws the bundled artwork alone in a line of text. `DockerGlyph` and `Pm2Glyph` supply the same artwork
+for icon props in navigation, log groups and socket actions. The new project's Docker source
+uses the same Docker mark.
+Keep the name in words. Assistive technology skips the artwork.
+
+Use the helpers in `product-logo.tsx` to recognise a known image, program, framework or
+provider. `productsByFrequency` lists each identified product once, most frequent first.
+Ties keep the order in which the products first appeared.
+
+A database's `EngineMark` and `EngineGlyph` follow the detected flavour, including
+in empty states. For an rclone backup destination, `rcloneProduct` reads the remote type
+(Azure, Backblaze B2 or Google Cloud Storage). A user-supplied label cannot establish which
+product it is. Keep the appropriate generic symbol when the product is unknown.
+
 ## In and out
 
-`InOut({ rx, tx, unit, layout, trend, plain })` draws received and sent as one reading,
+`InOut({ rx, tx, unit, layout, plain, className })` draws received and sent as one reading,
 "↓ 1.2 MB/s ↑ 80 KB/s": down first, a space between, each in its direction's colour, `RX`
 (`--chart-5`) and `TX` (`--chart-2`). Never re-spell the colour as `text-[var(--chart-5)]`.
 
 - `unit`: `rate` (`rate()`), `bytes` (`bytes()`) or `flow` (a conntrack counter, `flowBytes`).
-- `layout`: `inline` for a row's trailing figure; `stacked` for a device list's column, with the
-  last two minutes beside it when `trend` holds them (from `sm`).
+- `layout="inline"` (default) keeps the two figures together at the end of a row.
+  `layout="stacked"` puts them one above the other, right-aligned in a device list.
 - `plain` drops the colour, for a pair inside a sentence whose other figures are not coloured.
 
-A chart of in and out takes `inOutSeries()` for its two areas ("In", "Out"; a tunnel's peer passes
-`{ rx: "From it", tx: "To it" }`), `formatRate` for its pointer and `axisRate` for its axis.
+Give traffic history a [chart of its own](readings.md#charts). `inOutSeries()` supplies
+the two areas (“In”, “Out”). For a tunnel peer pass `{ rx: "From it", tx: "To it" }`.
+Use `formatRate` for the pointer and `axisRate` for the axis.
 
 Import `InOut`, `RX` and `TX` from `components/in-out`. Use the stacked rate layout for a device.
 
@@ -200,9 +218,8 @@ through it.
 
 ## The phone
 
-Nothing here changes on a phone except `InOut layout="stacked"`, which drops its trend picture
-below `sm`. `compactCount` is the width a phone row has room for; use it on a row's trailing figure
-rather than `grouped`.
+Keep both figures and their arrows on a phone. `InOut layout="stacked"` fits a narrow
+column. Use `compactCount` for the trailing figure when a grouped count would be too wide.
 
 ## Accessibility
 

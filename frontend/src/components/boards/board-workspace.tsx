@@ -768,10 +768,10 @@ function LoadedBoard({ board }: { board: Board }) {
                 changed()
               }}
               onBlur={restoreName}
-              // As wide as the name, so the save state stands beside it
-              // rather than a field's width away.
+              // Keep the name beside its save state. Without the mark on
+              // phones, the field needs the full gap after Back.
               className={cn(
-                "-ml-2 [field-sizing:content] h-8 w-auto max-w-full min-w-24 border-transparent bg-transparent px-2 text-body font-semibold shadow-none sm:max-w-80",
+                "[field-sizing:content] h-8 w-auto max-w-full min-w-24 border-transparent bg-transparent px-2 text-body font-semibold shadow-none max-sm:pl-0 sm:-ml-2 sm:max-w-80",
                 // A name that cannot be edited is a name, not a field.
                 canWrite ? "hover:border-input" : "dark:bg-transparent",
               )}

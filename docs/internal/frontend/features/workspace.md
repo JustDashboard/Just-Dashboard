@@ -70,7 +70,8 @@ Workspace Excalidraw drawings (`/boards` redirects here). The header shows total
 this server*. Editors have one **New** command beside the title, a plus labelled *New drawing* on a
 phone, even for an empty list. Each card shows the drawing's name, edit time and a preview of its
 scene with the linked server items. An empty canvas invites editors to *Draw this server*.
-The editor fills the window. Its header holds Back, Excalidraw's mark, the editable name and
+The editor fills the window. On phones, the header hides the Excalidraw mark and keeps
+Back clear of the editable name. The header holds Back, the mark when it fits, the name and
 the save state as a dot and its words, then Add server item as the one command (Reload while another tab's
 change stops saving) and a menu holding Save now, Reload and Delete drawing; a failed save offers
 Try again beside its words. The page names Excalidraw's menu trigger and takes the footer role off
@@ -148,7 +149,9 @@ the stream never loaded again for a new shape, with the quality (Light, Smooth, 
 1440p120 and 80 Mb/s) and unpairing in the tools and the transport on its route (WebRTC on the
 tailnet, else the WebSocket); a paired computer's card names Stream among its ways in. Below `lg` a
 session is one pane at a time over the shared bar (Screen, Tools, Computers). While connecting,
-Screen names the computer and Tools holds the route details. The screen keeps its connection and
+Screen names the computer and Tools holds the route details. Both Control and Stream show the
+session readings in a single `DetailList` with the values aligned at the end of each row. Long
+values wrap within the pane. The screen keeps its connection and
 size while another pane is up. From `lg` to `xl` the computers are a rail and the tools a sheet.
 From `xl` all three stand side by side. On touch screens the return link and each computer in
 the rail have a 44px target. Sessions are held
@@ -277,6 +280,7 @@ Pending work and the latest restart outcome come before the settings. A dated li
 successful restart and offers Dismiss. Timing, stages and transcript open together. Caveats
 and a changed address remain in view. A running or failed restart keeps stages and output
 open. **Open current address** leads to the running endpoint while the draft previews the new one.
+On a touch screen the link and the preview keep the same 44px row, clear of the Address field’s help.
 
 **Stack** precedes the danger zone and follows the request through the browser, tailnet,
 loopback or other network, Caddy and the Next.js and Go processes with their ports and states.
@@ -494,17 +498,20 @@ for sign-in, `tests/browser/hub-signin.spec.ts`
 Routes: `/account`, `/account/security`, `/account/sessions`, `/account/keys`, `/account/workspace`,
 `/account/users`
 
-The signed-in account as six pages under one strip. Workspace: the first-run answer after the fact —
-one line that says where it stands (visible sections and active purposes) with *Ask me again* back to
-`/welcome` at its end, then one centred column: the purpose shortcuts, Route the network marked
-experimental, as a grid of lit cards that throw their sections, over the rail's entries in their
-groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. On a
-phone each purpose keeps its first logo, the affected sections and the selection tick. Lists,
-chips and verdicts use the readings in `components/account/access.ts` (unit-tested). Profile: the display name in the account's identity
-line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
-sign-in, the browser and network this session came in through drawn as themselves, for
-`system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
-name). A single settings column starts with **Profile**. The section header offers the picture controls.
+Open the account pages from the footer menu or command palette. Inside Account, the rail
+lists the same destinations. **Dashboard users** requires `system.admin`.
+
+**Workspace** lets the operator revisit the first-run choices. It starts with
+the number of visible sections and active purposes. *Ask me again* opens `/welcome`.
+Purpose cards toggle groups of sections. **Route the network** is experimental.
+Each card keeps its first logo, affected sections and selection tick on a phone. A switch
+for each section follows in rail order. One floating Save bar commits the draft.
+The lists, chips and verdicts share the readings in `components/account/access.ts`.
+
+**Profile** identifies the account by picture, @username, role and two-factor status.
+`IdentityHeader` also shows when the user joined and last signed in, their browser and
+network, and for administrators a link to Dashboard users. The display name supplies the
+page context and is editable in **Profile**. The section header offers the picture controls.
 When a name changes, a preview below the fields shows how the picture, display name and username
 will appear in the rail and the audit log. The browser crops and shrinks the picture before upload. The two names share a draft, an *Edited* marker
 and the floating save bar. The help beside each explains where it is used.
@@ -512,8 +519,8 @@ and the floating save bar. The help beside each explains where it is used.
 **Signed in** (`signed-in.tsx`) shows counts and direct links to **All sessions** and **All
 keys**. Expanding the summary previews up to four sessions and four usable keys belonging
 to the account. Sessions identify the client and the network. Keys show the role and last use.
-The compact **Roles** comparison (`role-ladder.tsx`) marks the current role and shows what each
-one adds. Each permission keeps its product marks, short name and explanation. A lock marks
+**What this account can do** (`role-ladder.tsx`) marks the current role and shows what
+each role adds. Each permission keeps its product marks, short name and explanation. A lock marks
 powers the signed-in account lacks.
 
 Security: an identity line as its siblings open on (a shield, the second
@@ -534,7 +541,7 @@ what is still missing; the current password alone does not raise it), then where
 signed in, each session a row drawn as its client with its network and what let it in, with the
 way to Sessions on its title line. Sessions: this device as an identity line; every other session as a row drawn as its
 browser with its system in the tile's corner, the network its address is on (`lib/clients.ts`),
-whether it passed a code and when it was last seen. Below `lg` the address and activity use a full
+the sign-in method from `md` and when it was last seen. Below `lg` the address and activity use a full
 line under the session name and action. **Other sessions** shows a count and **Sign out
 other sessions** only when there are others. Each can also be signed out individually.
 
@@ -544,14 +551,17 @@ beside Upload, Turn off and Copy.
 The **API keys** header shows expiry before the role counts. **In use** counts usable keys and,
 when filtered, how many match. **New key** is in the header or, for the first key, in the empty
 state. On phones the **In use** and **Accounts** headings hold the same **Filters** menu
-for their respective choices. Keys keep search, sort and **Yours** together below it.
-Usable keys appear as cards of one height, as Users
-draws an account (a key opens nothing, so a card carries no arrow and its verbs are behind its `⋯`),
-under chips that count and narrow (All, Used this week, Never used and Expiring soon in amber, each
-while it has a match or is selected) and the revoked or expired ones as the same cards behind a
-folded history. In each card the name leads and the prefix stays visible. The next two columns
-pair the owner with last use and the key's scope with its expiry. Below `lg` those pairs move to
-full-width lines. Below 16rem of card width the prefix, owner, scope and expiry each have
+for their respective choices. On **API keys**, administrators can use **Yours** beside
+**Filters** to narrow any selection to their own keys. Search and sort sit below the heading.
+The title uses a key between code brackets. It stays in place when a read fails.
+The header says **Unavailable** until the next read. Usable keys share the account
+card layout. The key's commands live under **⋯**.
+Each filter shows a count and stays visible while selected or while it has matches.
+Revoked and expired keys use the same cards in a collapsed history. The name leads
+and can wrap below `lg`. The prefix stays visible. From `sm`, the creation date follows
+the prefix and deploy keys show which deployments they reach. The next two columns
+pair the owner with last use and the key's scope with expiry. Below `lg` these pairs move
+to full-width lines. Below 16rem of card width the prefix, owner, scope and expiry each have
 their own line so larger type fits. **You** marks the signed-in owner. The example request is formatted as a command.
 The create dialog groups its role options and shows the key's mark beside its name. The list has search over name, prefix, role and owner, an
 administrator's Yours filter, newest/last-used/expiry/name order, and chips for use older than 30
@@ -565,15 +575,16 @@ secret is copied into the tool. An administrator's create dialog also offers the
 *API key* and *Deploy key*: a deploy key takes every deployment or a checklist of the fleet, says in
 two short lists what it can and can never do, and after minting shows the `jd login` line, the jd
 download and a link to the deployment API's OpenAPI description (`/api/v1/deploy/openapi.json`, for
-generating a client, opened in a new tab so the secret stays on screen); its row says which
-deployments it reaches (`components/account/deploy-keys.ts`, unit-tested). The API and MCP key
+generating a client, opened in a new tab so the secret stays on screen).
+`components/account/deploy-keys.ts` describes deployment reach and has unit tests. The API and MCP key
 dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
 The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
 The secret dialog stays mounted through the first-key refresh and
 cannot close while creation is pending. With no keys the empty state says what one is for.
 
 **Dashboard users** puts **New user** on the title line. The first fact flags missing enrollment
-or password-only access according to policy. Press it to show the affected accounts.
+or password-only access according to policy. The warning highlights administrators if any
+lack an authenticator. Press it to see all enabled accounts without one.
 With enlarged text, the warning keeps the count, role and two-factor status on one line.
 The button's accessible name also states the full warning. Counts and
 the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
@@ -583,9 +594,9 @@ card, put the name below the face and menu and the sign-in switch below the role
 On a desktop these readings and controls align
 in columns. The chips filter by role,
 Enrollment required or Password only according to policy, Never signed in and Disabled. The menu
-keeps two-factor reset guidance and the ordinary deletion confirmation. On touch screens the editor makes room for the full role name and
-flags a required password change with *Must reset password*. An account cannot disable its own
-sign-in. A new account's role is picked from a radio group with a description for each role.
+keeps two-factor reset guidance and the deletion confirmation. The account card shows the
+full role name and flags *Must reset password* beside the username. Edit changes the name,
+username or password. An account cannot disable its own sign-in. A new account's role is picked from a radio group with a description for each role.
 
 **Implementation:** `components/account/` (`access.ts` and its test; `role.tsx`, a role's name, mark
 and hue and `RoleTag`, the one way a role is shown — the picker, a key's card, the profile's header
@@ -682,13 +693,14 @@ tap a folder once to open it in either list or grid view. Start a selection with
 subsequent taps toggle entries, including folders. Back restores the folder's place and selection.
 `entryPress` in `selection.ts` prevents a second tap from opening a folder just unchecked.
 The More menu uses the same groups as the listing's context menu. View, sort and folder
-colour choices expose their checked state. The path and navigation controls keep their touch
+colour choices expose their checked state. A submenu may cover part of **More** when the
+remaining width would cut off a choice. The path and navigation controls keep their touch
 targets when the phone rotates. Folder names and the menus between them each have 24px
 to press with a mouse and 44px on touch screens, including short names such as `/` in Details.
 The path shares the tabs' edge fade where more folders
 can be scrolled into view. An empty folder offers **Upload files** to writers.
-Quick Open keeps **Cancel** beside the search field and the
-results within the visible height above the keyboard. In Details, the folder colour
+Quick Open keeps **Cancel** in the search header and results above the keyboard.
+Below 16rem, **Clear** and **Cancel** move under the input. In Details, the folder colour
 swatches share one tab stop and the arrow keys move the choice.
 
 The selection and clipboard actions float above the folder. The destination follows the browser
@@ -901,9 +913,11 @@ filters. Counts and Jump sit beside the stream or search state. History's **Time
 opens on demand. From `md` the search options stay inline.
 On a touch screen the regular expression and case controls each have 44px of space beside
 the search field, including when the full toolbar is visible on a tablet.
+The source rail toggle also has its own 44px beside the first view.
 
-A database and a scheduled job put readings on the lens row's chips. In Insights a breakdown of
-one or two values is a ranked line each. The whole journal's identity line carries the systemd
+A database and a scheduled job put readings on the lens row's chips. Insights keeps the
+histogram separate from the readings. Errors and Warnings still filter the lines. A breakdown
+of one or two values is a ranked line each. The whole journal's identity line carries the systemd
 logo, how many units write to it, its size on disk and its oldest line
 (`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind

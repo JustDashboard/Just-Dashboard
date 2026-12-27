@@ -318,6 +318,24 @@ test("a board opens without saving, keeps its images, and saves inserted live se
 test.describe("drawing tools on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
 
+  test("tapping the start of a drawing name edits it without going back", async ({ page }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    const name = page.getByLabel("Drawing name")
+    const back = page.getByRole("button", { name: "Back to Excalidraw" })
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expectPressBox(back)
+      const box = (await name.boundingBox())!
+      await page.touchscreen.tap(Math.ceil(box.x) + 1, Math.floor(box.y + box.height / 2))
+      await expect(name).toBeFocused()
+      await name.blur()
+    }
+  })
+
   test("the tool strip scrolls without losing More tools or covering a menu", async ({ page }) => {
     await mockBoards(page)
     await openBoard(page)

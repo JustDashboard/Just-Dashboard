@@ -2,70 +2,73 @@
 
 A reading in words, a figure that moves, a rank, a share and a chart (D4, D10).
 
-**Members:** `ReadingLine`, `ReadingLines`, `ReadingMark`, `ReadingLevel`, `NoReading` (`reading-line.tsx`);
-`StatTile`, `StatGrid`, `StatButton`, `TileBand` (`stat-tile.tsx`); `Meter`, `utilisationTone`
-(`meter.tsx`);
-`RankList`, `RankSkeleton`, `SplitBar` (`rank-list.tsx`); `Sparkline`, `TileTrend`
-(`sparkline.tsx`); `LiveFigure`, `LiveBytes`, `LandedFigures`, `HUE`, `CoreBars`, `SeriesKey`,
-`StreamState` (`live-figure.tsx`); `ChartPanel` (`chart-panel.tsx`) and `components/metrics/`.
+**Members** include the following components and helpers.
+
+- `ReadingLine`, `ReadingLines`, `ReadingMark`, `ReadingLevel` and `NoReading` (`reading-line.tsx`).
+- `DayCounts` and `DayCountsWaiting` (`security/day-counts.tsx`).
+- `Meter` and `utilisationTone` (`meter.tsx`).
+- `RankList`, `RankSkeleton` and `SplitBar` (`rank-list.tsx`).
+- `LiveFigure`, `LiveBytes`, `LandedFigures`, `HUE`, `CoreBars`, `SeriesKey` and `StreamState`
+  (`live-figure.tsx`).
+- `ChartPanel` (`chart-panel.tsx`) and `components/metrics/`.
 
 ## Which one
 
 | You are saying | Use | Not |
 | --- | --- | --- |
-| One reading the page is opened for, in words | `ReadingLine` with a `ReadingMark` | a `StatTile` row |
-| A run of figures read across as a table, only the Security day counts | `StatGrid` of `StatTile`s | tiles on any other page |
-| A figure whose press narrows what is under it | `StatButton` | a tile wrapped in a button by hand |
+| One reading the page is opened for, in words | `ReadingLine` with a `ReadingMark` | a grid of figures |
+| The last 24 hours on SSH and fail2ban | `DayCounts` with four labelled filter chips | a card and a separate control for each figure |
+| A reading inside a log that filters its lines | `LensReadingLine` | a second control beside the reading |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
 | What a band between the identity line and the table used to say | a section head's count, the identity line's facts, a card's columns or a `ReadingLine`; a band's press is a chip or a menu in the list's toolbar | a band of bars (`BarReading` was removed in #722) |
 | The heaviest few, ranked | `RankList` (a `SplitBar` over it for the proportion) | `BarList`, bars that grow row to row |
-| A reading's last hour | `TileTrend`; in a table cell `Sparkline` | a chart in a tile |
 | A figure fed by a socket | `LiveFigure` / `LiveBytes` | a number re-rendered every frame |
-| A measure over time to read values off | `ChartPanel` / `MetricChart` | a sparkline with an axis |
+| A measure over time | a dedicated `ChartPanel` / `MetricChart` | a line or area chart in a row, cell or reading |
 
 A latency is said in words ("19 in 20 inside 412ms"), never as p95 (standard, T6 not adopted).
 
 ## ReadingLine and ReadingMark
 
-**Purpose.** One reading as a sentence on a mark: what a row of `StatTile`s becomes when the figure
-is better said than shown ("21.4 requests a minute" under "Traffic").
+**Purpose.** Pair a mark with a short reading in words, such as “21.4 requests a minute”
+under “Traffic”.
 
-**Anatomy.** `mark` (a `ReadingMark`), `name` as an eyebrow, the reading in words, one line of
-`hint`, and `trend` (a `TileTrend`) at the end from `sm`. `ReadingLines` runs them two to a row from
-`xl`, out by the lines' inset so the marks stand on the page's edge.
+Pair a `mark` (a `ReadingMark`) with the measure's `name`, its current value and unit as
+`children`, and an optional `hint`. Give the time window in words when it matters. Put
+history in a [chart](#charts) of its own. `ReadingLines` draws two columns from `xl` and
+offsets the lines' inset so their marks align with the page's edge.
 
-**Use when** a page reports a handful of measures and the reader wants the words. **Not** for a
-part of a whole (`SplitBar`) or a ranked set (`RankList`).
+Use a `ReadingLine` for a measure the reader wants in words, a `SplitBar` for the parts of
+one whole and a `RankList` for a ranked set.
 
-**Props.** `href` makes the line a link and `label` names where it goes; `onPress` makes it a
-button laid over the line (a lens narrowing the log) and `label` is what the press does; neither
-and it is a reading with no hover and no tab stop. `action` ends the line on the verb that answers
-it, a small outline `Button` (*Schedule* beside "None of the 6 is backed up on a schedule"), shown
-on every width; it is then the line's one press, so `href` and `onPress` are not read beside it, and
-it takes the trend's place when there is no trend. `ReadingMark({ tone, hue, glyph | children })`
-draws the measure's glyph on its own hue (`HUE.cpu`) and switches to the warning or danger tile
-once the reading is past a line; `success` is not a reading's worry and draws as the hue.
+- `href` makes the line a link. `onPress` makes it a button and requires a `label`.
+  With neither prop the reading has no hover or tab stop.
+- For a toggle, pass `pressed` with `onPress`. The line's button exposes `aria-pressed`.
+  The selected line keeps its accent fill under the pointer. In forced colours an inset
+  outline shows selection separately from the button's outer focus ring. Omit `pressed`
+  for an action.
+- `action` puts a verb such as **Schedule** at the end at every width. It becomes the line's
+  only press. Leave out `href` and `onPress`.
+- `meter` takes a `ReadingLevel` when a value has a meaningful limit, such as open files
+  against a process's limit. Give it a percentage (0–100), a `label` and an optional `tone`.
+  Keep the figure and its context in the words even when the meter is visible.
+- `ReadingMark` takes a `glyph` or `children` on the measure's `hue` (for example, `HUE.cpu`).
+  A warning or danger `tone` takes precedence. Success keeps the measure's hue.
 
-**States.** Every state is one height: the third line holds its place with no hint, and a reading
-that has not landed is `NoReading` ("No reading yet", "Not running") in the reading's own place.
-The reading and its detail are each held to one line of their own type (`h-[1.375em]`, since
-0.9.22): an address in the mono face sat on its own baseline and grew a line a pixel, so what a row
-holds is cut at its end rather than making the line taller. Anything set inline in a row (the
-Overview's core bars) is held to the words' height. A reading with no line across its window yet
-(a host that has just started sampling, a limit with no history) puts `ReadingLevel` where the
-trend goes: a named `Meter` at the trend's height, what a tile's `meter` was, so the line keeps
-its place when the trend lands.
+**States.** `readingLineHeight` sets the usual minimum height. The reading and hint each
+have a line of `1.375em`, with the hint's space held even when it is empty. Keep inline
+content such as the Overview's core bars within the text height. Give an unavailable value
+a reason in `NoReading` (“No reading yet”, “Not running”).
 
-**Phone.** The trend hides below `sm`. Keep the three rows for linked and interactive
+**Phone.** The meter hides below `sm`. Keep the three rows for linked and interactive
 readings. On a group of read-only measurements, `<ReadingLines reflow>` can give the values
 more space when enlarged type leaves less than `16rem` for the group. The mark and name
 share one line. The reading and its detail can wrap across the full width below. Reserve
 `9rem` per reading from the first frame. Metrics and Traffic use this for both waiting
 and populated readings.
 
-**Accessibility.** The link's or button's name is `label`; the mark and the trend are decoration
-(the trend carries its own `label` as an image). A named link is laid over the line as the button
+**Accessibility.** The mark is decorative. A meter has its own name. Use `label` to say
+where the link goes or what the button does. A named link is laid over the line as the button
 is, never wrapped round it: round the reading and its detail it held words "CPU on Metrics" does
 not, which fails label in name (WCAG 2.5.3) however they are hidden, since axe reads the visible
 words and ignores `aria-hidden`. The reading and its detail are the link's description, and the
@@ -88,66 +91,33 @@ what protects the databases (`database/fleet/fleet-protection.tsx`).
   mark={<ReadingMark hue={HUE.cpu} glyph={Users} tone={worry} />}
   name="Sessions"
   hint="2 active · 0 waiting on a lock"
-  trend={<TileTrend values={values} label="Sessions over the last hour" />}
+  meter={<ReadingLevel value={12} label="Session limit used" tone={worry} />}
 >
   12 open of 100
 </ReadingLine>
 ```
 
-Inside a log's own pane, a log lens's readings are `LensReadingLine`s
-(`components/logs/lens-reading-line.tsx`, run by `LensReadings` above a `ServiceLogs` that asks
-for its readings): a `ReadingLine` whose press narrows the log to the lines it counts. A page that
-opens on a lens's counts as its headline draws them as tiles instead (the Security day counts,
-below).
+`LensReadingLine` (`components/logs/lens-reading-line.tsx`) and the errors and warnings in
+Log Insights use the same toggle. Press once to see matching lines and again to clear the
+filter. `logs-lens.spec.ts` and `forced-colours.spec.ts` check the pointer and keyboard states.
 
-## StatTile, StatGrid and StatButton
+## DayCounts and DayCountsWaiting
 
-**Purpose.** A headline figure in a set read across as a table: a small name over a 24px figure,
-then a meter or a trend, then at most one hint. `StatGrid` runs them with a hairline between and
-nothing around them.
+SSH Overview and fail2ban show four [filter chips](tabs-chips-segments.md#filterchip-chipstrip-and-chipcount)
+under **Last 24 hours**. Each `FilterChip` keeps the sentence-case label and a right-aligned
+`ChipCount` together. Show zero when nothing happened and a dash when no reading is available.
+Use the chip's `title` for the hint. The accessible name gives the label, count and action.
 
-**Use when** the page is the one sanctioned headline set left, the Security day counts
-(`security/day-counts.tsx`, `DayCounts`, 13 Dec 2026, #717), the `stat-grid` lint rule's one home
-beside `stat-tile.tsx` itself. Every other set became reading lines or sentences on 14 Dec 2026
-(#724): Metrics' five readings, a container's Resources, a Docker network's Traffic (lines led by
-their key dot and words, no glyph mark, as the network page's own decision of 10 Dec 2026 keeps
-it), a process's readings, a project's Runtime, a log's Insights, a run's Railpack step, a cron
-job's and a timer's page and a service's exposure (*No row of tiles on a reading page* in the
-standard). The Docker overview's tiles went earlier, to facts on its identity line (2026-10-08).
-The day counts are sshd's and fail2ban's last 24 hours, a plain
-section, its title over four `StatButton`s in a `StatGrid` with no frame round them
-(D6), each figure in its count's hue over the day's trend and each a press that opens the log
-narrowed to its lines. A count of nothing is a plain 0 with no hue and no trend, and a quiet day
-keeps its four tiles at the height they have when they count something: they are the figures the
-page is opened for, and nothing happening is one of their answers. While the log is found they
-wait as the same tiles, a dash over an empty band (`DayCountsWaiting`). They were a table whose
-figures were body text, and the operator asked for the important things larger.
+All four stay visible. The group fits one, two or four chips across as its width allows.
+The count can wrap below its label at enlarged text sizes. Each chip is at least 44px high
+under a finger. `DayCountsWaiting` holds four places in the same layout.
 
-A figure whose press narrows what is under it is a `StatButton` on the Security day counts; a
-log's Insights narrows its errors and warnings from reading lines with a pressed toggle over each
-(`PressedLine` in `logs/insights.tsx`, the way `LensReadingLine` does). Where the page draws the press's state, the pressed tile pressed
-again lets the narrowing go: sshd passes `DayCounts` the count its Log's own filter is narrowed to,
-so a tile is drawn pressed only where the Log took it, and fail2ban's tiles are plain presses. A log
-pane's own lens readings are `LensReadingLine`s (above), and Docker's Events counts its four
-outcomes as chips in its containers table's head, not tiles.
+Pass `pressed={activeId ?? null}` on SSH. A check and `aria-pressed` identify the active
+filter. Its count inherits the label's ink, including HighlightText in forced colours.
+A second press shows every log line again. On fail2ban, omit `pressed` so each chip opens
+the matching log lines as an action. `onPick` receives the reading in both cases.
 
-**Not** on a project's Overview or the host's (the operator's rule: a logo, a sentence, one
-picture), and not as a row of tiles on any other page (D4, *No row of tiles on a reading page*).
-A new set is an exception the standard names first. A tile that is a destination is a `Link` around a `StatTile`;
-`StatLink`, which drew that, went in 0.9.0.
-
-**Props.** `label`, `value`, `trailing` (a unit or a delta beside the figure), `meter` (0–100) or
-`trend`, `tone` (colours the figure, never a mark beside it), `hint`. `meterLabel` names the bar
-when `label` is a node (a series key beside the word) or the bar measures something the label does
-not say: Metrics' Disk I/O figure is a rate, and its bar is "Disk busy". A tile's bar without a name
-is decoration, hidden from a screen reader. `StatGrid dense` sets two to a row on a phone; `framed`
-restores a box. `StatButton` adds `pressed` and the revealed funnel. Its `label` starts with the
-words the tile shows, then says what a press does (label in name). `over` lays an empty press over
-the tile instead of wrapping it, and hides the tile behind it. The Logs insights use it because a
-`StatTile`'s parts are blocks with no space between them, so a wrapping press's words run together
-("Errors2") and no name can contain them.
-
-**Example.** `app/(dashboard)/metrics/page.tsx`.
+**Checked by** `security-ssh.spec.ts`, `security-intrusion.spec.ts` and `forced-colours.spec.ts`.
 
 ## Meter
 
@@ -155,7 +125,7 @@ the tile instead of wrapping it, and hides the tile behind it. The Logs insights
 colours the figure above it.
 
 **Props.** `value` (clamped), `tone` or `color` (a measure's hue, for a bar that says which reading
-it is rather than how worried to be), `size` (`thin` under a figure in a tile, `default` in a row,
+it is rather than how worried to be), `size` (`thin` under a figure, `default` in a row,
 `cell` a 32px bar beside a figure in a table cell, used directly by Processes, Services and stack services),
 `mark` (a threshold line, in the muted ink), and one of `label` or `decorative`: the type asks
 for a name unless the bar is decorative.
@@ -254,15 +224,6 @@ same container. The key belongs to the interactive element, including a titled r
 
 **Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
 
-## Sparkline and TileTrend
-
-`Sparkline` is one SVG path the width of a table cell, with no axis and no tooltip: it answers "did
-anything happen here". `TileTrend` is the one shape of a reading's last hour, the slot's full width
-and 36px. A steady series is a level line with no area; under two points nothing is drawn. The
-rules are below (§10).
-
-**Enforced by** `sparkline.test.js`.
-
 ## LiveFigure and its kin
 
 `LiveFigure` glides to each socket frame's value, counting up once when it lands; `LiveBytes` is
@@ -284,22 +245,21 @@ line), [`../patterns/readings-in-words.md`](../patterns/readings-in-words.md),
 
 ## Rules carried over from design-system.md
 
-The sections below are the rules that were in `design-system.md` §10, kept verbatim but for what
-0.9.0 changed.
+The following rules cover the charts in §10 and how they relate to the readings on a page.
 
 ## 10. Charts
 
-`components/metrics/` is a third design-system file in all but name. Every chart goes through it
-rather than assembling its own recharts tree — adding a measurement should mean naming a series.
+Keep line and area charts in their own panels. A reading, row or table cell gives the value
+and enough context to understand it. Link to the chart when the reader needs the history.
+A meter can show a share of a known limit. Use `components/metrics/` for the chart itself.
 
 - The x-axis is **numeric over time**, never a category axis of pre-formatted labels: a category axis
   spaces every bucket equally, which lies whenever the record has a hole in it.
 - A series with no numbers anywhere in the window is **dropped rather than drawn flat at zero**.
-- **A measure some days have and others do not is a mark on each day that has one**, on the
-  window's own days, never a line through the days that do. Deployment history's release time per
-  day was a sparkline over the days something shipped: four releases a week apart drew as one
-  slope, with no date and no scale to read it against. It is a bar on its day now, a tick on a
-  day nothing succeeded, the window's median ruled across and the top of the scale named.
+- **Keep missing days in the scale.** Deployment history used to join only the days something
+  shipped. Four releases a week apart drew as one slope. Release time per day now shows a
+  bar on each day with a measurement and a tick when nothing succeeded. A rule marks the
+  window's median. Name the top of the scale.
 - **Live and recorded data are never spliced into one line** — the cadences differ by two orders of
   magnitude. Where a page offers both, Live is a range of its own beside the recorded ones: a
   project's Runtime draws the container's stats socket over its last five minutes
@@ -359,21 +319,11 @@ rather than assembling its own recharts tree — adding a measurement should mea
 - **A series' hue is the measurement's, not the chart's position.** The five readings' hues come from
   one map (`HUE` in `components/live-figure.tsx`) — processor `--chart-1`, memory `--chart-2`,
   load `--chart-3`, network `--chart-5`, disks `--chart-4` — and Metrics draws every line of a
-  measurement in it, so Pressure's CPU, memory and I/O lines are the three tiles' colours; a chart's
-  second line takes the hue furthest from its first (out `--chart-2` against in, write `--chart-3`
+  measurement in it. Pressure's CPU, memory and I/O lines use their measures' colours. A second
+  line takes the hue furthest from the first (out `--chart-2` against in, write `--chart-3`
   against read). A project's Runtime and a container's Usage tab take the same map and the same
   second lines, with processes in load's hue, because the operator asked that a container's
   metrics read the same as the host's: its network is the line the host's network is.
-- **A reading's last hour in a deployment page's `StatTile` or an Overview reading line is `TileTrend`**
-  (`sparkline.tsx`), the one shape for it: its slot's full width, 36px tall, rising once (§11 *arrived*). Nothing is drawn
-  below two points, which is not yet a shape. **A series that never moves is a level line with no
-  area under it**: at its level against a fixed `max`, through the middle on a scale of its own
-  (where it has no level to sit at), on the floor when it is nothing at all. Until 0.9.0 a steady
-  series drew nothing, which on an idle server left three of the database home's four activity
-  lines with an empty slot, and against `max` it drew the area under the line, so a cache steady at
-  99% was a grey block pinned to the top of the slot. Its colour is a series colour, never a status
-  one: a failing share is `--chart-3`, because `--destructive` on a line says the line itself is an
-  error (§3).
 - **A part of a tree is one bar of two inks.** A measured plan step's time on the Query page
   (`query/plan-view.tsx`) is drawn against the whole plan's: the step's own share in the time
   series' colour and, behind it at a third of that ink, the share of the step with everything under
@@ -431,12 +381,6 @@ series.
   *At cursor* and shows the value at that instant. The legend tightens its gaps in a narrow
   column. When the series or enlarged text needs more room, the history scrolls with the latest
   reading pinned on the right. Only an overflowing legend takes a keyboard stop.
-- `components/sparkline.tsx` (shared since 0.9.0) — a bare SVG path for a table cell, not recharts:
-  forty containers would otherwise mount forty responsive containers and resize observers. It also
-  exports `TileTrend`, the one shape a reading's last hour takes in a `StatTile`'s `trend` slot or at
-  a `ReadingLine`'s end: the slot's full width, 36px, rising once. It draws nothing below two points;
-  a steady series is a level line with no area. Its colour is a series colour, never a status one,
-  so a failing share is `--chart-3`.
 - `range-picker.tsx` — the window control (pan and zoom-out appear only once a window has been
   dragged).
 

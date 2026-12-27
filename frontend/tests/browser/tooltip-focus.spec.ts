@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { mockProject } from "./deploy-fixture"
+import { mockProxy } from "./proxy-fixtures"
 
 test("hovering another mark leaves the pinned explanation open", async ({ page }) => {
   await mockProject(page)
@@ -26,6 +27,35 @@ test("hovering another mark leaves the pinned explanation open", async ({ page }
 
 test.describe("touch help", () => {
   test.use({ hasTouch: true })
+
+  for (const pin of ["tap", "Enter"]) {
+    test(`a long explanation scrolls by keyboard after ${pin}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 560 })
+      await mockProxy(page, { included: true })
+      await page.goto("/proxy/ports")
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      const mark = page.getByRole("button", { name: "Search syntax" })
+      await mark.evaluate((button) => button.scrollIntoView({ block: "center" }))
+      if (pin === "tap") {
+        await mark.tap()
+      } else {
+        await mark.focus()
+        await expect(page.getByRole("tooltip")).toBeVisible()
+        await mark.press("Enter")
+      }
+
+      const dialog = page.getByRole("dialog", { name: "Search syntax" })
+      await expect(dialog).toBeInViewport({ ratio: 1 })
+      await expect(dialog.locator(":focus")).toHaveCount(1)
+      const last = dialog.getByText("pid:812", { exact: true })
+      await expect(last).not.toBeInViewport()
+      await page.keyboard.press("End")
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press("Escape")
+      await expect(mark).toBeFocused()
+      await expect(mark).toHaveAttribute("aria-expanded", "false")
+    })
+  }
 
   test("Escape returns to the pinned explanation without reopening it", async ({ page }) => {
     await mockProject(page)

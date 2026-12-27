@@ -501,6 +501,41 @@ test("reach and protocol combine, and the address bar carries the view", async (
   await expect(page).toHaveURL(/\/proxy\/ports\?reach=private$/)
 })
 
+test.describe("searching sockets by touch", () => {
+  test.use({ viewport: { width: 320, height: 725 }, hasTouch: true })
+
+  test("a tap on the end of the query edits it and the info mark opens help", async ({ page }) => {
+    await mockHost(page)
+    await page.goto("/proxy/ports")
+    const search = page.getByLabel("Search sockets")
+    const help = page.getByRole("button", { name: "Search syntax" })
+    const query = "port:9000,10000,12000,13000,15000,18000,24000,25000"
+    await expect(help).toBeVisible()
+    await risen(page)
+    await search.fill(query)
+    for (const scale of [100, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size + "%"
+      }, scale)
+      await search.press("End")
+      const last = await search.evaluate((field) => {
+        const box = field.getBoundingClientRect()
+        const style = getComputedStyle(field)
+        const end = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+        return { x: end - 3, y: box.top + box.height / 2 }
+      })
+      await page.touchscreen.tap(last.x, last.y)
+      await expect(search).toBeFocused()
+      await expect(help).toHaveAttribute("aria-expanded", "false")
+      await help.tap()
+      await expect(page.getByRole("dialog", { name: "Search syntax" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(help).toBeFocused()
+      await expect(search).toHaveValue(query)
+    }
+  })
+})
+
 test("the list takes each order from one menu, at every width", async ({ page }) => {
   await mockHost(page)
   await page.goto("/proxy/ports")
@@ -935,21 +970,22 @@ test("'Open container' opens the container a port is published for", async ({ pa
   await expect(page).toHaveURL(/\/docker\/containers\/just-dashboard-ingress$/)
 })
 
-test("a row's owner opens its own page: the deployment, the unit, the PM2 app", async ({
+test("a socket owned by a deployment opens the deployment and keeps Process in its menu", async ({
   page,
 }) => {
   await mockHost(page, ownedPorts)
-  const rows = rowsOf(page)
-
   await page.goto("/proxy/ports")
   await page.getByRole("button", { name: "Actions for tcp 127.0.0.1:39069" }).click()
   // docker-proxy is the container's plumbing: in the menu, behind its owner.
   await expect(page.getByRole("menuitem", { name: "Process" })).toBeVisible()
   await page.getByRole("menuitem", { name: "Open deployment" }).click()
   await expect(page).toHaveURL(/\/deploy\/12$/)
+})
 
+test("a systemd socket opens its unit without offering the init process", async ({ page }) => {
+  await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports")
-  const ssh = rows.filter({ hasText: "ssh.socket" })
+  const ssh = rowsOf(page).filter({ hasText: "ssh.socket" })
   // Init holding the socket is systemd listening; its process page is init's.
   await expect(ssh.getByRole("button", { name: "Process" })).toHaveCount(0)
   await page.getByRole("button", { name: "Actions for tcp 0.0.0.0:22" }).click()
@@ -957,17 +993,23 @@ test("a row's owner opens its own page: the deployment, the unit, the PM2 app", 
   await expect(page.getByRole("menuitem", { name: "Process" })).toHaveCount(0)
   await page.getByRole("menuitem", { name: "Open unit" }).click()
   await expect(page).toHaveURL(/\/processes\/services\/ssh\.service$/)
+})
 
+test("a socket owned by a PM2 app opens that application", async ({ page }) => {
+  await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports")
-  await rows
+  await rowsOf(page)
     .filter({ hasText: "PM2 · node" })
     .getByRole("button", { name: /^Actions for/ })
     .click()
   await page.getByRole("menuitem", { name: "Open app" }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/api$/)
+})
 
+test("a socket owned by nginx can still open the process", async ({ page }) => {
+  await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports")
-  await rows
+  await rowsOf(page)
     .filter({ hasText: "nginx.service" })
     .getByRole("button", { name: /^Actions for/ })
     .click()

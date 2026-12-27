@@ -11,7 +11,7 @@ import { EmptyState, Notice } from "@/components/state"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
-import { Tag } from "@/components/tag"
+import { MessageMark } from "@/components/message-mark"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -530,10 +530,11 @@ function Truncated({
     <div
       role="status"
       data-slot="result-truncated"
-      className="flex shrink-0 items-center gap-x-2 gap-y-1 border-b border-rule-warning bg-wash-warning px-2.5 py-1.5 text-hint"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground"
     >
-      <Tag tone="warning">cut</Tag>
-      <span className={cn("min-w-0 flex-1", compact && "truncate")}>
+      <span className="min-w-0 grow basis-40 wrap-anywhere">
+        <MessageMark tone="warning" />
+        <span className="font-medium">Truncated.</span>{" "}
         {compact ? `First ${grouped(shown)} rows.` : `These are the first ${grouped(shown)} rows.`}{" "}
         The statement returns more.
         {!more &&

@@ -3,17 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { containerRates } from "@/lib/container-usage"
-import type { Container, ContainerStats, DockerNetwork, NetworkLivePoint } from "@/lib/types"
+import type { Container, ContainerStats, DockerNetwork } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 import type { ContainerTraffic } from "@/components/docker/network-members"
-
-/** A container's last minute of rates, at the socket's two-second frames. */
-const KEEP = 30
 
 /**
  * Every container and what each is sending and receiving now, from the
  * containers socket: the listing as it changes, and a rate for each from two
- * frames of its counters, with its last minute kept for a trend.
+ * frames of its counters.
  *
  * `listed` is undefined until the socket's first answer, so a host with no
  * containers is told apart from one still being read. The Networks table and
@@ -49,16 +46,7 @@ export function useContainersLive() {
           if (prior && !prior.held) next.set(frame.id, { ...prior, held: true })
           continue
         }
-        const point: NetworkLivePoint = {
-          t: Date.parse(frame.ts) / 1000,
-          rx: rates.rx,
-          tx: rates.tx,
-        }
-        next.set(frame.id, {
-          rx: rates.rx,
-          tx: rates.tx,
-          points: [...(prior?.points ?? []), point].slice(-KEEP),
-        })
+        next.set(frame.id, { rx: rates.rx, tx: rates.tx })
       }
       return next
     })

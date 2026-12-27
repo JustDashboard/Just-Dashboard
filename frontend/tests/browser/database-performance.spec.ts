@@ -18,12 +18,10 @@ import { risen, stillFrame } from "./risen"
  * where the server marks it safe, and behind a question that names what it
  * is about and says what will run.
  *
- * And the ones a review of them added: the readings are counts of the session
- * list, so a tile and the chip under it cannot disagree; nothing under the
- * readings moves once it is drawn; a table is exactly as wide as the view it
- * is in, at a laptop's width too; a read that does not come back says what it
- * is waiting for; and the keyboard goes back to where it was when a panel or
- * a confirmation closes.
+ * Session filters count the live list while charts show recorded activity.
+ * Statistics can arrive without shifting the session controls or rows. Tables
+ * fit a laptop's width, a slow read says what it is waiting for, and focus
+ * returns when a panel or a confirmation closes.
  */
 
 // These pages make several reads on arrival, and on a machine that is busy
@@ -1252,9 +1250,8 @@ test("the page opens on recorded activity and offers the views its engine has", 
   const ops = await mockOps(page)
   await visit(page, "/databases/1/performance")
   await expect(views(page)).toHaveAttribute("aria-orientation", "vertical")
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(view(page, /^Locks/)).toHaveText(/Locks\s*1/)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(view(page, /^Sessions/)).toHaveText(/Sessions\s*12/)
   await tick(page)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
@@ -1944,9 +1941,7 @@ test("a view that could not be read says so and is tried again; one that stops u
   await expect(sessionRow(page, "40,77")).toBeVisible()
 })
 
-test("statistics that cannot be read are dashes, never zeros, with the way to try again", async ({
-  page,
-}) => {
+test("unreadable statistics can be retried while replication stays available", async ({ page }) => {
   let down = true
   await mockOps(page, {
     answers: {
@@ -1955,13 +1950,15 @@ test("statistics that cannot be read are dashes, never zeros, with the way to tr
     },
   })
   await visit(page, "/databases/1/performance?view=replication")
-  await expect(page.getByText("Could not read the server's statistics")).toBeVisible()
+  const failure = page.getByText("Could not read the server's statistics")
+  await expect(failure).toBeVisible()
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  // The view under the figures is its own read, and is there.
+  // Replication has its own read.
   await expect(region(page, "Replication")).toContainText("Primary")
   down = false
   await page.getByRole("button", { name: "Try again" }).click()
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(failure).toHaveCount(0)
+  await expect(region(page, "Replication")).toContainText("Primary")
 })
 
 test("a snapshot the engine refuses is said in its words, and the views go on", async ({
@@ -2290,8 +2287,17 @@ test("the session controls and rows stay in place while statistics update", asyn
   const first = held<null>()
   await mockOps(page, {
     answers: {
-      "GET 1/stats": (call: number) =>
-        call === 0 ? first.until.then(() => stats(0)) : stats(call),
+      "GET 1/stats/history": async (call: number) => {
+        if (call === 0) await first.until
+        const snapshot = stats(call)
+        snapshot.connections.total += call
+        snapshot.connections.idle += call
+        return {
+          samples: [{ at: Date.parse(snapshot.at), stats: snapshot, gap: false }],
+          everySeconds: 30,
+          retentionHours: 168,
+        }
+      },
     },
   })
   await visit(page, "/databases/1/performance?view=sessions")
@@ -2303,23 +2309,21 @@ test("the session controls and rows stay in place while statistics update", asyn
       .toMatch(/none|matrix\(1, 0, 0, 1, 0, 0\)/)
     return controls(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
   }
-  // Before any figure has been read.
-  const bones = await strip()
-  first.release(null)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  expect(await strip()).toBe(bones)
-  // And when the trends have their second point and are drawn. A tick is
-  // let land before the next: the page asks again only once it has answered.
-  await tick(page)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await tick(page)
-  await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  expect(await strip()).toBe(bones)
+  // The live list supplies the count until the recorded sample arrives.
   const row = () =>
     sessionRow(page, "52").evaluate((el) => Math.round(el.getBoundingClientRect().top))
-  const before = await row()
-  await tick(page)
-  expect(await row()).toBe(before)
+  await expect(selectedView(page)).toContainText(/Sessions\s*5/)
+  const stripTop = await strip()
+  const rowTop = await row()
+  first.release(null)
+  for (const count of [12, 13, 14]) {
+    if (count > 12) await tick(page)
+    // Wait for the page to render each answer before measuring or advancing the clock.
+    await expect(selectedView(page)).toContainText(String(count))
+    await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+    expect(await strip()).toBe(stripTop)
+    expect(await row()).toBe(rowTop)
+  }
 })
 
 test("a blocker is a session if the server says who it is, and is cancelled only if it runs a statement", async ({
@@ -2449,7 +2453,7 @@ test("a statement with more placeholders than a form is quick for is handed to Q
 
 const historyView = (page: Page) => region(page, "Statement history")
 
-test("statement history ranks a window's statements by the column pressed, each with its trend, and one opens its charts", async ({
+test("statement history ranks statements by the column pressed and opens their charts", async ({
   page,
 }) => {
   await mockOps(page)
@@ -2459,11 +2463,10 @@ test("statement history ranks a window's statements by the column pressed, each 
   await expect(rows).toHaveCount(SHOP_HISTORY.length + 1)
   await expect(rows.nth(1)).toContainText("SELECT o.id, o.total, o.status FROM orders o")
   await expect(rows.nth(1)).toContainText("46%")
-  // Each row draws its time across the window.
-  await expect(history.getByRole("img", { name: "Its time over the last hour" })).toHaveCount(
-    SHOP_HISTORY.length,
-  )
-  // A row is one line: its trend is a column beside its text, not a band under it.
+  await expect(history.getByRole("columnheader", { name: "Time", exact: true })).toBeVisible()
+  await expect(rows.nth(1).getByRole("cell", { name: "22 s", exact: true })).toBeVisible()
+  await expect(history.locator("tbody svg[role=img]")).toHaveCount(0)
+  // Each statement stays on one line.
   const heights = await rows.evaluateAll((all) =>
     all.slice(1).map((row) => Math.round(row.getBoundingClientRect().height)),
   )
@@ -2560,6 +2563,7 @@ test("a recorded statement keeps its history while its live figures load, fail a
   down = false
   await failure.getByRole("button", { name: "Try again" }).click()
   await expect(figures).toContainText("60% of all statement time")
+  await expect(figures.locator("[data-slot=reading-line] svg[role=img]")).toHaveCount(0)
   await expect(failure).toHaveCount(0)
   expect(ops.calls.get(`GET 1/statements/history/${stock.id}`)).toBe(1)
 
@@ -2684,11 +2688,14 @@ test("statement history fits a phone, its list and its charts", async ({ page })
   await page.setViewportSize({ width: 390, height: 844 })
   await mockOps(page)
   await visit(page, "/databases/1/performance?view=history")
-  await expect(historyView(page).getByRole("row")).toHaveCount(SHOP_HISTORY.length + 1)
+  const history = historyView(page)
+  await expect(history.getByRole("row")).toHaveCount(SHOP_HISTORY.length + 1)
+  await expect(history.getByRole("columnheader", { name: "Time", exact: true })).toHaveCount(0)
+  await expect(history.getByRole("row").nth(1)).toContainText("46%")
   const sideways = () =>
     page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(await sideways()).toBe(false)
-  await historyView(page).getByRole("row").nth(1).click()
+  await history.getByRole("row").nth(1).click()
   await expect(detailView(page).getByRole("heading", { name: "Rows", exact: true })).toBeVisible()
   expect(await sideways()).toBe(false)
   const wide = await detailView(page).evaluate((el) => el.scrollWidth > el.clientWidth + 1)

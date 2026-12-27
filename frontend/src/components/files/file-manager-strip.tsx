@@ -19,6 +19,7 @@ import {
   StarFill,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { fieldSurface } from "@/components/ui/input"
 import type { FileEntry, FilePlaces } from "@/lib/types"
 import { PaneHeader } from "@/components/panel"
 import { GitHubAccountControl } from "@/components/git/github-account"
@@ -181,7 +182,8 @@ export function FileManagerStrip(props: StripProps) {
           end, because starring is a fact about this path. */}
       <div
         className={cn(
-          "flex h-(--control-compact) min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg border border-border bg-control px-0.5 shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong",
+          fieldSurface,
+          "flex h-(--control-compact) min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg px-0.5 focus-ring-within transition-[background-color,border-color] duration-fast",
           !compact && "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
         )}
       >

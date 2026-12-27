@@ -69,8 +69,8 @@ export function Meter({
    */
   color?: string
   /**
-   * `thin` for a bar under a figure in a tile; `default` inside a table row;
-   * `cell` a 32px bar beside a figure in a table cell (the process table's).
+   * `thin` for a compact bar under a figure, `default` inside a table row,
+   * `cell` for a 32px bar beside a figure in a table cell.
    */
   size?: "thin" | "default" | "cell"
   /**

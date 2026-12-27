@@ -26,6 +26,7 @@ import type { PollState } from "@/hooks/use-poll"
 import { Statement } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
+import { MessageMark } from "@/components/message-mark"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import type { Verb } from "@/components/verbs"
@@ -830,10 +831,11 @@ export function TableWorkbench({
         {shownRefusal && (
           <div
             role="alert"
-            className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule-danger bg-wash-danger px-2.5 py-1.5 text-hint"
+            className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-2.5 py-1.5 text-hint text-foreground"
           >
-            <span className="font-medium">Nothing was written.</span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 grow basis-48 wrap-anywhere">
+              <MessageMark tone="danger" />
+              <span className="font-medium">Nothing was written.</span>{" "}
               {shownRefusal.position !== undefined &&
                 `Change ${shownRefusal.position} of ${shownRefusal.total}: `}
               {shownRefusal.message}
@@ -843,13 +845,12 @@ export function TableWorkbench({
                 type="button"
                 size="xs"
                 variant="outline"
+                className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
                 onClick={() => {
                   changeSet.revertRow(shownRefusal.rowId!)
                   setRefused(null)
                   setErrors(NO_ERRORS)
-                  // What the row holds now is what refused the change;
-                  // a keyed page can be read again under the rest of the set.
-                  if (keyed) browse.refresh()
+                  if (keyed) browse.refresh() // Keys keep the other edits on their rows.
                 }}
               >
                 Take that change out
@@ -857,7 +858,7 @@ export function TableWorkbench({
             )}
             <IconAction
               label="Dismiss"
-              className="size-6"
+              className="size-6 pointer-coarse:size-10"
               onClick={() => {
                 setRefused(null)
                 setErrors(NO_ERRORS)

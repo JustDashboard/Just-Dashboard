@@ -9,6 +9,7 @@ import { CodeEditor } from "@/components/code-editor"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog } from "@/components/database/schema/change-dialog"
@@ -779,10 +780,10 @@ export function TriggerDialog({
             htmlFor={`${ids}-args`}
             hint="Passed to the function as text, one to a line. Most triggers pass none."
           >
-            <textarea
+            <Textarea
               id={`${ids}-args`}
               spellCheck={false}
-              className="min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs focus-ring"
+              className="font-mono text-xs"
               value={draft.functionArgs}
               onChange={(event) => set({ functionArgs: event.target.value })}
             />

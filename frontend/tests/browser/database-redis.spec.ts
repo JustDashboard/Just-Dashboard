@@ -2365,11 +2365,12 @@ test.describe("performance", () => {
     const redis = await mockRedis(page, { failing: /^\/stats$/ })
     await page.goto(PERFORMANCE)
     // The framework keeps an empty alert of its own, for route changes.
-    await expect(
-      page.getByRole("alert").filter({ hasText: "the server did not answer" }),
-    ).toBeVisible()
+    const failure = page.getByRole("alert").filter({ hasText: "the server did not answer" })
+    await expect(failure).toBeVisible()
     redis.heal()
     await page.getByRole("button", { name: "Try again" }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(page.getByText("Connected, newest reading: 3 connected")).toBeAttached()
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   })
 })

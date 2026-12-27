@@ -25,8 +25,8 @@ page about one thing opens on (D1).
   is the arrival animation; `register` is `"reading"` or `"flow"` (§16).
 - **`PageContext`** renders the page's `h1` (screen-reader only; the rail names the page visually),
   names the browser tab, and draws the back line when there is something on it.
-- **`IdentityHeader`** is the line a page about one thing opens on: a tile (`mark`, a product-logo
-  id, or `logo`, a picture of its own), the name, its state, the facts under the name, and the verbs
+- **`IdentityHeader`** is the line a page about one thing opens on: a product logo,
+  a picture or a section symbol, then the name and state. Facts sit below the name and actions
   at the far end.
 
 ## The header placement rule
@@ -124,7 +124,7 @@ dropped (0.9.1).
 
 | Prop | Use |
 | --- | --- |
-| `mark`, `fallback` | a product-logo id, and the glyph a thing with no product keeps. The glyph draws at a logo's size on the tile (20px on a 40px tile, 24px on 48px) |
+| `mark`, `fallback` | The product ID and a symbol for use when there is no logo or the file fails to load. The default is a server. Metrics specifies the processor. Other sections supply their own symbol. Product artwork keeps its tile. A symbol uses 28px of a 40px space (32px of 48px in the larger layout), with no visible frame. The phone scales the compact mark and its space together. |
 | `logo` | a picture of its own (an account's avatar, a project's mark) in place of the tile |
 | `title` | the name, at the identity rung: `text-base` 16/24, weight 600 |
 | `state` | the `Status` beside the name. With `state`, `command` or `menu` the line takes the project layout |

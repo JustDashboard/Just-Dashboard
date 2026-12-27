@@ -10,7 +10,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
 import { FilterChoices } from "@/components/filter-choices"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -22,6 +22,7 @@ import { Workspace } from "@/components/workspace/workspace"
 
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { get } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import type { DockerNetwork, DockerNetworkingInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -78,8 +79,8 @@ const LENSES: { value: Exclude<Lens, "">; label: string; title: string; tone?: "
  * address pool nearly or wholly spent, which is what makes the next
  * `compose up` fail; the networks nothing is attached to, which hold a block
  * of that pool each and narrow the table to them when pressed; or that every
- * network is in use. Create network and Remove unused are the list's own
- * commands, in its toolbar. Creating takes the Engine's drivers into account
+ * network is in use. Create network and Remove unused are on the identity
+ * line. Creating takes the Engine's drivers into account
  * and a shared address plan's reservation by link; removing a network, one or
  * all the unused, first reads what it would disturb, as attaching and
  * detaching a container do, and where the container listing failed no network
@@ -154,10 +155,8 @@ export function Networks() {
   const rates = useMemo(() => {
     const out = new Map<string, NetworkRate>()
     for (const network of networks) {
-      const points = network.bridge ? traffic.series[network.bridge] : undefined
-      const last = points?.at(-1)
-      if (!points || !last) continue
-      out.set(network.id, { network, rx: last.rx, tx: last.tx, points: points.slice(-60) })
+      const last = network.bridge ? traffic.series[network.bridge]?.at(-1) : undefined
+      if (last) out.set(network.id, { rx: last.rx, tx: last.tx })
     }
     return out
   }, [networks, traffic.series])
@@ -247,16 +246,7 @@ export function Networks() {
   // A failed container listing leaves members unread, which is not none.
   const unread = networks.filter((n) => !membersKnown(n))
   const version = info.data?.ServerVersion
-  const toolbar = (
-    <NetworkToolbar
-      total={list.data ? networks.length : undefined}
-      query={query}
-      onQuery={setQuery}
-      counts={counts}
-      shelf={shelf}
-      onShelf={setShelf}
-    />
-  )
+  const waiting = list.loading && !list.data
 
   return (
     <Workspace
@@ -391,27 +381,29 @@ export function Networks() {
           }
         />
 
-        {list.loading && !list.data ? (
-          // Keep the table's own frame and toolbar while Docker counts the networks.
-          <Panel framed inert aria-busy>
-            {toolbar}
-            <PanelBody flush>
-              <NetworkRows loading />
-            </PanelBody>
-          </Panel>
-        ) : list.error && !list.data ? (
+        {list.error && !list.data ? (
           <ErrorState error={list.error} />
         ) : (
-          <>
-            {/* Framed, because it is a table: the grid owns a scroll region and
-            the edge is what says so (§2). Everything above it stays plain. */}
-            <Panel
-              // Framed: a table: the frame is the edge of its scroll (§2).
-              framed
-            >
-              {toolbar}
+          <section
+            aria-label="Every network"
+            className="min-w-0 space-y-4"
+            inert={waiting}
+            aria-busy={waiting || undefined}
+          >
+            <NetworkToolbar
+              total={list.data?.length}
+              query={query}
+              onQuery={setQuery}
+              counts={counts}
+              shelf={shelf}
+              onShelf={setShelf}
+            />
+            {/* The frame marks the table's scroll area. The controls stay on the page. */}
+            <Panel framed>
               <PanelBody flush>
-                {networks.length === 0 ? (
+                {waiting ? (
+                  <NetworkRows loading />
+                ) : networks.length === 0 ? (
                   <EmptyState
                     icon={NetworkDevice}
                     title="No networks"
@@ -448,25 +440,31 @@ export function Networks() {
                   />
                 )}
               </PanelBody>
-              <PanelFooter className="text-hint text-muted-foreground">
-                {(query.trim() || shelf) && (
-                  <>
-                    <span className="numeric">
-                      {visibleNetworks.length} of {networks.length} shown
-                    </span>
-                    <span className="text-faint">·</span>
-                  </>
-                )}
-                <span>in use first, then unused, then Docker&apos;s own</span>
-                {traffic.now > 0 && (
-                  <>
-                    <span className="text-faint">·</span>
-                    <span>traffic is each bridge&apos;s, every two seconds</span>
-                  </>
-                )}
-              </PanelFooter>
+              {list.data && (
+                <PanelFooter className="text-hint text-muted-foreground">
+                  {(query.trim() || shelf) && (
+                    <>
+                      <span className="numeric">
+                        {visibleNetworks.length} of {networks.length} shown
+                      </span>
+                      <span className="text-faint">·</span>
+                    </>
+                  )}
+                  <span>in use first, then unused, then Docker&apos;s own</span>
+                  {traffic.now > 0 && (
+                    <>
+                      <span className="text-faint">·</span>
+                      <span>traffic is each bridge&apos;s, every two seconds</span>
+                    </>
+                  )}
+                </PanelFooter>
+              )}
             </Panel>
+          </section>
+        )}
 
+        {list.data && (
+          <>
             <Panel
               // Framed: a table: the frame is the edge of its scroll (§2).
               framed
@@ -596,68 +594,56 @@ function NetworkToolbar({
   shelf: Shelf
   onShelf: (next: Shelf) => void
 }) {
+  const phone = useBelow("sm")
   return (
-    <PanelToolbar>
-      <ListToolbar
-        search={
-          <SearchInput
-            value={query}
-            onChange={(event) => onQuery(event.target.value)}
-            aria-label="Find networks and containers"
-            placeholder="Network, subnet, container, IP"
-            containerClassName="sm:w-72"
+    <ListToolbar
+      search={
+        <SearchInput
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          aria-label="Find networks and containers"
+          placeholder="Network, subnet, container, IP"
+        />
+      }
+      actions={
+        shelf &&
+        !phone && (
+          <FilterChip selected aria-label="Show every network" onClick={() => onShelf("")}>
+            {shelfLabel(shelf)}
+            <Cross aria-hidden className="size-3" />
+          </FilterChip>
+        )
+      }
+      chips={
+        <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
+          <FilterChoices<Shelf>
+            all={{ value: "", label: "All networks", count: total }}
+            options={[
+              ...OWNER_KINDS.map(({ kind, label, title }) => ({ value: kind, label, title })),
+              {
+                value: "unused" as const,
+                label: "Unused",
+                title: "Nothing attached: each holds a block of the address pool",
+                mark: <StatusDot tone="warning" />,
+                warning: true,
+              },
+            ]
+              .filter(({ value }) => total === undefined || counts[value] > 0 || shelf === value)
+              .map((filter) => ({
+                ...filter,
+                count: total === undefined ? undefined : (counts[filter.value] ?? 0),
+              }))}
+            value={shelf}
+            onChange={onShelf}
           />
-        }
-        actions={
-          shelf && (
-            <FilterChip
-              selected
-              className="max-sm:hidden"
-              aria-label="Show every network"
-              onClick={() => onShelf("")}
-            >
-              {shelfLabel(shelf)}
-              <Cross aria-hidden className="size-3" />
-            </FilterChip>
-          )
-        }
-        chips={
-          <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
-            <FilterChoices<Shelf>
-              all={{ value: "", label: "All networks", count: total }}
-              options={[
-                ...OWNER_KINDS.map(({ kind, label, title }) => ({ value: kind, label, title })),
-                {
-                  value: "unused" as const,
-                  label: "Unused",
-                  title: "Nothing attached: each holds a block of the address pool",
-                  mark: <StatusDot tone="warning" />,
-                  warning: true,
-                },
-              ]
-                .filter(({ value }) => total === undefined || counts[value] > 0 || shelf === value)
-                .map((filter) => ({
-                  ...filter,
-                  count: total === undefined ? undefined : (counts[filter.value] ?? 0),
-                }))}
-              value={shelf}
-              onChange={onShelf}
-            />
-          </ChipStrip>
-        }
-      />
-    </PanelToolbar>
+        </ChipStrip>
+      }
+    />
   )
 }
 
-/**
- * A run of chips that wraps on a phone. `ChipStrip` scrolls sideways there,
- * which on this page cut the last owner off at the edge of a panel that has
- * the height to spare: five chips are two short lines, 16px apart so the
- * 44px press boxes a finger gets meet rather than overlap. The strip's own
- * room above and below is left to it: that is where those boxes are. It
- * stays in its box (`bleed={false}`), so no press box reaches past it.
- */
+// The owner choices share one menu on a phone. The container chips wrap
+// with enough space between lines for their 44px touch targets.
 const CHIPS_WRAP = "mr-auto max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
 
 /**

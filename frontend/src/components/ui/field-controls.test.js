@@ -97,8 +97,8 @@ describe("ToggleGroup in a Field", () => {
   })
 })
 
-describe("control surfaces follow Just Hub's hairline edge", () => {
-  test("fields and selects share bg-control, border-border and shadow-edge", () => {
+describe("control surfaces", () => {
+  test("editable fields sit inset while a select keeps its button face", () => {
     const samples = [
       ["input", renderToStaticMarkup(h(Input))],
       ["textarea", renderToStaticMarkup(h(Textarea))],
@@ -108,10 +108,17 @@ describe("control surfaces follow Just Hub's hairline edge", () => {
     for (const [slot, html] of samples) {
       const classes = attr(tagOf(html, slot), "class") ?? ""
       expect(classes).toContain("rounded-lg")
-      expect(classes).toContain("border-border")
-      expect(classes).toContain("bg-control")
-      expect(classes).toContain("shadow-edge")
-      expect(classes).toContain("hover:border-border-strong")
+      if (slot === "select-trigger") {
+        expect(classes).toContain("border-border")
+        expect(classes).toContain("bg-control")
+        expect(classes).toContain("shadow-edge")
+        expect(classes).toContain("hover:border-border-strong")
+      } else {
+        expect(classes).toContain("bg-field")
+        expect(classes).toContain("border-field-edge")
+        expect(classes).toContain("hover:border-field-edge-hover")
+        expect(classes).not.toContain("shadow-edge")
+      }
       expect(classes).not.toContain("border-control-edge")
       expect(classes).not.toContain("bg-input/30")
     }

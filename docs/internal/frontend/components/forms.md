@@ -13,6 +13,7 @@ Fields, options, settings sections, the save bar, the pending strip and the dang
 (`components/settings/danger-row.tsx`); `SaveBarProvider`, `useSaveBarEntry`
 (`components/settings/save-bar.tsx`); `PendingStrip` (`components/settings/pending-strip.tsx`);
 `generatePassword`, `passwordChecks` (`lib/password.ts`); `Segments`; `ui/input-group`;
+`Input` and `fieldSurface` (`ui/input.tsx`),
 `Button`, `buttonVariants`, `hitAreaClasses` (`ui/button.tsx`).
 
 **Status: current** for the parts below. The rules and their history follow from §7 on.
@@ -26,6 +27,10 @@ and a screen reader hears its hint and its error wherever it is.
 
 ## Anatomy
 
+- `fieldSurface` gives `Input`, `Textarea`, `InputGroup` and the editable Files path the same
+  background (`--field`) and border (`--field-edge`, `--field-edge-hover` on hover) in both
+  themes. The group draws the edge and focus ring once around the field and its controls.
+  A `Select` trigger keeps the outline button face.
 - **`Field`**: the label (`text-body`, medium), an optional ⓘ (`info`) beside it, an optional
   `trailing` control at the label row's far end, the control, then the hint or the error
   (`role="alert"`). The warning glyph starts the first line. Later lines use the full field width.
@@ -128,8 +133,10 @@ clause is the ⓘ's.
 ## The phone
 
 Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s guard). `FieldRow`
-stacks below `sm`. `SecretField`'s Generate and Copy keep their glyphs and lose their words. A
-danger act's button goes full width under its sentence. The pending strip folds its items under its
+stacks below `sm`. `SecretField` keeps its whole value editable. The action labels give way
+to icons in a narrow field. Below 16rem the actions share a row under the input, within
+the same border. Each keeps a 44px touch target and its accessible name.
+A danger act's button goes full width under its sentence. The pending strip folds its items under its
 headline. Each linked change and the link to the current deployment get separate 44px
 targets. Where a field has an explanation, the label row reserves room for its full press
 box above the input. The code field keeps its height on a touch screen (`pointer-coarse:`).
@@ -438,11 +445,13 @@ icon control, and a `HoverCard` only a decorative preview: neither opens for a f
 Hovering another mark cannot replace a pinned explanation, even if the page scrolls
 under the pointer. Escape returns focus to its mark without reopening the tip.
 Tabbing away and back opens it again. A reader who has moved to another control keeps focus
-there (`tooltip-focus.spec.ts`).
+there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
+side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
+and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.
 
 An icon beside a button, a segment or a field takes `layout="control"` when its row needs to
-reserve the whole 44px touch target. Account actions, optional features and the IPAM pool header
-use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
+reserve the whole 44px touch target. Account actions, optional features, search help on Ports
+and the IPAM pool header use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
 15px on each side of its 14px glyph on touch screens. Use it where that space is already clear, as
 in a `Field` label. With an info icon, `Field` adds 8px below that label on touch screens so the
 icon clears even a compact segmented control. The icon stays above the next line of text so the
@@ -450,14 +459,11 @@ line cannot take a tap on the icon's lower edge. Terms and wrapped controls keep
 Give a short term used as a standalone label enough width for touch, as the image page does for
 **Tag**. A wrapped button supplies its own press area.
 
-**A run of filter chips is a `ChipStrip`** (`chips.tsx`). On a phone it scrolls sideways and bleeds
-to the page's gutter, so the chip cut off at the edge is the cue that there are more; wrapped, a
-strip of five broke into ragged lines with the last chip alone and pushed the list it filters a
-screen down. From `sm` it wraps as chips always have. **A chip has an edge at rest** — `--input`, the
-outline every field and outline button beside it has — and chosen, the chosen fill (`bg-chosen`) in
-place of the line. Bare text until chosen, a chip in the log pane's filter row beside bordered fields
-read as a caption: "Errors 238" was a word with a number, not a thing to press. A chip that is a legend — the request log's
-status families — may colour its count for the chosen state, so "5xx 13" says which thirteen.
+For filters in a strip use `ChipStrip` (`chips.tsx`). It scrolls sideways to the page's
+edge on a phone and wraps from `sm` by default. For a single choice that needs a menu on
+phones use [`FilterChoices`](tabs-chips-segments.md#filterchoices). A chip at rest takes an `--input` edge,
+so it reads as a control beside a search field. A chosen chip takes the chosen fill
+(`bg-chosen`). A legend chip can colour its count to identify a series.
 
 Keep 16px between wrapped rows of 28px controls on touch screens. Each press area reaches
 8px above and below its face. `PanelToolbar`, `Toolbar` and the filter row in `ListToolbar` reserve

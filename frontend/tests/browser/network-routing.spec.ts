@@ -315,6 +315,58 @@ test("on a phone the first route follows the reply path and the jump reaches ord
 test.describe("Compact routes", () => {
   test.use({ hasTouch: true })
 
+  test("table help leaves the office chip its full touch area while routes land", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await mockNetwork(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/network/routing", async (route) => {
+      await held
+      await json(route, routing)
+    })
+    await page.goto("/network/routing")
+    const table = page.getByRole("region", { name: "Routes", exact: true })
+    const header = table.locator("[data-slot=panel-header]")
+    await expect(table).toHaveAttribute("aria-busy", "true")
+    await risen(page)
+    const waiting = await box(header)
+    release()
+    await loaded(page)
+    const office = table.getByRole("button", { name: /^office/ })
+    const help = table.getByRole("button", { name: "What is not listed" })
+    await expectPressBox(help)
+    expect((await box(header)).height).toBe(waiting.height)
+    // The last chip initially peeks in under help. Tap where their edges used to meet.
+    const strip = await box(table.getByRole("group", { name: "Routing table" }))
+    const face = await box(office)
+    const right = Math.min(face.x + face.width, strip.x + strip.width)
+    await page.touchscreen.tap(Math.floor(right) - 4, Math.floor(face.y + face.height / 2) - 21)
+    await expect(office).toHaveAttribute("aria-pressed", "true")
+    await office.scrollIntoViewIfNeeded()
+    await expectPressBox(office)
+    await expect(table.locator('[data-routing-row="route"]')).toHaveCount(1)
+  })
+
+  test("table help clears the last row of chips on a touch tablet", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 900 })
+    const tables = [
+      ...routing.tables,
+      ...Array.from({ length: 10 }, (_, i) => ({ id: 110 + i, name: `uplink-${i}`, routes: [] })),
+    ]
+    await mockNetwork(page, [], { overrides: { "/network/routing": { ...routing, tables } } })
+    await page.goto("/network/routing")
+    await loaded(page)
+    const table = page.getByRole("region", { name: "Routes", exact: true })
+    const strip = table.getByRole("group", { name: "Routing table" })
+    const help = table.getByRole("button", { name: "What is not listed" })
+    await help.scrollIntoViewIfNeeded()
+    await expectPressBox(help)
+    const last = await box(strip.getByRole("button").last())
+    expect((await box(help)).y).toBeGreaterThanOrEqual(last.y + last.height / 2 + 22)
+  })
+
   test("answer help stays below Target without moving the next row", async ({ page }) => {
     await mockNetwork(page)
     await answerLookups(page)

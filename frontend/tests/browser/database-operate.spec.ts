@@ -2840,6 +2840,31 @@ test.describe("touch database controls", () => {
     })
   }
 
+  test("the bottom of Environment keeps its label", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 1024 })
+    await mockOperate(page, { rows: { 1: { environment: "eu-west qa" } } })
+    await visit(page, "/databases/1/settings")
+    const field = page.getByRole("textbox", { name: /Environment/ })
+    const choices = page.getByRole("group", { name: "The usual four" })
+    const staging = choices.getByRole("button", { name: "staging" })
+    await choices.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBoxes(choices.getByRole("button"))
+
+    // Press the field directly above the suggestion that used to replace the label.
+    const input = (await field.boundingBox())!
+    const chip = (await staging.boundingBox())!
+    const x = Math.floor(chip.x + chip.width / 2)
+    await page.touchscreen.tap(x, Math.floor(input.y + input.height) - 1)
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue("eu-west qa")
+
+    await page.setViewportSize({ width: 320, height: 720 })
+    await choices.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBoxes(choices.getByRole("button"))
+    await staging.tap()
+    await expect(field).toHaveValue("staging")
+  })
+
   test("a privilege press stays on its database at the bottom edge", async ({ page }) => {
     const server = await mockOperate(page)
     await visit(page, "/databases/1/access/app")

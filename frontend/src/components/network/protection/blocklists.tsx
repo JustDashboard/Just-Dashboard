@@ -4,6 +4,7 @@ import { useState } from "react"
 import { del, post, put } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
+import { blocklistProduct } from "@/lib/network/drift"
 import { notify } from "@/lib/toast"
 import type {
   BlocklistPreview,
@@ -18,7 +19,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
-import { ProductLogo } from "@/components/product-logo"
+import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -52,8 +53,14 @@ import {
 
 type Kind = ProtectionBlocklist["kind"]
 
-/** A list's mark: the first country's flag on the tile a product takes, else a glyph for its kind. */
-function ListMark({ list }: { list: Pick<ProtectionBlocklist, "kind" | "countries"> }) {
+/** A feed can be renamed. Only a matching preset identifies its publisher. */
+function ListMark({
+  list,
+  presets,
+}: {
+  list: ProtectionBlocklist
+  presets: ProtectionView["presets"]
+}) {
   if (list.kind === "country" && list.countries[0]) {
     return (
       <span
@@ -64,7 +71,14 @@ function ListMark({ list }: { list: Pick<ProtectionBlocklist, "kind" | "countrie
       </span>
     )
   }
-  return <ProductLogo size="sm" fallback={list.kind === "feed" ? Globe : ListUnordered} />
+  const preset = list.kind === "feed" && presets.find((p) => p.url === list.url)
+  return (
+    <ProductLogo
+      id={preset ? blocklistProduct(preset.name) : undefined}
+      size="sm"
+      fallback={list.kind === "feed" ? Globe : ListUnordered}
+    />
+  )
 }
 
 /** The confirmation that removes a list, asked from its row's menu and from its editor. */
@@ -204,7 +218,7 @@ export function BlocklistList({
               key={list.id}
               index={index}
               busy={refreshing === list.id}
-              leading={<ListMark list={list} />}
+              leading={<ListMark list={list} presets={presets} />}
               title={
                 <span className={list.enabled ? undefined : "text-muted-foreground"}>
                   {list.name}
@@ -506,16 +520,24 @@ export function BlocklistModal({
             {kind === "feed" && (
               <>
                 <ChoiceGrid className="sm:grid-cols-3">
-                  {presets.map((p) => (
-                    <ChoiceCard
-                      key={p.id}
-                      selected={preset === p.id}
-                      onClick={() => setPreset(p.id)}
-                    >
-                      <ChoiceCardTitle>{p.name}</ChoiceCardTitle>
-                      <ChoiceCardHint className="line-clamp-3">{p.description}</ChoiceCardHint>
-                    </ChoiceCard>
-                  ))}
+                  {presets.map((p) => {
+                    const product = blocklistProduct(p.name)
+                    return (
+                      <ChoiceCard
+                        key={p.id}
+                        selected={preset === p.id}
+                        onClick={() => setPreset(p.id)}
+                      >
+                        <ChoiceCardTitle>
+                          {product && (
+                            <ProductGlyph id={product} className="mr-1.5 inline align-[-2px]" />
+                          )}
+                          {p.name}
+                        </ChoiceCardTitle>
+                        <ChoiceCardHint className="line-clamp-3">{p.description}</ChoiceCardHint>
+                      </ChoiceCard>
+                    )
+                  })}
                   <ChoiceCard selected={preset === ""} onClick={() => setPreset("")}>
                     <ChoiceCardTitle>Another feed</ChoiceCardTitle>
                     <ChoiceCardHint>Any address that serves one network per line.</ChoiceCardHint>

@@ -9,14 +9,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export type RailNoticeTone = "brand" | "success" | "warning" | "danger"
 
-/** Reserve tinted surfaces for notices that need attention. */
-const CARD: Record<RailNoticeTone, string> = {
-  brand: "border-sidebar-border bg-card",
-  success: "border-sidebar-border bg-card",
-  warning: "border-rule-warning bg-wash-warning",
-  danger: "border-rule-danger bg-wash-danger",
-}
-
 /** The collapsed rail's tile. */
 const TILE: Record<RailNoticeTone, string> = {
   brand: "bg-plot-brand text-brand hover:bg-plot-brand-hover",
@@ -36,7 +28,7 @@ const INK: Record<RailNoticeTone, string> = {
 /**
  * A notice in the rail, above the account card: the dashboard's own update,
  * what a linked hub has to say. Drawn as Just Hub's own rail notices are
- * (Spoke's `BannerCard`): a compact card in the notice's tone, a 16px glyph in
+ * (Spoke's `BannerCard`): a compact neutral card, a 16px glyph in
  * the tone's ink at the start of its first line and the dismiss at that line's end.
  *
  * `head` is the first line, which shares its row with the dismiss; `children`
@@ -73,9 +65,9 @@ export function RailNotice({
   glyph: React.ReactNode
   /** The open card's 16px glyph, drawn in the tone's ink. Defaults to `glyph`. */
   mark?: React.ReactNode
-  /** The open card's first line. */
-  head?: React.ReactNode
-  /** For a notice that can be put away: a 24px target at the first line's end. */
+  /** Place the mark in the first line so wrapped text gets the whole width. */
+  head?: (mark: React.ReactNode) => React.ReactNode
+  /** For a notice that can be put away. */
   onDismiss?: () => void
   dismissLabel?: string
   /** The open card's landmark name: "Dashboard update". */
@@ -112,39 +104,35 @@ export function RailNotice({
   return (
     <section
       aria-label={section}
+      data-tone={tone}
       data-slot={slot}
       className={cn(
-        "relative isolate min-w-0 animate-rise overflow-hidden rounded-lg border",
-        CARD[tone],
+        "relative isolate min-w-0 animate-rise overflow-hidden rounded-lg border border-sidebar-border bg-card",
         className,
       )}
     >
       {beam && <BorderBeam size={72} duration={4} />}
-      <div
-        key={contentKey}
-        className="grid min-w-0 grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-2.5 gap-y-2 py-2.5 pr-2 pl-3"
-      >
-        {/* As tall as the head's first line, so the glyph sits on it whatever its size. */}
-        <span
-          aria-hidden
-          className={cn("flex h-4 items-center [&_svg]:size-4 [&_svg]:shrink-0", INK[tone])}
-        >
-          {mark ?? glyph}
-        </span>
-        <div className="min-w-0 self-center">{head}</div>
-        {onDismiss ? (
-          <IconAction
-            label={dismissLabel}
-            size="icon-xs"
-            onClick={onDismiss}
-            className="-my-1 text-muted-foreground pointer-coarse:size-11"
-          >
-            <Cross />
-          </IconAction>
-        ) : (
-          <span className="pr-1" />
-        )}
-        {children && <div className="col-span-full min-w-0 space-y-2 pr-1">{children}</div>}
+      <div key={contentKey} className="min-w-0 space-y-2 py-2.5 pr-2 pl-3 wrap-anywhere">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 basis-28">
+            {head?.(
+              <span aria-hidden className={cn("message-mark [&_svg]:size-4", INK[tone])}>
+                {mark ?? glyph}
+              </span>,
+            )}
+          </div>
+          {onDismiss && (
+            <IconAction
+              label={dismissLabel}
+              size="icon-xs"
+              onClick={onDismiss}
+              className="-my-1 ml-auto text-muted-foreground pointer-coarse:size-11"
+            >
+              <Cross />
+            </IconAction>
+          )}
+        </div>
+        {children && <div className="min-w-0 space-y-2 pr-1">{children}</div>}
       </div>
     </section>
   )

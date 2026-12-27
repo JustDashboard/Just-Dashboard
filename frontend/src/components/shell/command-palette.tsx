@@ -166,7 +166,7 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
           if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true })
         }}
         label="Command palette"
-        description="Search dashboard pages and resources. Use arrows to choose, Enter to open and Escape to close."
+        description="Search dashboard pages and resources. Use arrows to choose and Enter to open. Escape clears the search, or closes the palette when empty."
       >
         {open && (
           <Palette

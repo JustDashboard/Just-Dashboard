@@ -2,8 +2,8 @@ import type { Page, Route } from "@playwright/test"
 
 /**
  * A working Docker host, as the overview reads it: three compose projects and
- * two containers started by hand, live readings for everything running, an
- * hour of each one's shape, the daemon's recent events and its facts.
+ * two containers started by hand, live readings for everything running,
+ * the daemon's recent events and its facts.
  *
  * Two things are wrong on it, on purpose, because they are what the page
  * exists to say first: the shop's worker was killed for memory twelve minutes
@@ -189,21 +189,6 @@ export function dockerStats(jitter = 0, readings: Record<string, [number, number
     }
   })
 }
-
-/** An hour of shape: a slow wave around each container's reading, with a spike in the API's. */
-const SPARKLINES = Object.entries(READINGS).map(([name, [cpu, memory]], index) => {
-  const cpuLine = Array.from({ length: 40 }, (_, i) => {
-    const wave = cpu * (1 + Math.sin(i / 4 + index) * 0.35)
-    return name === "shop-api" && i > 26 && i < 31 ? cpu * 2.4 : Math.max(wave, 0.1)
-  })
-  return {
-    name,
-    cpu: cpuLine,
-    mem: Array.from({ length: 40 }, (_, i) => memory * (0.92 + (i / 40) * 0.08)),
-    cpuPeak: Math.max(...cpuLine),
-    memPeak: memory,
-  }
-})
 
 function service(name: string, stack: string, image: string) {
   const c = byName(`${stack}-${name}`)
@@ -630,8 +615,6 @@ export async function mockDockerHost(page: Page, host: DockerHost = {}): Promise
         return json(route, { ...DOCKER_INFO, ...host.info })
       case "/docker/containers/":
         return json(route, containers)
-      case "/docker/containers/stats/history":
-        return json(route, SPARKLINES)
       case "/docker/health":
         return json(route, host.diagnosis ?? DOCKER_DIAGNOSIS)
       case "/docker/stacks/":

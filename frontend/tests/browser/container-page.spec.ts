@@ -53,6 +53,8 @@ test("a container opens on its identity, its live readings and the project it ru
   await expect(readings.getByText("of 2.0 GB")).toBeVisible()
   await expect(readings.getByText("of 2 cores")).toBeVisible()
   await expect(readings.getByText(/^in .*\/s · out .*\/s$/)).toBeVisible()
+  await expect(readings.getByRole("meter", { name: "CPU quota used" })).toBeVisible()
+  await expect(readings.getByRole("meter", { name: "Memory limit used" })).toBeVisible()
 
   // Its project, as a live table with this container marked and not a link.
   const company = page.getByRole("region", { name: "Containers beside it" })

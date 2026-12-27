@@ -520,7 +520,7 @@ export default function Palette(props: PaletteProps) {
       vimBindings={false}
       value={active?.id ?? ""}
       onValueChange={(id) => setSelected({ query, id })}
-      className="min-h-0 **:data-[slot=command-input-wrapper]:h-14 **:data-[slot=command-input-wrapper]:min-w-0 **:data-[slot=command-input-wrapper]:flex-1 **:data-[slot=command-input-wrapper]:gap-3 **:data-[slot=command-input-wrapper]:border-0 **:data-[slot=command-input-wrapper]:px-4 pointer-coarse:scroll-pt-14 pointer-coarse:overflow-y-auto [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-brand [&_[data-slot=command-input-wrapper]>svg]:opacity-100"
+      className="@container/palette min-h-0 **:data-[slot=command-input-wrapper]:h-14 **:data-[slot=command-input-wrapper]:min-w-0 **:data-[slot=command-input-wrapper]:flex-1 **:data-[slot=command-input-wrapper]:gap-3 **:data-[slot=command-input-wrapper]:border-0 **:data-[slot=command-input-wrapper]:px-4 @max-3xs/palette:**:data-[slot=command-input-wrapper]:px-1 pointer-coarse:scroll-pt-14 pointer-coarse:overflow-y-auto [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-brand [&_[data-slot=command-input-wrapper]>svg]:opacity-100 @max-3xs/palette:[&_[data-slot=command-input-wrapper]>svg]:hidden"
       onKeyDown={(event) => {
         if (event.key === "Escape" && query) {
           event.preventDefault()

@@ -166,14 +166,11 @@ function tally(lines: LogLine[], key: string): { values: Tally[]; missing: numbe
  * because the popover, closing, hands the focus back to Fields, and one at
  * the far end of the row scrolled the narrowing away as it came into view.
  *
- * Handed the lens's readings (a page whose section draws no tiles), the row
- * carries them too: a view whose question a reading asks shows the
- * reading's figure over its window instead of a count of the screen, and a
- * reading no view asks is a chip of its own — one chip per question, never
- * two with two different counts. Where the page draws the readings as tiles
- * above the pane (`answered`), a view a tile answers carries no count at all:
- * the tile says it over its window, and a count of the screen under it was
- * a second figure for one question.
+ * Show each count once. When the row owns the readings, use the lens's
+ * window for a matching quick view and give any other reading its own
+ * chip. When the page shows the readings elsewhere (`answered`), omit
+ * the corresponding chip counts. Counting the visible lines as well
+ * would give two answers over different windows.
  *
  * It is the pane's one filter row. The level chips used to sit a row lower,
  * on the strip above the lines with the chart between the two, so the
@@ -209,7 +206,7 @@ export function LensBar({
   facets?: Record<string, LogFacet>
   /** The lens's readings, drawn as the chips' figures. */
   readings?: LensReadingsState
-  /** The readings the page draws as tiles: the views they answer take no count. */
+  /** Readings shown elsewhere on the page. Matching chips omit their counts. */
   answered?: LensReadingsState
   /** How many lines of each level the reading on screen holds. */
   levelCounts: Record<string, number>

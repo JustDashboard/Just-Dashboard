@@ -69,8 +69,7 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * banner), and it is not listed again under recent deployments. Under it,
  * Production: a window onto the live site beside the way a request reaches
  * it, and under both the four live readings — requests, the share failing,
- * processor and memory — each a line in words with its last hour at the end,
- * and each a way to the page that has the rest.
+ * processor and memory. Each reading links to the page with the details.
  *
  * Every block under them opens the way the wiring's nodes do: a real mark, one
  * sentence and its detail, then the one coloured picture that block has — the
@@ -653,6 +652,7 @@ function runtimeProduct(
       buildMethodProduct(build?.method ?? deployment.buildMethod, {
         recipe: build?.recipe ?? deployment.recipe,
         packageManager: build?.packageManager,
+        railpackProvider: build?.railpackProvider,
       }) ?? product
     )
   }

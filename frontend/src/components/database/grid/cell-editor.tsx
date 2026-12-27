@@ -619,7 +619,7 @@ function ListEditor({
         align="start"
         sideOffset={2}
         hideWhenDetached
-        className="w-auto min-w-(--radix-popover-trigger-width) p-1"
+        className="w-auto p-1 [--menu-min:var(--radix-popover-trigger-width)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           listRef.current?.focus({ preventScroll: true })

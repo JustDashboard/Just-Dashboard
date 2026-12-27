@@ -66,6 +66,10 @@ const TABLES = {
   rules: { title: "Policy rules", minimum: BREAKPOINTS.sm },
 }
 
+// On a line of its own, the help button reaches 15px into the gap and
+// the table chips reach 8px. Keep the same gap while the routes load.
+const ROUTES_HEADER_GAP = "pointer-coarse:gap-y-6"
+
 function useTableLayout(kind: keyof typeof TABLES) {
   const [body, width] = useColumnWidth()
   const { title, minimum } = TABLES[kind]
@@ -171,6 +175,7 @@ export function RoutesTable({
     <Panel framed aria-label={title} data-routing="routes">
       <PanelHeader
         title={title}
+        className={ROUTES_HEADER_GAP}
         count={target && `${covering.length} of ${all.length} cover ${target.text}`}
         actions={
           hiddenLocal > 0 && (
@@ -726,7 +731,7 @@ export function TableWaiting({ kind, rows }: { kind: keyof typeof TABLES; rows: 
   const { body, title, wide } = useTableLayout(kind)
   return (
     <Panel framed aria-label={title} aria-busy>
-      <PanelHeader title={title}>
+      <PanelHeader title={title} className={kind === "routes" ? ROUTES_HEADER_GAP : undefined}>
         {/* The line's own height: the chips or the verb that will stand on it. */}
         <span aria-hidden className={cn("h-7", kind === "routes" && "max-sm:basis-full")} />
       </PanelHeader>

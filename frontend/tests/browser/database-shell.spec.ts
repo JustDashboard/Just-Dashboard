@@ -658,19 +658,19 @@ for (const [width, height] of [
   })
 }
 
-test("a workbench heads itself and uses the whole sheet without a second header", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1920, height: 900 })
-  await mockDatabases(page)
-  for (const path of [
-    "/databases/1/data",
-    "/databases/1/query",
-    "/databases/1/schema",
-    "/databases/1/diagram",
-    "/databases/4/data",
-    "/databases/5/query",
-  ]) {
+for (const path of [
+  "/databases/1/data",
+  "/databases/1/query",
+  "/databases/1/schema",
+  "/databases/1/diagram",
+  "/databases/4/data",
+  "/databases/5/query",
+]) {
+  test(`a workbench heads itself and uses the whole sheet without a second header at ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 900 })
+    await mockDatabases(page)
     await page.goto(path)
     await expect(strip(page), path).toHaveCount(1)
     await expect(strip(page)).toHaveAttribute("data-head", "workbench")
@@ -680,9 +680,14 @@ test("a workbench heads itself and uses the whole sheet without a second header"
       .evaluate((el) => el.clientWidth)
     expect(available, path).toBeGreaterThan(1440)
     await expect(page.locator("[data-slot=page]").first()).toHaveCSS("width", `${available}px`)
-  }
-  // Where the engine has no such page, the statement that it has none is a
-  // reading page, and stands under the header like any other.
+  })
+}
+
+test("an engine without the requested workbench explains it under its usual header", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await mockDatabases(page)
   await page.goto("/databases/4/schema")
   await expect(page.getByText("Redis has no schema")).toBeVisible()
   await expect(header(page)).toHaveCount(1)

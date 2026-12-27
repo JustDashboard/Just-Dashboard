@@ -2,8 +2,9 @@
  * Container and volume lists open the resource by name and filter by owner.
  * Give each line 24px under a mouse and 44px under a finger. Borrow from
  * the row's padding at either end so the desktop list keeps its density.
- * Below xl the name and owner join the row grid. Only the name shares a
- * line with the mark and menu. The owner can use the entire line below.
+ * Below xl the name and owner join the row grid. Lists with an owned-list
+ * container give each its own line when enlarged text leaves too little
+ * space between the mark and the menu.
  */
 export function OwnedRowIdentity({
   name,
@@ -14,8 +15,10 @@ export function OwnedRowIdentity({
 }) {
   return (
     <div className="-my-1 flex min-w-0 flex-1 flex-col max-xl:contents pointer-coarse:-my-2">
-      <div className="flex h-6 min-w-0 items-center pointer-coarse:h-11">{name}</div>
-      <div className="@container col-span-full row-start-2 flex h-6 min-w-0 items-center gap-1.5 text-hint text-muted-foreground pointer-coarse:h-11">
+      <div className="flex h-6 min-w-0 items-center @max-3xs/owned-list:col-span-full @max-3xs/owned-list:row-start-2 @max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 pointer-coarse:h-11">
+        {name}
+      </div>
+      <div className="@container col-span-full row-start-2 flex h-6 min-w-0 items-center gap-1.5 text-hint text-muted-foreground @max-3xs/owned-list:row-start-3 @max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 @max-3xs/owned-list:flex-wrap @max-3xs/owned-list:gap-y-0.5 pointer-coarse:h-11">
         {children}
       </div>
     </div>

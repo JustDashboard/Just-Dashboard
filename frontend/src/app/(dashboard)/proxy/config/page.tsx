@@ -388,6 +388,7 @@ function ConfigIdentity({
     <IdentityHeader
       className="border-b-0 pb-0"
       mark="nginx"
+      fallback={FileText}
       title={<span className="font-mono">{tree?.root ?? root ?? "nginx configuration"}</span>}
       facts={
         error ? (

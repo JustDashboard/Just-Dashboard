@@ -3,8 +3,6 @@
 import { bytes, rate } from "@/lib/format"
 import { flowBytes } from "@/lib/network/flows"
 import { cn } from "@/lib/utils"
-import { Sparkline } from "@/components/sparkline"
-import type { NetworkLivePoint } from "@/lib/types"
 
 /**
  * Received, in every picture and figure of it: the network chart's cyan.
@@ -55,17 +53,14 @@ function said(value: Figure, unit: "rate" | "bytes" | "flow"): string {
  * in its direction's colour.
  *
  * `inline` is the pair on one line, as a row's trailing figure; `stacked` puts
- * them one over the other, right-aligned, as a device list's column, with the
- * last two minutes drawn beside them when `trend` holds them (from `sm`: on a
- * phone the row has no room for a picture). `plain` drops the colour, for a
- * pair inside a sentence or a fact whose other figures are not coloured.
+ * them one over the other, right-aligned, as a device list's column.
+ * `plain` drops the colour inside a sentence or a list of neutral facts.
  */
 export function InOut({
   rx,
   tx,
   unit,
   layout = "inline",
-  trend,
   plain,
   className,
 }: {
@@ -73,8 +68,6 @@ export function InOut({
   tx: Figure
   unit: "rate" | "bytes" | "flow"
   layout?: "inline" | "stacked"
-  /** The live points behind a stacked pair; the last sixty are drawn. */
-  trend?: NetworkLivePoint[]
   plain?: boolean
   className?: string
 }) {
@@ -87,33 +80,15 @@ export function InOut({
       </span>
     )
   }
-  const tail = (trend ?? []).slice(-60)
   return (
-    <span className={cn("flex items-center gap-3", className)}>
-      {tail.length > 1 && (
-        <span className="relative hidden h-6 w-20 sm:block">
-          <Sparkline
-            values={tail.map((p) => p.rx)}
-            color={RX}
-            width={80}
-            height={24}
-            className="absolute inset-0 h-6 w-20"
-            label="Received over the last two minutes"
-          />
-          <Sparkline
-            values={tail.map((p) => p.tx)}
-            color={TX}
-            width={80}
-            height={24}
-            className="absolute inset-0 h-6 w-20 opacity-80"
-            label="Sent over the last two minutes"
-          />
-        </span>
+    <span
+      className={cn(
+        "numeric grid min-w-[5.5rem] text-right font-mono text-micro leading-tight",
+        className,
       )}
-      <span className="numeric grid min-w-[5.5rem] text-right font-mono text-micro leading-tight">
-        {down}
-        {up}
-      </span>
+    >
+      {down}
+      {up}
     </span>
   )
 }

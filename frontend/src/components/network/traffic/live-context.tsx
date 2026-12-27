@@ -3,7 +3,6 @@
 import { PanelHeader } from "@/components/panel"
 import { ArrowUpDown, Monitoring, Stopwatch } from "@/components/icons"
 import { WireMark } from "@/components/wire/wire"
-import { TileTrend } from "@/components/sparkline"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { LiveTraffic } from "@/components/network/use-live-traffic"
@@ -41,13 +40,6 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           }
           name={uplink ? <>Packets on {uplink}</> : "Packets"}
           hint={waiting ? undefined : packets.hint}
-          trend={
-            <TileTrend
-              values={(points ?? []).slice(-150).map((p) => (p.rxp ?? 0) + (p.txp ?? 0))}
-              color="var(--chart-1)"
-              label="Uplink packets a second over the last five minutes"
-            />
-          }
         >
           {waiting ? (
             <TextShimmer>Reading the uplink…</TextShimmer>
@@ -69,15 +61,6 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           }
           name="TCP health"
           hint={waiting ? undefined : tcp.hint}
-          trend={
-            <TileTrend
-              values={live.tcp
-                .slice(-150)
-                .map((p) => (p.outSegs > 0 ? (p.retrans / p.outSegs) * 100 : 0))}
-              color="var(--chart-3)"
-              label="Share of TCP segments sent again over the last five minutes"
-            />
-          }
         >
           {waiting ? (
             <TextShimmer>Reading TCP&rsquo;s counters…</TextShimmer>

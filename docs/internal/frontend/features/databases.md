@@ -21,7 +21,9 @@ and offers Retry if the summary has a different ID or driver.
 Every page under `/databases/[id]` opens on the database's header, as a project's pages open on the
 project's (`shell/database-header.tsx`, drawn by `shell/database-shell.tsx`): the engine's mark, the
 name as the switcher, whether it answers, one line of facts, *Open data* as its one command, Connect
-and the verb menu. On a phone the commands share the name's row. From `sm` up they sit
+and the verb menu. The query rail and empty account and query results use the current
+engine's mark. The restore picker uses the same logo inline so a long destination can wrap.
+On a phone the header commands share the name's row. From `sm` up they sit
 below the facts when the header has less than 42rem of space and at the end of the header
 otherwise. At a 768px window the sidebar is in a drawer, leaving room for the commands at
 the end (`database-shell.spec.ts`). The reading header and the page beneath it share a 1640px
@@ -72,7 +74,9 @@ The map (`/databases/map`) is the server map's canvas with one diagram for each 
 — what reads it, the database, the container it runs in, the volume that keeps it and the backups
 that take it — its rail by engine, its arrangement kept per account under its own name,
 `?database=<id>` opening on one ([server map](../../server-map.md#the-databases-map);
-`lib/database-systems.ts`, unit-tested). Both maps use the same phone bar. Opening the list or
+`lib/database-systems.ts`, unit-tested). At an editable width, select a database in the rail to
+reach its frame actions in the inspector's **⋯** menu. Both maps use the same phone bar.
+Opening the list or
 Inspector adds one history entry (`?pane=list` or `?pane=inspector`). Switching between them
 replaces it. Back or *Map* returns to the same selection, position and zoom. On a direct link
 to a pane, *Map* closes it in place (`map/pane-navigation.ts`, `tests/browser/map-panes.spec.ts`).
@@ -108,8 +112,8 @@ used on `/deploy/new?source=database`, shows that access defaults to this server
 Home shows what the database runs as and where it is reachable from. Its Backups line gives
 the dump count and total size, the newest dump's age and size, and *Back up now*. The directory
 and tool are on Backups. *Read by* lists each deployment, container or machine linked or seen
-connected, worst link first (`home/readers.tsx`). Activity shows each reading with the chosen
-window's trend, followed by the live server log. Performance keeps the full charts even for a
+connected, worst link first (`home/readers.tsx`). Activity shows the latest figures, followed by
+the live server log. Each reading opens Performance, which keeps the full charts even for a
 stopped server. It opens on who is connected
 right now (`ops/performance-now.tsx`: the four things a session can be doing, each counted and a
 way to the sessions in it, over each client as its program's logo) over the
@@ -125,10 +129,10 @@ kept only in a file — with the statement that changes it to copy, and for an a
 on* that sets the same parameters through `PUT /databases/{id}/settings` (Postgres's reload
 included) and reads the log again; a Postgres role that is not a superuser is told so rather than
 offered a change it would be refused. Performance's Statement history view
-(`ops/performance-history.tsx`) lists what each statement cost over the Overview's window, each with
-its time drawn across it and ordered by the column pressed, and opens that statement's page on its
-History: its time, calls, time per call (how long half, 19 in 20 and 99 in 100 took, where the
-engine keeps run times) and rows. Access
+(`ops/performance-history.tsx`) lists each statement's share of recorded time and its mean cost
+over the selected window. Wider tables also give total time. A sortable heading orders the rows.
+Open a statement for its History charts of time spent, calls, time per call (how long half,
+19 in 20 and 99 in 100 took, where the engine keeps run times) and rows. Access
 opens on the accounts with counted filters, one card to an account and one height in every state.
 On a phone, SQL Access puts *New account* beside *Accounts* and *Filter by name* on its own
 line above the filters. Give session counts the start of the full-width facts row below the name
@@ -249,8 +253,8 @@ to Statements with its sort, or to Statement history when the History view is op
 keeps the schema if it still exists and Sessions keeps the selected state. Each list remembers
 its search for the tab. Tables also remembers the sort column and direction and Sessions whether the idle
 group was open (`ops/performance-lists.ts`). A statement
-(`ops/performance-statement.tsx`) has Figures as `ReadingLine`s with the recorded window at each
-line's end, Text, Plan and History; it is the one place the Statements view, Statement history and
+(`ops/performance-statement.tsx`) has Figures as `ReadingLine`s of current costs, Text, Plan
+and History. It is the one place the Statements view, Statement history and
 the top statements on Logs open. When History supplies the text before the live statement list
 answers, Figures shows its own loading, failure and retry states. A failed refresh labels the
 previous figures with their age. A table (`ops/performance-table.tsx`) has its size as one strip,
@@ -342,8 +346,10 @@ touch screen and, with a mouse, 28px or 36px below `sm`.
 
 In Access, privileges on touch screens have a 36px face and 8px between lines for a 44px
 target. Parameters keeps each group heading 44px high. Schema allows the same room for
-Show more and the extension controls. In the database list, scan notes and Scan again have
-separate press targets.
+Show more and the extension controls. When a table's actions wrap under the tabs, their
+44px targets stay clear of the tabs and the table header. In Settings and Connect, the
+Environment field and its four suggestions have separate touch targets even when the
+suggestions wrap. In the database list, scan notes and Scan again have separate press targets.
 
 SQL Data and MongoDB Documents share the pager's 44px touch arrows. A long total can wrap
 without separating the SQL page field from its arrows. On a short screen the Documents pane
@@ -435,7 +441,10 @@ Generate, Seed data and SQL Search share `TablePicker` (`generate/table-picker.t
 selection means every table. The last checked table stays disabled until another is checked,
 including when the database has only one table. Filtering changes the list alone. *Only this
 one* or *Only these N* selects the matches, and *Every one* restores the full scope.
-SQL Search keeps the scan and row limits in *Search limits* beside the table picker. The summary
+SQL Search keeps the scan and row limits in *Search limits* beside the table picker.
+Editing the draft leaves the applied query in the address. **Clear** or Escape in a filled
+field clears both. With less than 16rem available the submit button moves below the field.
+The summary
 counts the rows shown and the tables it could not read, with their names in a popover.
 A truncated search says *Partial results* for a broad scan or *More matches available* when
 only the displayed rows of selected tables were capped. Each table's *Every match* opens the

@@ -1,7 +1,7 @@
 "use client"
 
 import { InOut } from "@/components/in-out"
-import type { NetworkLink, NetworkLivePoint } from "@/lib/types"
+import type { NetworkLink } from "@/lib/types"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -28,18 +28,15 @@ export const SECOND_LINE = "inline-flex h-4 max-w-full min-w-0 items-center gap-
  * Every device, grouped by what it is for. Each row opens the device's page
  * (its traffic, its addresses, its settings), so each is a lit card (§16):
  * the mark it was made by, its name and kind, a primary address with the
- * number of others, and its in and out live with the last two
- * minutes under them. A row's edge takes its role's hue, the same hue the
- * topology's lane gives it.
+ * number of others, and its in and out live. A row's edge takes its role's
+ * hue, the same hue the topology's lane gives it.
  */
 export function DeviceList({
   links,
-  series,
   everything,
   query,
 }: {
   links: NetworkLink[]
-  series: Record<string, NetworkLivePoint[]>
   everything: boolean
   query: string
 }) {
@@ -67,7 +64,7 @@ export function DeviceList({
           <PanelBody>
             <ChoiceList>
               {group.members.map((link) => (
-                <DeviceRow key={link.name} link={link} points={series[link.name]} />
+                <DeviceRow key={link.name} link={link} />
               ))}
             </ChoiceList>
           </PanelBody>
@@ -77,7 +74,7 @@ export function DeviceList({
   )
 }
 
-function DeviceRow({ link, points }: { link: NetworkLink; points?: NetworkLivePoint[] }) {
+function DeviceRow({ link }: { link: NetworkLink }) {
   const state = deviceState(link)
   const address = primaryDeviceAddress(link.addresses)
   const unjoined = link.dockerJoin === "unresolved" || link.dockerJoin === "unknown"
@@ -114,7 +111,7 @@ function DeviceRow({ link, points }: { link: NetworkLink; points?: NetworkLivePo
       }
       trailing={
         <span className="flex items-center gap-4">
-          <InOut rx={link.rxRate} tx={link.txRate} unit="rate" layout="stacked" trend={points} />
+          <InOut rx={link.rxRate} tx={link.txRate} unit="rate" layout="stacked" />
           <Status tone={state.tone} label={state.label} className="hidden w-20 md:inline-flex" />
         </span>
       }

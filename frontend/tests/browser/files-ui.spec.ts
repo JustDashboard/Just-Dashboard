@@ -2847,6 +2847,31 @@ test.describe("Files on a phone", () => {
     await expect(listing(page)).toHaveAttribute("data-folder-path", `${home}/photos`)
   })
 
+  test("Quick Open leaves room to type beside Clear and Cancel at double text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 860 })
+    await mockFiles(page)
+    await openFiles(page)
+    await strip(page).getByRole("button", { name: "Find files" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Find files" })
+    const input = dialog.getByRole("combobox")
+    await expect(input).toBeFocused()
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    for (const mode of ["Names", "Contents"]) {
+      await dialog.getByRole("button", { name: mode, exact: true }).tap()
+      await input.fill("long-folder-name-to-find")
+      expect((await boxOf(input)).width).toBeGreaterThanOrEqual(96)
+      const clear = dialog.getByRole("button", { name: "Clear search" })
+      await expectPressBox(clear)
+      await clear.tap()
+      await expect(input).toHaveValue("")
+      await expect(input).toBeFocused()
+    }
+    await dialog.getByRole("button", { name: "Cancel" }).tap()
+    await expect(dialog).toBeHidden()
+  })
+
   test("Quick Open keeps results and all three scopes reachable above the keyboard", async ({
     page,
   }) => {
@@ -3249,6 +3274,24 @@ test.describe("Files on a phone", () => {
     await expect(inspector(page).getByRole("link", { name: "Download" })).toBeVisible()
     await inspector(page).getByRole("button", { name: "Edit", exact: true }).click()
     await expect(page.getByRole("dialog", { name: "notes.md", exact: true })).toBeVisible()
+  })
+
+  test("a submenu stays usable when it cannot fit beside More", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 810 })
+    await mockFiles(page)
+    await openFiles(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await page.getByRole("button", { name: "More", exact: true }).tap()
+    await page.getByRole("menuitem", { name: "Sort by" }).tap()
+    const choices = page.locator("[data-slot=dropdown-menu-sub-content]")
+    await expect(choices).toBeInViewport({ ratio: 1 })
+    const size = choices.getByRole("menuitemcheckbox", { name: "Size", exact: true })
+    await expectPressBox(size)
+    await size.tap()
+    await expect(choices).toBeHidden()
+    await page.getByRole("button", { name: "More", exact: true }).tap()
+    await page.getByRole("menuitem", { name: "Sort by" }).tap()
+    await expect(choices.getByRole("menuitemcheckbox", { name: /^Size/ })).toBeChecked()
   })
 
   test("how the wide strip moves and draws the folder is a word in More", async ({ page }) => {

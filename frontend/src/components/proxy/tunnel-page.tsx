@@ -3,7 +3,15 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Fact } from "@/components/fact-line"
-import { ArrowUpRight, Copy, Globe, Key, RefreshClockwise, Trash } from "@/components/icons"
+import {
+  ArrowUpRight,
+  CloudUpload,
+  Copy,
+  Globe,
+  Key,
+  RefreshClockwise,
+  Trash,
+} from "@/components/icons"
 import { del, get, post, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { duration, plural, relativeTime } from "@/lib/format"
@@ -136,6 +144,7 @@ function TunnelIdentityShell({
   return (
     <IdentityHeader
       mark="cloudflare"
+      fallback={CloudUpload}
       title={title}
       state={state}
       facts={facts ?? <span>&nbsp;</span>}

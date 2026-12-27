@@ -34,7 +34,8 @@ table where it is read:
 - **Connections and an address**: `connections/picture.tsx` (removed) is two panels of reading lines,
   where the callers are and what they reached (`connections/readings.tsx`); an address's live view
   opens on three lines (`AddressSummary`). For a single listening port, the whole **This server**
-  line opens the filtered port list. With several ports the individual links pick the listener.
+  line opens the filtered port list. Its link names the port and **this server** so the visible
+  heading can be used with voice controls. With several ports the individual links pick the listener.
   The listening count beside **Where the callers are** opens the full port list, with its own
   44px touch target. Ports chosen by the kernel for outbound connections stay plain text.
 - **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
@@ -139,8 +140,9 @@ reading page, and what makes them alive is the sanctioned five, held hard:
   and a line cut to the node's width says all of itself there too. The column form and the stacked lanes keep every word where it was. A picture waits
   on the lines its nodes will hold in the form it is drawn in (`loadingLines`).
 - **Figures that move.** The live ring (`use-live-traffic.ts`, two-second points topped up with only
-  what the page has not drawn) feeds `LiveBytes` figures, each tile's fifteen minutes as its
-  `TileTrend`, the device rows' two-minute sparklines and every chart's Live window.
+  what the page has not drawn) feeds `LiveBytes` figures and every chart's Live window. The
+  inline plots on the overview and device rows went in 0.10.4. Device rows use the latest
+  rates and each device's own Traffic view keeps the full fifteen-minute chart.
 - **Colour that names a kind.** A device's role is its Tag and its section; `ROLE_HUE` (from the
   palette that cannot be read as a state) keeps the topology's lanes. An address's prefix takes the
   muted ink (`Cidr`, `components/address.tsx`), in and out
@@ -225,7 +227,7 @@ header.
 
 - **The overview** (`app/(dashboard)/network/page.tsx`): whether the uplink is up is the line's
   state, *Run a check* its command (to Tools), and the refresh and an administrator's two other
-  diagnostics its menu. *In* and *Out* are two `ReadingLine`s with their last fifteen minutes; the
+  diagnostics its menu. *In* and *Out* are two `ReadingLine`s with the current rates. The
   VPN and Refused tiles went, the topology's own nodes carrying them, and the connections went onto
   this server's node (`topology.tsx`). *Ways out* (`egress-identity.tsx`) is a line a family, a
   mark and a sentence ("Leaves ens3 via … from …, public") over what it establishes and whether

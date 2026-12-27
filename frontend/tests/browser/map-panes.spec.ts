@@ -38,6 +38,33 @@ for (const [path, query, id, name, mock] of [
   ["/map", "?system=system:project:1", "system:project:1/db:1", "shop-db", mockServerMap],
   ["/databases/map", "?database=1", "system:db:1/db:1", "shop", mockFleet],
 ] as const) {
+  test(`Frame actions stay full size in the tablet inspector on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mock(page)
+    await page.goto(path + query)
+    const inspector = page.getByRole("complementary", { name: "Inspector" })
+    const more = inspector.getByRole("button", { name: /^Frame actions for / })
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    await expect(frame).toBeVisible({ timeout: 15000 })
+    await expectPressBoxes(more)
+    for (const action of ["Fold", "Unfold"]) {
+      await more.tap()
+      const item = page.getByRole("menuitem", { name: action, exact: true })
+      await expectPressBoxes(item)
+      await item.tap()
+      await expect(page.getByRole("menu")).toHaveCount(0)
+      await expect(frame.locator("[data-folded]")).toHaveCount(action === "Fold" ? 1 : 0)
+      await expectPressBoxes(more)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page
+      .getByRole("navigation", { name: "Map panes" })
+      .getByRole("button", { name: "Inspector" })
+      .tap()
+    await expect(inspector).toBeVisible()
+    await expect(more).toHaveCount(0)
+  })
+
   test(`Tablet controls have separate press areas on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
     await mock(page)

@@ -112,7 +112,9 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         aria-label="Servers"
         className={cn(
           "max-w-[calc(100vw-1rem)] rounded-lg p-1",
-          strip || collapsed ? "w-72" : "w-(--radix-dropdown-menu-trigger-width) min-w-60",
+          strip || collapsed
+            ? "w-72"
+            : "w-(--radix-dropdown-menu-trigger-width) [--menu-min:--spacing(60)]",
         )}
       >
         <div className="flex min-w-0 items-center justify-between gap-3 px-2 pt-2 pb-1.5">

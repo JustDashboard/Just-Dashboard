@@ -658,7 +658,7 @@ test("a SQL database's home keeps its identity and actions without metric cards"
   expect(home.asked).not.toContain("GET /databases/fleet")
 })
 
-test("every view of saved activity is a line of words with its window, and the range is kept after reload", async ({
+test("every view of saved activity is a line of words and the range is kept after reload", async ({
   page,
 }) => {
   await holdTime(page)
@@ -672,7 +672,9 @@ test("every view of saved activity is a line of words with its window, and the r
   // and as lines: the charts are Performance's, which the block and every line open.
   await expect(activity.getByRole("tablist")).toHaveCount(0)
   await expect(activity.locator(".recharts-wrapper")).toHaveCount(0)
-  await expect(activity.locator("[data-slot=reading-line]")).toHaveCount(4)
+  const lines = activity.locator("[data-slot=reading-line]")
+  await expect(lines).toHaveCount(4)
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
   await expect(activity.locator(".eyebrow")).toHaveText(["Sessions", "Throughput", "Rows", "Cache"])
   await expect(activity.getByRole("link", { name: "Performance", exact: true })).toHaveAttribute(
     "href",

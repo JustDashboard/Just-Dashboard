@@ -35,14 +35,6 @@ import { useSecurity } from "@/components/security/security-context"
 const FAIL2BAN_UNIT = "fail2ban.service"
 const FAIL2BAN_LENS = lensFor("fail2ban")
 
-/** Each count's own hue (§10): the figure and its trend are drawn in it. */
-const HUES: Record<string, string> = {
-  bans: "var(--tag-amber)",
-  strikes: "var(--tag-blue)",
-  unbans: "var(--tag-green)",
-  errors: "var(--tag-red)",
-}
-
 /**
  * What mends a silent fail2ban: Start, for a stopped one, behind
  * `service.control`; and pointing a jail at the journal, for a host that
@@ -87,10 +79,9 @@ export function useFail2banFixes(onChanged: () => void) {
 }
 
 /**
- * fail2ban, as the Intrusion page's view of it: its line (running, version,
- * jails, since), the last day's counts as the view's headline figures, the
- * jails as a table, and who keeps coming back. Its log is the page's Log
- * view, which every count here opens narrowed to what it counts (`onPress`).
+ * The fail2ban view puts four daily counts between the engine's facts
+ * and the jails table. Each row opens the Log view on the matching
+ * lines (`onPress`). Repeat offenders follow the jails.
  *
  * It used to open on a second identity line over four stretched tiles, the
  * jails as cards with an arrow, the offenders and its log at the foot. An
@@ -154,7 +145,6 @@ export function Fail2banPanel({
 
       <DayCounts
         readings={readings}
-        hues={HUES}
         onPick={onPress}
         actions={<LogButton onPress={() => onPress()} />}
       />
@@ -174,7 +164,7 @@ export function Fail2banPanel({
 /** The day counts' way to the whole log, the head's one command. */
 function LogButton({ onPress }: { onPress?: () => void }) {
   return (
-    <Button size="xs" variant="ghost" disabled={!onPress} onClick={onPress}>
+    <Button size="xs" variant="ghost" className="-mr-2" disabled={!onPress} onClick={onPress}>
       Log
     </Button>
   )

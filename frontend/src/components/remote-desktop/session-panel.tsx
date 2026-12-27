@@ -3,12 +3,14 @@
 import { useRef, useState } from "react"
 import { Clipboard, CloudUpload, Copy, Fullscreen } from "@/components/icons"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Explain } from "@/components/explain"
 import { PaneSection } from "@/components/panel"
 import { KEYCAP } from "@/components/command-search/keycaps"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
+import { Notice } from "@/components/state"
 import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -105,12 +107,11 @@ export function SessionPanel({
       {mode === "control" && computer.os === "macos" && (
         <div
           data-slot="mac-control-note"
-          className="flex flex-col gap-2.5 border-b border-hairline bg-wash-warning px-4 py-3.5 text-hint"
+          className="flex flex-col gap-2.5 border-b border-hairline px-4 py-3.5"
         >
-          <p className="text-muted-foreground">
-            Screen Sharing is slow outside Apple&apos;s app. Use Stream for smoother video, or set
-            the Mac to 1920 × 1080.
-          </p>
+          <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
+            Use Stream for smoother video, or set the Mac to 1920 × 1080.
+          </Notice>
           <Button
             size="xs"
             variant="outline"
@@ -128,23 +129,19 @@ export function SessionPanel({
   )
 }
 
-/**
- * A session's own numbers, read each second: three figures in a row, each
- * named under it, so the eye lands on the figure first.
- */
+/** A growing count should keep its last digits and leave the labels in place. */
 function Readout({ items }: { items: { label: string; value: string }[] }) {
   return (
-    <ul data-slot="session-readout" className="grid grid-cols-3 gap-2">
-      {items.map((item) => (
-        <li
-          key={item.label}
-          className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-hairline bg-surface-sunken px-2.5 py-2"
-        >
-          <span className="numeric truncate text-body font-semibold">{item.value}</span>
-          <span className="truncate text-micro text-muted-foreground">{item.label}</span>
-        </li>
+    <DetailList
+      data-slot="session-readout"
+      className="grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-y-1 wrap-anywhere"
+    >
+      {items.map(({ label, value }) => (
+        <Detail key={label} label={label} className="numeric text-end">
+          {value}
+        </Detail>
       ))}
-    </ul>
+    </DetailList>
   )
 }
 

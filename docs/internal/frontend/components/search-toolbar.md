@@ -11,9 +11,9 @@ The filter box over a list, and the row of controls it stands in.
 
 The one filter box: a magnifying glass, a field, and controls pinned inside its end.
 
-**Anatomy.** The glass sits 10px in, and the text starts after it (`pl-8`). The field is `Input`
-with its hairline border, control face and focus ring. A clear button and any `trailing` controls sit at the right
-end, inside the box.
+**Anatomy.** The page box sets the glass 10px in and starts the text after it (`pl-8`).
+`Input` supplies the [field surface](forms.md#anatomy) and focus ring. Reserve space for
+the entire press area at each end so the last character stays editable.
 
 **Sizes.** The page's box and the pane's box:
 
@@ -35,11 +35,12 @@ not.
 | --- | --- |
 | `value`, `onChange`, … | An `Input`'s props, including `ref`. |
 | `dense` | The pane-chrome size, above. |
-| `trailing` | Controls inside the box's end: a regex toggle, an info mark. The caller pads the text for them. |
-| `clearable` | A clear button (`Cross`, 24px with a mouse and 44px under a finger) while the box holds text. Escape empties a box that holds text, too. Without `onApply`, the box empties through the caller's own `onChange`, as if the reader had deleted the text. |
+| `trailing` | Controls inside the end of the box, such as the Ports search help. Pad the text for the controls, inset and gaps. Include the clear button when both can appear. |
+| `clearable` | An editable, filled box shows a clear button (`Cross`). It is 24px with a mouse, 44px on touch and on page boxes below `sm`. Clear or Escape empties a controlled field through `onChange` and keeps focus in the box. |
 | `stopEscape` | Escape that empties the box goes no further, so the sheet or dialog around it stays open. Escape on an empty box still closes it. |
 | `onApply` | The box runs a scan per value (a keyspace, a key's members), or redraws a list long enough that a redraw per key lags (a checkout's branches and tags). `value` is then the value in force. The box keeps what is typed and applies it `debounceMs` after the last key, at once on Enter, and empty on Escape or clear. Clearable by default. While an input method composes, nothing applies: the pause starts again at `compositionend`, and the Enter and Escape that pick and dismiss a candidate are the input method's (`isComposingKey`). |
 | `debounceMs` | The pause before a typed value applies. 400 by default. |
+| `onClear` | Runs after the clear button or Escape empties the box. Use it when an explicit clear also removes an applied query, as in database search. Ordinary edits still use `onChange`. |
 | `clearLabel` | The clear button's name. "Clear the search" by default; say what is cleared ("Clear the pattern"). |
 | `containerClassName` | The box's wrapper: its width in a toolbar. |
 
@@ -77,7 +78,8 @@ DEP-17).
 
 ## Toolbar and ListToolbar
 
-`Toolbar` is a wrapping row of controls with an 8px gap, outside a panel. Inside a panel, the row
+`Toolbar` wraps with 8px gaps outside a panel. On touch screens, wrapped rows have 16px
+between them. Inside a panel, the row
 under the header is `PanelToolbar` ([`surfaces.md`](surfaces.md)).
 
 `ListToolbar({ search, sort?, actions?, chips?, className? })` is the controls over a list, in one
@@ -90,15 +92,16 @@ order on every list:
 
 - The **search** opens the first line. It is a `SearchInput`, not dense.
 - The **sort** (a `Select size="sm"`) and the **actions** close the first line, at its right end.
-- The **chips** take a line of their own under it: a `ChipStrip` of `FilterChip`s, or a
-  `Segments` for a two or three way view switch.
+- The **filters** take a line below it. Use `FilterChoices` for a single selection,
+  `ChipStrip` for independent chips and `Segments` to switch between two or three views.
 
 Before it, six lists had six layouts. Sites put the sort at the far right and the chips below.
 Certificates sorted with a segment, Streams and Config set chips beside the search, Ports had a
 third row, and Logins put its search on the right (PGP-07).
 
-**The phone.** The search is the whole first line at 44px. The sort and the verbs make the next
-line, and the chips are a strip that scrolls sideways and bleeds to the page's edge. A sort
+**On a phone**, the search fills the first line at 44px. The sort and actions follow.
+`FilterChoices` becomes a menu. Docker keeps independent filters beside that menu and
+lets them wrap. A plain `ChipStrip` scrolls sideways to the page's edge. A sort
 `Select` inside a `ListToolbar` is 44px on a phone and under a finger, the search's height, rather
 than the compact select's 40. A shorter search above a taller select made the select read as the
 main field (PGP-08). Chips press as 44px under a finger through their own `hit-area`.

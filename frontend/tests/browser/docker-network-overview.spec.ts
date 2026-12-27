@@ -83,7 +83,7 @@ test("the Overview says what it carries, what happened and where it leads — no
   // No row of tiles (§15 pass 2): a bridge's traffic is two reading lines.
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
-  // A bridge's traffic, live, in and out with their trends.
+  // The bridge's live rates, one line per direction.
   const traffic = section(page, "Traffic")
   await expect(traffic.getByText("Live", { exact: true })).toBeVisible({ timeout: 10_000 })
   await expect(traffic.locator("[data-slot=reading-line]")).toHaveCount(2)
@@ -129,6 +129,7 @@ test("traffic keeps both readings and their peaks when a refresh fails", async (
   const traffic = section(page, "Traffic")
   await expect(traffic.getByText("Live", { exact: true })).toBeVisible({ timeout: 10000 })
   await expect(traffic.getByText(/^Peak /)).toHaveCount(2)
+  await expect(traffic.locator('[data-slot=reading-line] svg[role="img"]')).toHaveCount(0)
   await page.route("**/api/v1/network/traffic/live**", (route) =>
     route.fulfill({
       status: 503,

@@ -23,7 +23,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
  * The Overview page reads the live metrics socket, so it re-renders every two
  * seconds whether or not a recorded chart has anything new to draw. Without
  * this, that tick rebuilt the element tree of every chart on the page — ten
- * charts, ~38 series — to change a number in a stat tile.
+ * charts, ~38 series — to change one live reading.
  *
  * The bail-out is a shallow prop comparison, so it only works if the props are
  * referentially stable: formatters, domains and threshold arrays are module

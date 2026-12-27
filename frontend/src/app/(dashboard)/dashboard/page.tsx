@@ -48,10 +48,9 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * this page is what asks (see SelfUpdateProvider), which is why "checked" is
  * usually seconds old.
  *
- * **Three readings used to sit between the header and the history** —
- * Installed, Latest and Checked — and §15 pass 2 is dropped here the way
- * `/git` drops it, by naming where each went. *Installed* is the figure in the
- * identity line, beside the mark it is the version of, and the filled mark on
+ * The three readings that once stood between the header and the history
+ * now appear where each is used (§15 pass 2). *Installed* is the version
+ * beside the mark on the identity line and the filled mark on
  * the timeline. *Latest* is the line's state beside the version ("0.7.0
  * available", with how many releases ahead as the last of its facts) and the
  * first entry of the history, tagged. *Checked* is those same last words, and

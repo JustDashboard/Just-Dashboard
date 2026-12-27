@@ -19,6 +19,12 @@ test("the source strip switches the active source and is the only way in", async
   // the fifth, has its own spec: deploy-new-stack.spec.ts.)
   const strip = page.getByRole("group", { name: "Project source" })
   await expect(strip.getByRole("button")).toHaveCount(5)
+  await expect(
+    strip.getByRole("button", { name: "Docker", exact: true }).locator("img"),
+  ).toHaveAttribute("src", "/logos/docker.svg")
+  await expect(
+    strip.getByRole("button", { name: "Git repository", exact: true }).locator("img"),
+  ).toHaveAttribute("src", "/logos/git.svg")
   await expect(strip.getByRole("button", { name: "Compose", exact: true })).toHaveCount(0)
   await expect(page.getByRole("tablist")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Git repository", exact: true })).toHaveAttribute(

@@ -595,7 +595,8 @@
   plus what `GET /ports` and `GET /docker/containers/?all=false` show — running containers by the port
   they publish (a port they do not publish is listed, cannot be picked, and says to publish it on
   127.0.0.1, since its bridge address changes with every recreate), then loopback and wildcard sockets;
-  443 and 8443 are offered as `https://`.
+  443 and 8443 are offered as `https://`. The picker wraps long service names and port mappings.
+  A narrow list omits the product mark to leave room for both ports.
   nginx's own sockets, UDP, sockets bound to one other interface and ports that answer something other
   than HTTP (SSH, mail, databases, Docker's API) are left out. A loopback upstream nothing listens on is
   warned about under the field, not refused: nginx answers 502 until the application starts. The blank
@@ -1096,8 +1097,10 @@
   from its history in the same transaction, and is checked on the next pass,
   and a probe result still in flight then is not saved onto the row (`… AND kind = 'tcp'`).
   The `watch_unreachable` alert judges a probe by whether it connected ("No TCP connection (refused):
-  …"); the untrusted and grade rules and the fleet scan leave probes out. The list (`watched-domains.tsx`)
-  draws a probe with its connection and connect-time trend and no TLS report; the Network Tools page's
+  …"). The untrusted and grade rules and the fleet scan leave probes out. The watch list
+  (`watched-domains.tsx`) shows a probe's connection state and recent failures. With at least two
+  successful checks it also shows the peak connect time if that reaches 1 ms. Probes have no
+  TLS report. TLS watches show changes in the days left. The Network Tools page's
   TCP port check offers **Watch on a schedule**, and the Network runs page lists **Watched probes**
   (`watched-probes.tsx`, `lib/watched-probes.ts`) with check-now and stop. Tests:
   `TestWatchedEndpointsGainProbeColumns`, `TestTheWatchMonitorProbesNetworkEndpoints`,
@@ -1737,11 +1740,15 @@
   `deploy_projects` for the project and environment ids and names — an archived project's own name
   from `archived_name`, as the deploy store reads it, since its `name` column holds an
   `__jd_archived_<id>_<hex>` tombstone — with `archived` when either is archived; a name whose
-  environment no longer exists has none. The Sites page leads such a route to its deployment in place
+  environment no longer exists has none. The Sites list uses the project's favicon when
+  available. Without one, a known upstream product or project logo takes precedence over a
+  generic Docker mark (`site-marks.tsx`, `site-backend.ts`). For a route owned by an active
+  deployment, the page links to its project in place
   of Edit, Disable, Duplicate and Delete, says under its title `<project> · <environment>`, says why it
   is not removed there with a link to the deployment's Domains settings
-  (`/deploy/<projectId>/settings/domains`), opens it read-only (its card and a `?site=` link alike; a
-  route with no host file opens its page), and keeps Edit anyway behind a confirmation; an archived owner's route is the operator's again. The backend does not refuse
+  (`/deploy/<projectId>/settings/domains`), opens it read-only from its row or a `?site=` link
+  (a route with no host file opens its page), and keeps Edit anyway behind a confirmation.
+  An archived owner's route is the operator's again. The backend does not refuse
   those verbs on a route, since deployments call proxysvc directly and an administrator may override.
   A deployment route nothing deploys any more — no owner (its project deleted) or an archived one — is a
   **leftover**: its row and its page are titled by its domain, read `leftover` in place of `serving`, lead

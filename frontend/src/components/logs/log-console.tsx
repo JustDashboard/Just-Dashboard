@@ -1043,7 +1043,7 @@ function ViewMenu({ wrap, time, highlight, dedupe, phone, onCopy, onClear }: Vie
         </TooltipTrigger>
         <TooltipContent>How the lines are drawn</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent align="end" className="[--menu-min:--spacing(48)]">
         {phone && (
           <>
             <DropdownMenuItem onSelect={onCopy}>Copy all lines</DropdownMenuItem>
@@ -1099,7 +1099,7 @@ function TimeMenu({ time }: { time: LogTime }) {
         </TooltipTrigger>
         <TooltipContent>How the time each line was written is shown</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-44">
+      <DropdownMenuContent align="end" className="[--menu-min:--spacing(44)]">
         <TimeChoices time={time} />
       </DropdownMenuContent>
     </DropdownMenu>

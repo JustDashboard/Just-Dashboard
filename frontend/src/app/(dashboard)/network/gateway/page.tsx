@@ -6,7 +6,7 @@ import { Fact, FactLine } from "@/components/fact-line"
 
 import { useAuth } from "@/hooks/use-auth"
 import { useCallback, useEffect, useState } from "react"
-import { Plus, RefreshClockwise, Router, Wrench } from "@/components/icons"
+import { ArrowLeftRight, Plus, RefreshClockwise, Wrench } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, calendarDate, compactCount, plural, relativeTime } from "@/lib/format"
 import type {
@@ -135,7 +135,7 @@ export default function NetworkGatewayPage() {
       <IdentityHeader
         label="About the gateway"
         mark={firewallProduct(view?.capability.firewall)}
-        fallback={Router}
+        fallback={ArrowLeftRight}
         title="Gateway"
         state={
           state ? (
@@ -244,6 +244,8 @@ export default function NetworkGatewayPage() {
           <Panel plain>
             <PanelHeader
               title="NAT"
+              // The counter help reaches 14px above its line and Share reaches 6px below.
+              className="pointer-coarse:gap-y-5"
               actions={
                 admin && (
                   <Button

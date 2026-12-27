@@ -760,9 +760,9 @@ test("a jail's page bans an address by hand and the tuning offers the caller's o
   await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // One run of figures, the day's counts: fail2ban as its own mark, and the
-  // jails a table whose names open their pages.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  // The daily rows open the log and the jail names open their own pages.
+  await expect(page.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=day-counts] [data-slot=day-filters]")).toHaveCount(1)
   await expect(
     page.locator("[data-slot=engine-head]").locator('img[src="/logos/fail2ban.webp"]'),
   ).toHaveCount(1)
@@ -866,14 +866,14 @@ test("the logins page folds the failed record by address", async ({ page }) => {
     .toEqual({ action: "deny", direction: "in", from: "198.51.100.4", comment: "failed logins" })
 })
 
-/** A tile of a log's day in counts on Intrusion and SSH, by its name. */
+/** One of the last day's log counts on Intrusion and SSH, by name. */
 function reading(page: Page, label: string) {
   return page
     .locator("[data-slot=day-count]")
     .filter({ has: page.getByText(label, { exact: true }) })
 }
 
-/** The figure on that tile. */
+/** The figure on that row. */
 const counted = (page: Page, label: string) =>
   reading(page, label).locator("[data-slot=day-count-figure]")
 
@@ -884,9 +884,9 @@ test("the ssh page reads its auth log through the lens, the day's counts as figu
   await page.goto("/security/ssh")
   await loaded(page)
 
-  // What the last day made of the ways in is four figure tiles on the
-  // Overview, the page's one run of figures, above the table of those ways.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  // Four filters sit above the table of ways in.
+  await expect(page.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=day-counts] [data-slot=day-filters]")).toHaveCount(1)
   await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
   await reading(page, "Attackers").scrollIntoViewIfNeeded()
   await expect(counted(page, "Accepted logins")).toHaveText("2")
@@ -928,16 +928,13 @@ test("the ssh page reads its auth log through the lens, the day's counts as figu
   expect(logs.requests).not.toContain("/logs/sources")
   expect(logs.requests.filter((path) => path === "/logs/source")).toHaveLength(2)
 
-  // A count is a press away from the lines it counts, in the Log view: the
-  // whole tile is the button.
+  // Each filter opens the Log view at the matching lines.
   await views.getByRole("tab", { name: "Overview" }).click()
   const accepted = reading(page, "Accepted logins")
   await accepted.scrollIntoViewIfNeeded()
   const press = accepted.getByRole("button")
   // Named by the words it shows, then what a press does (label in name).
-  await expect(press).toHaveAccessibleName(
-    "Accepted logins 2 SSH sessions signed in, show only its lines",
-  )
+  await expect(press).toHaveAccessibleName("Accepted logins 2, show only its lines")
   await expect(press.locator("[data-slot=day-count-figure]")).toHaveText("2")
   await press.click()
   await expect(page).toHaveURL(/tab=log/)
@@ -968,18 +965,21 @@ async function hold(page: Page, path: string) {
   return release
 }
 
-/** The tiles of a day's counts, waiting or landed, each tile's box. */
-const tileBoxes = async (page: Page) =>
-  Promise.all(
-    (await page.locator("[data-slot=day-counts] [data-slot=stat-tile]").all()).map(
-      async (tile) => (await tile.boundingBox())!,
-    ),
-  )
+/** The same list holds places before fail2ban answers and before the log returns figures. */
+function dayRows(page: Page) {
+  return page.locator("[data-slot=day-counts] [data-slot=day-filters] > li")
+}
 
-test("a day's tile is one height waiting and landed, in either row of two", async ({ page }) => {
-  // Two across below xl, so Accepted opens the first row and Attackers ends
-  // the second: tiles in one row stretch to it, and only tiles in other rows
-  // or in other states can differ.
+function countBoxes(page: Page) {
+  return dayRows(page).evaluateAll((rows) =>
+    rows.map((row) => {
+      const { y, height } = row.getBoundingClientRect()
+      return { y, height }
+    }),
+  )
+}
+
+test("the day filters keep their height when the auth log answers", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 900 })
   await mockSecurity(page)
   const release = await hold(page, "/logs/search")
@@ -987,43 +987,40 @@ test("a day's tile is one height waiting and landed, in either row of two", asyn
   await expect(page.locator("[data-slot=day-count]")).toHaveCount(4)
   await expect(counted(page, "Accepted logins")).toHaveText("—")
   await risen(page)
-  const waiting = await tileBoxes(page)
+  const waiting = await countBoxes(page)
+  expect(waiting).toHaveLength(4)
   release()
   await expect(counted(page, "Accepted logins")).toHaveText("2")
   await expect(counted(page, "Attackers")).toHaveText("3")
   await risen(page)
-  const landed = await tileBoxes(page)
-  expect(new Set(landed.map((box) => Math.round(box.y))).size).toBe(2)
+  const landed = await countBoxes(page)
+  expect(new Set(landed.map((box) => Math.round(box.y))).size).toBe(1)
   expect(landed.map((box) => box.height)).toEqual(waiting.map((box) => box.height))
-  // The tile inside its cell: a cell under the first row carries the
-  // hairline above it, a pixel the tile does not.
-  const tile = (label: string) => reading(page, label).locator("[data-slot=stat-tile]")
-  const accepted = (await tile("Accepted logins").boundingBox())!
-  const attackers = (await tile("Attackers").boundingBox())!
-  expect(attackers.y).toBeGreaterThan(accepted.y)
-  expect(attackers.height).toBe(accepted.height)
+  const first = (await reading(page, "Accepted logins").getByRole("button").boundingBox())!
+  const last = (await reading(page, "Attackers").getByRole("button").boundingBox())!
+  expect(last.x).toBeGreaterThan(first.x)
+  expect(last.height).toBe(first.height)
 })
 
 for (const width of [1440, 1100]) {
-  test(`fail2ban's day tiles waiting for the read stand as tall as the landed ones, at ${width}`, async ({
+  test(`fail2ban's day filters keep their height when the log answers at ${width}`, async ({
     page,
   }) => {
-    // The waiting tile's hint is a held line: a lone space draws none, and
-    // the tiles stood 16px shorter until the read landed.
     await page.setViewportSize({ width, height: 900 })
     await mockSecurity(page)
     const release = await hold(page, "/fail2ban/")
     await page.goto("/security/intrusion?tab=fail2ban")
-    const tiles = page.locator("[data-slot=day-counts] [data-slot=stat-tile]")
-    await expect(tiles).toHaveCount(4)
+    await expect(dayRows(page)).toHaveCount(4)
     await expect(page.locator("[data-slot=day-count]")).toHaveCount(0)
     await risen(page)
-    const waiting = await tileBoxes(page)
+    const waiting = await countBoxes(page)
     release()
     await expect(counted(page, "Strikes")).toHaveText("8")
     await risen(page)
-    const landed = await tileBoxes(page)
-    expect(landed.map((box) => box.height)).toEqual(waiting.map((box) => box.height))
+    const landed = await countBoxes(page)
+    expect(landed).toEqual(waiting)
+    await expect(dayRows(page).locator("svg")).toHaveCount(0)
+    expect(new Set(landed.map((box) => Math.round(box.y))).size).toBe(1)
   })
 }
 
@@ -1228,9 +1225,11 @@ test("intrusion's activity is fail2ban's own log, strikes and repeat offenders i
   await page.goto("/security/intrusion?tab=fail2ban")
   await loaded(page)
 
-  // The log's last day as four figure tiles, the view's one run of figures.
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  // Each count opens the matching lines in the log.
+  await expect(page.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=day-counts] [data-slot=day-filters]")).toHaveCount(1)
   await expect(page.getByRole("tabpanel").locator("[data-slot=day-count]")).toHaveCount(4)
+  await expect(dayRows(page).locator("[aria-pressed]")).toHaveCount(0)
   await expect(counted(page, "Strikes")).toHaveText("8")
   await expect(counted(page, "Bans")).toHaveText("3")
 
@@ -1290,6 +1289,75 @@ test("with no fail2ban.log the activity is read from its unit's journal", async 
 
 test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("SSH keeps zero, unavailable and large daily counts distinct at double text", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 })
+    await mockSecurity(page)
+    await page.route("**/api/v1/logs/search**", (route) => {
+      // Only the distinct source count failed. The event search found failures alone.
+      const params = new URL(route.request().url()).searchParams
+      if (params.get("facets") === "client")
+        return json(route, { error: { code: "unavailable", message: "No reading yet" } }, 503)
+      const count = 991_294_831
+      return json(route, {
+        lines: [{ event: "ssh_failed", text: "Failed password for root from 192.0.2.7" }],
+        scanned: count,
+        matched: count,
+        complete: true,
+        truncated: false,
+        files: [],
+        lens: "auth",
+        bucketSeconds: 3600,
+        histogramBy: "event",
+        histogram: [500_000_000, count - 500_000_000].map((total, i) => ({
+          start: iso(120 - i * 60),
+          total,
+          counts: { ssh_failed: total },
+        })),
+        facets: { event: { values: [{ value: "ssh_failed", count }], distinct: 1 } },
+        tookMillis: 2,
+      })
+    })
+    await page.goto("/security/ssh")
+    await loaded(page)
+    const failures = counted(page, "Failed attempts")
+    await expect(failures).toHaveText("991,294,831")
+    const unavailable = counted(page, "Attackers")
+    await expect(unavailable).toBeVisible()
+    await expect(unavailable).toHaveText("—")
+    for (const label of ["Accepted logins", "Invalid users"]) {
+      const row = reading(page, label)
+      const zero = counted(page, label)
+      await expect(zero).toBeVisible()
+      await expect(zero).toHaveText("0")
+      const neutral = await row.getByRole("button").evaluate((el) => getComputedStyle(el).color)
+      await expect(zero).toHaveCSS("color", neutral)
+      await expect(row.locator("svg[role=img]")).toHaveCount(0)
+    }
+
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await stillFrame(page)
+    await failures.scrollIntoViewIfNeeded()
+    await expect(failures).toBeInViewport({ ratio: 1 })
+    // A wrapped number can fit its box with no overflow. Measure the text itself.
+    const ink = await failures.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const text = range.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return {
+        lines: range.getClientRects().length,
+        fits:
+          text.left >= box.left - 1 &&
+          text.right <= box.right + 1 &&
+          text.top >= box.top - 1 &&
+          text.bottom <= box.bottom + 1,
+      }
+    })
+    expect(ink).toEqual({ lines: 1, fits: true })
+  })
 
   for (const path of ["/network/connections", "/security/logins", "/security/intrusion"] as const) {
     test(`row controls on ${path} are reachable without a pointer`, async ({ page }) => {

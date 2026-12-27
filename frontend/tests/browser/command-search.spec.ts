@@ -362,6 +362,19 @@ test.describe("search on a phone", () => {
     await button.tap()
   }
 
+  test("Search keeps room to type beside Cancel at double text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 860 })
+    await mockCommandSearch(page)
+    await page.goto("/network/tools")
+    await page.getByRole("button", search).tap()
+    await expect(input(page)).toBeFocused()
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await input(page).fill("connection path")
+    expect(await input(page).evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(96)
+    await palette(page).getByRole("button", { name: "Cancel" }).tap()
+    await expect(palette(page)).toBeHidden()
+  })
+
   test("Cancel returns to either launcher and choosing a tool on the same page closes the drawer", async ({
     page,
   }) => {

@@ -2,6 +2,7 @@
 
 import { TextLink } from "@/components/inline-link"
 import { ArrowRight } from "@/components/icons"
+import { MessageMark } from "@/components/message-mark"
 import { plural } from "@/lib/format"
 import type { DeploymentDetectionChange, DeploymentDetectionProposal } from "@/lib/types"
 import { ProductGlyph, frameworkProduct } from "@/components/product-logo"
@@ -80,13 +81,13 @@ export function DetectionProposalPanel({
     )
   }
   return (
-    <section
-      aria-label={title}
-      className="min-w-0 space-y-3 rounded-lg border border-rule-warning bg-wash-warning p-3"
-    >
+    <section aria-label={title} className="min-w-0 space-y-3 rounded-lg border border-hairline p-3">
       <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-body font-medium">{title}</p>
+          <p className="text-body font-medium">
+            <MessageMark tone="warning" />
+            {title}
+          </p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {proposal.elsewhere && detected ? (
               // Another directory's or builder's commands would be wrong

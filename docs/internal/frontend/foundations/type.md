@@ -38,7 +38,7 @@ trigger that composes it resets to 400). Semibold on `text-hint`, `text-micro` (
 `.eyebrow`), `text-xs` or `text-body` emphasis is off the rule: a head is a head's size, and
 emphasis in a sentence is the name's 500.
 
-**Caps labels.** `.eyebrow` (11, 600, 0.08em, muted) opens a section, a panel header or a tile.
+**Caps labels.** `.eyebrow` (11, 600, 0.08em, muted) opens a section or a panel header.
 `.caps` (11, 500, 0.06em, uppercase, faint) is a `Tag`'s face and every copy of it.
 
 **Figures.** `.numeric` wherever figures are compared (tabular figures), and by default in table
@@ -171,7 +171,7 @@ field is 44px on a phone and a compact button is 40. A view strip's tabs draw th
 the tab on every side, so their labels sit on the strip's centre line with whatever shares the strip.
 `design-system.spec.ts` checks the first of these on every surface it opens.
 
-`.eyebrow` is the small-caps label that opens a section, a panel header or a stat tile. `.numeric` is
+`.eyebrow` is the small-caps label that opens a section or a panel header. `.numeric` is
 any figure meant to be compared with the one above it — tabular digits stop a polling table from
 shimmering.
 

@@ -19,7 +19,6 @@ import { usePoll } from "@/hooks/use-poll"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormSection, FormSections } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
-import { Sparkline } from "@/components/sparkline"
 import { ErrorState } from "@/components/state"
 import { Hold, LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -410,7 +409,7 @@ export function WatchedDomains({
                       the description it was the part a phone cut off, and for
                       a read-only account it is the one new fact. */}
                   <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                       <p className="text-hint text-muted-foreground">
                         {removing === row.id
                           ? "Removing…"
@@ -463,11 +462,7 @@ export function WatchedDomains({
   )
 }
 
-/**
- * How an endpoint's days left moved over its recent checks, and how many of
- * them failed. A renewal shows as a jump up; a line that only falls is a
- * certificate nothing is renewing.
- */
+/** Recent checks run oldest first. The row already names the latest result. */
 export function CheckTrend({
   id,
   checkedAt,
@@ -475,7 +470,6 @@ export function CheckTrend({
 }: {
   id: number
   checkedAt?: string
-  /** A network probe's trend is its connect time, not days left. */
   probe?: boolean
 }) {
   const history = usePoll(
@@ -485,18 +479,25 @@ export function CheckTrend({
     { enabled: checkedAt !== undefined },
   )
   const checks = history.data ?? []
+  if (checks.length < 2) return null
   const values = probe
     ? connectTimes(checks)
     : checks.flatMap((check) => (check.daysLeft === undefined ? [] : [check.daysLeft]))
   const failed = checks.filter((check) => check.error).length
-  if (checks.length < 2) return null
+  const first = values[0]
+  const last = values.at(-1)
+  let change: string | undefined
+  if (probe) {
+    const peak = Math.max(0, ...values)
+    if (values.length > 1 && peak > 0) change = `recent peak ${peak} ms`
+  } else if (first !== last) {
+    change = `${first} to ${last} days left`
+  }
+  if (!change && !failed) return null
   return (
-    <span className="flex items-center gap-2 text-hint text-muted-foreground">
-      <Sparkline
-        values={values}
-        label={probe ? "Connect time over the recent checks" : "Days left over the recent checks"}
-      />
-      {failed > 0 && <span className="numeric">{plural(failed, "failed check")}</span>}
+    <span className="numeric flex min-w-0 flex-wrap gap-x-2 text-hint text-muted-foreground">
+      {change && <span>{change}</span>}
+      {failed > 0 && <span>{plural(failed, "failed check")}</span>}
     </span>
   )
 }

@@ -24,7 +24,8 @@ views, use the bottom bar to switch between them. Save and Discard stay above th
 - An assistant on your own model for the whole server: ask it anything, as you would any assistant, with a screenshot pasted in if that says it better, and it reads and changes what you could — databases, backups, Docker, files, the firewall, deployments and their code, which it can change and push, and the host's own shell, in a terminal window of its own you can open and watch, for what runs long or asks a question — as you, asking before changes unless you give it full access, with known secrets and recognisable credentials masked in tool results before your model sees them. A password a command asks for is yours to type, in a field that sends it to the terminal and never to the model. While it answers you can send the next question, which waits its turn under the answer and goes once it finishes; you can edit or remove it before then. Its chats are saved, so you can come back to one later or from another browser
 - **Ask the assistant about this page** in Ctrl/⌘K, on any page, begins a chat about the page you are on, with the way back to it
 - Every page remembers where you left it
-- A consistent, dark design built around readings rather than tiles
+- Recognise apps and services by their logos and icons in lists and search results
+- In the dark theme, text fields sit on a darker background than the forms around them. Warning and error icons sit beside the message
 
 ---
 

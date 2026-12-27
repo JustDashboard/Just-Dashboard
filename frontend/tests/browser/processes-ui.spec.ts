@@ -1030,20 +1030,19 @@ test("the live table reads the host and every process verb is a word", async ({ 
     ]),
   )
 
-  // A row opens the process's own page: the readings over their recent
-  // shape, where it sits — its supervisor, its parent, its sockets — and
-  // named buttons for the two verbs that matter.
+  // The process page shows current readings, its supervisor, parent and sockets,
+  // and named buttons for the two signals that matter.
   await page.getByRole("button", { name: "node", exact: true }).first().click()
   await expect(page).toHaveURL(/\/processes\/4021$/)
   const readings = page.getByTestId("process-readings")
   // Reading lines, not a row of tiles (§15 pass 2).
   await expect(readings.locator("[data-slot='reading-line']")).toHaveCount(4)
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  await expect(
-    readings
-      .locator("[data-slot='reading-line']", { hasText: "CPU" })
-      .getByRole("img", { name: "CPU over the last minutes" }),
-  ).toBeVisible()
+  const cpu = readings.locator("[data-slot='reading-line']", { hasText: "CPU" })
+  await cpu.scrollIntoViewIfNeeded()
+  await expect(cpu).toContainText("42.1% of a core")
+  await expect(cpu).toContainText("11 threads")
+  await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   await expect(
     readings.locator("[data-slot='reading-line']", { hasText: "Open files" }),
   ).toContainText("of 1024")
@@ -1771,14 +1770,15 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const line = page.locator("[data-slot='pm2-app-identity']")
   await expect(line).toContainText("cluster of 2")
-  // Four readings as sentences, from the process table's read of each PID
-  // it has, over its history; the sheet drew four tiles.
+  // PM2 supplies the second worker's CPU when the process table no longer has its PID.
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const readings = page.getByTestId("pm2-readings").locator("[data-slot='reading-line']")
   await expect(readings).toHaveCount(4)
+  await readings.first().scrollIntoViewIfNeeded()
+  await expect(readings.first()).toContainText("45.6% of one core")
   await expect(readings.nth(1)).toContainText("of the 300 MB")
   await expect(readings.nth(3)).toContainText("Restarted 6 times")
-  await expect(readings.first().locator("svg").last()).toBeVisible()
+  await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   const picture = page.getByRole("group", { name: "Where it runs" })
   await expect(picture.getByText(":3000")).toBeVisible()
   await expect(picture.getByText(/every interface/)).toBeVisible()

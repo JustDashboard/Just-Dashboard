@@ -6,7 +6,6 @@ import type {
   BackupRun,
   Container,
   ContainerHistory,
-  ContainerSparkline,
   ContainerStats,
   DbConnection,
   DbProvisionOption,
@@ -1050,7 +1049,7 @@ export const showcaseFleet: DeploymentSummary[] = [
   ),
 ]
 
-/** The last hour of each web project in the fleet, for the cards' lines. */
+/** The last hour of traffic for each web project's request and error rates. */
 const showcaseTraffic: Record<string, TrafficPulse> = Object.fromEntries(
   [
     ["8", 3.2, 0],
@@ -1997,6 +1996,7 @@ function containerStats(id: string, name: string, cpu: number, memUsage: number)
     name,
     ts: now,
     cpuPercent: cpu,
+    cpuReady: true,
     memUsage,
     memLimit: 512 * 1024 * 1024,
     memPercent: (memUsage * 100) / (512 * 1024 * 1024),
@@ -2142,19 +2142,6 @@ function showcaseRead(path: string, url: URL): unknown {
       containerStats(API_CONTAINER, "api-production-r20", 12.4, 210_000_000),
       containerStats(DB_CONTAINER, "api-production-postgres", 3.1, 96_000_000),
     ] satisfies ContainerStats[]
-  }
-  if (path === "/docker/containers/stats/history") {
-    return showcaseContainers.map((one) => {
-      const api = one.id === API_CONTAINER
-      const points = containerHistory(one.name, api ? 12 : 3, api ? 210_000_000 : 96_000_000).points
-      return {
-        name: one.name,
-        cpu: points.map((point) => point.cpu ?? 0),
-        mem: points.map((point) => point.mem),
-        cpuPeak: Math.max(...points.map((point) => point.cpuPeak ?? 0)),
-        memPeak: Math.max(...points.map((point) => point.memPeak)),
-      }
-    }) satisfies ContainerSparkline[]
   }
   const history = path.match(/^\/docker\/containers\/([^/]+)\/stats\/history$/)
   if (history) {
@@ -3309,7 +3296,7 @@ export async function mockProject(
   if (showcase)
     await page.routeWebSocket(/\/api\/v1\/docker\/containers\/[^/]+\/stats\/stream/, (socket) => {
       // Handling the page's close is what keeps the mocked socket open after
-      // its frame; without a handler the tiles never read as live.
+      // its frame; without a handler the readings never read as live.
       socket.onClose(() => {})
       const database = socket.url().includes(DB_CONTAINER)
       socket.send(

@@ -596,7 +596,7 @@ function Maintenance({ detail, onRan }: { detail: DbTableDetail; onRan: () => vo
                     <ChevronDown className="text-muted-foreground" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="min-w-48">
+                <DropdownMenuContent align="start" className="[--menu-min:--spacing(48)]">
                   {variants.map((variant) => (
                     <DropdownMenuItem
                       key={variant.key}

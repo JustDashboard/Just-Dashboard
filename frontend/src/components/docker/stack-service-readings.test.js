@@ -83,7 +83,6 @@ const read = (over) =>
     containers: [],
     stats: {},
     rates: {},
-    trends: new Map(),
     events: [],
     now: NOW,
     ...over,
@@ -871,16 +870,12 @@ describe("the Overview's readings", () => {
         key: "api",
         state: "running",
         stat: stat({ cpuPercent: 38 }),
-        trend: [1, 2, 3],
-        memoryTrend: [100, 120, 110],
       },
       {
         key: "db",
         state: "running",
         stat: stat({ cpuPercent: 11, memUsage: 460, memLimited: true, memLimit: 512 }),
         container: container({ memoryLimit: 512 }),
-        trend: [5, 5],
-        memoryTrend: [420, 460],
       },
       { key: "search", state: "missing" },
     ])
@@ -888,9 +883,6 @@ describe("the Overview's readings", () => {
     expect(usage.busiest).toEqual({ key: "api", cpu: 38 })
     expect(usage.heaviest).toMatchObject({ key: "db", limit: 512 })
     expect(Math.round(usage.heaviest.share)).toBe(90)
-    // The lines are summed with their newest points aligned.
-    expect(usage.trend).toEqual([1, 7, 8])
-    expect(usage.memoryTrend).toEqual([100, 540, 570])
     expect(usage.cpuReady).toBe(true)
   })
 
@@ -904,7 +896,6 @@ describe("the Overview's readings", () => {
     expect(stackUsage([{ key: "web", state: "exited" }])).toMatchObject({
       running: false,
       measured: false,
-      trend: [],
     })
   })
 })

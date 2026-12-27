@@ -98,7 +98,11 @@ export function SectionSwatch({
  * down; a kind with no colour of its own offers "None" for it. A colour's item
  * carries its swatch, being what the item is.
  */
-export function sectionVerbs(id: string, data: FrameData, act: SectionActions): VerbSpec[] {
+export function sectionVerbs(
+  id: string,
+  data: Pick<FrameData, "kind" | "look" | "carried">,
+  act: SectionActions,
+): VerbSpec[] {
   const look = data.look ?? {}
   const shown = lookOf(data.kind, look)
   const own = SYSTEM_LOOK[data.kind]

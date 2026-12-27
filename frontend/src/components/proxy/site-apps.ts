@@ -1,11 +1,5 @@
 import { containerProduct, processProduct, unitProduct } from "@/components/product-logo"
-import type {
-  Listener,
-  SiteTrafficReading,
-  SiteUpstreamHealth,
-  SitesTraffic,
-  VHost,
-} from "@/lib/types"
+import type { Listener, SiteTrafficReading, SitesTraffic, VHost } from "@/lib/types"
 import { plural } from "@/lib/format"
 
 /**
@@ -28,7 +22,7 @@ export function upstreamEndpoint(url: string): { host: string; port: number } | 
 }
 
 /** A host nginx dials on this machine: loopback, or every interface. */
-function isLocal(host: string) {
+export function isLocalUpstream(host: string) {
   return (
     host === "localhost" ||
     host === "[::1]" ||
@@ -38,16 +32,15 @@ function isLocal(host: string) {
   )
 }
 
-/** A socket that answers a connection to loopback on its port. */
-function answersLoopback(address: string) {
-  return (
-    address === "" ||
-    address === "*" ||
-    address === "0.0.0.0" ||
-    address === "::" ||
-    address === "::1" ||
-    /^127\.\d+\.\d+\.\d+$/.test(address)
-  )
+/** Match the actual bind. Two services may listen on different loopback IPs at one port. */
+function answersLoopback(host: string, address: string) {
+  if (address === "" || address === "*") return true
+  if (host === "localhost") {
+    return ["127.0.0.1", "0.0.0.0", "::1", "::"].includes(address)
+  }
+  return host.startsWith("[")
+    ? address === "::" || address === host.slice(1, -1)
+    : address === "0.0.0.0" || address === host
 }
 
 /**
@@ -57,9 +50,23 @@ function answersLoopback(address: string) {
  */
 export function listenerAt(url: string, listeners: Listener[] | undefined): Listener | undefined {
   const endpoint = upstreamEndpoint(url)
-  if (!endpoint || !listeners || !isLocal(endpoint.host)) return undefined
+  if (!endpoint || !listeners) return undefined
+  if (!isLocalUpstream(endpoint.host)) {
+    // A container name supplied by Docker is evidence. A domain, a pool's
+    // name or a port that happens to match on this machine is not.
+    const host = endpoint.host.replace(/^\[|\]$/g, "")
+    return listeners.find(
+      (l) =>
+        l.protocol.startsWith("tcp") &&
+        ((l.address === host && l.port === endpoint.port) ||
+          (!host.includes(".") && l.container?.name === host)),
+    )
+  }
   const found = listeners.filter(
-    (l) => l.protocol === "tcp" && l.port === endpoint.port && answersLoopback(l.address),
+    (l) =>
+      l.protocol.startsWith("tcp") &&
+      l.port === endpoint.port &&
+      answersLoopback(endpoint.host, l.address),
   )
   return found.find((l) => l.container) ?? found.find((l) => l.pid > 0) ?? found[0]
 }
@@ -71,59 +78,13 @@ export function listenerAt(url: string, listeners: Listener[] | undefined): List
  * would be the card lying about it.
  */
 export function listenerProduct(listener: Listener): string | undefined {
-  if (listener.container) {
-    const product = containerProduct({ image: listener.container.image })
-    return product === "docker" ? undefined : product
-  }
+  if (listener.container) return containerProduct(listener.container)
   const unit = listener.activates || (listener.manager === "systemd" ? listener.managerName : "")
-  const product =
-    processProduct(listener.displayName || listener.process || "") ??
+  return (
+    processProduct(listener.displayName || "") ??
+    processProduct(listener.process || "") ??
     (unit ? unitProduct(unit) : undefined)
-  // docker-proxy with no container on the listing names Docker, not the app.
-  return product === "docker" ? undefined : product
-}
-
-/** What a site hands its requests to, as far as this host can say. */
-export type SiteApp = {
-  /** host:port, as nginx dials it. */
-  address: string
-  /** A product-logo id, only where the socket's owner names one. */
-  product?: string
-  /** The container or program that answers there. */
-  name?: string
-}
-
-/**
- * The application behind a site: its first upstream, resolved through the
- * upstream block it names, then to the socket that answers there. A site
- * that proxies nothing has none; an upstream on another machine is its
- * address alone.
- */
-export function siteApp(
-  v: VHost,
-  listeners: Listener[] | undefined,
-  health: SiteUpstreamHealth[],
-): SiteApp | undefined {
-  const first = v.upstreams[0]
-  if (!first) return undefined
-  const endpoint = upstreamEndpoint(first)
-  const pool = endpoint && v.pools?.find((p) => p.name.toLowerCase() === endpoint.host)
-  const url = pool?.servers[0] ?? first
-  const at = upstreamEndpoint(url)
-  if (!at) return { address: url }
-  const address = `${at.host}:${at.port}`
-  const listener = listenerAt(url, listeners)
-  if (listener) {
-    return {
-      address,
-      product: listenerProduct(listener),
-      name: listener.container?.name ?? (listener.displayName || listener.process || undefined),
-    }
-  }
-  // The health check names the process on a local port where /ports did not.
-  const owner = health.find((t) => t.address === address)?.owner
-  const product = owner ? processProduct(owner) : undefined
-  return { address, product: product === "docker" ? undefined : product, name: owner }
+  )
 }
 
 /** A site's last hour, when the traffic summary could read its log. */

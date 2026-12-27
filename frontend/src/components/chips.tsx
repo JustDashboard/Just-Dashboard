@@ -150,9 +150,12 @@ export function ChipStrip({
 export function ChipCount({
   children,
   className,
+  menu,
 }: {
   children: React.ReactNode
   className?: string
+  /** Keep the count at the end when the chip's choices open in a menu. */
+  menu?: boolean
 }) {
   return (
     <span
@@ -160,6 +163,7 @@ export function ChipCount({
       className={cn(
         "numeric text-micro tabular-nums",
         "text-[color:var(--count-ink,var(--faint))]",
+        menu && "ml-auto shrink-0 text-hint text-muted-foreground",
         className,
       )}
     >

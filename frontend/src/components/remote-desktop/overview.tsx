@@ -12,7 +12,7 @@ import { Bone } from "@/components/bone"
 import { MissingThing } from "@/components/missing-thing"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductGlyph, ProductLogos } from "@/components/product-logo"
+import { ProductGlyph, ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -284,12 +284,7 @@ export function RemoteDesktopOverview() {
 
 /** The computers' systems, commonest first, as the identity line's mark. */
 function Marks({ overview }: { overview: RdOverview }) {
-  const counts = new Map<string, number>()
-  for (const computer of overview.computers) {
-    const id = osProduct(computer.os)
-    counts.set(id, (counts.get(id) ?? 0) + 1)
-  }
-  const ids = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+  const ids = productsByFrequency(overview.computers.map((computer) => osProduct(computer.os)))
   if (ids.length === 0) ids.push("guacamole")
   return (
     <span className="flex h-10 shrink-0 items-center">

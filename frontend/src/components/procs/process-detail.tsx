@@ -9,7 +9,6 @@ import type { ProcessInspect, ProcessLink, ProcessRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { ProductLogo, processProduct } from "@/components/product-logo"
 import { Row } from "@/components/row-list"
@@ -25,7 +24,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { OOM_PRESETS, oomWords } from "@/components/procs/process-facts"
 import { cpuTone, processStateTone, uncontrollable } from "@/components/procs/shared"
-import { networkTrend, showsNetwork } from "@/lib/metrics/workloads"
+import { showsNetwork } from "@/lib/metrics/workloads"
 
 /** An open process reads its live figures this often: they are the point of opening it. */
 const DETAIL_POLL = 2000
@@ -102,11 +101,9 @@ export function useProcessInspect(row: ProcessRow | undefined, live: boolean) {
 
 /**
  * What the process is using, as the reading lines the host Overview opens on:
- * each figure gliding to the two-second read in its sentence, its last
- * minutes at the line's end — the sampler keeps a point for every window it
- * measures, the table's polls and this page's alike, so a process opened from
- * a table that has been open a few minutes opens on those minutes. They were
- * a row of `StatTile`s; a reading page carries no row of tiles (§15 pass 2).
+ * each figure gliding to the two-second read in its sentence, with open files
+ * metered against their limit where readable. They were a row of `StatTile`s;
+ * a reading page carries no row of tiles (§15 pass 2).
  */
 export function ProcessReadings({
   process: row,
@@ -117,7 +114,6 @@ export function ProcessReadings({
 }) {
   const kind = uncontrollable(row)
   if (kind === "zombie") return null
-  const history = row.history ?? []
   const memShare = memTotal > 0 ? (row.rss / memTotal) * 100 : (row.memPercent ?? 0)
   const fdShare =
     row.fdReady !== false && row.openFilesLimit && row.fileDescriptors !== undefined
@@ -145,13 +141,6 @@ export function ProcessReadings({
       <ReadingLine
         mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
         name="CPU"
-        trend={
-          <TileTrend
-            values={history.map((p) => p.cpu)}
-            color={HUE.cpu}
-            label="CPU over the last minutes"
-          />
-        }
         hint={plural(row.threads, "thread")}
       >
         {row.cpuReady === false ? (
@@ -176,13 +165,6 @@ export function ProcessReadings({
               />
             }
             name="Memory"
-            trend={
-              <TileTrend
-                values={history.map((p) => p.rss)}
-                color={HUE.mem}
-                label="Resident memory over the last minutes"
-              />
-            }
             // The address space is the Memory section's, further down: beside
             // the GPU's share and the swap it pushed the line's detail past
             // its width beside the rail.
@@ -203,13 +185,6 @@ export function ProcessReadings({
           <ReadingLine
             mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
             name="Disk I/O"
-            trend={
-              <TileTrend
-                values={history.map((p) => p.read + p.write)}
-                color={HUE.disk}
-                label="Disk reads and writes over the last minutes"
-              />
-            }
             hint={
               row.ioReady
                 ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
@@ -228,13 +203,6 @@ export function ProcessReadings({
             <ReadingLine
               mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
               name="Network"
-              trend={
-                <TileTrend
-                  values={networkTrend(row.history)}
-                  color={HUE.net}
-                  label="Network over the last minutes"
-                />
-              }
               hint={
                 row.netReady
                   ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
@@ -253,7 +221,7 @@ export function ProcessReadings({
           <ReadingLine
             mark={<ReadingMark glyph={File} hue={HUE.load} tone={fdTone} />}
             name="Open files"
-            trend={
+            meter={
               fdShare !== undefined && (
                 <ReadingLevel value={fdShare} tone={fdTone} label="Open files against the limit" />
               )

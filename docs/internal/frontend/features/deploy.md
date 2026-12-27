@@ -15,9 +15,14 @@ The address keeps its full touch target even when the domain is shortened.
 When enlarged text leaves a phone card less than 16rem wide, the **In progress** list keeps
 the timer below Cancel. The project, environment and stage have the full width beneath them.
 The project's **Overview** uses the same layout for its active run, allowing more lines for
-the source, author and progress.
+the source, author and progress. The four live readings (`live-readings.tsx`) show traffic,
+errors, CPU and memory. For a running container, the last recorded minute can fill in while
+the socket connects. The history poll stops when the first live sample arrives. Runtime keeps
+the full usage charts.
 
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
+Git and Docker use their product marks. Build marks follow the identified framework, recipe
+or toolchain. A Railpack build only names a provider's product when the provider is known.
 On phones, *Use URL* jumps to the clone form and *Change template* returns to
 the catalogue. A Docker selection stays available while filtering. The selection and Git clone
 options stick within the list, below the filter and the import shortcuts even in landscape.

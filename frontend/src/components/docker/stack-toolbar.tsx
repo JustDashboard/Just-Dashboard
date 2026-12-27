@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronDown, Cross } from "@/components/icons"
-import { ChipStrip, FilterChip } from "@/components/chips"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
 import { StreamState } from "@/components/live-figure"
 import { Status } from "@/components/status-dot"
@@ -189,21 +189,19 @@ function KindMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
+      <DropdownMenuContent align="start" className="[--menu-min:--spacing(56)]">
         <DropdownMenuRadioGroup
           value={kind}
           onValueChange={(next) => onKind(next as StackKind | "")}
         >
           <DropdownMenuRadioItem value="">
             Every stack
-            <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">{total}</span>
+            <ChipCount menu>{total}</ChipCount>
           </DropdownMenuRadioItem>
           {present.map((each) => (
             <DropdownMenuRadioItem key={each} value={each}>
               {KIND_WORDS[each]}
-              <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                {kinds[each]}
-              </span>
+              <ChipCount menu>{kinds[each]}</ChipCount>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

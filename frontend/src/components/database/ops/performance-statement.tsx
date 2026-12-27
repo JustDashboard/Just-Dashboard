@@ -20,7 +20,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
 import { IdentityHeader } from "@/components/identity-header"
-import { TileTrend } from "@/components/sparkline"
 import { ReadingLine } from "@/components/reading-line"
 import { StaleNotice } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -58,7 +57,7 @@ import {
 } from "@/components/database/ops/performance-history"
 import { StatementLine } from "@/components/database/ops/performance-parts"
 import { StatementPlan } from "@/components/database/ops/performance-plan"
-import { historyRows, windowWords } from "@/components/database/ops/performance-recorded"
+import { windowWords } from "@/components/database/ops/performance-recorded"
 import { Fig } from "@/components/database/ops/performance-words"
 import type {
   DbStatement,
@@ -279,12 +278,7 @@ function Statement({ address }: { address: string | null }) {
                 lastSuccess={statements.lastSuccess}
                 className="mb-6"
               />
-              <Figures
-                statement={listed}
-                since={data?.since}
-                points={detail.data?.points}
-                window={windowWords(hours)}
-              />
+              <Figures statement={listed} since={data?.since} />
             </>
           ) : listError ? (
             listError
@@ -391,28 +385,8 @@ function NotListed({
   )
 }
 
-/**
- * What a statement costs, as readings: each a sentence on a mark in its
- * measure's hue, with the measure over the recorded window at the line's end
- * where the recorder keeps one. The sheet said these as seven tiles, a figure
- * over a label, and left the reader to join them.
- */
-function Figures({
-  statement,
-  since,
-  points,
-  window,
-}: {
-  statement: DbStatement
-  since?: string
-  /** The statement's recorded window, where the engine has a history. */
-  points?: Parameters<typeof historyRows>[0]
-  /** The window in words: "the last hour". */
-  window: string
-}) {
-  const rows = useMemo(() => historyRows(points ?? []), [points])
-  const trend = (pick: (row: (typeof rows)[number]) => number | undefined) =>
-    rows.filter((row) => row.time !== undefined).map((row) => pick(row) ?? 0)
+/** Current costs in words. The History view shows how they changed. */
+function Figures({ statement, since }: { statement: DbStatement; since?: string }) {
   const each = rowsPerCall(statement)
   const missed = statement.hitRatio >= 0 && statement.hitRatio < 0.9
   return (
@@ -427,13 +401,6 @@ function Figures({
           }
           name="Time"
           hint={`${millis(statement.totalMs)} in all${since ? `, counted from ${relativeTime(since)}` : ""}`}
-          trend={
-            <TileTrend
-              values={trend((row) => row.time)}
-              label={`Its time over ${window}`}
-              color="var(--chart-1)"
-            />
-          }
         >
           {shareWords(statement.share)} of all statement time
         </ReadingLine>
@@ -449,13 +416,6 @@ function Figures({
               ? undefined
               : `${each >= 10 ? compactCount(each, { exactBelow: 10_000 }) : each.toFixed(1)} rows a call`
           }
-          trend={
-            <TileTrend
-              values={trend((row) => row.calls)}
-              label={`Its calls over ${window}`}
-              color="var(--chart-2)"
-            />
-          }
         >
           {plural(statement.calls, "call")}, {plural(statement.rows, "row")}
         </ReadingLine>
@@ -468,13 +428,6 @@ function Figures({
           name="Each call"
           hint={
             statement.maxMs === undefined ? undefined : `${millis(statement.maxMs)} at its slowest`
-          }
-          trend={
-            <TileTrend
-              values={trend((row) => row.mean)}
-              label={`Its time per call over ${window}`}
-              color="var(--chart-4)"
-            />
           }
         >
           {millis(statement.meanMs)} on average

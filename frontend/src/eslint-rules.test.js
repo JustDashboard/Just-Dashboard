@@ -166,7 +166,7 @@ const RETIRED = [
   [
     "stat-grid",
     `import { StatGrid } from "@/components/stat-tile"`,
-    `import { StatTile } from "@/components/stat-tile"`,
+    `import { ReadingLine } from "@/components/reading-line"`,
   ],
   [
     "icon-button",
@@ -247,19 +247,27 @@ describe("retired APIs", () => {
     expect(reported(group, "src/components/segments.tsx")).not.toContain("toggle-group")
   })
 
-  // Since #724 (14 Dec 2026) the Security pages' day counts are the one row
-  // of tiles left: a container's page, Metrics and a log's Insights say their
-  // readings as lines.
-  test("a row of tiles stays only on the Security day counts", () => {
+  test("no page can bring back stat tiles or inline trend charts", () => {
+    const day = "src/components/security/day-counts.tsx"
+    for (const name of ["StatGrid", "StatTile", "StatButton", "TileBand"]) {
+      expect(reported(`import { ${name} as Tile } from "../stat-tile"`, day)).toContain("stat-grid")
+      expect(reported(`import { ${name} } from "./local"`)).toContain("stat-grid")
+      expect(reported(`function ${name}() { return null }`, day)).toContain("stat-grid")
+    }
     const grid = `import { StatGrid } from "@/components/stat-tile"`
-    expect(reported(grid, "src/components/security/day-counts.tsx")).not.toContain("stat-grid")
     for (const file of [
+      "src/components/stat-tile.tsx",
       "src/components/docker/container-readings.tsx",
       "src/components/docker/overview-containers.tsx",
       "src/app/(dashboard)/metrics/page.tsx",
       "src/components/logs/insights.tsx",
     ]) {
       expect(reported(grid, file)).toContain("stat-grid")
+    }
+    expect(reported(`import { Meter } from "../meter"`, day)).toEqual([])
+    for (const name of ["Sparkline", "TileTrend"]) {
+      expect(reported(`import { ${name} as Line } from "../sparkline"`, day)).toContain("stat-grid")
+      expect(reported(`function ${name}() { return null }`, day)).toContain("stat-grid")
     }
   })
 
@@ -270,6 +278,7 @@ describe("retired APIs", () => {
 
   test("retired-name: each retired shim is refused, however it is reached", () => {
     for (const shim of [
+      "stat-tile",
       "deploy/fact-line",
       "network/install",
       "network/rate-pair",

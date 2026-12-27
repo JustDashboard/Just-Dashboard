@@ -391,6 +391,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
             label="About WireGuard"
             slot="tunnel-identity"
             mark="wireguard"
+            fallback={LockClosed}
             title="WireGuard"
             state={<Status tone="stopped" label="No tunnel yet" />}
             facts={

@@ -92,8 +92,8 @@ export function sameQuestion(a: LogQuestion, b: LogQuestion) {
 }
 
 /**
- * A narrowing a page hands the pane — the minute around a failed request,
- * narrowed to the site's names; a reading pressed on the page's own grid.
+ * A filter handed to the pane, for instance from a failed request
+ * or a daily count on the SSH page.
  * Each part replaces the filter's own only when given: a window that names
  * no fields keeps the reader's.
  */
@@ -159,8 +159,8 @@ export const READINGS_WINDOWS: Record<NonNullable<LogLens["readingsWindow"]>, Re
 /**
  * A reading's figure as it is drawn: a per-minute reading as its rate over
  * the window, a distinct count that stopped being exact with a "+". The
- * places are the ones the rounded figure needs, so a tile counting up to it
- * lands on the same text: 0.5 a minute, not 0.50.
+ * decimal places match the rounded figure so the animated count ends
+ * on the same text. A rate of 0.5 a minute needs one decimal place.
  */
 export function readingShown(
   reading: LensReading,

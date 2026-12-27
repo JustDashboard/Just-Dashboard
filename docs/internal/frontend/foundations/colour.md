@@ -12,7 +12,7 @@
 | Status hues (`--success`, `--warning`, `--destructive`) arrive only attached to a reading: a figure's `tone`, a `Status` dot and word, a `Notice`. | convention |
 | Selection is `bg-accent`, a neutral ground, never a hue. | spec `design-system.spec.ts` (*hover, selection and focus are three different marks*) |
 | Tints come from `bg-plot-*`, `bg-wash-*` and `border-rule-*`. | lint `tone-tint` |
-| Controls (`Button` outline, `Select`, `Input`, `Textarea`, `InputGroup`, `Toggle` outline) share Just Hub's control face (`--control`, `--control-hover`, `--control-active`), a white-alpha hairline (`--border`, stepping to `--border-strong` on hover) and `shadow-edge`. `Checkbox` and unchecked `Switch` draw `--border-strong` on `--control`. T3's solid `--control-edge` was retired in 0.10.3. | unit `lib/utils.test.js` (monotonic surface ladder, 4.5:1 inks on `--control`), `ui/button.test.js`, `ui/field-controls.test.js` |
+| Editable fields use `--field` and a `--field-edge` border with at least 3:1 contrast against the field and its surroundings. The hover edge and both increased contrast states are stronger. Outline buttons, select triggers and outline toggles use `--control` with a hairline and `shadow-edge`. Checkboxes and unchecked switches draw `--border-strong`. | unit `lib/utils.test.js` (surface order, field edges and text contrast), `ui/button.test.js`, `ui/field-controls.test.js` |
 | `--chart-5`, the RX colour of every in/out pair, sits near hue 200, off the success hue (T9). | unit `lib/utils.test.js` (more than 25° from `--success`, 3:1 on the page and a card) |
 | The danger button has three opaque steps: `--destructive-face` at rest, `--destructive` on hover, `--destructive-active` pressed, with `--destructive-foreground` on them. White on the bare token is 3.8:1, so the token is never the resting face. | unit `ui/button.test.js` (no face keeps an opacity step) |
 | A kind is coloured from the categorical ramp (`--tag-*`); git and pull-request states alias onto it. | convention |
@@ -113,8 +113,9 @@ Tinted surfaces come from the three tone tokens, never hand-mixed:
 
 - `bg-plot-*` — the rounded square behind a module or resource icon (§14). Empty states and notices
   put a plain glyph on the first line.
-- `bg-wash-*` — the ground of a banner that is tinted rather than framed.
-- `border-rule-*` — the border of that banner, and of anything else framed in a tone.
+- `bg-wash-*` — a local signal, such as the severity of one log row or a change in a diff.
+- `border-rule-*` — a semantic boundary such as a group of destructive controls.
+  Notices, errors and toasts use the first-line mark and words for their severity.
 - `bg-meter-track` — the unfilled part of a `Meter`. It was `--muted`, two hundredths of a step
   lighter than the card it sits on, so a meter had a fill and no track and eight per-core bars could
   not be compared with each other.

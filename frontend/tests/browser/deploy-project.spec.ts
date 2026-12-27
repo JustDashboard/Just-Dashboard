@@ -2555,6 +2555,10 @@ test("a project's usage reads as the Metrics page does", async ({ page }) => {
   for (const name of ["CPU", "Memory", "Processes", "Network", "Disk I/O"]) {
     await expect(readings.filter({ hasText: name })).toBeVisible()
   }
+  const cpu = readings.filter({ hasText: "CPU" })
+  await cpu.scrollIntoViewIfNeeded()
+  await expect(cpu).toContainText("12.4% of a 1-core quota")
+  await expect(readings.locator('svg[role="img"]')).toHaveCount(0)
   for (const name of ["Processor and memory", "Network and disk", "Processes and data moved"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
   }

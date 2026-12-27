@@ -4,6 +4,7 @@ import { mockHost, installed, inventory, report, user } from "./packages-fixture
 import { choosePageView, openPageViews } from "./page-views"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 test("running and reopened operations never display the manager command", async ({ page }) => {
   await mockHost(page)
@@ -392,6 +393,28 @@ test.describe("package controls on touch screens", () => {
     const commands = page.getByRole("button", { name: /^Copy nginx/ })
     await expect(commands).toHaveCount(2)
     await expectPressBoxes(commands)
+  })
+
+  test("enlarged type keeps software names, sizes and whole actions visible", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 840 })
+    await mockHost(page)
+    await page.goto("/packages")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await page.getByRole("button", { name: "Software: all software" }).tap()
+    const menu = page.getByRole("menu")
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    const selected = menu.getByRole("menuitemradio", { checked: true })
+    const reading = (await selected.locator("[data-slot=menu-item-hint]").boundingBox())!
+    const mark = (await selected.locator("svg").boundingBox())!
+    expect(reading.x + reading.width).toBeLessThanOrEqual(mark.x)
+    const group = menu.getByRole("menuitemradio", { name: /^Docker/ })
+    await group.scrollIntoViewIfNeeded()
+    await expectTextFits(group.getByText("Docker", { exact: true }))
+    await expectTextFits(group.getByText(/MB · .*package/))
+    await group.tap()
+    await expect(page.getByRole("button", { name: "Software: Docker" })).toBeVisible()
+    await page.getByRole("button", { name: "Package actions" }).tap()
+    await expectTextFits(menu.getByText("Install security updates", { exact: true }))
   })
 
   test("the whole menu fits and the last software group is reachable", async ({ page }) => {

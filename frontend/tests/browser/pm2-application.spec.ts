@@ -97,13 +97,12 @@ test("an application's page opens on what it is and lists where it runs", async 
     "/files?path=%2Fsrv%2Fapi",
   )
 
-  // What it takes, as sentences: the two workers summed, memory against the
-  // limit PM2 restarts a worker at, each over the minutes the sampler kept.
+  // CPU sums both workers. The memory limit applies to each worker.
   const readings = page.getByTestId("pm2-readings").locator("[data-slot='reading-line']")
   await expect(readings).toHaveCount(4)
   await expect(readings.nth(0)).toContainText("16.0% of one core")
   await expect(readings.nth(0)).toContainText("2 workers · 22 threads")
-  await expect(readings.nth(0).locator("svg").last()).toBeVisible()
+  await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   // A figure counts up once it is on screen.
   await readings.nth(3).scrollIntoViewIfNeeded()
   await expect(readings.nth(1)).toContainText("448.0 MB in use")
@@ -657,8 +656,9 @@ test.describe("an application on a phone", () => {
   })
 })
 
-test("every state the pages can be in is one they were drawn for", async ({ page }) => {
-  // PM2 not installed: its logo, one sentence, the next step.
+test("a missing PM2 offers installation on both the list and application pages", async ({
+  page,
+}) => {
   await mockPM2(page, { inventory: () => ({ available: false, processes: null }) })
   for (const path of ["/processes/pm2", "/processes/pm2/api"]) {
     await page.goto(path)
@@ -669,9 +669,11 @@ test("every state the pages can be in is one they were drawn for", async ({ page
     await expect(state.getByRole("link", { name: "Open a terminal" })).toBeVisible()
     await expect(rail(page)).toHaveCount(0)
   }
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // Installed, and no account's daemon is running: not "PM2 is running".
+test("PM2 with no running daemon offers a start command without an activity band", async ({
+  page,
+}) => {
   await mockPM2(page, { inventory: () => ({ available: true, daemons: [], processes: [] }) })
   await page.goto("/processes/pm2")
   const idle = page.locator("[data-slot='missing-thing']")
@@ -679,19 +681,18 @@ test("every state the pages can be in is one they were drawn for", async ({ page
   await expect(idle).toContainText("pm2 start app.js")
   await expect(idle.locator("img[src='/logos/pm2.svg']")).toBeVisible()
   await expect(page.locator("[data-slot='pm2-band']")).toHaveCount(0)
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // A daemon that runs nothing keeps the page's shape and offers the start.
+test("a running daemon with no apps offers Start application", async ({ page }) => {
   await mockPM2(page, { inventory: () => ({ ...PM2, processes: [] }) })
   await page.goto("/processes/pm2")
   await expect(page.locator("[data-slot='host-identity']")).toContainText("0 applications")
   const empty = page.locator("[data-slot='empty-state']")
   await expect(empty).toContainText("PM2 runs nothing yet")
   await expect(empty.getByRole("button", { name: "Start application" })).toBeVisible()
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // PM2 not answering: what happened in the product's words, PM2's own under
-  // them, and the read again.
+test("a failed PM2 read shows diagnostics and retries on both pages", async ({ page }) => {
   let failing = true
   await mockPM2(page)
   // Registered after the mock, so it is asked first.
@@ -718,10 +719,11 @@ test("every state the pages can be in is one they were drawn for", async ({ page
     await expect(failed).toHaveCount(0)
   }
   await expect(identity(page)).toContainText("cluster of 2")
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
 
-  // Two accounts each running an `api`: the page asks which, and the account
-  // in the address answers.
+test("the account in the address selects the right PM2 application for duplicate names", async ({
+  page,
+}) => {
   await mockPM2(page, {
     inventory: () => ({
       available: true,

@@ -21,7 +21,7 @@ import {
 import { surfacePress } from "@/lib/choice-press"
 import { duration } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
-import type { Container, DockerNetwork, NetworkEndpoint, NetworkLivePoint } from "@/lib/types"
+import type { Container, DockerNetwork, NetworkEndpoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { answersTo, networkHue } from "@/components/docker/networks"
 import { NetworkAddress } from "./network-address"
@@ -32,7 +32,6 @@ export type Placement = { network: DockerNetwork; endpoint?: NetworkEndpoint }
 export type ContainerTraffic = {
   rx: number
   tx: number
-  points: NetworkLivePoint[]
   /** Carried over a frame Docker could not measure; the next such frame drops it. */
   held?: boolean
 }
@@ -93,7 +92,7 @@ export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Cont
           <TableHead className="w-32 2xl:w-40">State</TableHead>
           <TableHead className="w-64 2xl:w-80">Networks</TableHead>
           <TableHead className="w-44 2xl:w-56">Answers to</TableHead>
-          <TableHead className="w-48 text-right">Traffic</TableHead>
+          <TableHead className="w-36 text-right">Traffic</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -354,7 +353,7 @@ function Names({ container, placed }: { container: Container; placed: Placement[
 }
 
 /**
- * What the container is sending and receiving now, over its last minute. On
+ * What the container is sending and receiving now. On
  * the host network a container has no interface of its own to count, so it
  * says whose counters it shares rather than measuring forever.
  */
@@ -388,13 +387,6 @@ function ContainerRate({
     )
   }
   return (
-    <InOut
-      unit="rate"
-      layout="stacked"
-      rx={traffic.rx}
-      tx={traffic.tx}
-      trend={traffic.points}
-      className="justify-end"
-    />
+    <InOut unit="rate" layout="stacked" rx={traffic.rx} tx={traffic.tx} className="justify-end" />
   )
 }

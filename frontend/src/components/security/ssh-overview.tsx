@@ -19,14 +19,6 @@ import {
   WaysTable,
 } from "@/components/security/ssh-tables"
 
-/** Each count's own hue (§10): the figure and its trend are drawn in it. */
-const HUES: Record<string, string> = {
-  accepted: "var(--tag-green)",
-  failed: "var(--tag-amber)",
-  invalid: "var(--tag-red)",
-  attackers: "var(--tag-violet)",
-}
-
 /**
  * The SSH page's reading view, on the page's one column: what is wrong
  * first, then what the last day made of the ways in, as the page's headline
@@ -105,9 +97,7 @@ export function SSHOverview({
     <div className="@container/ssh flex min-w-0 flex-col gap-8" data-slot="ssh-overview">
       <NeedsAttention findings={findings} emphasize={false} />
 
-      {/* A read that failed is a final state, not a load: the tiles it
-          replaces stood for figures still coming, and there are none to
-          hold room for, so what is under it moves up once. */}
+      {/* A failed source has no counts to wait for. Replace them with its error. */}
       {logUnread ? (
         <Section title="Last 24 hours">
           <p className="text-body text-muted-foreground" data-slot="ssh-log-unread">
@@ -117,13 +107,13 @@ export function SSHOverview({
       ) : (
         <DayCounts
           readings={readings}
-          hues={HUES}
-          pressed={pressed}
+          pressed={pressed ?? null}
           onPick={onPress}
           actions={
             <Explain label="Where these are counted">
-              From the auth log, read through its lens. Each opens the Log view on the lines it
-              counts, and pressed again, on every line.
+              The auth log counts each attempt. Attackers shows the number of distinct source IPs
+              behind failed attempts. Choose a count to filter the log. Choose it again to clear the
+              filter.
             </Explain>
           }
         />

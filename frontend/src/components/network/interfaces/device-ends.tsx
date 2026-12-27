@@ -90,8 +90,7 @@ export function DeviceEnds({
         {nodes.length === 0 ? (
           <p className="text-hint text-muted-foreground">{empty}</p>
         ) : (
-          // The sides already split the page. Splitting each side again
-          // left no space for an address next to a reading's trend slot.
+          // Each side needs its full width for the address.
           <ReadingLines className="xl:grid-cols-1">
             {nodes.slice(0, DRAWN).map(line)}
             {nodes.length > DRAWN && more && (

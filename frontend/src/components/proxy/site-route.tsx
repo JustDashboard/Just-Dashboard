@@ -13,14 +13,16 @@ import type {
   UpstreamPool,
   VHost,
 } from "@/lib/types"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { ProductGlyph } from "@/components/product-logo"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { WireMark } from "@/components/wire/wire"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
-import { ProjectFavicon } from "@/components/project-mark"
+import { RouteGlyph } from "@/components/proxy/site-marks"
+import { backendOf, type Backend } from "@/components/proxy/site-backend"
+import { isLeftover } from "@/components/proxy/site-details"
 import { EndpointText } from "@/components/config/request-path"
 import { expiryTone } from "@/components/proxy/expiry-status"
 import { certificateProduct, certPathProduct } from "@/components/proxy/marks"
@@ -51,6 +53,7 @@ const SHOWN_MEMBERS = 4
  */
 export function SiteRoute({
   vhost,
+  backend,
   spec,
   engine,
   summary,
@@ -61,6 +64,7 @@ export function SiteRoute({
   stopped,
 }: {
   vhost: VHost
+  backend: Backend
   spec?: SiteSpec
   engine: { product: string; name: string }
   /** The site's last hour of requests, where it keeps a record of them. */
@@ -78,7 +82,7 @@ export function SiteRoute({
   // list, so the rest get a real press outside the hint's fixed height.
   const limit = useBelow("xl") ? 2 : 6
   const more = features.slice(limit)
-  const targets = siteTargets(vhost, spec, pools, listeners)
+  const targets = siteTargets(vhost, spec, pools, listeners, backend)
   return (
     <section aria-label="How a request reaches the site" data-slot="site-route">
       <ReadingLines className="xl:grid-cols-1">
@@ -277,12 +281,7 @@ function Mark({
 }) {
   const tile = (
     <WireMark tone="logo" size="md">
-      <ProjectFavicon
-        projectId={projectId}
-        fallback={
-          hasProductLogo(product) ? <ProductGlyph id={product} /> : <Fallback aria-hidden />
-        }
-      />
+      <RouteGlyph product={product} projectId={projectId} fallback={<Fallback aria-hidden />} />
     </WireMark>
   )
   if (!tone) return tile
@@ -319,6 +318,7 @@ function siteTargets(
   spec: SiteSpec | undefined,
   pools: UpstreamPool[],
   listeners: Listener[] | undefined,
+  backend: Backend,
 ): Target[] {
   if (spec?.kind === "static") {
     return [
@@ -356,10 +356,18 @@ function siteTargets(
     ]
   }
 
+  const active = vhost.enabled && !vhost.broken && !isLeftover(vhost)
   const members = pools.flatMap((pool) => pool.members)
   if (members.length > 0) {
     const named = pools.find((pool) => pool.name)?.name
-    return members.map((member) => memberTarget(member, named, vhost, listeners))
+    return members.map((member) =>
+      memberTarget(
+        member,
+        named,
+        active ? backendOf(member.address, listeners ?? [], member.owner) : undefined,
+        members.length === 1 ? backend.projectId : undefined,
+      ),
+    )
   }
 
   const upstreams = spec?.upstream ? [spec.upstream] : vhost.upstreams
@@ -375,12 +383,17 @@ function siteTargets(
   }
   return upstreams.map((upstream) => {
     const owner = upstreamOwner(upstream, vhost.name, listeners)
+    const mark = !active
+      ? undefined
+      : upstreams.length === 1 && backend.kind === "app" && upstream === vhost.upstreams[0]
+        ? backend
+        : backendOf(upstream, listeners ?? [])
     const unheard = !owner && upstreamUnheard(upstream, listeners)
     const port = upstream.match(/:(\d+)/)?.[1]
     return {
       key: upstream,
-      product: owner?.product,
-      projectId: owner?.projectId,
+      product: mark?.product,
+      projectId: mark?.projectId,
       glyph: Servers,
       tone: unheard ? "danger" : owner ? "running" : undefined,
       eyebrow: "Upstream",
@@ -400,16 +413,15 @@ function siteTargets(
 function memberTarget(
   member: PoolMember,
   pool: string | undefined,
-  vhost: VHost,
-  listeners: Listener[] | undefined,
+  owner: Pick<Backend, "product" | "projectId"> | undefined,
+  projectId?: number,
 ): Target {
-  const owner = upstreamOwner(member.address, vhost.name, listeners)
   const check = memberCheck(member)
   const failures = failuresText(member)
   return {
     key: member.address,
     product: owner?.product,
-    projectId: owner?.projectId,
+    projectId: owner?.projectId ?? projectId,
     glyph: Servers,
     tone: check.tone,
     eyebrow: pool ? `Pool · ${pool}` : "Upstream",

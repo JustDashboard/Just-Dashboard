@@ -322,7 +322,7 @@ export function VerbMenu({
       <DropdownMenuContent
         align={align ?? "end"}
         side={side}
-        className={cn("min-w-44", contentClassName)}
+        className={cn("[--menu-min:--spacing(44)]", contentClassName)}
         onCloseAutoFocus={"children" in entries ? entries.onCloseAutoFocus : undefined}
       >
         {"children" in entries ? entries.children : <VerbItems {...entries} kind="dropdown" />}
@@ -422,9 +422,9 @@ function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
       <Sub>
         <SubTrigger disabled={verb.disabled} className="gap-2 text-body">
           {verb.mark}
-          <span className="min-w-0 flex-1 truncate">{verb.label}</span>
+          <MenuItemText>{verb.label}</MenuItemText>
         </SubTrigger>
-        <SubContent className="min-w-44">
+        <SubContent className="[--menu-min:--spacing(44)]">
           <VerbItemList verbs={verb.submenu} parts={parts} />
         </SubContent>
       </Sub>
@@ -433,11 +433,7 @@ function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const face = (
     <>
       {verb.mark}
-      {verb.hint ? (
-        <MenuItemText hint={verb.hint}>{verb.label}</MenuItemText>
-      ) : (
-        <span className="min-w-0 flex-1 truncate">{verb.label}</span>
-      )}
+      <MenuItemText hint={verb.hint}>{verb.label}</MenuItemText>
       {verb.checked && <Check aria-hidden className="size-3.5" />}
       {verb.shortcut && <Shortcut>{verb.shortcut}</Shortcut>}
     </>

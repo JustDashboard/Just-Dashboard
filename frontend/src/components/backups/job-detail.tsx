@@ -42,7 +42,6 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { TileTrend } from "@/components/sparkline"
 import { HUE } from "@/components/live-figure"
 import { ReadingLine } from "@/components/reading-line"
 import { WireMark } from "@/components/wire/wire"
@@ -94,7 +93,7 @@ function clearRestoreRequest() {
  * As on Deploy Runs, the selected run and its transcript own the full width.
  * A normal Page lets the shell scroll the whole record. DetailPage would fix
  * the identity above a second scroll area on desktop. Storage totals and the
- * size trend sit by the job's sources, below the run they describe.
+ * latest archive size sit by the job's sources, below the run they describe.
  */
 export function JobPage() {
   const { job: jobId } = useParams<{ job: string }>()
@@ -276,15 +275,9 @@ export function JobPage() {
     return out
   }
 
-  // Oldest first, as a trend reads into the present; failed runs took no archive.
-  const sizes = [...runList]
-    .reverse()
-    .filter((run) => run.status === "success")
-    .map((run) => run.sizeBytes)
-
   const products = job ? jobProducts(job, resourceList, containers) : []
   const holding = job && holdingReading(job)
-  const lastArchive = sizes.at(-1)
+  const lastArchive = runList.find((run) => run.status === "success")?.sizeBytes
   const missing = search.has("run") && !shown
 
   return (
@@ -414,13 +407,6 @@ export function JobPage() {
                     }
                     name="Holding"
                     hint={holding.hint}
-                    trend={
-                      <TileTrend
-                        values={sizes}
-                        label="Archive size, oldest run to newest"
-                        color={HUE.disk}
-                      />
-                    }
                   >
                     {holding.words}
                   </ReadingLine>

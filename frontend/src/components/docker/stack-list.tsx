@@ -3,14 +3,12 @@
 import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
-import { HUE } from "@/components/live-figure"
 import { DashboardMark } from "@/components/logo"
 import { Layers } from "@/components/icons"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
 import { Status, StatusDot } from "@/components/status-dot"
-import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ROW_NAME } from "@/components/ui/table"
@@ -61,7 +59,7 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * services' products, or its deployment's mark, its name, and whose it is),
  * its state and what is wrong or how long it has been whole, its services as
  * a strip of their states over how many are up, the processor its containers
- * take together with their last hour, their memory as a share of the host,
+ * take together, their memory as a share of the host,
  * from `2xl` their network and the first port they publish, and its verbs.
  * Below `xl` the same row is drawn down, its readings a line of words under
  * its state, and nothing is chosen.
@@ -72,8 +70,6 @@ export type StackListProps = {
   confirm: ConfirmFn
   act: StackAct
   onOpen: (name: string) => void
-  /** Each container's last hour of processor, by its name. */
-  trends: Map<string, { cpu: number[] }>
   rates: Record<string, NetRate>
   /** The host's memory, which a stack's is a share of; undefined until it is read. */
   hostMemory?: number
@@ -296,7 +292,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         <Services line={line} />
       </div>
       <div role="cell" className="min-w-0" data-stack-cpu>
-        <CpuCell line={line} trend={summedTrend(line, rest.trends)} />
+        <CpuCell line={line} />
       </div>
       <div role="cell" className="min-w-0" data-stack-memory>
         <MemoryCell line={line} hostMemory={rest.hostMemory} />
@@ -552,26 +548,6 @@ function orphanWords(orphans: number) {
   return `${orphans} orphan${orphans === 1 ? "" : "s"}`
 }
 
-/**
- * The stack's containers' last hour of processor, added up point by point
- * from the end, so a container started half an hour ago adds to the half hour
- * it ran.
- */
-function summedTrend(line: StackLine, trends: Map<string, { cpu: number[] }>) {
-  const series = stackContainers(line)
-    .filter((c) => c.state === "running")
-    .map((c) => trends.get(c.name)?.cpu ?? [])
-    .filter((cpu) => cpu.length > 1)
-  if (series.length === 0) return undefined
-  const length = Math.max(...series.map((cpu) => cpu.length))
-  const out = new Array<number>(length).fill(0)
-  for (const cpu of series) {
-    const offset = length - cpu.length
-    cpu.forEach((value, index) => (out[offset + index] += value))
-  }
-  return out
-}
-
 /** Bytes a second in and out over every running container of the stack, from the last two frames. */
 function summedRate(line: StackLine, rates: Record<string, NetRate>): NetRate | undefined {
   let found = false
@@ -586,38 +562,21 @@ function summedRate(line: StackLine, rates: Record<string, NetRate>): NetRate | 
   return found ? sum : undefined
 }
 
-/** The processor its containers take together, in cores as the Containers list says it, and their last hour. */
-function CpuCell({ line, trend }: { line: StackLine; trend?: number[] }) {
+/** The total CPU use of the stack's containers, in cores. */
+function CpuCell({ line }: { line: StackLine }) {
   if (line.stack.running === 0) return <Dash />
   if (!line.measured) return <Dash title="Waiting for a second reading" />
   const used = cores(line.cpu)
   return (
-    <div
-      className="flex flex-col items-end"
+    <span
+      className={cn(
+        "numeric block text-right font-mono text-body leading-5",
+        used === "idle" ? "text-muted-foreground" : "text-foreground",
+      )}
       title={`${percent(line.cpu)} of one core, summed over its containers`}
     >
-      <span
-        className={cn(
-          "numeric h-5 font-mono text-body leading-5",
-          used === "idle" ? "text-muted-foreground" : "text-foreground",
-        )}
-      >
-        {used}
-      </span>
-      <span className="flex h-4 items-center">
-        {trend ? (
-          <Sparkline
-            values={trend}
-            width={56}
-            height={12}
-            label="CPU over the last hour"
-            color={HUE.cpu}
-          />
-        ) : (
-          " "
-        )}
-      </span>
-    </div>
+      {used}
+    </span>
   )
 }
 

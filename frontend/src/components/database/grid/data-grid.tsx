@@ -14,6 +14,7 @@ import {
 import { SearchInput } from "@/components/search-input"
 import { PaneHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
+import { MessageMark } from "@/components/message-mark"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -1592,9 +1593,8 @@ export function DataGrid({
   }
 
   const hasStrip = toolbar !== undefined || findable || columnsMenu
-  // A refresh that failed does not take away rows already on screen: they stay,
-  // with the failure said above them. Only a first load that failed has nothing
-  // to show but the error.
+  // Keep the last reading under a failed refresh. Only a first load that
+  // failed has nothing to show but the error.
   const stale = Boolean(error) && count > 0
   const body = stale ? null : error ? (
     <div className="sticky left-0 w-(--jd-grid-view) p-4">
@@ -1652,9 +1652,10 @@ export function DataGrid({
       {stale && error && (
         <div
           role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-rule-danger bg-wash-danger px-2.5 py-1 text-hint"
+          className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-2.5 py-1 text-hint text-foreground"
         >
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 grow basis-40 wrap-anywhere">
+            <MessageMark tone="warning" />
             These rows could not be refreshed: {errorMessage(error)}
           </span>
           {onRetry && (
@@ -1804,7 +1805,7 @@ export function DataGrid({
             {body}
           </div>
           <ContextMenuContent
-            className="min-w-52"
+            className="[--menu-min:--spacing(52)]"
             onCloseAutoFocus={(event) => {
               event.preventDefault()
               // The menu's Edit has opened an editor by now, and the keyboard

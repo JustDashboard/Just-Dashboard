@@ -36,7 +36,12 @@ import {
   type Port,
   type StackData,
 } from "@/components/map/nodes"
-import { SectionActionsContext, type FrameData, type SectionActions } from "@/components/map/frame"
+import {
+  sectionVerbs,
+  SectionActionsContext,
+  type FrameData,
+  type SectionActions,
+} from "@/components/map/frame"
 import type { SaveState } from "@/components/map/memory"
 import { mapPane, pickMapPane } from "@/components/map/pane-navigation"
 import { SystemRail } from "@/components/map/rail"
@@ -54,6 +59,16 @@ const READABLE = 0.4
 const FIT_PADDING = 0.06
 /** A system flown to fills the canvas, but a small one is not blown up past its own size. */
 const FLY = { padding: 0.04, maxZoom: 1 }
+
+// The inspector and the diagram share a frame's current look, including
+// a resize in progress, and agree on when Reset is available.
+function frameState(
+  { id, kind }: System,
+  looks: MapDocument["sections"],
+  frames: MapDocument["frames"],
+) {
+  return { kind, look: looks[id], carried: Boolean(frames[id]) }
+}
 
 /**
  * One system over another only while it is carried, but then all of it: each
@@ -386,8 +401,8 @@ export function MapCanvas({
       const rect = rectOf(a)
       const z = layer(sid, index)
       const origin = { x: a.corner.x + FRAME.pad, y: a.corner.y + FRAME.head + FRAME.pad }
-      const look = looks[sid]
-      const { tint, folded } = lookOf(p.system.kind, look)
+      const frame = frameState(p.system, looks, doc.frames)
+      const { tint, folded } = lookOf(frame.kind, frame.look)
       out.push({
         id: `frame:${sid}`,
         type: "systemFrame",
@@ -400,15 +415,13 @@ export function MapCanvas({
         selectable: false,
         zIndex: z,
         data: {
-          kind: p.system.kind,
+          ...frame,
           title: systemTitle(p.system),
           anchor: p.system.anchor,
           anchorKind: p.system.anchorKind,
           census: board.census(p.system),
           chosen: focus === sid,
           fixed: bare,
-          look,
-          carried: Boolean(doc.frames[sid]),
         } satisfies FrameData,
       })
       // Folded, a system is its head: nothing in it is drawn.
@@ -674,6 +687,20 @@ export function MapCanvas({
     pickMapPane("map")
   }
 
+  const inspector = {
+    board,
+    systems,
+    system: chosenSeat?.system ?? focusSystem,
+    node: chosenNode,
+    notices: notices ?? undefined,
+    kinds,
+    onHover: setHovered,
+    onChoose(id: string) {
+      choose(id)
+      frameNode(id)
+    },
+  }
+
   const tappedSystem = tapped ? bySystem.get(tapped)?.system : undefined
   // What a phone's one button opens: nothing draws "Everything else" a page of its own.
   const wayOn = chosenNode
@@ -827,12 +854,10 @@ export function MapCanvas({
 
         {inspecting && (
           <MapInspector
-            board={board}
-            systems={systems}
-            system={chosenSeat?.system ?? focusSystem}
-            node={chosenNode}
-            notices={notices ?? undefined}
-            kinds={kinds}
+            {...inspector}
+            frameVerbs={(system) =>
+              sectionVerbs(system.id, frameState(system, looks, doc.frames), frameActions)
+            }
             // What it shows is what its Move buttons carry: the chosen box,
             // or else the system it is reading, by its frame.
             onMove={(direction) => {
@@ -848,11 +873,6 @@ export function MapCanvas({
             }
             canSize={focusSystem && ((direction) => canSize(focusSystem.id, direction))}
             onKinds={selectKinds}
-            onChoose={(id) => {
-              choose(id)
-              frameNode(id)
-            }}
-            onHover={setHovered}
             onFocus={focusOn}
             onFrame={frameNode}
           />
@@ -874,23 +894,13 @@ export function MapCanvas({
           >
             <MapInspector
               key={chosenNode?.id ?? focus ?? "server"}
-              board={board}
-              systems={systems}
-              system={chosenSeat?.system ?? focusSystem}
-              node={chosenNode}
-              notices={notices ?? undefined}
-              kinds={kinds}
+              {...inspector}
               // What is picked here is shown on the canvas, so the canvas is
               // what the reader is taken to.
               onKinds={(next) => {
                 selectKinds(next)
                 if (next) pickMapPane("map")
               }}
-              onChoose={(id) => {
-                choose(id)
-                frameNode(id)
-              }}
-              onHover={setHovered}
               onFocus={look}
               onFrame={(id) => {
                 frameNode(id)

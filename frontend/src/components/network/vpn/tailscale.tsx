@@ -2,7 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
-import { External, SignIn } from "@/components/icons"
+import { External, LockClosed, SignIn } from "@/components/icons"
 import { plural, relativeTime } from "@/lib/format"
 import type { HeadscaleView, TailscaleView } from "@/lib/types"
 import { ChoiceList } from "@/components/choice-row"
@@ -115,6 +115,7 @@ export function TailscaleBlock({
         label="About this server on the tailnet"
         slot="tailnet-identity"
         mark="tailscale"
+        fallback={LockClosed}
         title={
           <span className="truncate">
             {self ? self.dnsName.replace(/\.$/, "") || self.hostName : "Tailscale"}
@@ -203,6 +204,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
       <IdentityHeader
         slot="headscale-identity"
         mark="headscale"
+        fallback={LockClosed}
         title="Headscale"
         state={
           headscale.error ? (

@@ -1,13 +1,14 @@
 "use client"
 
-import { Globe, Shield, Connection } from "@/components/icons"
+import { Globe, Shield, Linked } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { NetworkLink, NetworkOverview } from "@/lib/types"
-import { ProductGlyph, ProductGlyphs, imageProduct } from "@/components/product-logo"
+import { ProductGlyph, ProductGlyphs, containerProducts } from "@/components/product-logo"
 import { WireMark } from "@/components/wire/wire"
 import { Bone } from "@/components/bone"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { LinkGlyph } from "@/components/network/marks"
+import { firewallProduct } from "@/components/network/firewall-words"
 import { linkRates } from "@/components/network/topology-reading"
 import { deviceHref } from "@/components/network/interfaces/device-facts"
 
@@ -76,10 +77,19 @@ function FirewallLine({ overview }: { overview: NetworkOverview }) {
     (source) => source.source === "firewall" && source.state === "failed",
   )
   const off = !unread && (!firewall.available || !firewall.enabled)
+  const product = !unread && !off && firewallProduct(firewall.backend)
   return (
     <ReadingLine
       href="/network/firewall"
-      mark={<ReadingMark glyph={Shield} tone={off ? "warning" : "default"} hue="var(--chart-1)" />}
+      mark={
+        product ? (
+          <WireMark tone="logo" size="md">
+            <ProductGlyph id={product} />
+          </WireMark>
+        ) : (
+          <ReadingMark glyph={Shield} tone={off ? "warning" : "default"} hue="var(--chart-1)" />
+        )
+      }
       name="Firewall"
       hint={
         overview.gateway.dropped > 0 ? (
@@ -108,7 +118,7 @@ function ConnectionsLine({ overview }: { overview: NetworkOverview }) {
   return (
     <ReadingLine
       href="/network/connections"
-      mark={<ReadingMark glyph={Connection} hue="var(--chart-2)" />}
+      mark={<ReadingMark glyph={Linked} hue="var(--chart-2)" />}
       name="Connections"
       hint={
         <span className="numeric" data-testid="hub-connections">
@@ -247,7 +257,8 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
   for (const network of overview.dockerNetworks) {
     const bridge = network.bridge ? byName.get(network.bridge) : undefined
     if (network.containers.length === 0 && network.name === "bridge") continue
-    const products = [...new Set(network.containers.map((c) => imageProduct(c.image)))]
+    // The network already carries Docker. Only named workloads add information.
+    const products = containerProducts(network.containers).filter((id) => id !== "docker")
     const id = `docker:${network.id}`
     nodes.push({
       id,

@@ -16,8 +16,9 @@ A control center for every database on the server, even the ones nothing has con
 - Key browser and console for Redis, documents and pipelines for MongoDB
   (server-side JavaScript is blocked, and reading server parameters, logs, operations or sessions
   through the console requires an administrator)
-- Accounts, grants and a live map. On a phone, open **Databases** or **Inspector** and use Back
-  to return to the same selection and zoom.
+- Accounts, grants and a live map. Select a database in the sidebar and use **⋯** in the
+  inspector to fold or customise its frame. On a phone, open **Databases** or **Inspector**
+  and use Back to return to the same selection and zoom.
 - **Settings → General → Protection** blocks changes to data and schema through the dashboard for
   every role. You can still take dumps. Use a read-only database account to enforce the restriction
   in the engine.

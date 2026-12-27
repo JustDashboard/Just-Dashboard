@@ -1845,7 +1845,7 @@ column out by series, in their colours.
 **A lens's presentation is data** (`lib/log/lenses.ts`, types only from `lib/log/fields.ts`, which names
 each attr's label and kind): per lens, its event labels and tones (`mark: false` for the high-volume
 neutral ones — a request, a connection — which keep the level word; `divider` for a run's start:
-systemd's `started` and an application's `startup`; a hint under 25 characters, one line of a tile),
+systemd's `started` and an application's `startup`; a hint under 25 characters),
 its **quick views** (a question as fields and levels: Postgres's Slow, Auth, Locks, Maintenance), its
 **readings** (figures over the lens's window), its **groups** (a key ranked under the group's own
 predicates, with a sample and a measure: slow statements by their shape with the query beside it,
@@ -1855,8 +1855,8 @@ reads the Go golden (`testdata/lenses.golden.json`) and holds the registry to wh
 ways. `lens-bar.tsx` scrolls sideways on the strip and wraps in the phone's **Filters** sheet.
 Active filters come first as chips that clear on a press. **Fields** opens a popover of each
 facet's top values (a press includes, an icon excludes). Quick views follow, with counts from
-History's facets or the lines in the stream. A view a tile already answers (`answered`) carries
-no count of its own under the tile's. A unit's journal adds systemd's Failures to its own lens's views,
+History's facets or the lines in the stream. A view that a reading already answers (`answered`) carries
+no duplicate count. A unit's journal adds systemd's Failures to its own lens's views,
 since most of a failing unit's journal is the manager's lines about it. Applying a view replaces the
 question's fields and levels; pressing it again lets them go. A lens whose defaults are levels alone
 (ClickHouse's "Info and above") shows them as the defaults chip too, and they go with it when the pane
@@ -1868,26 +1868,26 @@ lines and its share of the window, a press narrows and stays — with one `Split
 has one of (the levels, the events, a status class) in the chart's colours, each group as a ranked table
 whose rows are one line (a group's samples sit beside the value and give way first), and the log's
 patterns last. A level list of one level is left out, and so is a level list that would be the only
-list: the tiles, the chart's legend and the level chips already count them. A new question keeps the
+list. The readings, the chart's legend and the level chips already count them. A new question keeps the
 last answer on screen, dimmed and `aria-busy`, until the new one lands, and nothing remounts; an answer
 is never held over a change of source.
 `lens-readings.tsx` is the readings: those on one key share a search, those on levels another, and a
 distinct count asks on its own (`lib/log/insights.ts`), read again each minute over the lens's window
 and independent of the filter on screen and of the view, so they hold still while the reader moves
-between the stream, History and Insights. Each figure counts up as it lands (`NumberTicker`) and
-glides to the next minute's. Insights computes its own readings for the chosen window.
-`Readings` in `insights.tsx` opens with the lines,
-the errors and the warnings among them (each narrowing to its levels on a press, with its line across
-the window — counted by level, or by the events the lens marks in that tone when the chart is split by
-event, and a flat line when there were none), the busiest minute (a strip of the chart's columns with the
-busiest lit; over lines that carry no time it says so rather than "nothing in the window"), and how many
-distinct addresses the lens's first address key saw, with the busiest of them as one strip. Each is a
-`ReadingLine` (a row of `StatTile`s until 14 Dec 2026, #724) with its picture at the line's end, and a
-line keeps that place whether or not its picture has arrived. The measure's p95 is not a tile: the measure's block under the chart says it. A section that draws no metric cards — a database's Logs —
-passes `insightTiles={false}` through `ServiceLogs`, and its Insights opens on the chart: the level chips,
-the chart's busiest column and the measure's figures already say what those tiles said. A
-page with a `StatGrid` of its own takes the tiles from `useLensReadings` (`only` names the ones it
-draws, and the rest are not searched for) and hands them to the pane (`answeredBy`).
+between the stream, History and Insights. `LensReadingLine` animates the figure with `NumberTicker`.
+
+Insights computes its own readings for the chosen window. `Readings` in `insights.tsx` shows
+matched lines, errors, warnings, the busiest minute and, where available, the number of distinct
+addresses and the busiest one. Press Errors or Warnings to narrow the levels. The peak rate
+includes its time. A log without timestamps says why it has no busiest minute. These figures use
+`ReadingLine` (a row of `StatTile`s until 14 Dec 2026, #724). The full chart follows the readings
+and a measure's p95 appears with its figures below it. The database Logs page passes
+`insightTiles={false}` through `ServiceLogs` to open Insights directly on the chart.
+
+A page with its own readings hands the results of `useLensReadings` to the pane (`answeredBy`).
+`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` pairs a `FilterChip`
+with a `ChipCount` for each **Last 24 hours** filter. A dash means unavailable and zero means
+no matches. Selecting a count opens the matching log lines. On SSH a second press clears it.
 
 **`service-logs.tsx` is the one thing a page that shows a service's log embeds** — a database's server
 log, a container's output, a site's access log, a unit's journal — so no page sends the reader to
@@ -1898,8 +1898,8 @@ time, on another of the page's sources if it names one, narrowed if asked; or a 
 on screen, so a pane mixing a unit and a container gives each its own, `kindViews` in `kind-views.ts`
 being Events for `docker:` and `stack:` and Runs for a unit's journal), a `window` to open History on (a crash
 window, a request's moment, narrowed where the page knows how) and `onLeaveWindow` for when the reader
-moves off it, an `ask` for a reading pressed on the page's own grid, an `initialRange`, `readings`
-(`true` for tiles from `sm` up, `"chips"` for the counts on the lens row's chips), and `layout="sheet"`
+moves off it, an `ask` for a reading pressed on the page, an `initialRange`, `readings`
+(`true` for reading lines from `sm` up, `"chips"` for the counts on the lens row's chips), and `layout="sheet"`
 for a detail sheet. It merges `GET /logs/source` under what the page said — a page that answers `{}`,
 or a server without the route, loses the facts and nothing else; `described` skips the second read for a
 source the page already asked about; a 403 is a refusal said as the server's sentence, with no socket

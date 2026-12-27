@@ -31,11 +31,12 @@ section being in the sidebar and on the capability its destination needs, and th
 destination real links; a Resources section headed by an All metrics link, holding five live
 readings as `ReadingLine`s, each a link to Metrics (CPU with a bar per core, memory, load, network
 and disk I/O: a glyph on the measurement's hue, which takes amber or red past its line, the reading
-as words, what it is made of under it, its last hour as a sparkline from `sm`, each figure gliding
-to every two-second frame; two to a row from `xl`) and then each real filesystem, network shares
-included, up to four, as a capacity bar with its free space and total (one beside the disk I/O line,
-more two to a row under the lines; past four, those past their line, then the root, then the
-largest). The page carries no `StatTile`. Until the socket's first frame the identity line
+as words, the detail underneath and each figure gliding to the next two-second frame). Memory
+has a meter showing the share used. From `xl` the readings sit two across. Capacity bars show
+free space and total size for up to four filesystems, including network shares. A single bar
+sits beside disk I/O. Multiple bars sit two across below the readings. When there are more
+than four filesystems, show those past their threshold first, then the root, then the largest.
+Until the socket's first frame the identity line
 and the readings are bones at their heights. The other sections have their own places and never
 wait for that frame. The databases and backup jobs start reading near their shared row. Near the
 Services list, the page asks for Git, Remote Desktop and the Docker and systemd summaries
@@ -91,7 +92,9 @@ to; what two systems share is drawn in each and marked. A rail lists the systems
 them and flies the canvas to one (`?system=` opens on it); choosing a box lights its wiring and the
 inspector names each line; boxes drag and stay where they were put, and a whole system is carried by
 its head, per account (the arrows move what Enter or a click picked, and the inspector's four Move
-buttons move the chosen box, or else the system it reads, for a pointer that cannot drag); the canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
+buttons move the chosen box or system for a pointer that cannot drag). When the inspector
+shows a system on an editable map, its **⋯** menu offers the frame actions at full size
+at every zoom. The canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
 mouse drags open ground) and nothing on it changes size but by the zoom. No bar runs over the
 canvas. Below `lg` the bar at the foot offers **Systems**, **Map** and **Inspector**. A tap on a
 box shows **Open** for its page. Systems and Inspector share one history step above the mounted
@@ -116,7 +119,9 @@ The card reserves room for two overlapping product marks, or three on a wide car
 two sources, so late readings leave the title in place. `JobCard` shows the destination, encryption
 and one timing from `jobTiming` — the next run, a paused schedule's interval, manual operation or
 an import's origin. A paused schedule still shows a running or failed attempt. On narrow cards
-multiple actions, including **Resume schedule**, share one menu. Open the job for its history,
+multiple actions, including **Resume schedule**, share one menu. For an rclone target the saved
+remote type identifies Azure Blob Storage or Files, Backblaze B2 and Google Cloud Storage
+(`rcloneProduct`). S3 and WebDAV alone cannot identify a provider. Open the job for its history,
 full schedule and archive totals.
 
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
@@ -234,8 +239,8 @@ Logs over eight lines can be filtered by text and, when present, errors. Line nu
 and Copy takes the full log. Browse files opens under the selected run's actions. Below the history,
 Backup sources lists paths, dumps and exclusions (`job-takes.tsx`), named from the resources report
 once it lands.
-**Storage** shows the destination including any bucket prefix, the archive totals, retention,
-last archive size and size trend for successful runs. Below `sm` it also shows the schedule or
+**Storage** shows the destination including any bucket prefix, the archive totals, retention
+and the size of the last successful archive. Below `sm` it also shows the schedule or
 import origin when the run list is visible.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
@@ -297,11 +302,11 @@ holds the readings. `RUN_ROW` and `RUN_FACTS` in `docker/owned-row.tsx` keep rea
 rows aligned. Below `sm` each inventory puts the main group of filters and its counts in one
 **Filters** radio menu. The other filters stay independent.
 
-The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
-(`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark, "Docker"
-and its version, the page's verdict beside the name, the server among the facts (after the version
-from `lg`, last below it, where it is the first the one line leaves off), and the page's one command
-at the far end (Open Deployments, Create stack, Events' window). The overview
+The overview, Containers, Stacks, Images, Volumes, Networks and Events share the same
+identity line (`docker-identity.tsx`). The overview pairs the Docker mark with the engine
+name and version. Inventory pages lead with the page name and put the engine version
+in the facts. The server comes last from `sm` to `lg` and is hidden below `sm`.
+The verdict follows the name and the command sits at the far end. The overview
 (`app/(dashboard)/docker/page.tsx`) reads: that line;
 then four lists, two to a row from `xl`: the containers worth naming as cards
 (`overview-containers.tsx`), what is failing first and then the running by the memory they hold,
@@ -335,8 +340,8 @@ page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-stat
 service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
 a bulk Deploy, its Deploy in its row's menu. The State chips count it as its row says it: a stack
 whose services all finished under *Finished* on the list, a finished job under *Finished* on the
-page's services, never under *Stopped*, and the chip is drawn only while something is in it. A
-scaled service is read the same way on the list as on the page: by the replica that says the most
+page's services, never under *Stopped*. **Finished** stays available while selected or
+while it has matches. A scaled service is read the same way on the list as on the page: by the replica that says the most
 (failing, starting, running, stopped, finished), whatever order Docker lists them in, and up while
 any replica is. The page reads it from the stack's newest 300 events
 and, where they hold no exit of the job (a sibling's restart loop pushed it out), takes the server's
@@ -369,14 +374,18 @@ groups the same choices and counts in a radio menu, including **No current backu
 and applicable. The active filter remains available to clear after a failed or empty refresh.
 Containers and Volumes share `OwnedRowIdentity` in `docker/owned-row.tsx`. The name opens the
 detail page and the owner filters the list. The owner spans the row under the name on smaller
-screens. Both have separate 44px targets on touch screens. Loading rows reserve both lines. Links to mounting containers share this spacing.
+screens. Both have separate 44px targets on touch screens. Loading rows reserve
+both lines. Links to mounting containers share this spacing. Below 16rem of list width,
+Volumes gives the name and owner a line each below the mark and menu. Status, backup
+coverage and size then stack, with long names wrapping.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
 from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
 volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
 `volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
-and the list's Backup cell say "not backed up here" (a tmpfs "nothing to back up") with the reason
-on hover, and the list's "N of M backups current" leaves it out of M. **No current backup**
+and the reading under State say "not backed up here" (a tmpfs "nothing to back up").
+The narrow list shortens these to "kept elsewhere" and "in memory". The list's
+"N of M backups current" leaves these volumes out of M. **No current backup**
 uses the same scheduled coverage as Backups. A volume with an existing active job shows its state
 without suggesting a second job. The volume's job rows use each job's own time for this volume.
 Specs: `tests/browser/docker-volumes.spec.ts`, `tests/browser/docker-volume-page.spec.ts`.
@@ -415,11 +424,12 @@ the details behind the processor control, marked with an information icon. The h
 Export and, for administrators, the alert count with a path to Alerts. **Resources** groups
 the window and live pause control. The selected preset gives the duration. A caption adds
 the span for Live and the endpoints while zoomed in. The range fills a separate phone row.
-The five reading lines use the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
-with a bar per core, memory free, load a core, network in and disk I/O with how busy the disks are
-— each figure gliding to every frame in its sentence, its glyph on its measure's hue, the window on
-screen as its trend at the line's end (a `ReadingLevel` meter where there is no trend yet) and, on a
-recorded range, a delta against the previous window at the end of its detail; a notable-moments list that groups the peaks, stalls, failed deploys and reboots
+The five reading lines use the Overview's words and hues (they were five `StatTile`s until 14 Dec
+2026, #724). CPU busy includes a bar per core. Memory shows free space, load gives the share per
+core, network shows the incoming rate and disk I/O includes how busy the disks are. Each figure
+glides to the next frame. `ReadingLevel` shows CPU, memory, load and disk utilisation, and GPU
+utilisation when measured. On a recorded range the detail includes a delta against the previous
+window where available. The notable moments list groups peaks, stalls, failed deploys and reboots
 that arrived together into incidents — each led by its heaviest signal (an event outweighs any
 spike) with the rest as keyed signals beside it and, where the recorder kept that minute, the
 workload heaviest in the lead's resource ("api heaviest"; one `/system/metrics/workloads/at` read
@@ -518,6 +528,11 @@ popover so the row keeps its height. **All** counts events in the selected windo
 adds the number of matching events when a filter narrows the feed. The footer keeps the stream
 state, window and retention details. Empty results offer **Clear filters** or, for a quiet window, **Show all time**.
 
+An image pull can name its product by its image reference, including the full actor reference
+behind a shortened event name. When only an ID is available, keep the layers glyph. A container
+uses its image's product, then the supplied project mark, then Docker. Never infer it from the
+container name. Network and volume events keep their own kind's glyph (`event-marks.tsx`).
+
 The page reads the full buffer once and the newest hundred events every fifteen seconds, so
 the audit log can identify an actor after a live event arrives. An exit right after a kill is
 read as a stop. A failed refresh keeps the last reading visible with **Retry**.
@@ -540,20 +555,24 @@ else the built-in thirty-one) and its tooltip names the pools, any subnet outsid
 the next network would get. A band of three bar readings (Traffic, Addresses, Recent;
 `network-band.tsx` (removed)) sat under the line until `BarReading` was retired (#722): each network's
 traffic, read off its bridge every two seconds (`useLiveTraffic`), is its row's, and who joined or
-left a network is the Events page's and the network's own Overview's. The framed list opens with
-`ListToolbar` for search by network, subnet, container or address and the owner filters. The header
+left a network is the Events page's and the network's own Overview's. `ListToolbar` sits above
+the network table's frame. It holds the owner filters and search by network, subnet, container
+or address. It keeps its place while Docker reads the list. The header
 holds the total and the footer adds the number shown only while filtered. The table identifies
 who made each network (a Compose project, this dashboard, standalone or Docker itself) from the
 backend's reading of the labels when available. A deployment's network and a database link name
-the deployment. The table shows the subnet and gateway, the members as their products with how
-many run (**members unread**, not "nothing attached", where the container listing failed, with a
-notice over the page; a failed refresh of the list keeps it with a dated warning), its traffic with
-two minutes of shape, and Attach and Remove drawn disabled with the reason where they would fail
-(Docker's own, in use, members unread, a swarm network without `--attachable`, the dashboard's own
-private network) — and every container as a second table: each network it is on in that network's
-colour with its address there, the names it answers to (none on the default bridge, in amber), its
-traffic, chips for the containers that join networks, the default bridge and the stopped ones, and a
-network's chip narrowing the table to it. Each chip has a separate 44px touch target.
+the deployment. The table shows the subnet and gateway, container and running counts followed by
+product marks, and current bridge rates. On small screens a partial count reads **3 of 4 running**
+in amber. Show only the attachment count until each endpoint has a known container state.
+**Members unread** and **nothing attached** align with the counts. A failed listing raises a notice.
+A failed refresh keeps the last reading with a dated warning.
+Attach and Remove explain why an action is unavailable (Docker's own networks, networks in use, unread
+members, a swarm network without `--attachable` or the dashboard's private network).
+
+A second table lists every container with its networks, addresses, aliases and traffic. Networks
+use distinct colours. A container on the default bridge has no aliases, shown in amber. Chips
+filter for containers joining multiple networks, using the default bridge or stopped. A network's
+chip narrows the table to it. Each chip has a separate 44px touch target.
 `NetworkAddress` (`network-address.tsx`) shows both IPv4 and IPv6 on demand in this list and
 in Members. Opening the address leaves the filter and the selected row alone.
 A network's name is the link to its own page
@@ -619,7 +638,7 @@ Configuration share the same panel position. Members and Configuration fill the 
   something to say (0.9.22; the wiring picture and the four glyph-marked reading lines went with the
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
   and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
-  peak and trend over the last two minutes. A failed first read offers a retry. Missing samples
+  peak over the last two minutes. A failed first read offers a retry. Missing samples
   show Unavailable, and a failed refresh or stale sample keeps the readings with Not updating.
   The header shows the connection state
   and the subnet's addresses as a count at the head's far end beside Live (*12 of 253 addresses
@@ -800,9 +819,14 @@ link to search for it.
 
 ## `/processes/*`
 
-Four routed pages listed in the Processes navigation, every row drawn as the product it is where
-it is one (`product-logo.tsx`: `processProduct`, `unitProduct`, `pm2Product`, `programProduct`) and
-a glyph where it is not. Live: the machine's identity line (its distribution as its mark, CPU, load,
+Four routed pages share the product lookup in `product-logo.tsx` (`processProduct`, `unitProduct`,
+`pm2Product`, `programProduct`). A known executable can include a version, as in `python3.12`.
+Services and their pages use `serviceMark` in `procs/shared.ts`. Where the product is unknown,
+an exact unit name can still identify its job, as with `ssh.service` or `systemd-journald.service`.
+An unknown service keeps the server glyph. Related timers, sockets and paths keep the glyph
+for their unit kind, even when their names match the product they start. Live opens on the
+machine's identity line
+(its distribution as its mark, CPU, load,
 available memory and uptime as facts gliding to each socket frame, the process count, and the
 table's refresh cadence and row cap, Pause and the shortcuts at its right end), then who is using
 the machine, over time (`procs/activity-picture.tsx`): one control picks the resource (Automatic,
@@ -874,8 +898,8 @@ the selection in `?tab=` — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal. The file warnings offer an explanation, and **Show the files** opens Files for deleted
-files still taking up space. Four live readings cover the recent windows, with a fifth, Network
-(received plus sent over the windows that measured it), once the server has measured the process
+files still taking up space. Live readings cover CPU, memory, disk and open files. A fifth,
+Network, shows received plus sent once the server has measured the process
 (`showsNetwork`), one line to a row, each line one height with every
 figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
 only where it holds some) rather than a sixth line, which the five chart hues could not key apart,
@@ -966,7 +990,7 @@ unit views. The separate **View** menu inside Journal holds the log display opti
 
 The unit views are **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
-Notices, four live readings over the unit's recent windows or **Last run** with the full end
+Notices, live CPU and memory use, task and restart counts or **Last run** with the full end
 time and counters stacked on a phone, *Where it runs*, the process page's two lists
 (`Neighbours`, `components/neighbours.tsx`) of what starts it — a timer or socket, the units it
 needs with a down one first and in red, the targets that want it —
@@ -1005,7 +1029,8 @@ end, then **Next 24 hours** (`procs/schedule-band.tsx` over `lib/schedule.ts`): 
 stacked, the hours named under the columns from Now. On narrow plots the labels closest to Now
 can disappear while all 24 columns and their runs stay visible. A fixed line describes the day at
 rest and reads out the hour or block pointed at. Under it comes **Up next**, the
-schedules in the order they run, each its clock time, mark, name, schedule in words, kind and
+schedules in the order they run, each with its clock time, mark (inline beside the name on
+phones when the program is known), name, schedule in words, kind and
 countdown, six until Show all, pointing at a row lighting its blocks across the day; the kinds as
 chips that count and narrow, and under the list what the chart cannot draw — work later in the week,
 at boot only, switched off, and package cron lines left to systemd. A timer's later runs are read
@@ -1127,14 +1152,14 @@ Escape on the empty filter closes the editor.
 
 The **Account type** templates include the operator's own and the built-in ones. They form one
 radio group with arrow-key navigation. Below `xl` they share one surface with a check on the chosen
-row. On a desktop five compact cards fit across. Each hint says what access the account starts with,
-including Docker's root access or the absence of the Docker group. The flow then asks
+row. On a desktop five compact cards fit across. Built-in templates describe the initial
+access, including what membership in the Docker group allows. Saved templates list their
+groups or say **No extra groups**. The flow then asks
 for the name, sign-in method, root access, groups and shell in the one focused surface, ending
-in Create with Save as template beside it. The column beside the form (`NewAccountSummary`; under it
+in **Create account** with **Save as template** beside it. The column beside the form (`NewAccountSummary`; under it
 below `xl`) says what the answers add up to as a record: the way in, the account, how far it will
 reach, so an account that could become root with nothing asked, or one nobody can sign in to, is
-seen before Create. An
-account nobody can sign in to has to be asked for by name. On a narrow phone the sign-in and
+seen before **Create account**. An account nobody can sign in to has to be asked for by name. On a narrow phone the sign-in and
 root access choices share space by label width and can wrap, so the last choice stays inside
 the form and the SSH key field lines up with the username (`tests/browser/system-users.spec.ts`).
 
@@ -1237,8 +1262,8 @@ tester run on the page and draw no working bar.
   image's product, its name (the row's keyboard stop, `ROW_NAME`), and who it belongs to, or for a
   container of nobody's its image, as the short id `docker ps` prints where the image is only a
   digest; its state with a ticking uptime, or its latest restart loop in amber; its processor in
-  cores ("idle" for nothing) over its last hour, or over "of 2 cores" where a limit is set and it is
-  not idle (the limit said at the figure's precision, "0.33" not "0.333"), amber past 85% of it and
+  cores ("idle" for nothing), with "of 2 cores" underneath where a limit is set and it is
+  busy (the limit said at the figure's precision, "0.33" for one third), amber past 85% of it and
   red at it; its memory over its limit or "no limit"; its network from `2xl`; its first published
   port; and its verbs. A press anywhere in the box's column chooses the row, and a row's controls
   stop below the sticky heading when the keyboard reaches them going up. By project cuts it into its
@@ -1246,7 +1271,7 @@ tester run on the page and draw no working bar.
   in a row whose one cell spans the columns (`h2` sections below `xl`); with one owner, or below
   `md` where there is no control for it, the list is not cut whatever the tab remembers. Below `xl`
   the same readings are drawn down as words under the name ("1.9 of 2 cores", "412 MB of 512 MB"),
-  without the processor's last hour and, below `sm`, the network, and nothing is chosen: a choice
+  omitting network below `sm`, and nothing is chosen. A choice
   made wider is let go of when the window narrows. Before the first list, a socket that errors or
   closes is answered once by `GET /docker/containers/`; where that fails too, `ErrorState` says
   "Could not read the containers" in the list's place with Try again, and no ghost rows or "Reading
@@ -1545,7 +1570,7 @@ that does something.
   containers socket — the service as its image's product, the name the button that opens its
   container, its state read with the event log (out of memory, crashed or stopped by the exit status
   and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
-  *Finished*) and how long it has been in it, its processor's last hour beside this second's share,
+  *Finished*) and how long it has been in it, its current processor use as a percentage of one core,
   memory against its limit and its published ports (a run of them said once, *8000–8100*, an IPv6
   address in brackets), one row a replica of a scaled service (*web #2*); on a phone a row is one
   height, its state and its figures on one line each running on under its verbs, which stand beside
@@ -1556,8 +1581,8 @@ that does something.
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
   with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
   against the server's cores and its memory as a share of the server, each naming the heaviest
-  service, left out while nothing runs and back when something starts. Each shows its last hour
-  or a measured share while history fills. Memory can be read while CPU still waits for its
+  service, left out while nothing runs and back when something starts. Meters show measured shares
+  of the host. Memory can be read while CPU still waits for its
   second sample. A lost socket clears live readings and lets the stack poll supply service states
   until the inventory returns. Two framed tables follow (`stack-reach.tsx`). Ports traces each way
   in through the proxy and the firewall by `GET /docker/stacks/{name}/routes` (a port on every
@@ -1666,10 +1691,11 @@ that does something.
   project built it, since the project says so — the project and service, ticking uptime, the
   restarts when there are any, "never restarted" only when no policy brings it back, and the verdict from `container.ts`, which reads a crash loop and a failing health
   check as failing where Docker says "restarting" and "running"), and its Overview on four live
-  reading lines off its stats socket with their last hour (`container-readings.tsx`; four
-  `StatTile`s until 14 Dec 2026, #724, as the Usage tab already said them), its recent events
-  with loops folded and each said in its own words ("Started", not the container's name again;
-  `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
+  reading lines off its stats socket (`container-readings.tsx`, four `StatTile`s until 14 Dec 2026,
+  #724). When the container is no longer running the page reads the peak of each measured resource
+  over the last hour. Recent events follow, with loops folded and each event named once
+  ("Started" in `container-recent.tsx`). Two tables show how the container is reached — its
+  published ports with the proxy
   site (a "+N" lists the others), the firewall's verdict and **Trace**, and its networks. The
   tables share a row from 72rem of available width. A lone table uses the full width. Inside Ports,
   the host binding and container port share one line below 36rem, and the firewall follows access

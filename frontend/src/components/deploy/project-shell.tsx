@@ -55,6 +55,7 @@ import {
   deploymentURL,
   frameworkLabel,
   hostOf,
+  railpackProviderLabel,
   runPromotion,
   sourceProduct,
 } from "@/components/deploy/vocabulary"
@@ -575,8 +576,8 @@ function BranchFact({
 /**
  * What a repository runs as: the framework detection found on the language's
  * own mark, else the language and its version, a Dockerfile as Docker, a static
- * site on nginx. The mark already says the language under a framework, and the
- * version and package manager are read where they are set, in Settings → Build.
+ * site on nginx. Railpack names the provider only when the build specifies one.
+ * The version and package manager are read where they are set, in Settings → Build.
  * An image, a stack and a template already said what they are in the source
  * fact.
  */
@@ -592,7 +593,11 @@ function RuntimeFact({
   const method = build?.method ?? deployment.buildMethod
   const recipe = build?.recipe ?? deployment.recipe
   const framework = build?.framework ?? deployment.framework
-  const product = buildMethodProduct(method, { recipe, packageManager: build?.packageManager })
+  const product = buildMethodProduct(method, {
+    recipe,
+    packageManager: build?.packageManager,
+    railpackProvider: build?.railpackProvider,
+  })
   const mark = hasProductLogo(product) ? <ProductGlyph id={product} /> : undefined
   if (method === "recipe" && recipe) {
     const version =
@@ -614,6 +619,13 @@ function RuntimeFact({
         {framework
           ? frameworkLabel(framework)
           : [RECIPE_SHORT[recipe], version].filter(Boolean).join(" ")}
+      </Fact>
+    )
+  }
+  if (method === "railpack" && build?.railpackProvider) {
+    return (
+      <Fact mark={mark}>
+        {BUILD_METHOD_SHORT.railpack} ({railpackProviderLabel(build.railpackProvider)})
       </Fact>
     )
   }

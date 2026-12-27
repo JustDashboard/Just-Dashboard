@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, CheckCircle, ChevronDown } from "@/components/icons"
+import { CheckCircle, ChevronDown } from "@/components/icons"
 import { Row, RowList } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -57,7 +57,8 @@ const LEVEL_WORD: Record<Finding["level"], string> = {
  * measured detail, the advice and whatever the caller adds (`extra`: a log
  * sample, a link to copy) are a press away, at the row they belong to.
  *
- * In a narrow column the action sits under the words in every state.
+ * A short finding can share a line with its remedy. With evidence or
+ * other details, the action takes its own line in a narrow column.
  */
 export function FindingList({
   findings,
@@ -126,10 +127,20 @@ function FindingRow({
   const showSummary = Boolean(summary) && summary !== finding.title
   const showDetail = Boolean(finding.detail) && finding.detail !== finding.title
   const evidence = showDetail || finding.advice || finding.extra
+  const simple = !evidence && !showSummary && !finding.meta
+  const dot = (
+    <span className="flex h-5 shrink-0 items-center">
+      <StatusDot tone={LEVEL_TONE[finding.level]} />
+    </span>
+  )
   const actions = (finding.meta || finding.action) && (
-    // Under the words on a narrow column, set in past the dot so they start
-    // where the title does; beside them once the column holds both.
-    <span className="flex min-w-0 shrink-0 basis-full flex-wrap items-center gap-2 pl-4.5 @xl/finding:basis-auto @xl/finding:pl-0">
+    <span
+      className={cn(
+        // A wrapped remedy starts under the words, past the dot.
+        "flex max-w-full min-w-0 shrink-0 flex-wrap items-center gap-2 pl-4.5",
+        !simple && "basis-full @xl/finding:basis-auto @xl/finding:pl-0",
+      )}
+    >
       {finding.meta && (
         <span className="flex min-w-0 items-center gap-1 text-hint text-muted-foreground">
           {finding.meta}
@@ -184,15 +195,25 @@ function FindingRow({
         className={cn(
           // The list's own gutter rather than a panel row's, wherever it is
           // put: a plain panel, a section, a sheet's column.
-          "-mx-3 flex-wrap items-start px-3 @xl/finding:flex-nowrap @xl/finding:items-center",
+          "-mx-3 flex-wrap px-3",
+          // Give the title its natural width so the remedy wraps before
+          // the title gets squeezed. Keep the dot with the first word.
+          simple
+            ? "gap-x-0 gap-y-2 [&>span:first-child]:flex-auto"
+            : "items-start @xl/finding:flex-nowrap @xl/finding:items-center",
           arrived && "animate-rise",
         )}
-        leading={
-          <span className="flex h-5 items-center">
-            <StatusDot tone={LEVEL_TONE[finding.level]} />
-          </span>
+        leading={simple ? undefined : dot}
+        title={
+          simple ? (
+            <span className="flex items-start gap-3 wrap-anywhere whitespace-normal">
+              {dot}
+              {heading}
+            </span>
+          ) : (
+            heading
+          )
         }
-        title={heading}
         subtitle={
           showSummary ? (
             <span id={`${words}-summary`} className="font-normal">
@@ -234,13 +255,13 @@ function FindingActionButton({
   primary: boolean
 }) {
   const [working, setWorking] = useState(false)
+  // Match the width of a pending small button's padding, spinner and gap
+  // so pressing the remedy cannot send it to the next line.
+  const fit = "h-auto min-h-(--control-h) max-w-full px-5 py-1 wrap-anywhere whitespace-normal"
   if (action.href) {
     return (
-      <Button size="sm" variant={primary ? "default" : "outline"} asChild>
-        <Link href={action.href}>
-          {action.label}
-          <ArrowRight aria-hidden className="size-3" />
-        </Link>
+      <Button size="sm" variant={primary ? "default" : "outline"} className={fit} asChild>
+        <Link href={action.href}>{action.label}</Link>
       </Button>
     )
   }
@@ -261,12 +282,12 @@ function FindingActionButton({
       type="button"
       size="sm"
       variant={primary ? "default" : "outline"}
+      className={fit}
       pending={working || action.pending}
       disabled={working || action.disabled || action.pending}
       onClick={run}
     >
       {action.label}
-      <ArrowRight aria-hidden className="size-3" />
     </Button>
   )
 }

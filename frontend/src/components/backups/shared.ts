@@ -103,6 +103,15 @@ export function rcloneService(remoteType: string | undefined): string {
   return RCLONE_SERVICES[remoteType] ?? `rclone ${remoteType}`
 }
 
+// The backend reports the remote's exact type from its saved configuration.
+// Protocols such as S3 and WebDAV can belong to many providers.
+export function rcloneProduct(remoteType: string | undefined) {
+  if (remoteType === "azureblob" || remoteType === "azurefiles") return "azure"
+  if (remoteType === "b2") return "backblaze"
+  if (remoteType === "gcs" || remoteType === "google cloud storage") return "google-cloud"
+  return undefined
+}
+
 /** The schedule as a sentence, or the word for a job that only runs by hand. */
 export function scheduleLabel(schedule: string): string {
   if (!schedule.trim()) return "Manual only"

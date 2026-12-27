@@ -222,6 +222,7 @@ function PM2Applications() {
         {header}
         <IdentityHeader
           mark="pm2"
+          fallback={ChartActivity}
           title="PM2"
           state={
             unread === "loading" ? (
@@ -284,6 +285,7 @@ function PM2Applications() {
 
         <IdentityHeader
           mark="pm2"
+          fallback={ChartActivity}
           title="PM2"
           state={
             daemons.length > 0 ? (

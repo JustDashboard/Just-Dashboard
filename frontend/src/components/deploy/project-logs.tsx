@@ -53,7 +53,7 @@ import { AddAlertSheet } from "@/components/deploy/add-alert-sheet"
 import { traceLinkFor } from "@/components/deploy/log-drains"
 import { ChannelNames, toldBy } from "@/components/deploy/settings/traffic-alerts"
 import { WrapDot } from "@/components/deploy/request-marks"
-import { isCleanExit } from "@/components/deploy/traffic-strip"
+import { isCleanExit } from "@/lib/docker-events"
 import { LogsStrip, VIEW_LABEL } from "@/components/deploy/logs-strip"
 
 /**

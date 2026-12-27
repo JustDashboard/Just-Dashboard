@@ -67,16 +67,11 @@ function ShelfMark({ shelf }: { shelf: RepoShelf }) {
 /**
  * The repositories on this server, and which of them need something.
  *
- * **There are no tiles across the top, and that is deliberate.** §15 pass 2
- * puts a page's headline figures in a `StatGrid`, and this page had four —
- * repositories, uncommitted, behind, unpushed. They were removed on request,
- * and nothing was lost, because every one of those numbers is already on a
- * filter chip below: the chips answer "is anything waiting" *and* are the way
- * to act on the answer, where the tiles could only say it. What replaced the
- * tiles' other job — putting the urgent thing first — is the order: on a
- * shelf, a repository with a conflict, a detached HEAD or uncommitted work
- * sorts above a clean one, and a shelf with something wrong on it sorts above
- * one with nothing. Do not put the tiles back without reading this.
+ * The filter chips show the repository, uncommitted, behind and unpushed
+ * counts that once occupied four tiles (§15 pass 2). Press a chip to see
+ * the matching repositories. Conflicts, detached HEADs and uncommitted
+ * work put a checkout ahead of a clean one on its shelf. Shelves that
+ * need attention come first too.
  *
  * The checkouts are **shelved by where their code lives** — the account or
  * group their remote belongs to (`lib/git-repos.ts`), drawn as itself on the

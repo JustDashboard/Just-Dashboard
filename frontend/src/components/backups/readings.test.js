@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { backupFacts, backupStates, holdingReading, jobTiming } from "./readings"
-import { targetLabel } from "./shared"
+import { rcloneProduct, targetLabel } from "./shared"
 
 const HOUR = 3_600_000
 const at = (hours) => new Date(Date.now() + hours * HOUR).toISOString()
@@ -22,6 +22,22 @@ test("a saved bucket includes its folder while the list keeps the shorter label"
   expect(targetLabel(saved, { includePrefix: true })).toBe("Backblaze B2 · copies/files")
   const root = job({ targetKind: "s3", target: { bucket: "copies", prefix: "/" } })
   expect(targetLabel(root, { includePrefix: true })).toBe("S3 · copies")
+})
+
+test("an rclone destination has a mark only for a known provider", () => {
+  for (const [remoteType, label, product] of [
+    ["azureblob", "Azure Blob Storage", "azure"],
+    ["azurefiles", "Azure Files", "azure"],
+    ["b2", "Backblaze B2", "backblaze"],
+    ["gcs", "Google Cloud Storage", "google-cloud"],
+    ["google cloud storage", "Google Cloud Storage", "google-cloud"],
+  ]) {
+    const saved = job({ targetKind: "rclone", target: { remoteType, path: "copies" } })
+    expect(targetLabel(saved)).toBe(`${label} · copies`)
+    expect(rcloneProduct(remoteType)).toBe(product)
+  }
+  for (const type of [undefined, "s3", "webdav", "drive", "swift", "azureblob-copy"])
+    expect(rcloneProduct(type)).toBeUndefined()
 })
 
 test("a row says when it runs next, or the interval of a paused job", () => {

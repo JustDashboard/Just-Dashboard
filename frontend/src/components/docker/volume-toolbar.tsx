@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import { bytes, plural } from "@/lib/format"
 import {
   STANDING_COLOR,
@@ -349,11 +350,15 @@ function HolderMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-64 [--menu-limit:--spacing(96)]">
+      <DropdownMenuContent
+        align="start"
+        className="[--menu-limit:--spacing(96)] [--menu-min:--spacing(64)]"
+      >
         <DropdownMenuRadioGroup value={holder} onValueChange={onHolder}>
           <DropdownMenuRadioItem value="">
-            Every holder
-            <Figures count={total} />
+            <MenuItemText inlineHint hint={total}>
+              Every holder
+            </MenuItemText>
           </DropdownMenuRadioItem>
           {KIND_HEADS.map(({ kind, label }) => {
             const ofKind = owners.filter((each) => each.owner.kind === kind)
@@ -367,8 +372,12 @@ function HolderMenu({
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
                     {each.owner.kind === "stack" && <Hue owner={each.owner} />}
-                    <span className="truncate">{each.owner.name}</span>
-                    <Figures count={each.count} size={each.size} />
+                    <MenuItemText
+                      inlineHint
+                      hint={each.size ? `${bytes(each.size)} · ${each.count}` : each.count}
+                    >
+                      {each.owner.name}
+                    </MenuItemText>
                   </DropdownMenuRadioItem>
                 ))}
               </div>
@@ -378,23 +387,18 @@ function HolderMenu({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuRadioItem value={nobody.owner.key}>
-                Nothing mounts them
-                <Figures count={nobody.count} size={nobody.size} />
+                <MenuItemText
+                  inlineHint
+                  hint={nobody.size ? `${bytes(nobody.size)} · ${nobody.count}` : nobody.count}
+                >
+                  Nothing mounts them
+                </MenuItemText>
               </DropdownMenuRadioItem>
             </>
           )}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-function Figures({ count, size }: { count: number; size?: number }) {
-  return (
-    <span className="numeric ml-auto pl-4 text-hint whitespace-nowrap text-muted-foreground">
-      {size ? `${bytes(size)} · ` : ""}
-      {count}
-    </span>
   )
 }
 

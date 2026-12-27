@@ -2945,8 +2945,9 @@ every project page, so the page's own content starts directly under it: the proj
 itself, its address with the certificate's state in the lock's colour, then its state — deploying,
 ready, failed, unhealthy, stopped, not deployed, derived from the summary and the runtime
 observation — and the diagnosis verdict or stage in flight on that same line, with the command at
-the far end. One line of facts runs under the address: source, tracked branch, runtime (the
-framework, else the language and version), the live release's age and automatic-deployment status.
+the far end. The line under the address shows the source, tracked branch, runtime, age of the
+live release and automatic-deployment status. A recipe identifies its framework or language
+and version. A Railpack build shows its provider when explicitly configured.
 Exact commits, authors and trigger details remain in the deployment history and run pages; the
 Overview's wiring also names the live commit. The header has no back link and no Visit button —
 the rail's panel leads back to Deployments and the address is the link to the site. Below `sm` the
@@ -2996,14 +2997,18 @@ revision, author and stage wrap. The whole row remains a single link.
 
 Next, the production block pairs a linked site preview with the project's source and automatic
 deployments, the release and who deployed it, container health, domains and certificates.
-The preview switches between desktop and phone widths. Below it, the four readings show requests
-per minute, the share that failed, processor use and memory over the last hour. Each links to its
-full report. Templates that declare a first sign-in show it here.
+The preview switches between desktop and phone widths. Below it, **Traffic** and **Errors** show
+the last hour's request rate, page views and 5xx share from `GET /deploy/traffic` and link to Logs.
+**CPU** and **Memory** link to Runtime and use the running container's stats feed.
+Only while a running container has no stats frame, `UsageReadings` in `live-readings.tsx` polls
+`GET /docker/containers/{id}/stats/history` once a minute and labels the latest recorded point
+“Last minute, not live”. The poll stops as soon as `feed.stats` is available. Templates that
+declare a first sign-in show it here.
 
 Delivery figures and recent deployments precede release history. Its columns align with the
 lists above it. A single failure cause appears as a count. The Overview keeps the
 delivery figures compact. Below the run history on Deployments, **Delivery** uses the same sentence
-over one line of facts and retains the release-time trend. From `2xl`, recent
+over one line of facts and shows **Release time per day** when there are timings. From `2xl`, recent
 deployments sit beside the preview environments. For a project deploying a github.com repository, that
 **Pull requests** panel (`GET /deploy/{id}/pull-requests`, polled once a
 minute; hidden when the read fails, since the panel is a window onto GitHub rather than a fact about the
@@ -3046,9 +3051,11 @@ anywhere else is refused, not followed. It reads at most 512 KB of page and 1 MB
 seconds, accepts only a response that is an image, and remembers each project's answer for an hour
 (an absence for ten minutes). The icon is served with `nosniff`, a sandboxing CSP and private
 caching, so an SVG opened directly is a picture and not a document; `404 favicon_unavailable` means
-`ProjectMark` draws the product the project is instead (`projectProduct`: its template, its image's
-product, Compose, its framework, its recipe's language, Docker or nginx), and only a project no
-product names keeps its workload glyph.
+`ProjectMark` falls back to a bundled product logo. `projectProduct` uses the template, image,
+Compose stack, detected framework or build information such as the recipe's language or Railpack
+provider. A Dockerfile can fall back to Docker. The dashboard's static method uses nginx.
+A Railpack Staticfile identifies no server. A project without a known product keeps its
+workload glyph.
 
 Deployments groups runs under **In progress** and then by day. Its header shows the last twenty
 outcomes from `sm` and an environment picker when there is a choice. Status filters show counts.
@@ -3176,11 +3183,12 @@ The deployment page (`/deploy/[id]/runs/[run]`) keeps the sequence-based stream,
 and how long it has taken, the verbs that act on it at the far end (Cancel, Retry, Redeploy, Visit and
 the release's menu), and one line of provenance — the run's number, branch and commit with their forge,
 the commit's author, what the run did and who or what started it, the environment, when, and how long it
-queued. Then the release path (a stage the run did not include drawn dashed), and how the run ended: a
-failure (`run-outcome.tsx`) drawn on the tile of the step it stopped at, in words with the engine's
-code beside it, where in the run it stopped, the engine's reason, the last four lines the step wrote and
-what to do — the fix, Show in build logs (Show the line when the cause names one) and Step details —
-the live address, or which release is live now. A failure is titled from the cause
+queued. The release path shows omitted stages dashed. `run-outcome.tsx` puts the outcome symbol
+beside the headline. A successful run shows whether the release is serving, stopped or superseded,
+with the live address when available. A failure shows the engine's code when available, where the
+run stopped, why, and up to six lines of output selected by `failureExcerpt`. Actions include the
+fix, **Show in build logs** (**Show the line** for a specific line) and **Step details**.
+A failure is titled from the cause
 the failed step recorded (`failure-cause.ts` reads a build's or release task's `cause` and a health
 gate's `diagnostics.cause`), lists the identifiers it named, and offers its fix — to an administrator —
 as a button that opens the field it targets: the Build section for a package manager or version, the

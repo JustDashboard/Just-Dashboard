@@ -2,7 +2,7 @@
 
 import type { NetworkLink } from "@/lib/types"
 import { observationAge } from "@/lib/network/traffic"
-import { ChartActivity } from "@/components/icons"
+import { Traffic } from "@/components/icons"
 import { useNow } from "@/hooks/use-now"
 import { IdentityHeader } from "@/components/identity-header"
 import { Status } from "@/components/status-dot"
@@ -55,7 +55,7 @@ export function TrafficIdentity({
       label="About the traffic"
       // Titled by the page, not by one device: the page charts every device,
       // and the uplink is a fact of its line (design-system §16).
-      fallback={ChartActivity}
+      fallback={Traffic}
       title="Traffic"
       state={state}
       menu={<WorkspaceHelp />}

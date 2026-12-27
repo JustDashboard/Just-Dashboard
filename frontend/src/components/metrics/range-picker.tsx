@@ -106,15 +106,11 @@ export function windowSpanNote(win: MetricsWindow): string | null {
   return `${timestamp(new Date(win.from).toISOString())} → ${timestamp(new Date(win.to).toISOString())}`
 }
 
-/**
- * The window on screen as a reading's trend covers it: "Last hour" in a head,
- * "the last hour" in each trend's name. A dragged span is its two ends, since
- * the range picker beside it already says how wide it is.
- */
-export function windowPhrase(win: MetricsWindow, live: boolean): { head: string; over: string } {
+/** A zoomed window names both ends beside the duration in the picker. */
+export function windowPhrase(win: MetricsWindow, live: boolean): string {
   const zoomed = windowSpanNote(win)
-  if (!live && zoomed) return { head: zoomed, over: "the window on screen" }
-  const head = live
+  if (!live && zoomed) return zoomed
+  return live
     ? "Last 5 minutes"
     : {
         live: "Last 5 minutes",
@@ -123,5 +119,4 @@ export function windowPhrase(win: MetricsWindow, live: boolean): { head: string;
         "24h": "Last 24 hours",
         "7d": "Last 7 days",
       }[win.key]
-  return { head, over: `the ${head.toLowerCase()}` }
 }

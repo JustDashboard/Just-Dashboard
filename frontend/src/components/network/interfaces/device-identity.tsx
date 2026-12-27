@@ -189,7 +189,7 @@ export function DeviceIdentity({
             <VerbMenu
               label={`More for ${link.name}`}
               groups={[destinations, changes]}
-              contentClassName="min-w-52"
+              contentClassName="[--menu-min:--spacing(52)]"
               note={changes.length ? link.guard : undefined}
             />
           ) : (

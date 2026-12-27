@@ -69,8 +69,9 @@ Address planning joins held reservations with fresh overlap coverage and native 
 handoffs; External checks retain scoped signed source evidence; Socket history defaults off and
 separates native TCP deltas from explicitly reviewed kernel TCP/UDP payload subtotals, retained
 ownership and coverage gaps. Traffic explicitly distinguishes download policing from owned IFB/CAKE
-SQM. It opens on its identity line, titled Traffic, with the uplink as a fact (what it carries in words, the newest reading's age as
-its state, whether history is kept) over four views in the address (`?tab=`: Bandwidth, Budgets,
+SQM. The title pairs incoming and outgoing arrows with the chart's receive and send colours.
+The identity line shows the uplink, rates, age of the newest reading and whether history
+is kept. Four views live in the address (`?tab=`: Bandwidth, Budgets,
 Shaping, and the eBPF programs, each of which is a page, `/network/traffic/ebpf/[id]`, with
 the type filter in its link back to Traffic). Search the program list by name, type or ID, and
 the container list by name, including quiet containers. Totals and shares still describe the
@@ -178,9 +179,12 @@ three views in the address (`?tab=`): the lists, limits,
 exceptions and trusted addresses as one-height rows, the connection table (administrators), and the
 kernel's protections as a settings column on the shared save bar. On a phone each blocklist shows
 its state and network count. Open the editor for packet totals, fetch errors and enforcement
-evidence (`network-protection.spec.ts`). Protection adds
-service-profile limits with a ceiling for everyone, meter occupancy and per-limit refusal trends,
-scoped expiring exceptions, trusted-address notes with staleness review, feed schedules, signatures,
+evidence (`network-protection.spec.ts`). The URL of a preset identifies a Spamhaus or FireHOL
+feed, so a custom list name cannot supply its logo. Protection adds service-profile limits
+with a ceiling for everyone and meter occupancy. From `sm`, a limit with at least two samples
+shows the busiest minute's refusal count over the last 24 hours beside the cumulative count.
+Protection also supports scoped expiring exceptions, trusted-address notes with staleness review,
+feed schedules, signatures,
 diffs and provenance, a list preview
 naming local networks and open sessions, explicit session revocation, workload kernel profiles
 staged beside hand edits with per-interface effective values, and the connection table's band,
@@ -194,8 +198,7 @@ limits
 **The three evidence pages share one layout (0.8.7).** External checks, Address planning and Socket
 history each opened on four tiles over a paragraph, a form and a framed table, with their forms folded
 into disclosures. Each now opens on an identity line (`IdentityHeader` in its project layout, its facts
-through `IdentityFacts`) whose state is the page's verdict and whose one command is its main verb, and
-none has a `StatGrid`:
+through `IdentityFacts`) whose state is the page's verdict and whose one command is its main verb.
 
 - **External checks** (`components/network/external/`): this server's approved services are reading
   lines, each the last check's outcome (`external-services.tsx`, `reading.ts`: reached, a measured
@@ -245,15 +248,18 @@ none has a `StatGrid`:
 **The overview, Firewall, Gateway and Drift open on a project's line (0.8.7).** None keeps a row of
 tiles. The overview's line says whether the uplink is up and has *Run a check* as its command; In
 and Out are two reading lines, and the topology is a run of reading lines — the firewall, the
-connections, then each link, tunnel and Docker network, each a way to its page (`topology.tsx`;
-a wiring picture until 0.9.22, #721). Firewall has no way back, so its shortcuts' `?` closes its identity line after the `⋯`
+connections, then each link, tunnel and Docker network, each a way to its page (`topology.tsx`,
+a wiring picture until 0.9.22, #721). An active, recognised firewall carries its product mark.
+A Docker network adds only the distinct workload products beside its Docker mark.
+Firewall has no way back, so its shortcuts' `?` closes its identity line after the `⋯`
 rather than taking a row above it, and its header starts where its siblings' do. It draws its
 backend as netfilter, the filter it drives, says what its log counted as two reading lines,
 refused and rate-limited (`firewall-log-readings.tsx`, each a press that narrows the log), saves
 defaults through the page's save bar with inbound confirmation and preflight, and offers ufw's install where
 there is no firewall. Gateway's line carries the forwarding families, the forwards and NAT in force
 and firewall admission as a word with the policy evidence behind it; each row carries its own state
-word. Drift puts comparisons before inspection history, with state filters, search and a
+word. On a touch screen the NAT counters have their own press area below **Share a network**
+when the header wraps. Drift puts comparisons before inspection history, with state filters, search and a
 **Comparison scope** picker with counts. A scope that empties on inspection stays selected until
 cleared. The boot unit is one line with its activation behind a press, and the repair plan is
 one-line rows with a checkbox column. Controls on destructive routes are drawn only for an account
@@ -429,8 +435,9 @@ including the local rule at priority zero. A lookup marks the table the kernel n
 a specific rule only when just one looks there (`policyRows` in `route-reading.ts`). Press a rule's
 lookup text for its selectors, route count, default route and lookup answer where available.
 Routes and BGP neighbours use a table when their panel has 768px of space. Policy rules need
-640px. The loading rows and the results measure the same panel. With less space, each route
-or rule takes two lines. Press a table's destination or either line of a compact route
+640px. The loading rows and the results measure the same panel. The Routes header keeps
+the touch targets for table filters clear of the help button, including when the chips wrap.
+With less space, each route or rule takes two lines. Press a table's destination or either line of a compact route
 to read the complete addresses, device, source and comment. The table keeps multipath
 and unreachable labels under Via, clear of long addresses. Editing and removing a
 route remain separate actions. The phone header keeps the default gateway and device
@@ -486,8 +493,10 @@ service state. The pages that moved keep their behaviour:
   tiles stood over the readings until 0.8.7, every figure of theirs already on the page. Under it each
   address is a one-line card of one height (`connections/rows.tsx`): its network's mark, the address
   over the network, the program it reached as that product with its ports, sockets and active ones as
-  figures in columns of their own, and its verbs — the block among them — in the `⋯` menu. The footer
-  is a count of the addresses shown, and what the read could not see (time since the last read,
+  figures in columns of their own, and its verbs — the block among them — in the `⋯` menu.
+  When the program column folds away, a distinct known program mark sits in the corner of the
+  address's network mark, keeping a Tailscale address identifiable. The footer is a count of the
+  addresses shown, and what the read could not see (time since the last read,
   closes noticed, unconnected UDP) is behind its tip, "What this read cannot see". The past hour reads the
   socket history for a chosen UTC hour in the same cards (`connections/recorded.tsx`), and with the
   history off it offers the page that turns it on.

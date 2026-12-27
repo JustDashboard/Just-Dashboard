@@ -48,10 +48,11 @@ A disabled group keeps the selected option legible and quiets the others.
 
 ## States
 
-- **Selected** cards have a brand edge and accent ground. The `verb` shape adds a `Check` after the
-  name. A chosen card keeps its contrast even when disabled.
-- **Disabled**: set in the faint ink, never an opacity; a sentence-shaped card loses its control
-  entirely, because a disabled button still announces itself as the way to use the thing.
+- **Selected** cards use the accent ground and brand edge. The `verb` shape adds a `Check`
+  after the name. Joined choices use the check and accent ground. With `join="narrow"`,
+  they separate into cards with their own edges from `xl`. A disabled selection stays legible.
+- **Disabled** choices use faint ink unless selected. Joined choices keep a disabled radio.
+  A disabled sentence card omits its button.
 - **Working** (`ProductCard working`): a light round the edge while the thing picked is made.
 
 ## PurposeCard

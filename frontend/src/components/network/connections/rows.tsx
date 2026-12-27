@@ -22,15 +22,35 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { addressHref, reached, shortAddress } from "@/components/network/connections/model"
 
 /** An address drawn as the network it is on: Tailscale's mark for the tailnet, a glyph for the rest. */
-export function AddressMark({ address, className }: { address: string; className?: string }) {
+export function AddressMark({
+  address,
+  owner,
+  className,
+}: {
+  address: string
+  owner?: string
+  className?: string
+}) {
   const network = networkOf(address)
-  return (
+  const product = owner && processProduct(owner)
+  const tile = (
     <ProductLogo
       id={network.product}
       fallback={NETWORK_GLYPH[network.kind]}
       size="sm"
       className={className}
     />
+  )
+  // When the program column gives way, its mark still fits beside the
+  // address without taking any of the line that names the network and owner.
+  if (!product || product === network.product) return tile
+  return (
+    <span className="relative flex shrink-0">
+      {tile}
+      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background md:hidden">
+        <ProductGlyph id={product} className="size-3" />
+      </span>
+    </span>
   )
 }
 
@@ -148,7 +168,7 @@ export function PeerRow({
   return (
     <ChoiceRow
       workspaceItem={{ id: peer.address, name: peer.address }}
-      leading={<AddressMark address={peer.address} />}
+      leading={<AddressMark address={peer.address} owner={peer.processes[0]} />}
       title={<AddressName address={peer.address} />}
       verb={`Open ${peer.address}`}
       href={addressHref(peer.address)}
@@ -205,7 +225,7 @@ export function RecordedRow({ peer, hour }: { peer: HistoricalPeer; hour: string
   return (
     <ChoiceRow
       workspaceItem={{ id: peer.address, name: peer.address }}
-      leading={<AddressMark address={peer.address} />}
+      leading={<AddressMark address={peer.address} owner={peer.owners[0]} />}
       title={<AddressName address={peer.address} />}
       verb={`Open ${peer.address}`}
       href={addressHref(peer.address, { tab: "past", hour })}

@@ -5,7 +5,17 @@ context menus they are drawn into; and the selects, from the same menu styles.
 
 **Members:** `MenuVerb`, `Verb`, `VerbSpec`, `VerbActions`, `VerbBar`, `VerbMenu`, `VerbItems`, `VerbItemList`,
 `DANGER_AT_REST` (`components/verbs.tsx`); `ui/dropdown-menu`, `ui/context-menu`, `ui/select`,
-`ui/menu-styles.ts`, `MenuItemText`.
+`ui/menu-styles.ts`, `MenuItemText`, `useCollisionPadding`.
+
+For menus and selects, leave 8px inside the device’s safe area. Popovers and tips use
+their own gap inside the same edges. `useCollisionPadding` in `lib/portal-container.ts`
+adds the four insets from the root stylesheet and updates on rotation. A portal is
+positioned against the viewport, outside the body’s padding. Keep the height and width
+within the space Radix reports, including for a submenu beside a cutout.
+
+A touch select scrolls natively. Keep the scroll arrows for fine pointers. When either
+arrow mounts, Radix can move the list back to the focused option during a swipe. Check
+the first and last options with the home indicator present in both orientations.
 
 ## A verb is a word
 
@@ -125,9 +135,19 @@ the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)).
 
 ## The phone
 
+Let action labels wrap. Keep a short count at the end with `ChipCount menu`. For a name
+and a reading such as disk use, `MenuItemText inlineHint` puts the reading beside the name
+when both fit and below it when space runs out. A normal `hint` stays below at every width.
+
 Select, dropdown and context-menu rows are at least 44px tall, including in landscape. Only a fine
 pointer from `sm` up gets the 32px minimum. Inline verbs keep their 44px press box under a coarse
 pointer (`IconAction`'s `hit-area`). Reveal rows show their controls at rest.
+
+Set a preferred minimum width on the content with `[--menu-min:--spacing(56)]`. The shared
+surface limits it to the space Radix measures. A direct `min-w-*` wins over the maximum
+and can put the count and check mark off screen when someone enlarges the text. If less
+than 8rem remains beside a submenu trigger, `menu-width` lets the choices overlap their
+parent. The keyboard still moves between levels with the arrow keys.
 
 Selects and dropdowns scroll within the space Radix finds above or below the trigger. To cap a
 long list, set `[--menu-limit:--spacing(72)]` on `Select`'s `contentClassName` or
@@ -163,6 +183,8 @@ and checks that the destination field still has focus.
 `PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
 measures the room on the chosen side of the trigger. The surface fits that width and height
 and scrolls inside when needed. Callers set the width they want and leave the limits there.
+The short form of `Explain` uses the same height limit. Only the words scroll, leaving
+the arrow visible.
 
 A link item is handed the item's role and keys through
 `asChild`. A checked verb is `menuitemcheckbox` with `aria-checked`.

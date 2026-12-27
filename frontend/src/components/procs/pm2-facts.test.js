@@ -174,10 +174,6 @@ describe("pm2Reading", () => {
     ioWriteRate: 2,
     connections: 3,
     listening: [{ proto: "tcp", address: "0.0.0.0", port: 3000 }],
-    history: [
-      { cpu: 1, rss: 10, read: 1, write: 1 },
-      { cpu: 2, rss: 20, read: 2, write: 2 },
-    ],
     ...over,
   })
 
@@ -193,7 +189,6 @@ describe("pm2Reading", () => {
     })
     // Both workers listen on the one port: it is one way in.
     expect(reading.listening).toHaveLength(1)
-    expect(reading.history).toEqual({ cpu: [2, 4], rss: [20, 40], io: [4, 8] })
   })
 
   test("falls back to PM2's own figure for a worker the table has not read", () => {
@@ -213,11 +208,6 @@ describe("pm2Reading", () => {
     const reading = pm2Reading(pm2Apps(limited)[0], [row(100), row(102, { rss: 100 })])
     expect(reading.limitShare).toBe(75)
     expect(pm2Reading(pm2Apps(cluster)[0], [row(100)]).limitShare).toBeUndefined()
-  })
-
-  test("sums the history only over the stretch every worker has", () => {
-    const young = row(102, { history: [{ cpu: 5, rss: 50, read: 0, write: 0 }] })
-    expect(pm2Reading(pm2Apps(cluster)[0], [row(100), young]).history.cpu).toEqual([7])
   })
 })
 

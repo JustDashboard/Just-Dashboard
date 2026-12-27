@@ -253,7 +253,10 @@ The head's chevron and menu (*More actions for monitoring*) have a column of the
 drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`). Their glyphs
 scale with the map. As the camera pulls away, each button reserves 24px of screen width for a mouse
 and 44px for touch, up to half the header for both buttons together. Their height stays clear of the
-resize grip. A phone shows neither, since a phone writes nothing. The head is held
+resize grip. On both editable maps, the inspector's **⋯** menu repeats the same commands
+(`sectionVerbs`) when a system is in focus and no box is selected. Its size stays independent
+of the camera. On a touch screen the trigger and items each reserve a 44px target even when
+a folded frame is smaller than that. A phone shows no frame controls. The head is held
 in the same element in every outline, so a shape chosen or a Reset pressed from the keyboard keeps
 the keyboard on the menu's button. *Drag to move this system* is said over the head's mark, name and
 state, not over its buttons, which have tips of their own. A key pressed in the menu is the menu's:

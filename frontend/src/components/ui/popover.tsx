@@ -6,7 +6,7 @@ import { Popover as PopoverPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { keepSearchOpen } from "@/lib/keys"
 import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
 /**
  * Whether a closed popover may hand the focus back to its trigger. Radix does
@@ -98,7 +98,7 @@ function PopoverContent({
         }}
         align={align}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(popoverSurfaceClasses, "w-72", className)}
         {...props}
       />

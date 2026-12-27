@@ -267,8 +267,9 @@ identity line and no tiles (the Databases rule above); what changed, block by bl
 **The home lost its charts, its columns and its footnotes in 0.8.7**, to read as a project's Overview
 does. *Activity* is one `ReadingLine` a view (`home/activity-lines.tsx`, worded by `home/lines.ts`,
 unit-tested): a mark in the measurement's hue, the newest reading as words ("12 open of 100", "10
-transactions a second") with the view's other measures after it, and the chosen window as the shape
-at the line's end. The block's link and every line open Performance, where the charts with their
+transactions a second") with the view's other measures after it. In 0.10.4 the small plot
+at the end of each reading went, along with those on statement rows. The block's link and
+every line open Performance, where the charts with their
 axes, Min/Mean/Max/Now and the marks on the time axis are; the range stays on the title's line, with
 how long the record is kept beside it and how it is collected on the pointer. A line is one height
 with a reading and without. A server that is not answering keeps its recorded activity as charts

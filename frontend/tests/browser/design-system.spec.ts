@@ -23,7 +23,7 @@ import { mockContainerStorage } from "./container-storage-fixture"
 import { mockStackDetail } from "./stack-detail-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { mockStacks } from "./stacks-fixture"
-import { mockDockerHost } from "./docker-fixture"
+import { DOCKER_CONTAINERS, dockerStats, mockDockerHost } from "./docker-fixture"
 import { mockSections } from "./deploy-section-fixture"
 import { mockGitHubPage } from "./github-fixture"
 import { framesAlongTheSheet } from "./sheet-frame"
@@ -1846,8 +1846,8 @@ const HOLDING: Holding[] = [
   { path: "/proxy/ports", mock: (page) => mockProxy(page, { included: true }), part: "row" },
 ]
 
-/** Holds the page's GET reads (or those `hold` names) until the returned function is called. */
-async function holdReads(page: Page, hold?: RegExp) {
+/** Open the page with its reads held until the loading layout has been measured. */
+async function openHeldPage(page: Page, pagePath: string, hold?: RegExp) {
   let release: () => void = () => {}
   const gate = new Promise<void>((done) => (release = done))
   await page.route("**/api/v1/**", async (route) => {
@@ -1858,6 +1858,19 @@ async function holdReads(page: Page, hold?: RegExp) {
     await gate
     await route.fallback().catch(() => {})
   })
+  // The container list arrives over the socket before the HTTP reads finish.
+  // Letting it through here can measure a rising live row in place of its ghost.
+  const containers = pagePath === "/docker/containers"
+  if (containers) {
+    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (ws) => {
+      await gate
+      ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+      ws.send(JSON.stringify({ type: "stats", data: dockerStats(), ts: 0 }))
+    })
+  }
+  await page.goto(pagePath)
+  const waiting = containers ? "[data-slot=container-ghosts] > *" : "[data-slot=page]"
+  await expect(page.locator(waiting).first()).toBeVisible()
   return release
 }
 
@@ -1904,9 +1917,7 @@ for (const [label, viewport] of [
       test.fail(Boolean(failing), failing)
       await page.setViewportSize(viewport)
       await mock(page)
-      const release = await holdReads(page, hold)
-      await page.goto(path)
-      await expect(page.locator("[data-slot=page]").first()).toBeVisible()
+      const release = await openHeldPage(page, path, hold)
       if (tablet) {
         await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
         await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
@@ -1942,9 +1953,7 @@ test("/docker/containers's toolbar and first row hold still at 820px, as the lis
 }) => {
   await page.setViewportSize({ width: 820, height: 1000 })
   await mockDockerHost(page)
-  const release = await holdReads(page, DOCKER_READS)
-  await page.goto("/docker/containers")
-  await expect(page.locator("[data-slot=page]").first()).toBeVisible()
+  const release = await openHeldPage(page, "/docker/containers", DOCKER_READS)
   await risen(page)
   await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
   await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()

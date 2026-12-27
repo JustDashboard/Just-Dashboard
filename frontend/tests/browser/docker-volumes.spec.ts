@@ -3,6 +3,7 @@ import { choosePageView } from "./page-views"
 import { CONTAINERS, VOLUMES, mockVolumes, mountLike, volumeLike } from "./docker-volumes-fixture"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
 /**
@@ -31,6 +32,38 @@ async function open(page: Page, width = 1440, height = 1000) {
 
 test.describe("narrow volume inventory", () => {
   test.use({ viewport: { width: 320, height: 760 }, hasTouch: true })
+  test("enlarged text keeps volume names and backup warnings whole", async ({ page }) => {
+    await mockVolumes(page)
+    await open(page, 320, 840)
+    const volume = row(page, "minio-data")
+    const name = volume.getByRole("link", { name: "minio-data", exact: true })
+    const owner = volume.getByRole("button", { name: /only the volumes minio holds/ })
+    const menu = volume.getByRole("button", { name: "More actions for minio-data" })
+    await expect(volume.getByText("backup paused")).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await expect(name).toHaveCSS("font-size", `${(14 * scale) / 100}px`)
+      await volume.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      for (const control of [name, owner, menu]) await expectPressBox(control)
+      await expectTextFits(name)
+      for (const label of ["in use", "backup paused", "14.2 GB"]) {
+        await expectTextFits(volume.getByText(label, { exact: true }))
+      }
+      const long = row(page, "monitoring_prometheus")
+      await long.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectTextFits(long.getByRole("link", { name: "monitoring_prometheus" }))
+      const cut = await rows(page).evaluateAll((items) =>
+        items
+          .filter((item) => item.scrollWidth > item.clientWidth + 1)
+          .map((item) => item.getAttribute("data-workspace-name")),
+      )
+      expect(cut).toEqual([])
+    }
+  })
+
   test("the facts use the whole row and both filters are within reach", async ({ page }) => {
     await mockVolumes(page)
     await page.goto("/docker/volumes")
@@ -294,6 +327,21 @@ test.describe("on a touch screen", () => {
     await expect(reclaim(page)).toBeFocused()
     await expect(marked).toHaveCount(0)
   })
+})
+
+test("a volume holder keeps its name beside a large reading or above it", async ({ page }) => {
+  await mockVolumes(page)
+  await open(page, 320, 840)
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await chips(page).getByRole("button", { name: "Holder: every holder" }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  const shop = menu.getByRole("menuitemradio", { name: /^shop/ })
+  await shop.scrollIntoViewIfNeeded()
+  await expectTextFits(shop.getByText("shop", { exact: true }))
+  await expectTextFits(shop.getByText("8.5 GB · 3", { exact: true }))
+  await shop.click()
+  await expect(rows(page)).toHaveCount(3)
 })
 
 test("the verdict, the chips and the holder menu narrow the list, and Escape lets go", async ({

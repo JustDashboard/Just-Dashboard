@@ -29,7 +29,7 @@ import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { missingFromError } from "@/components/missing-thing-model"
 import { PageContext, Page } from "@/components/page"
-import { ProductLogo, unitProduct } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -38,6 +38,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { NoSystemd } from "@/components/procs/no-systemd"
 import { ServiceOverview } from "@/components/procs/service-overview"
+import { serviceMark } from "@/components/procs/shared"
 import {
   ServiceControl,
   ServiceDependencies,
@@ -70,7 +71,7 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]
 
-/** An open unit is read this often; the read also measures it, so its trend fills in. */
+/** Keep an open unit's current readings and state in sync. */
 const DETAIL_POLL = 2000
 
 const BACK = { href: "/processes/services", label: "Services" }
@@ -410,11 +411,7 @@ function ServiceIdentity({
       className="animate-rise border-b-0 pb-0"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={unitProduct(unit.name)}
-            fallback={Servers}
-            className="size-10 rounded-lg [&_img]:size-6"
-          />
+          <ProductLogo {...serviceMark(unit.name)} className="size-10 rounded-lg [&_img]:size-6" />
           <StatusDot corner="lg" tone={tone} live={up} />
         </span>
       }

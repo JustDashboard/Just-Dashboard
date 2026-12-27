@@ -78,8 +78,9 @@ Three answers to *where are this row's controls*, one API each:
 ## Findings
 
 `FindingList` is a `RowList` of findings: a severity dot, the problem as the title, its consequence
-as the second line, and the next action at the right, or on a line of its own under
-the words on a narrow column (`@container/finding`). The evidence (the measured detail, the advice
+where needed and the next action. A short finding and its remedy share a line when both fit.
+The text can wrap, and the action moves below it before the label is squeezed. A remedy
+uses a named button or link without an arrow. The evidence (the measured detail, the advice
 and the caller's `extra`: a log sample, a link to copy) opens in a **popover** off the title, which
 carries a chevron. It was an accordion, and Traffic's errors grew a log sample under each row.
 
@@ -105,8 +106,9 @@ height loading and loaded (D11). It replaced the wired pictures those four pages
 
 ## The phone
 
-Rows keep one line of title and one of subtitle at every width; a narrow face truncates rather than
-wraps. `FindingList` moves its actions under the words below `@xl` of its own width. A finding's
+Ordinary rows keep one line of title and one of subtitle. `FindingList` lets a plain finding
+wrap to show its full text. When a finding has evidence, a summary or metadata, move its
+actions below the words under `@xl` of the list's own width. A finding's
 title button uses `hit-area`. Its parent clips long titles horizontally and leaves room above and
 below the text for the full 44px target. Touch shows every revealed control.
 

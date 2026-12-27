@@ -12,7 +12,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { EmptyNote, ErrorState } from "@/components/state"
-import { Sparkline } from "@/components/sparkline"
 import { VerbMenu } from "@/components/verbs"
 import { addressVerbs, blockAddress } from "@/components/security/address-verbs"
 
@@ -92,19 +91,9 @@ export function OffendersPanel({ onBlocked }: { onBlocked?: () => void }) {
         actions={
           data &&
           offenders.length > 0 && (
-            <span className="flex min-w-0 items-center gap-3">
-              <span className="numeric truncate text-hint text-muted-foreground">
-                {data.bans} bans · {data.unbans} releases · since{" "}
-                {data.since ? relativeTime(data.since) : "—"}
-              </span>
-              {data.perDay.length > 1 && (
-                <Sparkline
-                  values={data.perDay.map((d) => d.count)}
-                  color="var(--tag-amber)"
-                  label={`Bans per day: ${data.bans} over ${data.perDay.length} days`}
-                  className="max-sm:hidden"
-                />
-              )}
+            <span className="numeric truncate text-hint text-muted-foreground">
+              {data.bans} bans · {data.unbans} releases · since{" "}
+              {data.since ? relativeTime(data.since) : "—"}
             </span>
           )
         }

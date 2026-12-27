@@ -3,6 +3,7 @@ import { mockFleet } from "./database-fleet-fixture"
 import { mockProject } from "./deploy-fixture"
 import { PG, mockLensLogs } from "./logs-lens-fixture"
 import { mockProxy } from "./proxy-fixtures"
+import { mockIntrusion } from "./security-intrusion-fixture"
 import { mockServerMap } from "./server-map-fixture"
 import { mockServices } from "./services-fixture"
 
@@ -75,6 +76,25 @@ test("under forced colours the chosen filter chip is the system's selection", as
   await page.mouse.move(0, 0)
   await expectChosenMark(page, failed, strip.locator("button[aria-pressed=false]").first())
   await expectRingSeen(page, failed, "page")
+})
+
+test("the selected SSH count uses the same forced colours as its label", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockIntrusion(page)
+  await page.goto("/security/ssh")
+  const counts = page.getByRole("group", { name: "Last 24 hours" })
+  const accepted = counts.getByRole("button", { name: /^Accepted logins / })
+  const figure = accepted.locator("[data-slot=day-count-figure]")
+  await expect(figure).toHaveText("2")
+  await accepted.click()
+  await expect(page).toHaveURL(/tab=log/)
+  await page.getByRole("tab", { name: "Overview", exact: true }).click()
+  await expect(accepted).toHaveAttribute("aria-pressed", "true")
+  await expect(figure).toHaveText("2")
+  await page.mouse.move(0, 0)
+  const other = counts.locator("button[aria-pressed=false]").first()
+  const chosen = await expectChosenMark(page, accepted, other)
+  await expect(figure).toHaveCSS("color", chosen.ink)
 })
 
 test("under forced colours the chosen segment is the system's selection", async ({ page }) => {
@@ -155,6 +175,32 @@ test("under forced colours the chosen log window preset is the system's selectio
   await page.mouse.move(0, 0)
   await expectChosenMark(page, chosen, presets.locator("button[aria-pressed=false]").first())
   await expectRingSeen(page, chosen, "page")
+})
+
+test("a selected Insights reading stays marked when keyboard focus moves", async ({ page }) => {
+  await mockLensLogs(page)
+  await page.goto(`/logs?source=${encodeURIComponent(PG)}&mode=insights`)
+  const readings = page.getByTestId("insights-readings")
+  const errors = readings.getByRole("button", { name: "Show only the errors", exact: true })
+  const warnings = readings.getByRole("button", { name: "Show only the warnings", exact: true })
+  const row = readings.locator("[data-slot=reading-line]", { hasText: "Errors" })
+  const other = readings.locator("[data-slot=reading-line]", { hasText: "Warnings" })
+
+  await errors.click()
+  await expect(errors).toHaveAttribute("aria-pressed", "true")
+  await expectRingSeen(page, errors, "page")
+  const selected = await paint(row)
+  expect(selected.ring).not.toBe(TRANSPARENT)
+  expect(selected.ring).not.toBe(selected.fill)
+  await expect(row).toHaveCSS("outline-offset", "-2px")
+  await expect(errors).toHaveCSS("outline-offset", "2px")
+
+  await page.keyboard.press("Tab")
+  await expect(warnings).toBeFocused()
+  await expect(warnings).toHaveAttribute("aria-pressed", "false")
+  expect((await paint(errors)).ring).toBe(TRANSPARENT)
+  expect((await paint(row)).ring).not.toBe(TRANSPARENT)
+  expect((await paint(other)).ring).toBe(TRANSPARENT)
 })
 
 test("under forced colours the shared ring is drawn only on what has the keyboard", async ({

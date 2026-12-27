@@ -11,6 +11,7 @@ import { PaneSection } from "@/components/panel"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { copyText } from "@/lib/clipboard"
 import { plural } from "@/lib/format"
 import { SYSTEM_LABEL, systemTitle, type System, type SystemNode } from "@/lib/server-systems"
@@ -49,6 +50,7 @@ export function MapInspector({
   onHover,
   onFocus,
   onFrame,
+  frameVerbs,
   onMove,
   onSize,
   canSize,
@@ -70,6 +72,8 @@ export function MapInspector({
   onFocus: (id: string) => void
   /** Bring the chosen box into view with what it is wired to. */
   onFrame: (id: string) => void
+  /** A full-size route to frame actions when the map is zoomed out. Read-only panes omit it. */
+  frameVerbs?: (system: System) => VerbSpec[]
   /**
    * Move what is shown a step on the canvas: the box, or else the system's
    * frame. Left out where the canvas is only looked at (a phone).
@@ -99,6 +103,14 @@ export function MapInspector({
               ? SYSTEM_LABEL[system.kind]
               : board.whole(systems).eyebrow}
         </span>
+        {system && !node && frameVerbs && (
+          <div className="-mr-2 ml-auto shrink-0 pointer-coarse:self-start pointer-coarse:[&>button]:size-11">
+            <VerbMenu
+              label={`Frame actions for ${systemTitle(system)}`}
+              verbs={frameVerbs(system)}
+            />
+          </div>
+        )}
       </div>
 
       {/* A phone scrolls the reports and the view together. An expanded

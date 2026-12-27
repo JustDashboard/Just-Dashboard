@@ -74,6 +74,7 @@ test("the opening line is where it will be before the list lands, on a desk and 
 }) => {
   for (const size of [
     { width: 1440, height: 900 },
+    { width: 640, height: 900 },
     { width: 390, height: 844 },
   ]) {
     await page.unrouteAll({ behavior: "ignoreErrors" })
@@ -91,8 +92,15 @@ test("the opening line is where it will be before the list lands, on a desk and 
     await expect(identity).toBeVisible()
     await risen(page)
     const line = await identity.boundingBox()
+    const toolbar = page.locator("[data-slot=list-toolbar]")
+    const frame = page
+      .locator("[data-slot=panel][data-framed]")
+      .filter({ has: page.locator("[data-network-list]") })
     const waiting = page.locator("[data-network-ghosts] > *")
     await expect(waiting.first()).toBeVisible()
+    const controls = (await toolbar.boundingBox())!
+    expect((await toolbar.locator("input").boundingBox())!.x).toBe(line!.x)
+    expect((await frame.boundingBox())!.y).toBeGreaterThan(controls.y + controls.height)
     const positions = (rows: Element[]) =>
       rows.slice(0, 3).map((row) => {
         const { top, height } = row.getBoundingClientRect()
@@ -107,6 +115,8 @@ test("the opening line is where it will be before the list lands, on a desk and 
     await expect(page.getByRole("link", { name: "proxy", exact: true }).first()).toBeVisible()
     await risen(page)
     expect(await identity.boundingBox()).toEqual(line)
+    expect(await toolbar.boundingBox()).toEqual(controls)
+    await expect(frame).toBeVisible()
     await expect(waiting).toHaveCount(0)
     const rows = page.locator("[data-network-list] > [data-workspace-item]")
     expect(await rows.evaluateAll(positions)).toEqual(before)
@@ -198,7 +208,9 @@ test("the networks table reads who made each network, its subnet and its members
   expect(new Set(heights).size).toBe(1)
 
   // The owner chips count and narrow.
-  await page.getByRole("button", { name: /^Compose\s*4$/ }).click()
+  const compose = page.getByRole("button", { name: /^Compose\s*4$/ })
+  await compose.click()
+  await expect(compose).toHaveAttribute("aria-pressed", "true")
   await expect(table.getByRole("row")).toHaveCount(5)
 
   // The name is the link to the network's own page, and the row is its larger target.
@@ -208,6 +220,43 @@ test("the networks table reads who made each network, its subnet and its members
   )
   await backend.getByText("via 172.19.0.1").click()
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend$/)
+})
+
+test("network member counts line up before the product marks and traffic", async ({ page }) => {
+  await mockNetworks(page, {
+    networks: NETWORKS.map((n) => (n.name === "wiki_default" ? { ...n, membersKnown: false } : n)),
+  })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/docker/networks")
+  const table = page.getByRole("table").first()
+  const header = table.getByRole("columnheader", { name: "Containers", exact: true })
+  await expect(table.locator("[data-slot=network-products]").first()).toBeVisible()
+  await risen(page)
+  const start = await header.evaluate(
+    (el) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft),
+  )
+  const marks: number[] = []
+  for (const [name, label] of [
+    ["lan", "1 container"],
+    ["shop_backend", "4 containers"],
+    ["old-staging", "nothing attached"],
+    ["wiki_default", "members unread"],
+  ]) {
+    const row = table.locator(`[data-workspace-name="${name}"]`)
+    const text = (await row.getByText(label, { exact: true }).boundingBox())!
+    expect(text.x, name).toBeCloseTo(start, 0)
+    const products = row.locator("[data-slot=network-products]")
+    if (name === "lan" || name === "shop_backend") {
+      const icons = (await products.boundingBox())!
+      const traffic = (await row.getByRole("cell").nth(3).boundingBox())!
+      expect(icons.x).toBeGreaterThan(text.x + text.width)
+      expect(icons.x + icons.width).toBeLessThan(traffic.x)
+      marks.push(icons.x)
+    } else {
+      await expect(products).toHaveCount(0)
+    }
+  }
+  expect(marks[1]).toBe(marks[0])
 })
 
 test("the containers table answers which network each container is on, at what address and by what name", async ({
@@ -348,12 +397,15 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   // A single control opens every network filter without displacing the first rows.
   const filters = page.getByLabel("Made by", { exact: true }).getByRole("button")
   await expect(filters).toHaveCount(1)
+  const toolbar = page.locator("[data-slot=list-toolbar]")
+  const height = (await toolbar.boundingBox())!.height
   await filters.click()
   const categories = page.getByRole("menuitemradio")
   await expect(categories).toHaveCount(6)
   await page.getByRole("menuitemradio", { name: /^Compose\s*4$/ }).click()
   await expect(networks.locator(":scope > li")).toHaveCount(4)
   await expect(filters).toContainText("Compose")
+  expect((await toolbar.boundingBox())!.height).toBe(height)
   await filters.click()
   await page.getByRole("menuitemradio", { name: /^All networks/ }).click()
   await expect(filters).toHaveText("Filters")
@@ -413,6 +465,7 @@ test.describe("network row touch targets", () => {
     await expect(first.getByText(/↓ .*\/s/)).toBeVisible({ timeout: 10_000 })
     await expect(first.getByText(/↑ .*\/s/)).toBeVisible()
     await expect(first.getByRole("button")).toHaveCount(1)
+    await expectPressBox(page.getByLabel("Made by", { exact: true }).getByRole("button"))
     await expect(first).not.toHaveAttribute("tabindex", "0")
     await expect(networks.locator('[data-workspace-name="proxy"]').getByText("+1")).toBeVisible()
     for (const width of [320, 360, 390, 820, 1024]) {
@@ -448,6 +501,28 @@ test.describe("network row touch targets", () => {
         .locator(":scope > li")
         .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
       expect(new Set(heights).size).toBe(1)
+    }
+  })
+
+  test("the running count needs a live state for every network member", async ({ page }) => {
+    const monitoring = NETWORKS.find((n) => n.name === "monitoring_default")!
+    const shop = NETWORKS.find((n) => n.name === "shop_backend")!
+    const [old, ...rest] = shop.endpoints
+    await mockNetworks(page, {
+      networks: [monitoring, { ...shop, endpoints: [{ ...old, container: "replaced" }, ...rest] }],
+    })
+    await page.goto("/docker/networks")
+    const partial = page.locator('[data-workspace-name="monitoring_default"]')
+    const stale = page.locator('[data-workspace-name="shop_backend"]')
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      // Seeing the warning first proves the container stream has answered.
+      const label = width === 1440 ? "3 running" : "3 of 4 running"
+      const warning = partial.getByText(label, { exact: true })
+      await expect(warning).toBeVisible()
+      await expect(warning).toHaveClass(/text-warning/)
+      await expect(stale.getByText("4 containers", { exact: true })).toBeVisible()
+      await expect(stale).not.toContainText("running")
     }
   })
 

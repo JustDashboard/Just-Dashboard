@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
 import { openPageViews } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -235,6 +236,35 @@ test("a firewall that will not let the gateway write says why and turns the comm
   await expect(page.getByText("ct mark 0x4a000000/0xff000000 accept")).toBeVisible()
   await expect(page.getByRole("button", { name: "Forward a port" })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Share a network" })).toBeDisabled()
+})
+
+test.describe("NAT on touch", () => {
+  test.use({ hasTouch: true })
+
+  for (const width of [320, 360]) {
+    test(`counter help clears the lower edge of Share a network at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 })
+      await open(page, "/network/gateway")
+      await loaded(page)
+      const header = page.locator("[data-slot=panel-header]").filter({
+        has: page.getByRole("heading", { name: "NAT", exact: true }),
+      })
+      await header.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      const share = header.getByRole("button", { name: "Share a network" })
+      const help = header.getByRole("button", { name: "About these counters" })
+      await expectPressBox(share)
+      await expectPressBox(help)
+      // At 360px the touch boxes overlapped only near the button's left edge.
+      const button = (await share.boundingBox())!
+      const note = (await help.boundingBox())!
+      const bottom = button.y + button.height / 2 + 22
+      expect(note.y).toBeGreaterThanOrEqual(bottom)
+      await page.touchscreen.tap(Math.ceil(button.x) + 10, bottom - 1)
+      await expect(page.getByRole("dialog", { name: "Share a network out" })).toBeVisible()
+    })
+  }
 })
 
 test("a NAT entry the VPN page made is read-only here and leads there", async ({ page }) => {

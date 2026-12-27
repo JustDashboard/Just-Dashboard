@@ -103,8 +103,8 @@ function RolePicker({
  *
  * A card rather than a table row because each one is a destination — the
  * editor — and the Docker lists and the backup jobs draw theirs the same way
- * (§12, §16). From `lg` the readings sit beside the name; below it they go
- * beneath it at the card's full width, chosen once rather than drawn twice.
+ * (§12, §16). From `xl` the readings sit beside the name. On smaller screens
+ * they use the full width below it.
  */
 function UserCard({
   user,

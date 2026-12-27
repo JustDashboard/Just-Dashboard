@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Cpu, Cross, Pause, Play, SettingsSliders } from "@/components/icons"
+import { Cpu, Cross, ListOrdered, Pause, Play, SettingsSliders } from "@/components/icons"
 import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -391,6 +391,7 @@ export function LiveProcesses() {
         <IdentityHeader
           loading={!known}
           mark={host && platformProduct(host.platform)}
+          fallback={ListOrdered}
           title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
           facts={known ? hostFacts(host, snapshot, data) : undefined}
           command={controls}

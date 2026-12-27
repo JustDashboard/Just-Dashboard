@@ -139,14 +139,14 @@ type WorkspaceProps = {
   modes?: ("live" | "search" | "insights")[]
   /** A page's own views of the source, after the three. */
   views?: WorkspaceView[]
-  /** The lens's readings as the figures on the lens row's chips, for a page that draws no tiles. */
+  /** Lens readings to show as counts on the filter chips. */
   readings?: LensReadingsState
   /**
-   * The readings the page draws as tiles of its own: a quick view one of
-   * them answers carries no count, since the tile says it over its window.
+   * Readings already shown by the page. A matching quick view omits its
+   * count to avoid mixing the reading's window with the visible lines.
    */
   answered?: LensReadingsState
-  /** Insights without its row of figures, for a section that draws no tiles. */
+  /** Hide the readings above the Insights chart. */
   insightTiles?: false
   /** A page's verbs for one line — "Block this address" on an auth line. */
   lineVerbs?: (line: LogLine) => Verb[]

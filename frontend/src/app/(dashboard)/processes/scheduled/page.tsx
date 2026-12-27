@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Plus } from "@/components/icons"
+import { Clock, Plus } from "@/components/icons"
 import { plural } from "@/lib/format"
 import { isExampleLine, type ScheduleLane } from "@/lib/schedule"
 import { useHost } from "@/hooks/use-metrics"
@@ -111,6 +111,7 @@ function Scheduled() {
       {host && (
         <IdentityHeader
           mark={platformProduct(host.platform)}
+          fallback={Clock}
           title={host.hostname}
           state={settled ? <NextUp lanes={lanes} zone={zone} /> : true}
           loading={!settled}

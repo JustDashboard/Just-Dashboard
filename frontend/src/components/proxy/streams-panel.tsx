@@ -44,7 +44,13 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ListToolbar } from "@/components/toolbar"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { ProductLogo, ProductLogos, hasProductLogo, portProduct } from "@/components/product-logo"
+import {
+  ProductLogo,
+  ProductLogos,
+  hasProductLogo,
+  portProduct,
+  productsByFrequency,
+} from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -259,14 +265,13 @@ export function StreamsPage() {
 
   // The forwards as the services they reach, the commonest first; nginx
   // where none of their ports names one.
-  const products = useMemo(() => {
-    const seen = new Map<string, number>()
-    for (const stream of listed) {
-      const id = portProduct(stream.listen)
-      if (hasProductLogo(id)) seen.set(id, (seen.get(id) ?? 0) + 1)
-    }
-    return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
-  }, [listed])
+  const products = useMemo(
+    () =>
+      productsByFrequency(
+        listed.map((stream) => portProduct(stream.listen)).filter(hasProductLogo),
+      ),
+    [listed],
+  )
   const open = (data?.streams ?? []).filter((s) => s.open && !s.error).length
   const paused = data?.paused?.length ?? 0
   const hour = summaries

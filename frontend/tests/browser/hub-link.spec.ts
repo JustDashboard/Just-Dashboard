@@ -1229,7 +1229,9 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
 
   await card.getByRole("button", { name: "Dismiss Update ready on 1 server" }).click()
   await expect(card).toContainText("atlas is offline")
-  await expect(card).toHaveClass(/border-rule-danger/)
+  await expect(card).toHaveAttribute("data-tone", "danger")
+  await expect(card).not.toHaveClass(/border-rule-|bg-wash-/)
+  await expect(card.locator(".text-destructive svg").first()).toBeVisible()
   // A critical notice says so with its glyph, which is drawn and never read, so a screen reader
   // hears the level in words, after who says it (§8.10) and before the hub's title.
   await expect(card.locator("svg").first()).not.toHaveAttribute("viewBox", J)

@@ -161,9 +161,9 @@ four (in use, used this week, never used, expiring soon) are the list's count an
 count and narrow, and wires in `key-map.tsx` (removed), where each key reaches the API through the role it
 carries: called today pulses, never called is dashed, about to stop is amber. The users page's four
 (accounts, administrators, two-factor, signed in this week) are an identity line whose verdict is
-how many accounts a password alone opens — a press narrowing the cards to exactly those — the
-chips over the cards, and each card's own readings: its role, what guards it, when it last signed
-in. A band of three blocks stood between the line and the cards for a while — last sign-ins as dots
+how many administrators lack an authenticator, or the count across all accounts when every
+administrator has one. A press filters to all enabled accounts without one. The remaining
+readings appear in the filters and on each card as the role, sign-in protection and last sign-in. A band of three blocks stood between the line and the cards for a while — last sign-ins as dots
 on an axis ending now, two-factor and roles as share bars — and went at the operator's request ("I
 don't need the metrics"): every figure in it was already on the cards under it. Sessions had no
 tiles, and gained the path each session takes (`session-map.tsx` (removed): browser, network, server). Its

@@ -117,7 +117,7 @@ function ColumnMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="min-w-52"
+        className="[--menu-min:--spacing(52)]"
         // The trigger is a mouse affordance and not a tab stop; focus belongs
         // back on the cell the reader was on.
         onCloseAutoFocus={(event) => {

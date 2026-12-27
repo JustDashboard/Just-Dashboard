@@ -804,7 +804,7 @@ function ValueForm({
             invalid={tried && !read.ok}
             aria-label={creating ? "Value of the new field" : `Value of ${name}`}
             placeholder={PLACEHOLDER.ejson}
-            className="min-h-16 min-w-0 flex-1 basis-64 bg-card dark:bg-card"
+            className="min-h-16 min-w-0 flex-1 basis-64"
             onChange={setText}
             onSubmit={commit}
           />

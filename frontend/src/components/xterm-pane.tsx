@@ -47,6 +47,7 @@ import {
   useTerminalSettings,
 } from "@/lib/terminal/settings"
 import { IconAction } from "@/components/icon-action"
+import { MessageMark } from "@/components/message-mark"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -1601,9 +1602,9 @@ export function XtermPane({
           onRetry={() => setGeneration((g) => g + 1)}
         />
       )}
-
       {error && (
-        <p className="border-b border-hairline bg-wash-danger px-3 py-1.5 text-xs text-destructive">
+        <p className="min-w-0 shrink-0 border-b border-hairline px-3 py-1.5 text-hint wrap-anywhere text-foreground">
+          <MessageMark tone="danger" />
           {error}
         </p>
       )}

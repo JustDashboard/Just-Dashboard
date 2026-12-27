@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronUp } from "@/components/icons"
 import { Select as SelectPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { useFieldControl } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { MenuItemText } from "@/components/ui/menu-item-text"
@@ -15,7 +16,7 @@ import {
   menuSeparatorClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
 /** The field owns the control. Its children are the choices in the menu. */
 function Select({
@@ -136,6 +137,9 @@ function SelectContent({
   collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  // Radix scrolls the focused option back into view whenever an edge
+  // arrow mounts. On touch that undoes a swipe to the end of a long list.
+  const touch = useMediaQuery("(pointer: coarse)")
   return (
     <SelectPrimitive.Portal container={usePortalContainer()}>
       <SelectPrimitive.Content
@@ -145,20 +149,20 @@ function SelectContent({
           // A shorter list can cap its height without overriding the space
           // left above or below the trigger, just like a dropdown.
           "relative max-h-[min(var(--radix-select-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
-          position === "popper" && "min-w-(--radix-select-trigger-width)",
+          position === "popper" && "[--menu-min:var(--radix-select-trigger-width)]",
           className,
         )}
         position={position}
         align={align}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         {...props}
       >
-        <SelectScrollUpButton />
+        {!touch && <SelectScrollUpButton />}
         <SelectPrimitive.Viewport className="w-full scroll-my-1">
           {children}
         </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
+        {!touch && <SelectScrollDownButton />}
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )

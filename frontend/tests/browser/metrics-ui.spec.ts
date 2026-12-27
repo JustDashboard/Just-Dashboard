@@ -13,8 +13,7 @@ test.use({ video: recordWorkspace ? "on" : "off" })
  *
  * What is checked is the shape the redesign settled on and the features it
  * added, not the chart library: every block on the page is plain, the
- * interfaces included, the five moving readings are tiles carrying their window
- * as a trend, each resource is a section that reads what it is now beside
+ * interfaces included. The readings show current use and the charts show
  * what it did, memory and swap are a bar and one line each, the top processes
  * are a ranked list whose names open their pages, the moments list groups what
  * happened together and pins or zooms it, a zoom is a link, the
@@ -44,16 +43,20 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Metrics" })).toHaveClass(/sr-only/)
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
 
-  // The five readings that move, as the Overview draws them: reading lines,
-  // each figure in its sentence and its line across the window at the end.
-  // No row of tiles opens the page (§15 pass 2).
+  // The socket provides the readings and the full charts show the selected range.
   const lines = page.getByTestId("metrics-readings").locator("[data-slot=reading-line]")
   await expect(lines).toHaveCount(5)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(lines.filter({ hasText: "Memory" })).toContainText("free")
-  for (const name of ["CPU", "Memory", "Load", "Network", "Disk I/O"]) {
-    await expect(page.getByRole("img", { name: `${name} over the last hour` })).toBeVisible()
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
+  const levels = { CPU: "23", Memory: "56", Load: "23", "Disk busy": "12" }
+  for (const [name, value] of Object.entries(levels)) {
+    await expect(lines.getByRole("meter", { name, exact: true })).toHaveAttribute(
+      "aria-valuenow",
+      value,
+    )
   }
+  await expect(lines.filter({ hasText: "Network" }).getByRole("meter")).toHaveCount(0)
   const range = page.getByRole("radiogroup", { name: "Chart time range" })
   await expect(range.getByRole("radio", { name: "1h" })).toBeChecked()
   await expect(page.getByText("Last hour", { exact: true })).toHaveCount(0)
@@ -115,12 +118,8 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByText("nvme_Composite")).toBeVisible()
 })
 
-test("with no window to draw yet, each reading's bar is a meter named for what it measures", async ({
-  page,
-}) => {
-  // A history with no points: a host that has just started sampling. The
-  // lines fall back from their trend to a bar, and Disk I/O's bar is how busy
-  // the disks are, not the rate its figure says. It was an unnamed meter.
+test("an empty history still shows current use on named meters", async ({ page }) => {
+  // Disk I/O reports a rate, but its meter measures busy time.
   await page.route("**/api/v1/system/metrics/history**", (route) =>
     route.fulfill({ json: { ...history(Date.now() - 3_600_000, Date.now(), 20), points: [] } }),
   )
@@ -378,6 +377,8 @@ test.describe("the Metrics controls on touch", () => {
     const readings = page.getByTestId("metrics-readings")
     const disk = readings.locator("[data-slot=reading-line]").filter({ hasText: "Disk I/O" })
     await expect(disk).toContainText("12% busy")
+    await expect(readings.getByRole("meter")).toHaveCount(0)
+    await expect(readings.locator("svg[role=img]")).toHaveCount(0)
     for (const scale of [150, 200]) {
       const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
       await disk.scrollIntoViewIfNeeded()
@@ -677,7 +678,8 @@ test("two GPUs are a reading and a section of their own", async ({ page }) => {
   const tile = tiles.filter({ hasText: "GPU" })
   await expect(tile).toContainText("64%")
   await expect(tile).toContainText("2 GPUs")
-  await expect(page.getByRole("img", { name: "GPU over the last hour" })).toBeVisible()
+  await expect(tile.getByRole("meter", { name: "GPU" })).toHaveAttribute("aria-valuenow", "64")
+  await expect(tile.locator("svg[role=img]")).toHaveCount(0)
 
   const section = page.getByTestId("graphics")
   await expect(page.getByRole("heading", { name: "Graphics" })).toBeVisible()

@@ -159,7 +159,8 @@ function SingleSignOn({
         }
       >
         {sso && (
-          <div className="flex flex-col gap-3">
+          // Keep the address help target clear of the provider buttons on touch.
+          <div className="flex flex-col gap-3 pointer-coarse:gap-4">
             <Segments
               label="Auth server"
               fill="auto"

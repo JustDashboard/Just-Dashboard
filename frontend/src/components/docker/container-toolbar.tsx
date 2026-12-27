@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronDown, Cross } from "@/components/icons"
-import { ChipStrip, FilterChip } from "@/components/chips"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
 import { StreamState } from "@/components/live-figure"
 import { Status } from "@/components/status-dot"
@@ -241,11 +241,11 @@ function ProjectMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56 overflow-y-auto">
+      <DropdownMenuContent align="start" className="overflow-y-auto [--menu-min:--spacing(56)]">
         <DropdownMenuRadioGroup value={owner} onValueChange={onOwner}>
           <DropdownMenuRadioItem value="">
             Every project
-            <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">{total}</span>
+            <ChipCount menu>{total}</ChipCount>
           </DropdownMenuRadioItem>
           {KIND_HEADS.map(({ kind, label }) => {
             const ofKind = owners.filter((each) => each.owner.kind === kind)
@@ -259,10 +259,8 @@ function ProjectMenu({
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
                     {each.owner.kind === "stack" && <Hue name={each.owner.name} />}
-                    <span className="truncate">{each.owner.name}</span>
-                    <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                      {each.count}
-                    </span>
+                    <span className="min-w-0">{each.owner.name}</span>
+                    <ChipCount menu>{each.count}</ChipCount>
                   </DropdownMenuRadioItem>
                 ))}
               </div>

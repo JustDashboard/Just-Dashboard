@@ -49,21 +49,24 @@
 :root {
   --radius: 0.5rem;
 
-  /* Two grounds under everything, as Just Hub draws them (its Spoke rule book,
-     `.stitch/DESIGN.md` in that repository). `--ground` is the window: the
-     rail, the phone's strip and the margin round the page. `--canvas` is the
-     sheet every page is drawn on, inset from the window from `md` up, so the
-     eye always knows where the work is and the navigation steps back. */
-  --ground: oklch(0.145 0 0); /* #0a0a0a */
-  --canvas: oklch(0.16 0 0);
+  /* Radix positions portalled menus in pixels, beyond the body's own padding. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* The rail and phone bar sit behind the page. Keep the canvas in sync
+     with the installed app's launch screen and browser chrome. */
+  --ground: oklch(0.134 0.0051 262.32); /* #07080a */
+  --canvas: oklch(0.1541 0.0046 264.43); /* #0b0c0e */
   --background: var(--canvas);
   /* Text is a step off white, as the hub's is: pure white on a near-black
      ground glares at 14px over a day's reading, and #fafafa holds the same
      contrast to the eye. */
   --foreground: oklch(0.985 0 0); /* #fafafa */
-  --card: oklch(0.183 0 0);
+  --card: oklch(0.187 0.0063 271.07); /* #121316 */
   --card-foreground: var(--foreground);
-  --popover: oklch(0.21 0 0); /* #181818 */
+  --popover: oklch(0.2126 0.0067 258.37); /* #17191c */
   --popover-foreground: var(--foreground);
 
   /* Primary is the neutral ink mark: a *reading* drawn as a fill rather than
@@ -78,16 +81,10 @@
   /* Body copy inside a surface and the rail's labels: a softer white than a
      name or a value, so a row's title still leads the words around it. */
   --secondary-foreground: oklch(0.88 0.004 286); /* #d4d4d8 */
-  --muted: oklch(0.215 0 0);
+  --muted: oklch(0.2217 0.0084 264.39); /* #191b1f */
   --muted-foreground: oklch(0.7118 0.0129 286.0665);
-  /* The dimmest ink that is still text: a count, a timestamp, a unit, a label
-     that should sit behind the secondary text beside it. Secondary text passes
-     WCAG AA with room (7.6:1 on the page), and every opacity step of it at or
-     under 70% does not: /70 measured 4.2:1 and /60 3.4:1, at 10 to 12 px,
-     where AA asks 4.5:1. This is the lowest lightness of the same hue that
-     keeps 4.5:1 on every ground text is set on: 5.3:1 on the page, 5.1 on a
-     card, 4.9 on a popover, 4.8 on --muted. `text-faint` is how it is written;
-     the faded spellings of the muted ink resolve to it too (see below). */
+  /* The dimmest text, including field placeholders. The contrast tests
+     check this against every surface where we set type. */
   --faint: oklch(0.62 0.0129 286.0665);
   --destructive: oklch(0.6368 0.2078 25.3313);
   /* The danger button's three opaque steps. White on the token itself is
@@ -286,7 +283,7 @@
   --surface-header: color-mix(in oklab, var(--muted) 22%, var(--card));
 
   /* A recessed well inside a panel: code blocks, log output, previews. */
-  --surface-sunken: color-mix(in oklab, var(--background) 55%, var(--card));
+  --surface-sunken: oklch(0.1588 0.0045 264.44); /* #0c0d0f */
 
   /* The rule between a panel header and its body. Softer than --border, which
      has to hold its own as an outline against the page. */
@@ -310,22 +307,11 @@
      one step brighter for every line under it. */
   --wire: color-mix(in oklab, var(--foreground) 22%, var(--background));
 
-  /* Row banding and hover, expressed against the card rather than as a
-     translucent grey. */
+  /* Row hover leaves any underlying row banding visible. */
   --row-hover: color-mix(in oklab, var(--muted) 55%, transparent);
 
-  /* The selected fill and the firmer hover wash: a dropdown item, a ghost or
-     outline button, a tab, a command-palette row, the active session in the
-     terminal rail. Deliberately neutral — "this one is chosen" is never the
-     brand hue and never the primary tint, or a filter starts reading as the
-     page's main action.
-     It is one step of ground over the card, the same step the current nav
-     entry takes, and no more: what is written on a selected row still has to
-     read. It was 8% foreground over --muted (L 0.278), where the faint ink
-     fell to 4.0:1 and the red of a failure to 3.9, so a selected rail row or
-     ChoiceCard failed the floor its own words keep everywhere else. Here they
-     are 4.7:1 and 4.6, and the muted ink 6.8. */
-  --accent: oklch(0.22 0 0);
+  /* A selected row stays quiet enough to read its faintest value. */
+  --accent: oklch(0.2222 0.0102 268.22); /* #191b20 */
   --accent-foreground: var(--foreground);
 
   /* The translucent highlight wash for floating lists — dropdown menus, select
@@ -340,14 +326,14 @@
      answer was louder than the answer. Just Hub's `--chosen`, the same 7%. */
   --chosen: oklch(1 0 0 / 0.07);
 
-  /* The resting face of a control: outline buttons, select triggers, inputs,
-     toggles. Just Hub's Spoke control steps: one tight rung above `--popover`
-     at rest (`#1c1c1c`), stepping cleanly to `#222222` on hover and settling
-     back to `#171717` on press, so controls stay dark and crisp on near-black
-     grounds rather than turning chalky grey. */
-  --control: oklch(0.225 0 0); /* #1c1c1c */
-  --control-hover: oklch(0.25 0 0); /* #222222 */
-  --control-active: oklch(0.205 0 0); /* #171717 */
+  /* Editable values sit below the canvas. Their edge stays visible inside
+     panels and menus. Pressable controls sit above those surfaces. */
+  --field: oklch(0.1395 0.0048 262.8); /* #08090b */
+  --field-edge: oklch(0.5133 0.0184 266.15); /* #626772 */
+  --field-edge-hover: var(--faint);
+  --control: oklch(0.226 0.0083 264.39); /* #1a1c20 */
+  --control-hover: oklch(0.2515 0.0081 264.42); /* #202226 */
+  --control-active: oklch(0.2038 0.0067 258.37); /* #15171a */
 
   /* The lit top edge of a control's face: one pixel of white at 4% along the
      top inside its hairline border, as light catches the top of a key (Just
@@ -404,25 +390,14 @@
    * deploy flow's chooser and its Configure screen. The reading register has
    * no use for them and must not grow one: see §16.
    *
-   * `--flow-surface` is the ground of the one surface per screen that is
-   * allowed depth. It is a step above `--card` rather than a new colour,
-   * because what makes it read as foreground is being the only one. It was
-   * two steps above and read as a grey slab laid over the page rather than as
-   * the page's own foreground: at L 0.226 against a 0.145 ground it was
-   * lighter than every other surface in the product. The border and the lit
-   * edge do the separating, so the ground only has to be *a* step.
-   *
-   * `--choice-surface` is the ground of a card you pick — a repository, a
-   * template, a database engine. It sits a step *below* the focused surface,
-   * so a run of choices reads as recessed into the panel holding them rather
-   * than as more slabs stacked on it. The three grounds are one ladder:
-   * page 0.145 → choice 0.168 → focused 0.185.
+   * A large flow panel stays close to the page. Its choices are cards
+   * and the fields inside sit below both, keeping the controls distinct.
    *
    * `--flow-lit` is the brand at the strength a *border* needs to be seen
    * under the pointer without becoming a glow — it is spent on a one-pixel
    * edge and nowhere else. `--flow-lit-soft` is the same edge at rest on a
    * card that is already chosen. */
-  --flow-surface: color-mix(in oklab, var(--card) 98%, var(--foreground) 2%);
+  --flow-surface: oklch(0.1774 0.0044 264.46); /* #101113 */
   --choice-surface: var(--card);
   --flow-lit: color-mix(in oklab, var(--brand) 76%, transparent);
   --flow-lit-soft: color-mix(in oklab, var(--brand) 24%, transparent);
@@ -559,8 +534,11 @@
 /* Keep the field boundary visible when the reader asks for more contrast.
    Change the neutral tokens so error and checked colours still win. */
 @media (prefers-contrast: more) {
+  .bg-field,
   .bg-control,
   [data-slot="switch"] {
+    --field-edge: var(--muted-foreground);
+    --field-edge-hover: var(--foreground);
     --border: var(--faint);
     --border-strong: var(--muted-foreground);
   }
@@ -662,6 +640,9 @@
   --color-contribution-3: var(--contribution-3);
   --color-contribution-4: var(--contribution-4);
 
+  --color-field: var(--field);
+  --color-field-edge: var(--field-edge);
+  --color-field-edge-hover: var(--field-edge-hover);
   --color-control: var(--control);
   --color-control-hover: var(--control-hover);
   --color-control-active: var(--control-active);
@@ -1236,6 +1217,30 @@
   @media (pointer: coarse) {
     &::after {
       inset: min(0px, calc((100% - 44px) / 2));
+    }
+  }
+}
+
+/* A preferred minimum otherwise wins over the popper's maximum when
+ * text grows. A submenu may have only a few pixels beside its trigger.
+ * Borrow enough of the parent for a readable column, leaving the same
+ * 8px at each screen edge as the menu's collision padding. */
+@utility menu-width {
+  --menu-space: var(--radix-popper-available-width, 100vw);
+  min-width: min(var(--menu-min, 8rem), var(--menu-space));
+
+  &:is([data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-sub-content"]) {
+    --menu-room: max(
+      var(--menu-space),
+      min(8rem, 100vw - var(--safe-left) - var(--safe-right) - 16px)
+    );
+    min-width: min(var(--menu-min, 8rem), var(--menu-room));
+
+    &[data-side="left"] {
+      translate: calc(var(--menu-room) - var(--menu-space));
+    }
+    &[data-side="right"] {
+      translate: calc(var(--menu-space) - var(--menu-room));
     }
   }
 }

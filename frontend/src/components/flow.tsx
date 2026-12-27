@@ -16,8 +16,8 @@ import { BackLink, type Back } from "@/components/page"
  * inside panel headers and fired the 24px step exactly once, on its own
  * two-word title. That is the whole reason this file exists.
  *
- * Being in this register is not an exemption from §15 pass 2. A flow screen
- * with a genuine set of headline figures still tiles them.
+ * §15 pass 2 applies here too. Put a count beside the choice it informs
+ * and give a measurement its own reading line.
  *
  * What a flow screen has that a reading page does not:
  *
@@ -180,8 +180,8 @@ export function FlowSteps({
  * §2 says nothing lifts, and the reason is that forty-nine surfaces all
  * claiming the foreground is a page with no foreground. One does not have that
  * problem: a flow screen has exactly one thing being decided at a time, and
- * this is it. Its ground is a step above the card, its border is the strong
- * one, and it takes `shadow-sm` — the smallest step, and the only place
+ * this is it. Its ground sits between the page and its choices. It takes
+ * the strong edge and `shadow-sm` — the smallest step, and the only place
  * outside a popover, a dropdown and a dialog that takes any.
  *
  * **One per screen.** A second one is two foregrounds, which is none.

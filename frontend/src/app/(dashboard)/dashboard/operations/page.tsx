@@ -4,7 +4,7 @@ import { useState } from "react"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
-import { Archive, ChartActivity, Rocket, SettingsGear } from "@/components/icons"
+import { Archive, ChartActivity, Logs, Rocket, SettingsGear } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Modal } from "@/components/modal"
@@ -102,7 +102,7 @@ export default function OperationsPage() {
       <IdentityHeader
         label="About operations"
         title="Operations"
-        fallback={ChartActivity}
+        fallback={Logs}
         state={
           partial ? (
             <Status tone="warning" label="Partial results" />

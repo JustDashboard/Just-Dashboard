@@ -71,14 +71,11 @@ const FACT_LINE = "max-sm:min-h-9 [&>span]:gap-y-1"
  * dialog of thirty controls this page used to open over itself. `?source=`
  * and `?database=`, which other pages still link, are passed on to it.
  *
- * **Four readings used to open the page** — Jobs, Last backup, Next backup,
- * Stored — and took the top third of it to say what every job's own row says
- * again, so §15 pass 2 is dropped here the way `/git` drops it, by naming
- * where each went. The job count and the total stored are the identity
- * line's. The last backup is on each job's card beside its name, in the
- * colour of how it went; the run before it and the thirteen before that are
- * its strip. The next backup is the identity line's and under each job's
- * name.
+ * The four former headline readings took up a third of the page.
+ * The identity line now gives the job count, total stored and next
+ * backup (§15 pass 2). Each card shows its last result beside the
+ * job name, its previous fourteen runs in the strip and its next
+ * backup under the name.
  *
  * The things on the server are drawn as the products they are, and so are the
  * jobs (by what they cover), which is why the page polls the container list:

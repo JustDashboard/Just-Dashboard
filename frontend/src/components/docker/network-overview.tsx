@@ -23,7 +23,6 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
-import { TileTrend } from "@/components/sparkline"
 import { LiveBytes, SeriesKey } from "@/components/live-figure"
 import { Panel } from "@/components/panel"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
@@ -61,7 +60,7 @@ import {
 export const NETWORK_OVERVIEW_WAITING = "flex min-w-0 flex-col gap-10"
 
 /** Of the bridge's two-second readings, the last two minutes. */
-const TREND_POINTS = 60
+const PEAK_POINTS = 60
 
 /**
  * What a network is doing, read top down in the order it is asked about:
@@ -121,9 +120,8 @@ export function NetworkOverview({
 }
 
 /**
- * In and out on the network's bridge now, each a reading line with its last
- * two minutes at its end. They were `StatTile`s, a figure over a unit; a
- * reading page carries no row of tiles (§15 pass 2).
+ * Each direction on the bridge has a live rate and the highest reading
+ * in the last two minutes.
  *
  * The subnet's addresses, where that count is worth reading
  * (`addressReading`), are a count at the head's far end beside Live. They
@@ -141,7 +139,7 @@ function Traffic({
   addresses?: AddressReading
 }) {
   const traffic = useLiveTraffic(active)
-  const points = traffic.series[device]?.slice(-TREND_POINTS)
+  const points = traffic.series[device]?.slice(-PEAK_POINTS)
   const now = useNow(2000, active)
   const newest = points?.at(-1)
   const stale = observationAge(newest?.t, now / 1000, traffic.stepSeconds).stale
@@ -182,18 +180,6 @@ function Traffic({
                       Peak {rate(Math.max(...values))} in the last 2 min
                     </span>
                   ) : undefined
-                }
-                trend={
-                  values &&
-                  values.length > 1 && (
-                    <TileTrend
-                      values={values}
-                      color={incoming ? RX : TX}
-                      label={
-                        incoming ? "In over the last two minutes" : "Out over the last two minutes"
-                      }
-                    />
-                  )
                 }
               >
                 {newest ? (

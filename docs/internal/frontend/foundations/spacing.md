@@ -14,7 +14,7 @@ outside its role's column is noise: fold it into the nearest role when the page 
 | Local views | list, horizontal gap, compact vertical gap | 176, 24, 16 | `pageViews` on the tab root | `components/page-views.tsx` |
 | Section | head to body | 12 below the title | `PanelHeader plain` (`pb-3`) | `components/panel.tsx` |
 | Settings | rhythm | 32 between sections, 16 head to fields, 20 between fields | `SettingsColumn`, `FormSection` | `components/settings/settings-column.tsx`, `components/form.tsx` |
-| Surface | gutter | 20 | `px-5` | `Panel`, `Row`, `StatTile` |
+| Surface | gutter | 20 | `px-5` | `Panel`, `Row` |
 | Surface | overlay padding | 16 | `p-4` | sheet, popover, a modal's body, a pane |
 | Surface | dialog padding | 24 | `p-6` | `ui/dialog.tsx` |
 | Row | height | 44 (`py-3` with a 20 line) | `Row` | `components/row-list.tsx` |

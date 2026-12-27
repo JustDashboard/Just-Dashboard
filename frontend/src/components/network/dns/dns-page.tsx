@@ -44,9 +44,6 @@ import {
   type LookupTool,
 } from "@/components/network/dns/views"
 
-/** How many reads of the lookup count the Lookups line draws: ten minutes of them. */
-const TREND_READS = 60
-
 const onHash = (changed: () => void) => {
   window.addEventListener("hashchange", changed)
   return () => window.removeEventListener("hashchange", changed)
@@ -123,16 +120,15 @@ export function DNSPage() {
     )
   }, [data, setShape])
 
-  // Whether the lookup count rose since the last read, and by how much at
-  // each read since the page opened. Derived while rendering from the count
-  // seen last time, so there is no effect and no ref written mid-render.
+  // Whether the lookup count rose since the last read. Derived while rendering
+  // from the count seen last time, so there is no effect and no ref written
+  // mid-render.
   const transactions = data?.resolved.statistics?.transactions
   const [seen, setSeen] = useState<{
     at?: number
     count?: number
     asking: boolean
-    trend: number[]
-  }>({ asking: false, trend: [] })
+  }>({ asking: false })
   if (dns.lastSuccess !== seen.at) {
     const rose =
       seen.count !== undefined && transactions !== undefined
@@ -142,7 +138,6 @@ export function DNSPage() {
       at: dns.lastSuccess,
       count: transactions,
       asking: (rose ?? 0) > 0,
-      trend: rose === undefined ? seen.trend : [...seen.trend, rose].slice(-TREND_READS),
     })
   }
 
@@ -280,7 +275,6 @@ export function DNSPage() {
                 view={data}
                 shape={shape}
                 asking={seen.asking}
-                trend={seen.trend}
                 tls={tls}
                 onTLS={setTLS}
                 onChanged={dns.refresh}

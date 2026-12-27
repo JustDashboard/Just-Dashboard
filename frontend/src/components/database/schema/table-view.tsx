@@ -497,7 +497,7 @@ export function TableView({
                 className="max-w-full min-w-0 border-b-0"
               />
               {data && (
-                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
                     <Button
                       size="xs"

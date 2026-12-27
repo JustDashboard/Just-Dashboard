@@ -2509,11 +2509,12 @@ test.describe("performance", () => {
   test("a server that does not answer is said, with the way to try again", async ({ page }) => {
     const mongo = await mockMongo(page, { failing: /^\/mongo\/server/ })
     await page.goto(PERFORMANCE)
-    await expect(
-      page.getByRole("alert").filter({ hasText: "the server did not answer" }),
-    ).toBeVisible()
+    const failure = page.getByRole("alert").filter({ hasText: "the server did not answer" })
+    await expect(failure).toBeVisible()
     mongo.heal()
     await page.getByRole("button", { name: "Try again" }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(page.getByText("mongo-1", { exact: true })).toBeVisible()
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   })
 })

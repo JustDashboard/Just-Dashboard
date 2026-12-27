@@ -15,8 +15,8 @@ import {
 
 /**
  * A password the dashboard makes or the reader types: shown or hidden, made
- * again, copied. One box with its controls inside it, so the buttons sit on
- * the line of the value they act on rather than on the label's.
+ * again, copied. The buttons share the input's border. A second row keeps
+ * the whole field available for typing when the three actions barely fit.
  *
  * It lived in the databases' Access page and was borrowed from there by the
  * system users' forms, while the proxy's login dialog and the found-server
@@ -56,8 +56,8 @@ export function SecretField({
 }) {
   const [shown, setShown] = useState(initiallyShown)
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={error}>
-      <InputGroup>
+    <Field label={label} htmlFor={id} hint={hint} error={error} className="@container/secret">
+      <InputGroup className="@max-3xs/secret:grid @max-3xs/secret:min-h-23 @max-3xs/secret:grid-cols-1 @max-3xs/secret:grid-rows-2">
         <InputGroupInput
           id={id}
           type={shown ? "text" : "password"}
@@ -67,7 +67,10 @@ export function SecretField({
           spellCheck={false}
           className="font-mono"
         />
-        <InputGroupAddon align="inline-end" className="gap-0 p-0">
+        <InputGroupAddon
+          align="inline-end"
+          className="gap-0 p-0 @max-3xs/secret:border-t @max-3xs/secret:border-l-0 @max-3xs/secret:*:min-w-0 @max-3xs/secret:*:flex-1 @max-3xs/secret:*:px-0! @3xs/secret:pointer-coarse:*:min-w-11 @max-sm/secret:[&_span]:hidden"
+        >
           <InputGroupToggle
             icon={Eye}
             label="Show"

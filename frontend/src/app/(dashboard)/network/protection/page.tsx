@@ -206,6 +206,7 @@ export default function NetworkProtectionPage() {
         <IdentityHeader
           label="About protection"
           className="border-b-0 pb-0"
+          mark="netfilter"
           fallback={ShieldCheck}
           title="Protection"
           state={

@@ -118,8 +118,8 @@ under each group except the last. It is not for a page's sections: those are `Pa
 `Well` is a recessed region for output you read: command output, a log tail, a diff, a stored
 secret. It is mono by default, and `plain` gives the same ground for prose or controls. `Group` is
 a fence around part of a body: a set of ports, one release task, a repeated form row. It has one
-radius and one padding, with a `tone` for a group that holds an error or a warning, and `tinted`
-for a region that should read as distinct. A `Group` of related inputs takes `role="group"` with an
+radius and one padding. Use `tinted` for a separate neutral region. Put an explanation inside the
+group when its fields need attention. A `Group` of related inputs takes `role="group"` with an
 `aria-labelledby`.
 
 ## What enforces it
@@ -140,11 +140,10 @@ for a region that should read as distinct. A `Group` of related inputs takes `ro
 | Surface | Is | Is not |
 | --- | --- | --- |
 | `Panel` | A block of content *on* the page: framed, header, hairline, body — or `plain`, the same anatomy with no frame | Not a working region |
-| `RowList` / `Row` | A list of rows with hairlines between them: a leading mark, a title, a second line, a trailing state | Not a table — nothing lines up in columns |
+| `RowList` / `Row` | Rows separated by hairlines. A row can hold a leading mark, a title, a second line and a trailing state. | Use a table for columns the reader compares and [filter chips](readings.md#daycounts-and-daycountswaiting) for the Security log counts. |
 | `Pane` | A sized region of a workspace that owns its own scrolling — session rail, file tree, log console. `flush` drops its frame for a pane that is one column of a workbench sharing a single frame, with a hairline between columns (the terminal page, the logs page's source rail beside its log workspace, the files page's sidebar, listing and inspector under the strip that holds the page's commands, and a deployment's Output inside its Logs page's pane) | Not a block in a page's flow |
 | `Well` | Output you read: command output, a log tail, a diff, a stored secret | Not a fence around controls |
 | `Group` | A fence around part of a body: a set of ports, one release task, a repeated form row | Not a `Panel` — no header, no lift |
-| `StatTile` | One figure in the one run of figures read as a table the standard keeps, the Security day counts, in a `StatGrid`, with a sparkline or a strip and its tone (§15 pass 2) | Not a page's opening: no row of tiles opens a page (D4), and a project's Overview has none. A figure the reader came for is a fact on the identity line, a node of the picture or a `ReadingLine` |
 | `ChoiceCard` | One thing you pick out of several, in a `ChoiceGrid` — a source, a template, a database engine | Not a `Panel`: a panel is content that happens to be framed, this is a button that happens to be large |
 | `ChoiceRow` | One instance among many of one kind, in a `ChoiceList` — a repository, an image tag, an unfinished setup | Not a `Row`: a `Row` is read, a `ChoiceRow` is taken |
 | `BarList` | A ranked list with the meter's track behind each name and the figure at the right — the top ten of something, with a signal segment for the share that is wrong | Not a chart, and not a `RowList`: nothing here has a second line worth a row. Not for a ranked list any more: that is a `RankList`. Every page left it in 0.8.6 — the Databases pages first, then a project's failure causes, the proxy's busiest sites, a stream's outcomes and clients, Suricata's signatures, the connection table's breakdowns and the Files inspector's largest entries. A query result's Chart view is the one importer left, because there the bars are the picture the reader asked for, and the lint rule `design-system/primitives` refuses the import anywhere else (the small size bars inside table cells are their own few lines, not a `BarList`) |
@@ -188,13 +187,13 @@ command itself in mono, on the terminal's mark, with its exit beside it and what
 waiting on the person, the card shows it whole in a sunken mono block after a `$`, because the command, not a
 sentence about it, is what a person reads to decide. A call into the chat's own terminal window — a terminal call, or a `run_command` the server typed into the window (a package change, a Docker restart, a `sudo`) — draws its command in mono like a shell line, and only the newest
 one says what the window is doing under it when that is worth a line — *Still running in its terminal* or what it
-is asking, on the header surface, with **Open Terminal →** — and, for a password, a card on the warning wash with
-a password field and **Send**, saying the text goes straight to the window and never to the assistant; its tile
-shows the waiting dot rather than a tick while it waits. What it changed is a card on the success wash with **Open Runtime →**
-beside it, and what is different in mono, so a change is the loudest thing in the column. What it wants to do is a card
-on the warning or danger wash with each call's own *Allow* and *Decline*, its values as `path value` lines rather than
-JSON, since a person reads it to decide. Full access is amber on the toolbar for as long as it is on, and the mode
-menu says what each mode does in plain words: full access runs everything without asking; asking before changes holds
+is asking, with **Open Terminal**. A password prompt pairs the field with **Send** and explains
+that the text goes straight to the window. A waiting dot stays until the prompt is answered.
+A completed change takes a check, **Open Runtime** and a short diff in mono. An approval
+keeps each call’s **Allow** and **Decline** together, with its values as `path value` lines.
+Keep the surface neutral and put the severity mark on the first line. Full access is amber
+on the toolbar for as long as it is on. The mode menu explains which actions run without
+asking. Full access runs everything immediately. Asking before changes holds
 every change. A question is right-aligned on `--surface-header`, the answer has the provider's real logo beside it,
 and `BorderBeam` (§11: work is happening inside this frame) runs round the logo's tile and the composer while it works.
 

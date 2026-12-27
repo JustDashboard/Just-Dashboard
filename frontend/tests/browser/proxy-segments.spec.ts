@@ -78,5 +78,12 @@ test("all four auth servers fit a phone after changing the provider", async ({ p
   await provider.tap()
   await expect(provider).toBeChecked()
   await expectPhoneChoices(group, ["Authelia", "Authentik", "oauth2-proxy", "Other"])
+  // The help button below used to intercept presses on the lower edge of Authentik.
+  const help = page.locator('label[for="site-sso-verify"] + [data-slot="explain"]')
+  await expectPressBoxes(help)
+  await help.tap()
+  await expect(page.getByText(/Where nginx asks, with the visitor/).first()).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(provider).toBeChecked()
   await expect(page.getByLabel("Check address", { exact: true })).toHaveValue(/\/oauth2\/auth$/)
 })

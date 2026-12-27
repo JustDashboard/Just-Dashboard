@@ -27,6 +27,7 @@ import { TabsContent } from "@/components/ui/tabs"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
 import { ContainerPicker } from "@/components/database/kit/container-picker"
+import { EngineMark } from "@/components/database/kit/engine-mark"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
   RAIL_ACTION,
@@ -183,7 +184,7 @@ function SavedList({
   onRename: (query: SavedQuery, name: string) => Promise<void>
   onDelete: (query: SavedQuery, closed: (deleted: boolean) => void) => void
 }) {
-  const { href } = useDatabase()
+  const { engine, href } = useDatabase()
   const [find, setFind] = useState("")
   const [renaming, setRenaming] = useState<number | null>(null)
   const rows = useRef<HTMLUListElement>(null)
@@ -224,6 +225,7 @@ function SavedList({
   if (saved.data.length === 0) {
     return (
       <EmptyState
+        mark={<EngineMark engine={engine} size="sm" />}
         className="mt-2 border-0 px-3 py-8"
         title="Nothing saved yet"
         description={
@@ -396,6 +398,7 @@ function HistoryList({
   history: PollState<HistoryEntry[]>
   onOpen: (sql: string) => void
 }) {
+  const { engine } = useDatabase()
   const [find, setFind] = useState("")
   const [limit, setLimit] = useState(STEP)
   const needle = find.trim().toLowerCase()
@@ -421,6 +424,7 @@ function HistoryList({
   if (history.data.length === 0) {
     return (
       <EmptyState
+        mark={<EngineMark engine={engine} size="sm" />}
         className="mt-2 border-0 px-3 py-8"
         title="Nothing has been run"
         description="Every statement run from this editor is listed here, with how long it took and how it ended."
@@ -779,6 +783,7 @@ function SnippetList({
   if (snippets.length === 0) {
     return (
       <EmptyState
+        mark={<EngineMark engine={engine} size="sm" />}
         className="mt-2 border-0 px-3 py-8"
         title={`No snippets for ${engine.label}`}
         description="Nobody has written this engine's diagnostics down yet. The schema and the history are still here."

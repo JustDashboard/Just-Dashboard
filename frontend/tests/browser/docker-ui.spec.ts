@@ -1984,6 +1984,7 @@ test("a stopped container keeps its history and opens no socket", async ({ page 
   const memory = usage.locator("[data-slot=reading-line]", { hasText: "Memory" })
   await expect(memory).toContainText("of 512 MB allowed")
   await expect(memory).toContainText(/as of /)
+  await expect(usage.getByTestId("usage-readings").locator('svg[role="img"]')).toHaveCount(0)
   expect(stopped.connections()).toBe(0)
 })
 

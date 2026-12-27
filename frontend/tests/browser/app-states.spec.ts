@@ -298,7 +298,8 @@ test.describe("an answer that is not a failure", () => {
     await expect(explanation).toBeVisible()
     const mark = (await box.locator("p svg").boundingBox())!
     expect((await explanation.boundingBox())!.x).toBeCloseTo(mark.x, 0)
-    await expect(box).not.toHaveClass(/border-rule-danger/)
+    await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
+    await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)
     await expect(page.getByRole("link", { name: "Back to deployments" })).toBeVisible()
   })
 
@@ -321,8 +322,9 @@ test.describe("an answer that is not a failure", () => {
     const box = page.locator('[data-slot="error-state"]')
     await expect(box).toHaveAttribute("data-kind", "throttled")
     await expect(box.getByText("Too many requests, slow down", { exact: true })).toBeVisible()
-    await expect(box).toContainText("The server asked for a pause.")
-    await expect(box).not.toHaveClass(/border-rule-danger/)
+    await expect(box).toContainText(/Retrying in \d+ seconds?\./)
+    await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
+    await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)
     await expect(box.getByRole("button", { name: "Try again" })).toBeVisible()
     // Nobody presses it: the wait the server named ends and the read is made again.
     paused = false

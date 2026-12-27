@@ -5,13 +5,11 @@ import Link from "next/link"
 import { Box } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
-import { HUE } from "@/components/live-figure"
 import { DashboardMark } from "@/components/logo"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
 import { Status, StatusDot } from "@/components/status-dot"
-import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ROW_NAME } from "@/components/ui/table"
@@ -31,7 +29,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { cores } from "@/components/procs/shared"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
-import type { Container, ContainerSparkline, ContainerStats } from "@/lib/types"
+import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
 import { useContainerVerbs, type PendingMap } from "@/components/docker/container-actions"
@@ -71,17 +69,15 @@ import { useBreakpoint } from "@/lib/breakpoints"
  *
  * From `xl` a row is one line across: the container (its product or its
  * project's mark, its name, and who it belongs to), its state and how long,
- * its processor with the last hour beside it, its memory against its limit,
+ * its CPU and memory against any limits,
  * from `2xl` its network, the first port it publishes, and its verbs. Below
  * `xl` the same row is drawn down, its readings a line of words under its
- * state: the processor's last hour is not drawn there, nor below `sm` the
- * network, and nothing is chosen.
+ * state. The network is hidden below `sm`.
  */
 
 export type ListProps = {
   stats: Record<string, ContainerStats>
   rates: Record<string, NetRate>
-  trends: Map<string, ContainerSparkline>
   oomKilled: Set<string>
   /** Each container's latest restart loop, in words, by id. */
   loops: Map<string, string>
@@ -89,7 +85,6 @@ export type ListProps = {
   confirm: ConfirmFn
   act: (c: Container, action: string, progressive: string, phrase?: string) => Promise<void>
   onOpen: (id: string, tab?: string) => void
-  onChanged: () => void
   /**
    * The feed is arriving (`useFeedDropped`'s `flowing`): a running
    * container's dot breathes only then, and stands still over the last frame
@@ -281,7 +276,6 @@ function useRowVerbs(container: Container, rest: ListProps) {
     confirm: rest.confirm,
     act: rest.act,
     onOpenTab: (tab) => rest.onOpen(container.id, tab),
-    onChanged: rest.onChanged,
   })
 }
 
@@ -338,7 +332,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         />
       </div>
       <div role="cell" className="min-w-0">
-        <CpuCell container={container} stat={stat} trend={rest.trends.get(container.name)?.cpu} />
+        <CpuCell container={container} stat={stat} />
       </div>
       <div role="cell" className="min-w-0">
         <MemoryCell container={container} stat={stat} />
@@ -779,32 +773,16 @@ function cpuInk(share: number, idle: boolean) {
 }
 
 /**
- * The processor as cores, Docker's percent of one core said the way the
- * Docker overview says it, with "idle" for a container doing nothing, and its
- * last hour under it. Against a limit somebody set, the limit is said there
- * instead ("of 2 cores", as memory says "of 512 MB"), and the figure takes a
- * tone near it: the words say it, the tone backs them. A container with no
- * limit may use the whole machine, and that is not a fault.
+ * Use the Overview's cores and "idle". Show a configured limit under a busy
+ * reading, as memory does, with a warning as usage approaches the limit.
  */
-function CpuCell({
-  container,
-  stat,
-  trend,
-}: {
-  container: Container
-  stat?: ContainerStats
-  trend?: number[]
-}) {
+function CpuCell({ container, stat }: { container: Container; stat?: ContainerStats }) {
   if (container.state !== "running") return <Dash />
   if (!stat || stat.cpuReady === false) {
     return <Dash title="Waiting for a second reading" />
   }
   const { limit, share } = cpuAgainstLimit(container, stat)
   const used = cores(stat.cpuPercent)
-  // An idle container is near no limit, so it keeps its last hour, as the
-  // narrow line says only "idle": a container that pinned its cores ten
-  // minutes ago and settled is the one the last hour is drawn for.
-  const against = limit > 0 && used !== "idle"
   return (
     <div
       className="flex flex-col items-end"
@@ -821,28 +799,16 @@ function CpuCell({
       >
         {used}
       </span>
-      <span className="flex h-4 items-center">
-        {against ? (
-          <span
-            className={cn(
-              "numeric text-hint leading-4 text-muted-foreground",
-              share >= 85 && cpuInk(share, false),
-            )}
-          >
-            of {coresWords(limit)}
-          </span>
-        ) : trend && trend.length > 1 ? (
-          <Sparkline
-            values={trend}
-            width={56}
-            height={12}
-            label="CPU over the last hour"
-            color={HUE.cpu}
-          />
-        ) : (
-          " "
-        )}
-      </span>
+      {limit > 0 && used !== "idle" && (
+        <span
+          className={cn(
+            "numeric text-hint leading-4 text-muted-foreground",
+            share >= 85 && cpuInk(share, false),
+          )}
+        >
+          of {coresWords(limit)}
+        </span>
+      )}
     </div>
   )
 }

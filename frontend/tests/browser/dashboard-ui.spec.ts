@@ -1,5 +1,6 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
 
@@ -843,6 +844,28 @@ test("reading switch help or selecting its name leaves the setting alone", async
   await title.click()
   await expect(toggle).toBeChecked()
   await expect(bar).toHaveCount(0)
+})
+
+test.describe("configuration by touch", () => {
+  test.use({ hasTouch: true })
+
+  test("the running address and the first field's help have separate targets", async ({ page }) => {
+    await mockApi(page)
+    await page.goto("/dashboard/configuration")
+    const address = page.locator("[data-slot=setting]", { hasText: "Listening interface" })
+    const live = address.getByRole("link", { name: "Open current address" })
+    const help = address.getByRole("button", { name: "What this setting does" }).first()
+    for (const width of [320, 768, 1024, 1366]) {
+      await page.setViewportSize({ width, height: 820 })
+      await live.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(live)
+      await expectPressBox(help)
+    }
+    const top = await inColumn(page, "#cfg-site")
+    await page.getByLabel("Port", { exact: true }).fill("9443")
+    await expect(address.getByText("will answer at")).toBeVisible()
+    expect(await inColumn(page, "#cfg-site")).toBe(top)
+  })
 })
 
 test("an edit raises the floating bar, and Apply asks what it always asked and sends what it always sent", async ({

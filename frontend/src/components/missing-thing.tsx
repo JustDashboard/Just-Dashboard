@@ -110,7 +110,7 @@ export function MissingThing({
   )
   const said = raw && (
     <details className="max-w-xl min-w-0 text-xs">
-      <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground">
+      <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
         What the server said
       </summary>
       <pre className="mt-1.5 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">

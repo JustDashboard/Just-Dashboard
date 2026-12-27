@@ -122,13 +122,25 @@ the site total while the toolbar shows the matching count. From `xl` the first f
 selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
 clears search and filters and restores urgency order.
 
-Sites (`/proxy/sites`, 0.8.7) lists every site as a card (`SiteRow` in `vhosts-panel.tsx`):
-what it fronts with its engine in the tile's corner, its title over who writes it and where its
-requests go, then its hour in words (`HourWords`: requests an hour and the 5xx share; read wherever
+The proxy overview, Sites, Traffic and a site's page share the destination lookup
+(`site-backend.ts`, `site-apps.ts`, `site-marks.tsx`). It follows the first configured upstream,
+resolving a pool to its first member and matching the check for that address. Disabled, broken
+and leftover routes cannot inherit the current listener on an old port. A domain or port alone
+cannot establish a brand. Use the project's favicon from the dashboard when available,
+then a known application, the project's product, Docker when confirmed, and finally nginx or Caddy.
+When the application leads, its engine can sit in the corner. If the engine leads, a file,
+redirect or configuration glyph can distinguish the route. Never repeat the engine. The Sites
+heading shows the most common identified products on enabled routes. It omits generic Docker
+marks and uses the engines when no specific product is known.
+
+Sites (`/proxy/sites`, 0.8.7) lists every site as a card (`SiteRow` in `vhosts-panel.tsx`).
+The destination mark sits beside its title over who writes it and where its requests go,
+then its hour in words (`HourWords`, requests an hour and the 5xx share, read wherever
 nginx or the ingress container is, since `/proxy/traffic` covers both), ports, TLS, certificate and
 state in aligned columns, every verb in its menu. Keep the destination ahead of a long filename.
-On a phone the hostname and menu lead, state sits under the name and the hour uses the width
-of the card. Expiry takes priority over the route when a certificate needs attention. The row keeps its one height. From `sm`, a site
+On a phone the hostname and state share a line, with the hour and any urgent renewal below.
+Reserve the space for both readings before showing the route. On the narrowest screens let the state
+drop under the name, and wrap enlarged text without hiding the action. From `sm`, a site
 that supports bulk actions has a checkbox beside its menu. `PlainActions` gives each a separate
 44px touch target, including on a phone turned sideways. Below `sm`, the menu keeps its place
 and the checkbox is hidden. New site is the line's command, Import and Export all
@@ -198,7 +210,7 @@ stays in the address (`/proxy/sites/<name>`), in the row where room permits, as 
 Overview's cards say it too, through `cardKind`) says who writes the site: `<project> · <environment>`
 for a live deployment's route, `Leftover · its deployment was deleted` or `Leftover · <project> is
 archived`, `Caddyfile`, `Ingress Caddyfile` for a `docker-caddy:` row, `Caddy route`, or `nginx
-site`. It never names the engine, which is the tile's corner mark. Search (`matchesSearch`) also
+site`. Search (`matchesSearch`) also
 finds a site by its owner's project and environment, and `/proxy/sites?q=<text>` fills the search
 (the chip is let go and `q` is taken off the address once read).
 
@@ -340,7 +352,9 @@ with no Retry. **Needs attention** lists what to fix, worst first, as the
 section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
 that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
-Intrusion's engine view, the allowlist in Configuration). Review actions share one quiet treatment.
+Intrusion's engine view, the allowlist in Configuration). The first row sits under the heading
+without a second section gap. Short findings keep the remedy beside the label. Review actions
+share one quiet treatment.
 The order and severity dots say which to read first. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes. The overall verdict waits
 until each read has answered, failed or timed out. If no finding applies, the line says
@@ -378,30 +392,28 @@ and their strip were removed in 0.7.5 with the backend's posture route; the 0.9.
 that route returning (see the decisions page).
 
 - **SSH** (0.9.22, `ssh-panel.tsx` with its `ssh-*` parts) is a `Page fill="workspace"` with views in
-  the address, like a container's page. It opens on sshd's line (`ssh-identity.tsx`): the port in the
-  port hue, how a login gets in as its state (stopped, failed, *Root can sign in*, *Passwords
-  accepted* — keyboard-interactive with PAM counts as a password — or *Keys only*), and only the
-  unexpected facts (a socket unit holding the listener, Match blocks, values read from the file
-  because sshd would not print them, a service not started at boot). Its command is Add a key, or
+  the address, like a container's page. A prompt in a padlock identifies sshd in the sidebar
+  and in `ssh-identity.tsx`. The key marks **Add a key**. Beside sshd, the state says how a login
+  gets in (stopped, failed, *Root can sign in*, *Passwords accepted* — keyboard-interactive with
+  PAM counts as a password — or *Keys only*). The facts line starts with any Match warning,
+  then the listening ports in the port hue. Other facts appear only as needed (a socket holding
+  the listener, values read from the file because sshd would not print them, a service not
+  started at boot). Its command is Add a key, or
   Start when sshd is stopped and the reader holds `service.control`; Use it as a jump host and
   Service details are behind `⋯`. sshd's own refusal of its configuration is a `Notice` under the line
   with a way to Settings. Then three views (`?tab=`), each on the shared frame: **Overview**
   (`ssh-overview.tsx`), most important first: **Needs attention** (`NeedsAttention`; Change opens
   the directive in Settings, Add a key goes to the Users page; not drawn when nothing is wrong), the
-  auth log's **Last 24 hours** as four figure tiles (`day-counts.tsx`: a section with a
-  `StatGrid` of `StatButton`s with no frame round them, the figure large in its hue
-  over the day's shape and what it counts under it; a count of nothing is a plain 0 with no trend,
-  so a quiet day is four quiet tiles; it was a table of counts, and before that lines two across
-  whose trend stood half a sheet from its figure), each tile a press that opens Log narrowed to its
-  lines (or one line saying why the log cannot be read). The tile drawn pressed is read from the
-  Log's own filter, kept for the tab (`security.ssh.log.filter`): a tile is pressed only where the
-  Log has taken its narrowing, it stays pressed after a reload, a filter changed in the Log presses
-  the tile whose lines the Log now shows or none (of two counts that ask the same lines, the one
-  pressed, until the Log stops asking its lines, else the first), none is drawn pressed while words
-  typed in the Log narrow it further (cleared, the pressed one is drawn again), and a pressed tile
-  pressed again opens the Log on every line. The narrowing a press asks for is let go once the Log
-  view closes, so a Log opened again keeps the filter the reader left it on rather than being
-  narrowed again. Then
+  auth log's **Last 24 hours** as four counted filters (`day-counts.tsx`) or one explanation if
+  the log cannot be read. Each `FilterChip` keeps the name with its `ChipCount`. An em dash
+  means no reading yet and a measured zero stays neutral. The section fits two filters across
+  from 16rem and four from 42rem. Below 16rem they stack. A count can wrap below its label.
+  Choose a filter to open the matching Log lines. Choose the checked filter again to see every
+  line. The selection follows the Log's
+  filter (`security.ssh.log.filter`), including changes made in the Log and reloads in that tab.
+  For counts that select the same lines, prefer the one pressed while that filter still matches,
+  otherwise the first. A text search hides the selection until cleared. The request to narrow
+  the log is consumed once so opening the Log again respects the reader's last filter. Then
   **How a login gets in** as a framed table (public keys, passwords, root, keyboard-interactive when
   on, forwarding, who may sign in when a list narrows it — the state a word in its tone, the detail
   muted and left out where the table is narrower than 42rem (`@2xl`: a phone, or a tablet beside
@@ -492,12 +504,13 @@ that route returning (see the decisions page).
   again is the reader's; while the engines are read and fail2ban gives it no source, it waits as
   the pane it will be ("Reading the engines' logs", `LogPaneWaiting`), and so it does while
   fail2ban's log is found. fail2ban's view (`fail2ban-panel.tsx`) is its engine line (version,
-  jails, since, where it logs), the last 24 hours as four figure tiles that each open the log
-  narrowed (`DayCounts`; plain presses, drawn without a pressed state), the jails as a table
+  jails, since, where it logs), four counted filters for the last 24 hours (`DayCounts`, each
+  opens the corresponding log lines without a toggle state), the jails as a table
   (watches, failing, banned, total, the policy in words; `⋯` holds Tune and Release all), and
-  repeat offenders as a
-  `RankList` with its verbs as words. While fail2ban is read, the view draws its engine line, the
-  day's tiles with their Log button there but disabled, and the *Jails* head over grey rows that say
+  repeat offenders as a `RankList` with its verbs as words. A jail's name can identify
+  the service it watches, including WordPress and Bitwarden (`jailProduct`). While fail2ban
+  is read, the view draws its engine line, the day's filter placeholders with the Log button
+  disabled, and the *Jails* head over grey rows that say
   "Reading fail2ban", so nothing above the rows moves as it lands. Not installed is the install with the command to type (EPEL
   first on the RHEL family); stopped, failed or silent says why from the backend's `fault` with Start
   or the journal fix, and the daemon's words under a fold. A jail is a page
@@ -571,7 +584,7 @@ that route returning (see the decisions page).
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the
   file is missing or outside `JD_LOG_ROOTS` (`host-logs.ts`, `log-section.tsx`). The day's counts
-  from the log are figure tiles on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
+  from the log are filter chips on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
   reading lines, refused and rate-limited, each a press that opens the log narrowed to it.
   The client of a line takes the same address verbs as a peer anywhere else in the section, but the
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a

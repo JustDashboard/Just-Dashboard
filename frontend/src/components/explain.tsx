@@ -5,7 +5,7 @@ import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { Information, Question } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
 import { keepMovedFocus } from "@/components/ui/popover"
 
@@ -211,6 +211,21 @@ export function Explain(props: ExplainProps) {
   const asTip = opened === "hover" || opened === "focus"
   const describedBy = asTip ? bodyId : undefined
 
+  // A press can pin an already open tooltip without mounting a new focus scope.
+  // Once Radix measures the available height, long text needs focus for Page
+  // Down and End. Leave a short dialog or a focused control where it is.
+  const pinnedText = opened === "press" && !entry && face !== "wrap"
+  const focusOverflow = React.useCallback((body: HTMLDivElement | null) => {
+    if (!body) return
+    const observer = new ResizeObserver(() => {
+      const active = document.activeElement
+      if (active !== mark.current && active !== body.parentElement) return
+      if (body.scrollHeight > body.clientHeight) body.focus({ preventScroll: true })
+    })
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <PopoverPrimitive.Root
       open={opened !== null}
@@ -270,7 +285,7 @@ export function Explain(props: ExplainProps) {
           side={side}
           align={align}
           sideOffset={entry ? 4 : 2}
-          collisionPadding={8}
+          collisionPadding={useCollisionPadding()}
           // Hover and focus leave the focus where the reader put it. A press
           // hands it to the dialog, and Radix hands it back to the mark; a
           // wrapped control keeps it, since the press was its own.
@@ -303,11 +318,18 @@ export function Explain(props: ExplainProps) {
             "z-overlay origin-(--radix-popover-content-transform-origin) text-xs leading-relaxed outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none!",
             entry
               ? [popoverSurfaceClasses, "w-80 wrap-anywhere"]
-              : "w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
+              : "flex max-h-(--radix-popover-content-available-height) w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] flex-col rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
             contentClassName,
           )}
         >
-          <div id={bodyId}>
+          {/* The frame includes its padding in the height limit. Scroll only
+              the words so the arrow can still reach beyond that frame. */}
+          <div
+            id={bodyId}
+            ref={pinnedText ? focusOverflow : undefined}
+            tabIndex={pinnedText ? -1 : undefined}
+            className={entry ? undefined : "min-h-0 overflow-y-auto wrap-anywhere focus-ring"}
+          >
             {entry ? (
               <>
                 {entry.title && <p className="mb-1 text-body font-medium">{entry.title}</p>}

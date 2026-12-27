@@ -60,7 +60,7 @@ App the dashboard sets up for itself and each person's own GitHub sign-in ([how 
 
 - Excalidraw: drawings you edit together live, with live cards for the host, projects and databases, a shared shape library from libraries.excalidraw.com, diagrams written from a description, and each drawing listed as a thumbnail of itself
 - In Remote Desktop, pick a Windows PC, Mac or Linux desktop on your tailnet, or choose **Enter address** for another computer the server can reach.
-- In the session tools, choose **Remote Desktop**, **Screen Sharing** or **VNC**, depending on the computer, for control and clipboard access. Remote Desktop (RDP) also supports file transfers. Choose **Stream** for video from Sunshine.
+- In the session tools, choose **Remote Desktop**, **Screen Sharing** or **VNC**, depending on the computer, for control and clipboard access. Remote Desktop (RDP) also supports file transfers. Choose **Stream** for video from Sunshine. Both modes list live performance readings with each value beside its label.
 
 <table>
 <tr>

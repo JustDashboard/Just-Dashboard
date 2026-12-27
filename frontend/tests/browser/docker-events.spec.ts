@@ -225,6 +225,11 @@ test("the feed has dividers between rows and scrolls with the page", async ({ pa
 
   const events = page.getByRole("region", { name: "Events", exact: true })
   await expect(events).toHaveAttribute("data-plain", "")
+  const pull = page
+    .getByRole("region", { name: "Event feed" })
+    .getByRole("listitem")
+    .filter({ hasText: "pulled grafana/grafana:11.2.0" })
+  await expect(pull.locator('img[src="/logos/grafana.svg"]')).toBeVisible()
   // The containers are a table, and keep the frame a table has.
   await expect(page.getByRole("region", { name: "Containers", exact: true })).not.toHaveAttribute(
     "data-plain",

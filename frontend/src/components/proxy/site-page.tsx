@@ -26,7 +26,14 @@ import { VerbMenu } from "@/components/verbs"
 import { EMPTY_REQUEST_QUERY, type RequestQuery } from "@/components/deploy/requests-workspace"
 import { siteProduct } from "@/components/proxy/marks"
 import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
-import { ServingStatus, SiteFeatures, SiteNotes, SiteTLS } from "@/components/proxy/site-marks"
+import {
+  RouteMark,
+  ServingStatus,
+  SiteFeatures,
+  SiteNotes,
+  SiteTLS,
+} from "@/components/proxy/site-marks"
+import { siteBackend } from "@/components/proxy/site-backend"
 import { siteCert } from "@/components/proxy/site-filters"
 import { siteLogPlan } from "@/components/proxy/site-log-plan"
 import { SiteLogs, siteLogViews, type SiteLogView } from "@/components/proxy/site-logs"
@@ -343,6 +350,7 @@ function SiteMain({
   }
 
   const spec = read.data?.spec
+  const backend = siteBackend(vhost, ports.error ? [] : (ports.data ?? []), upstreams.data)
   const engine = nginx ? "nginx" : "Caddy"
   const pools = nginx && upstreams.data ? poolsOfSite(upstreams.data, vhost.path) : []
   const cert = siteCert(vhost, certs.data)
@@ -409,7 +417,7 @@ function SiteMain({
   const identity = (
     <IdentityHeader
       className="animate-rise border-b-0 pb-0"
-      mark={siteProduct(vhost)}
+      logo={<RouteMark vhost={vhost} backend={backend} />}
       fallback={Globe}
       label={`About ${title}`}
       title={<span className="truncate">{title}</span>}
@@ -474,6 +482,7 @@ function SiteMain({
               )}
               <SiteRoute
                 vhost={vhost}
+                backend={backend}
                 spec={spec}
                 engine={{ product: siteProduct(vhost), name: engine }}
                 summary={summary}

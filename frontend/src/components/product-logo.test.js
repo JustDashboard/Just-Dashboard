@@ -20,6 +20,7 @@ import {
   pm2Product,
   portProduct,
   processProduct,
+  productsByFrequency,
   programProduct,
   recipeProduct,
   sensorProduct,
@@ -114,13 +115,12 @@ describe("recipeProduct", () => {
       "ruby",
       "elixir",
       "scala",
+      "clojure",
       "dart",
+      "gleam",
     ]) {
       expect(seen(recipeProduct(recipe))).toBe(recipe)
     }
-    // Clojure and Gleam have no mark in the bundle, so their tile keeps its glyph.
-    expect(recipeProduct("clojure")).toBeUndefined()
-    expect(recipeProduct("gleam")).toBeUndefined()
   })
 
   test("a Node project on Bun is Bun", () => {
@@ -147,6 +147,26 @@ describe("frameworkProduct", () => {
   test("a framework with a mark is drawn as itself", () => {
     const own = {
       nextjs: "nextjs",
+      adonisjs: "adonisjs",
+      "qwik-city": "qwik",
+      waku: "waku",
+      webpack: "webpack",
+      meteor: "meteor",
+      h3: "h3",
+      trpc: "trpc",
+      wordpress: "wordpress",
+      drupal: "drupal",
+      cakephp: "cakephp",
+      codeigniter: "codeigniter",
+      yii: "yii",
+      hugo: "hugo",
+      clojure: "clojure",
+      gleam: "gleam",
+      cpp: "cplusplus",
+      zig: "zig",
+      haskell: "haskell",
+      swift: "swift",
+      perl: "perl",
       sveltekit: "svelte",
       vite: "vite",
       astro: "astro",
@@ -185,14 +205,28 @@ describe("frameworkProduct", () => {
   })
 
   test("a framework without one is drawn as its language", () => {
-    for (const framework of ["axum", "actix-web", "rocket", "warp", "poem", "salvo"]) {
-      expect(frameworkProduct(framework)).toBe("rust")
+    for (const [language, frameworks] of Object.entries({
+      rust: ["axum", "actix-web", "rocket", "poem", "salvo"],
+      java: ["micronaut", "javalin", "helidon", "vertx"],
+      ruby: ["middleman"],
+      scala: ["akka-http", "pekko-http", "zio-http"],
+      dart: ["serverpod", "flutter"],
+      haskell: ["servant", "scotty", "yesod"],
+      swift: ["vapor", "hummingbird"],
+      perl: ["mojolicious", "dancer2", "plack"],
+      r: ["shiny", "plumber"],
+    })) {
+      for (const framework of frameworks) expect(seen(frameworkProduct(framework))).toBe(language)
     }
-    for (const framework of ["micronaut", "javalin", "helidon", "vertx"]) {
-      expect(frameworkProduct(framework)).toBe("java")
-    }
+    expect(seen(frameworkProduct("compojure"))).toBe("clojure")
+    expect(seen(frameworkProduct("wisp"))).toBe("gleam")
     expect(seen(frameworkProduct("ktor"))).toBe("kotlin")
     expect(seen(frameworkProduct("aspnet"))).toBe("dotnet")
+  })
+
+  test("Warp alone cannot distinguish a Haskell project from a Rust one", () => {
+    expect(frameworkProduct("warp")).toBeUndefined()
+    expect(buildMethodProduct("recipe", { recipe: "rust" })).toBe("rust")
   })
 
   test("the rest are left to the recipe", () => {
@@ -214,6 +248,26 @@ test("buildMethodProduct draws what each build runs on", () => {
   expect(buildMethodProduct("recipe", { recipe: "python" })).toBe("python")
   expect(buildMethodProduct("recipe", { recipe: "node", packageManager: "bun" })).toBe("bun")
   expect(buildMethodProduct("recipe")).toBeUndefined()
+  expect(buildMethodProduct("railpack")).toBeUndefined()
+  expect(buildMethodProduct("railpack", { railpackProvider: "staticfile" })).toBeUndefined()
+  for (const [railpackProvider, id] of Object.entries({
+    cpp: "cplusplus",
+    deno: "deno",
+    dotnet: "dotnet",
+    elixir: "elixir",
+    gleam: "gleam",
+    golang: "go",
+    java: "java",
+    node: "nodejs",
+    php: "php",
+    python: "python",
+    ruby: "ruby",
+    rust: "rust",
+    shell: "shellscript",
+    zig: "zig",
+  })) {
+    expect(seen(buildMethodProduct("railpack", { railpackProvider }))).toBe(id)
+  }
   expect(buildMethodProduct("none")).toBeUndefined()
   expect(buildMethodProduct(undefined)).toBeUndefined()
 })
@@ -330,6 +384,9 @@ test("the images the build recipes produce are drawn as their language", () => {
     "dunglas/frankenphp:1-php8.4-alpine": "php",
     "composer:2": "php",
     "mcr.microsoft.com/dotnet/aspnet:8.0": "dotnet",
+    "mcr.microsoft.com/dotnet/sdk:8.0": "dotnet",
+    "mcr.microsoft.com/dotnet/runtime:9.0": "dotnet",
+    "sbtscala/scala-sbt:eclipse-temurin-21_1.x": "scala",
     "rust:1.85.0-alpine": "rust",
     "oven/bun:1-alpine": "bun",
     "denoland/deno:alpine": "deno",
@@ -428,6 +485,58 @@ test("pm2Product reads the interpreter", () => {
 })
 
 // A cron line is drawn as the program its command starts.
+test("known daemons and commands use the product, including versioned executables", () => {
+  for (const [name, id] of Object.entries({
+    AdGuardHome: "adguard",
+    cloudflared: "cloudflare",
+    "zerotier-one": "zerotier",
+  })) {
+    expect(seen(imageProduct(`registry.local/team/${name}:latest`))).toBe(id)
+    expect(seen(processProduct(name))).toBe(id)
+    expect(seen(unitProduct(`${name}.service`))).toBe(id)
+  }
+  expect(seen(unitProduct("wg-quick@wg0.service"))).toBe("wireguard")
+  expect(seen(processProduct("pihole-FTL"))).toBe("pihole")
+  expect(seen(processProduct("clickhouse-serv"))).toBe("clickhouse")
+  expect(seen(processProduct("typesense-serve"))).toBe("typesense")
+  expect(seen(processProduct("qemu-system-x86_64"))).toBe("qemu")
+  expect(seen(processProduct("php-fpm8.3: pool www"))).toBe("php")
+  expect(seen(pm2Product("/usr/bin/python3.12"))).toBe("python")
+  for (const [command, id] of Object.entries({
+    pnpm: "pnpm",
+    pnpx: "pnpm",
+    yarn: "yarn",
+    yarnpkg: "yarn",
+    gh: "github",
+    glab: "gitlab",
+    curl: "curl",
+    ansible: "ansible",
+    "ansible-playbook": "ansible",
+    pg_restore: "postgresql",
+    mysqldump: "mysql",
+    "mariadb-dump": "mariadb",
+    rustc: "rust",
+    dotnet: "dotnet",
+    ollama: "ollama",
+    cloudflared: "cloudflare",
+    "fail2ban-client": "fail2ban",
+    "wg-quick": "wireguard",
+  }))
+    expect(seen(programProduct(`/usr/bin/${command} --version`))).toBe(id)
+  for (const unknown of [
+    "constructor",
+    "python3.12-helper",
+    "php-backup",
+    "qemu-system-project",
+    "wg-tool",
+  ]) {
+    expect(programProduct(unknown)).toBeUndefined()
+    expect(processProduct(unknown)).toBeUndefined()
+    expect(recipeProduct(unknown)).toBeUndefined()
+    expect(frameworkProduct(unknown)).toBeUndefined()
+  }
+})
+
 test("programProduct reads a cron command", () => {
   expect(seen(programProduct("docker system prune -f"))).toBe("docker")
   expect(seen(programProduct("/usr/bin/certbot renew --quiet"))).toBe("lets-encrypt")
@@ -506,6 +615,26 @@ describe("the database engines", () => {
       "yugabytedb/yugabyte:2.21": "yugabytedb",
       "pingcap/tidb:v8.1.0": "tidb",
       "ghcr.io/ferretdb/ferretdb:1.24": "ferretdb",
+      "jd-postgres-full:18": "postgres",
+      "tensorchord/pgvecto-rs:pg16": "postgres",
+      "paradedb/paradedb:latest": "postgres",
+      "citusdata/citus:12": "postgres",
+      "groonga/pgroonga:latest": "postgres",
+      "pgautoupgrade/pgautoupgrade:latest": "postgres",
+      "mysql/mysql-server:8.0": "mysql",
+      "container-registry.oracle.com/mysql/community-server:8.4": "mysql",
+      "mongodb/mongodb-community-server:7.0": "mongodb",
+      "mongodb/mongodb-enterprise-server:8.0": "mongodb",
+      "mongodb/mongodb-atlas-local:latest": "mongodb",
+      "percona/percona-server-mongodb:7.0": "mongodb",
+      "redis/redis-stack-server:latest": "redis",
+      "redis/redis-stack:latest": "redis",
+      "mcr.microsoft.com/mssql/server:2022-latest": "sqlserver",
+      "gvenzl/oracle-free:23-slim": "oracle",
+      "gvenzl/oracle-xe:21": "oracle",
+      "container-registry.oracle.com/database/free:latest": "oracle",
+      "container-registry.oracle.com/database/express:21.3.0-xe": "oracle",
+      "container-registry.oracle.com/database/enterprise:latest": "oracle",
       "mcr.microsoft.com/azure-sql-edge:latest": "azure-sql-edge",
       "memcached:1.6-alpine": "memcached",
       "docker.elastic.co/elasticsearch/elasticsearch:8.14.0": "elasticsearch",
@@ -529,6 +658,28 @@ describe("the database engines", () => {
     expect(imageProduct("percona/percona-server:8.0")).toBe("docker")
     expect(imageProduct("eqalpha/keydb:latest")).toBe("docker")
     expect(imageProduct("docker.dragonflydb.io/dragonflydb/dragonfly")).toBe("docker")
+  })
+
+  test("registry mirrors keep the repository, and an edition alone identifies no product", () => {
+    const digest = "sha256:" + "ab".repeat(32)
+    expect(imageProduct(`mirror:5000/mssql/server:2022-latest@${digest}`)).toBe("sqlserver")
+    expect(imageProduct(`mirror:5000/dotnet/sdk@${digest}`)).toBe("dotnet")
+    expect(
+      imageProduct(`mirror:5000/container-registry.oracle.com/database/express@${digest}`),
+    ).toBe("oracle")
+    for (const name of [
+      "express",
+      "sdk",
+      "runtime",
+      "server",
+      "acme/community-server",
+      "acme/database/express",
+      "mirror:5000/notmssql/server",
+      "mssql/server-exporter",
+      "notcontainer-registry.oracle.com/database/express",
+    ]) {
+      expect(imageProduct(`${name}:latest`)).toBe("docker")
+    }
   })
 
   test("a server process and its unit are the product they run", () => {
@@ -585,9 +736,25 @@ describe("the database engines", () => {
     // An exporter is Prometheus's, and Debian names its packages so.
     expect(seen(unitProduct("prometheus-node-exporter.service"))).toBe("prometheus")
     expect(seen(unitProduct("prometheus-nats-exporter.service"))).toBe("prometheus")
-    // A first word in front of something else is still read.
+    // Known packages can include a task, version or role in their names.
     expect(seen(unitProduct("etcd-defrag.timer"))).toBe("etcd")
     expect(seen(unitProduct("kafka-connect.service"))).toBe("kafka")
+    expect(seen(unitProduct("postgresql-16.service"))).toBe("postgresql")
+    expect(seen(unitProduct("certbot-renew.timer"))).toBe("lets-encrypt")
+    expect(seen(unitProduct("openvpn-client@work.service"))).toBe("openvpn")
+    expect(seen(unitProduct("php8.3-fpm.sock"))).toBe("php")
+    for (const unit of [
+      "redis-backup.service",
+      "redis-sentinel.service",
+      "postgresql-client.timer",
+      "github-proxy.service",
+      "docker-cache.service",
+      "node-api.service",
+      "kafka-test-exporter.service",
+      "nginx-config.path",
+    ]) {
+      expect({ unit, product: unitProduct(unit) }).toEqual({ unit, product: undefined })
+    }
   })
 
   test("a name every object carries is no product", () => {
@@ -642,6 +809,15 @@ test("an interface is its owner's and a sensor its silicon's, by the name each i
   for (const name of ["nvme_Composite", "acpitz", "cpu_thermal", "iwlwifi_1"]) {
     expect({ name, product: sensorProduct(name) }).toEqual({ name, product: undefined })
   }
+})
+
+test("a group shows the most frequent products first and keeps the first on a tie", () => {
+  expect(productsByFrequency([undefined, "nginx-static", "docker", "grafana", "grafana"])).toEqual([
+    "grafana",
+    "nginx-static",
+    "docker",
+  ])
+  expect(productsByFrequency([undefined])).toEqual([])
 })
 
 test("hasProductLogo", () => {

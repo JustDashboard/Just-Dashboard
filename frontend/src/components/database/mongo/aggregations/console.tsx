@@ -11,6 +11,7 @@ import { FormFact, FormFacts } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Well } from "@/components/panel"
+import { MessageMark } from "@/components/message-mark"
 import { ErrorState, EmptyNote, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -484,7 +485,8 @@ function TranscriptEntry({ entry, onAgain }: { entry: Entry; onAgain: () => void
         </Button>
       </header>
       {entry.error !== undefined ? (
-        <Well className="border-rule-danger text-hint break-words whitespace-pre-wrap text-destructive">
+        <Well className="px-2.5 py-1.5 text-hint wrap-anywhere whitespace-pre-wrap text-foreground">
+          <MessageMark tone="danger" />
           {entry.error}
         </Well>
       ) : (

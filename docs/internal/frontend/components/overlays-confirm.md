@@ -192,8 +192,9 @@ ground closes it.
 The search input is the header. The dialog hangs near the top so the input stays put as the
 results change. Its top sits 1rem below the visible top on touch and in small windows, or 12%
 down the available height from `sm` with a fine pointer. Give it a `label` and `description` for
-screen readers. Put `PaletteCancel` beside
-the input, including while results load or fail. It shows below `sm` and on touch. Enter on
+screen readers. Keep `PaletteCancel` in the search header, including while results load or fail.
+It shows below `sm` and on touch. Below 16rem, dashboard search drops its magnifying glass
+and Files puts Clear and Cancel below the field so there is still room to type. Enter on
 Cancel closes the overlay without choosing a result. Command search and Files' Quick Open share
 it. A press outside dismisses the dialog. Escape closes it after any `onEscapeKeyDown` handling
 (command search clears a query first). Focus returns to the opener unless `onCloseAutoFocus`
@@ -295,11 +296,11 @@ diagram use it.
 ## Rail notices
 
 Use `RailNotice` for news that stays above the sidebar account across pages. A transient
-confirmation belongs in a toast. The first line pairs a 16px glyph with `head` and an optional
-named dismiss action. Versions, details and the next step span the full width below that line.
-Use `RAIL_NOTICE_LINK` for the next step. Keep brand and success
-on the account card's neutral surface. For success, pair a green check with the result in words.
-Reserve tinted surfaces for warning and danger.
+confirmation belongs in a toast. Render the 16px mark passed to `head` inside the first line.
+Keep attribution before the news and let the dismiss control wrap when type is enlarged.
+Versions, links and details get the whole width below. Use `RAIL_NOTICE_LINK` for the next step.
+Keep the account card’s neutral surface for every outcome. The shape, ink and words identify
+a warning or failure.
 
 The drawer uses the expanded layout. Its scroller keeps 4px of scroll padding at both ends so
 the whole notice and the account can each scroll inside the safe area on a short screen

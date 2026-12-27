@@ -140,10 +140,11 @@ test.describe("under a finger", () => {
     await risen(page)
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
 
-    // The page's command: a compact button, 40 drawn and 44 to press.
+    // The identity line draws a 32px command with the full 44px press area.
     const create = page.getByRole("button", { name: "New user" })
     await expect(create).toBeVisible()
-    expect((await create.boundingBox())!.height).toBe(40)
+    expect((await create.boundingBox())!.height).toBe(32)
+    expect((await create.boundingBox())!.width).toBe(32)
     const press = await pressBox(create)
     expect(press.height).toBeGreaterThanOrEqual(44)
     expect(press.width).toBeGreaterThanOrEqual(44)

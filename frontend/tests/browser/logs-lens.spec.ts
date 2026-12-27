@@ -83,6 +83,21 @@ test("EOF releases the held batch, retires Pause and reconnects only when asked"
 test.describe("the touch log workbench", () => {
   test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true })
 
+  test("tapping the left edge of Stream keeps the sources open", async ({ page }) => {
+    await mockLensLogs(page)
+    await page.goto(`${pgLog}&mode=search`)
+    const toggle = page.getByRole("button", { name: "Hide the sources" })
+    const stream = page.getByRole("button", { name: "Stream", exact: true })
+    await expect(stream).toHaveAttribute("aria-pressed", "false")
+    await expectPressBox(toggle)
+
+    // The toggle's press area used to cover the first four pixels of Stream.
+    const box = (await stream.boundingBox())!
+    await page.touchscreen.tap(Math.floor(box.x) + 2, Math.floor(box.y + box.height / 2))
+    await expect(stream).toHaveAttribute("aria-pressed", "true")
+    await expect(toggle).toBeVisible()
+  })
+
   test("touch targets keep neighboring event filters separate in Logs Insights", async ({
     page,
   }) => {
@@ -504,7 +519,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
     .evaluateAll((tables) => tables.map((table) => table.querySelectorAll("tbody tr").length)))
     expect(rows).toBeGreaterThanOrEqual(3)
   await expect(page.locator("[data-slot=bar-list]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=split-bar]")).toHaveCount(3)
+  await expect(page.locator("[data-slot=split-bar]")).toHaveCount(2)
   await expect(page.getByRole("heading", { name: "Query shape" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Statement time" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Slow statements" })).toBeVisible()
@@ -517,6 +532,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
   const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(page.getByTestId("insights-readings").getByRole("img")).toHaveCount(0)
   await expect(tiles.filter({ hasText: "Errors" })).toContainText("2")
   await expect(tiles.filter({ hasText: "Warnings" })).toContainText("Nothing to look at")
   await expect(tiles.filter({ hasText: "Client" })).toContainText("busiest 172.18.0.5")
@@ -546,6 +562,45 @@ test("Insights ranks the window's values and a press narrows it in place", async
   await expect(page.getByRole("button", { name: "Clear the user filter" })).toBeVisible()
 })
 
+test("an Insights filter keeps its selection under the pointer and clears on Space", async ({
+  page,
+}) => {
+  const mocks = await mockLensLogs(page)
+  await page.goto(`${pgLog}&mode=insights`)
+  const readings = page.getByTestId("insights-readings")
+  const row = readings.locator("[data-slot=reading-line]", { hasText: "Errors" })
+  const errors = readings.getByRole("button", { name: "Show only the errors", exact: true })
+  const fill = () =>
+    row.evaluate(async (node) => {
+      await Promise.allSettled(node.getAnimations().map((animation) => animation.finished))
+      return getComputedStyle(node).backgroundColor
+    })
+  const levels = () =>
+    mocks.searches.findLast((params) => params.get("facets")?.includes("pattern"))?.get("levels")
+
+  await expect(errors).toHaveAttribute("aria-pressed", "false")
+  await expect(readings.getByRole("button")).toHaveCount(2)
+  await page.mouse.move(0, 0)
+  const idle = await fill()
+  await errors.hover()
+  const hover = await fill()
+  expect(hover).not.toBe(idle)
+  await errors.click()
+  await expect(errors).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(levels).toBe("critical,error")
+  await page.mouse.move(0, 0)
+  const selected = await fill()
+  expect(selected).not.toBe(idle)
+  expect(selected).not.toBe(hover)
+  await errors.hover()
+  expect(await fill()).toBe(selected)
+
+  await errors.press("Space")
+  await expect(errors).toHaveAttribute("aria-pressed", "false")
+  await expect.poll(levels).toBeNull()
+  expect(await fill()).toBe(hover)
+})
+
 test("a filter changes Insights' figures in place, and its readings are one height", async ({
   page,
 }) => {
@@ -564,8 +619,7 @@ test("a filter changes Insights' figures in place, and its readings are one heig
   const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   await risen(page)
-  // Every reading is one line's height, with its picture or without one, so
-  // a figure landing moves nothing under it.
+  // Every reading is one line's height, so a figure landing moves nothing under it.
   const heights = await tiles.evaluateAll((all) =>
     all.map((line) => line.getBoundingClientRect().height),
   )

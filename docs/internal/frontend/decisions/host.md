@@ -5,6 +5,14 @@ and are moved here verbatim, under a heading per page. They are history: a rule 
 [`../standard.md`](../standard.md) or the page it links to, and where a story and the standard
 disagree, the standard wins.
 
+## Live readings and peaks (0.10.4)
+
+The small line charts and figure tiles in the earlier passes below have gone. The host
+Overview now gives the live readings and capacity bars. Open Metrics to compare times on a
+shared axis. A container or stack row needs the current usage and any limits. Neither list
+asks for bulk history to draw it. A stopped container still needs its last hour for peaks,
+and the Usage tab keeps the full charts.
+
 ## Backups (§15 pass 2)
 
 Backups took it too: its four readings (jobs, last backup, next backup, stored) each said what
@@ -640,7 +648,8 @@ apart in amber and are not failing. **Who it belongs to**: a deployment's stack 
 it is named by its project from the fleet, as Containers names a deployment's containers, with the
 compose name under it; the dashboard's own stack says so. There is no List / By project cut — every
 stack already is a project — so the menu beside the chips narrows by kind (Deployments, Compose
-projects, This dashboard), drawn only while there are two kinds. **Choosing several** works as on
+projects, This dashboard). Show it when there are at least two kinds or a selection to
+clear. **Choosing several** works as on
 Containers, with the stack's verbs: Deploy, Restart and Stop, each stack one call through the
 destructive budget, three at once; Stop & remove is never a bulk verb, because it asks for each
 stack's name typed. The dashboard's own stack cannot be chosen and has no compose verbs on its row,
@@ -785,19 +794,20 @@ volume (the product whose data it holds, its name with a compose prefix a step b
 is under it), the containers that mount it by name with their state's dot and the path they see it
 at (`ro` where they cannot write; past two, the first and a count of the rest), where it stands over
 whether a backup covers it, its age from `2xl`, and its size as a figure; the headings sort and hold
-still under the pointer. Every volume row and its ghost share a height. With a mouse the rows
-are 57px tall from `xl` and 91px below it. With a coarse pointer the name and holder each take
-a 44px line, bringing those heights to 89px and 125px. What the band said went where it is read.
+still under the pointer. At the default text size every volume row matches its loading row.
+With a mouse the rows are 57px tall from `xl` and 107px below it. With a coarse pointer
+the name and holder each take a 44px line, bringing those heights to 89px and 141px.
+When the list has less than 16rem, the name and owner can wrap below the mark and menu.
+The status, backup and size stack, so the row can grow to fit its contents.
 **Who holds what** is the holder menu beside the chips, each holder with its bytes and count,
 and the list **cut by holder** (List / By holder, from `md` and
 only while there are two), each group's head its name, a link to its page, its count and bytes,
 and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
 volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
-Reclaimable and No current backup, each with its count after its standing's dot, drawn only while there
-is one (In use always, and none over a list that could not be read); until the list lands every
-chip and the holder menu stand with no count, so a tablet's second line of them is there from the
-first paint, as the Containers toolbar's room is. A server with no volumes has no counts on the
-line, only the empty state. **Whose a volume is** follows the containers' ownership
+Reclaimable and No current backup. Each shows its count after the dot. Keep In use on a
+populated list and show other filters if they have matches. A selection stays available to
+clear even after an empty or failed refresh. Loading chips and the holder menu reserve
+space before the counts arrive. A server with no volumes shows the empty state. **Whose a volume is** follows the containers' ownership
 (`volumeOwner`, `use-volume-owners.ts`): a deployment's volume, whose compose project is
 `jd-e<environment>`, is named by its project from the fleet, as Containers names a deployment's
 containers (a staging environment's as "shop · Staging", its leftover volumes too), though a
@@ -951,8 +961,8 @@ machine's identity line first (`HostIdentity` in a project's layout — its dist
 itself, *Online* as its state, the processor and hypervisor as bare marks among its facts, *Open
 terminal* as its command and the rest behind `⋯`); Shortcuts, a run of four `ShortcutCard`s; a
 Resources `Section` whose head carries the way on to Metrics, holding the readings that move as
-`ReadingLine`s — each a glyph on its measurement's hue, the reading as words, its last hour at the
-line's end, its figure gliding to every frame — and then a capacity bar per filesystem; the
+`ReadingLine`s — each a glyph on its measurement's hue, the reading as words and its figure
+gliding to every frame — and then a capacity bar per filesystem. Next come the
 Deployments section; three pairs of plain blocks — the shells beside the drawings and boards, the
 databases beside the backup jobs, the top processes (a `RankList`) beside the activity list; and a
 `Section` holding eight `ChoiceRow`s, one per module, each one sentence, a state and the products it

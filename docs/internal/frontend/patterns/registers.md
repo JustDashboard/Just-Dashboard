@@ -156,21 +156,20 @@ Each of these is bought against a specific failure, and each is the smallest thi
   wide card and left the rest dark, so the edge that says the *card* is takeable said it about a
   corner. Depth and response; no decoration.
 
-### Three grounds, one ladder
+### Fields, panels and choices
 
-The focused surface began two steps above the card and read as a grey slab laid over the page rather
-than as the page's own foreground — at L 0.226 against a 0.145 ground it was the lightest thing in
-the product. The border and the lit edge do the separating, so the ground only has to be *a* step:
+Keep the biggest surface close to the page. On `/deploy/new` and the backup chooser the
+operator needs to see where to type, which options can be pressed and which one is chosen.
 
-| Token | L | Is |
+| Token | L | Use |
 | --- | --- | --- |
-| `--background` | 0.16 | the page |
-| `--choice-surface` | 0.183 | a card you pick — recessed *into* the surface holding it |
-| `--flow-surface` | 0.2 | the one focused surface on a flow screen |
+| `--field` | 0.1395 | Editable values with a distinct edge |
+| `--background` | 0.1541 | The page |
+| `--flow-surface` | 0.1774 | The panel containing the current step |
+| `--choice-surface` | 0.187 | A selectable card inside that panel |
 
-The order matters and is easy to get backwards: choices sit **below** the panel that holds them, not
-above it. Painting both from one token — which is what shipped first — made every card inside a
-`FlowPanel` invisible against it.
+`--choice-surface` follows `--card`. Use the selection mark and edge to identify the current
+choice. Keep the same fill and border on a field wherever it appears.
 
 ### The lit edge is not register B's property
 
@@ -202,8 +201,8 @@ reading page is revamped:
   and since 0.9.2 the overview names five containers as cards you open (`ChoiceRow`, with the lit
   edge): five are entered rather than read down columns, and the table of every container is
   `/docker/containers`'s;
-- a **figure** is a `ReadingLine` or a sentence (§15 pass 2) in either register; since 14 Dec 2026
-  (#724) the one row of `StatTile`s left is the Security pages' day counts.
+- a **figure** belongs in a `ReadingLine` or a sentence (§15 pass 2) in either register.
+  A list of counts such as Security's *Last 24 hours* uses a `RowList`.
 
 A page that is mostly readings with one run of choices in it takes the edge on that one run. That is
 the honest answer to "use it everywhere": everywhere something is picked.
@@ -237,8 +236,8 @@ a new block on this page takes it too:
   words beside it, so nothing is colour alone.
 - **The live readings are lines,** `ReadingLine` in `components/reading-line.tsx`, drawn for this page by
   `deploy/live-readings.tsx`: a measurement's glyph on its own tint (`WireMark hue`, the `HUE` map's
-  colours), a name, the reading as words ("0.1% of one core"), a detail and its last hour at the line's
-  end. Each is one height in every state and opens the page that has the rest. The component is shared
+  colours), a name, a reading in words ("0.1% of one core") and a detail. Each line opens the
+  page with the fuller readings or charts. Its height holds steady while loading. This is shared
   (0.8.7): `ReadingLines` lays a run of them in two columns, `NoReading` holds a reading's place until it
   arrives, and a line without an `href` is a reading that opens nothing. It is what a tile row becomes on
   a page being brought to this one's shape.
@@ -258,9 +257,9 @@ a new block on this page takes it too:
   lines and the sleeping block's strip keep one height and one place whether there is a reading or not
   (`deploy-rollback-watch.spec.ts` and `deploy-sleep.spec.ts` measure both at 1280 and 390).
 
-The Overviews' register of speech became every reading page's on 14 Dec 2026 (#724): the last rows
-of `StatTile`s (Metrics, a container's, a network's, a process's, Runtime, a log's Insights) are
-reading lines too, and only the Security pages' day counts keep tiles.
+On 14 Dec 2026 (#724) Metrics, containers, networks, processes, Runtime and a log's Insights
+took the Overview's lead and replaced their tiles with reading lines. The Security pages kept
+their daily tiles until 0.10.4, when each count got a row of its own.
 
 ### What register B does not get
 
@@ -275,7 +274,7 @@ palette, and a reading page must not grow a use for them.
 
 **Arrival's ground is plain, as Just Hub's is.** Sign-in, `/welcome`, the shell's splash between them
 and the standalone not-found and error screens are the only full-bleed screens in the product, and
-they stand on plain Ground (`bg-ground`, #0a0a0a), the same ground the shell's window opens onto, so
+they stand on plain Ground (`bg-ground`, #07080a), the same ground the shell's window opens onto, so
 nothing changes colour between signing in and the first page. The one decorative gradient they keep is
 the sign-in card's picture half (`.auth-art`): the recessed Canvas step with a single soft pool of
 signal (11%) behind the server the orbit leaves from, the same as the Hub's `.arrival-art`. Until
@@ -288,7 +287,7 @@ The update notice above the account card was tried on `.auth-art`'s old light at
 back off at the operator's request: in the shell the washes read as the sign-in screen pasted into a
 dashboard. It uses the account card's edge and ground
 (`border-sidebar-border`, `bg-card`) even after success. A green check carries the result beside
-the installed version. Only a failed update takes the danger wash.
-The hub notice beside it (`hub-link/hub-notice.tsx`) is the same container, tinted with
-`bg-wash-warning` or `bg-wash-danger` only for a notice the hub marked as a warning or critical, and
-has no motion of its own beyond arriving: it reports what another machine said.
+the installed version. A failed update uses the failure mark on that same surface.
+The hub notice beside it (`hub-link/hub-notice.tsx`) uses the same container and carries
+the source above the hub’s own words. A triangle or crossed circle signals a warning
+or critical notice. Only its arrival moves.

@@ -1,8 +1,10 @@
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockCommandSearch } from "./command-search-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockProject } from "./deploy-fixture"
 import { mockProxy } from "./proxy-fixtures"
+import { home, mockViewing, openFolder, text } from "./files-viewing-fixture"
+import { expectPressBox } from "./press-box"
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
@@ -321,3 +323,123 @@ test.describe("on a landscape phone", () => {
     await expect(result).toBeInViewport({ ratio: 1 })
   })
 })
+
+const phones = [
+  { width: 844, height: 390, insets: { left: 44, right: 44, top: 0, bottom: 21 } },
+  { width: 390, height: 844, insets: { left: 0, right: 0, top: 47, bottom: 34 } },
+]
+
+for (const { width, height, insets } of phones) {
+  test.describe(`${width}×${height} with a cutout and home indicator`, () => {
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: "reduce" } })
+
+    async function inset(page: Page) {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets })
+      return cdp
+    }
+
+    // Chromium reports hits even behind an emulated cutout. Check both the
+    // actual press area and where the portalled surface meets the screen.
+    async function checkMenu(surface: Locator, items: Locator) {
+      await expect(surface).toBeInViewport({ ratio: 0.99 })
+      await expect(items.first()).toBeVisible()
+      for (const item of [items.first(), items.last()]) {
+        await item.scrollIntoViewIfNeeded()
+        await expectPressBox(item)
+      }
+      const box = (await surface.boundingBox())!
+      const clear = {
+        left: box.x - insets.left,
+        top: box.y - insets.top,
+        right: width - insets.right - box.x - box.width,
+        bottom: height - insets.bottom - box.y - box.height,
+      }
+      expect
+        .soft(
+          Math.min(...Object.values(clear)),
+          `Clearance from safe edges: ${JSON.stringify(clear)}`,
+        )
+        .toBeGreaterThanOrEqual(-0.5)
+    }
+
+    test.beforeEach(({ browserName }) => {
+      test.skip(browserName !== "chromium", "Chromium emulates safe areas through CDP")
+    })
+
+    test("the Sites row menu opens at the right edge without taking an action", async ({
+      page,
+    }) => {
+      await inset(page)
+      await mockProxy(page, { included: true })
+      await page.goto("/proxy/sites")
+      await page.getByRole("button", { name: "More actions for app.example.com" }).tap()
+      const menu = page.locator("[data-slot=dropdown-menu-content]")
+      await checkMenu(menu, menu.getByRole("menuitem", { disabled: false }))
+      await page.keyboard.press("Escape")
+      await expect(menu).toBeHidden()
+      await expect(page).toHaveURL(/\/proxy\/sites$/)
+    })
+
+    test("releasing a long touch leaves the file's menu usable above the bottom edge", async ({
+      page,
+    }) => {
+      const cdp = await inset(page)
+      await mockViewing(page, {
+        [home]: Array.from({ length: 24 }, (_, i) => ({
+          name: `report-${String(i + 1).padStart(2, "0")}.md`,
+          ...text("# Report\n"),
+        })),
+      })
+      await openFolder(page)
+      const name = page
+        .locator("[data-file-listing] [data-file-name]")
+        .filter({ hasText: "report-24.md" })
+      await name.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }))
+      await expect(name).toBeInViewport({ ratio: 1 })
+      const { x, y } = await name.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      })
+      const menu = page.locator("[data-slot=context-menu-content]")
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+      try {
+        await expect(menu.getByRole("menuitem", { name: /^Rename/ })).toBeVisible()
+      } finally {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      }
+      await checkMenu(menu, menu.getByRole("menuitem", { disabled: false }))
+      await page.keyboard.press("Escape")
+      await expect(menu).toBeHidden()
+      await expect(name).toBeVisible()
+    })
+
+    test("the language picker scrolls to a tappable last option", async ({ page }) => {
+      await inset(page)
+      const path = `${home}/notes.md`
+      const content = "# Notes\nhello\n"
+      await mockViewing(page, { [home]: [{ name: "notes.md", ...text(content) }] })
+      await page.route("**/api/v1/files/read**", (route) =>
+        route.fulfill({
+          json: {
+            path,
+            content,
+            size: content.length,
+            language: "markdown",
+            binary: false,
+            modeOctal: "0644",
+          },
+        }),
+      )
+      const params = new URLSearchParams({ path, root: home })
+      await page.goto(`/files/editor?${params}`)
+      const language = page.getByRole("combobox", { name: "File language" })
+      await expect(language).toHaveText("markdown")
+      await language.tap()
+      const list = page.getByRole("listbox")
+      await checkMenu(list, list.getByRole("option"))
+      await list.getByRole("option", { name: "diff", exact: true }).tap()
+      await expect(language).toHaveText("diff")
+    })
+  })
+}

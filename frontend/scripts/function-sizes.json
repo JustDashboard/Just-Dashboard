@@ -81,7 +81,7 @@
       "GitHubListPage": 578
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 799
+      "MapCanvas": 794
     },
     "src/components/metrics/alerts-page.tsx": {
       "HostAlertsPage": 542
@@ -99,7 +99,7 @@
       "TLSReport": 720
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1128
+      "SitesPage": 1124
     },
     "src/components/remote-desktop/session.tsx": {
       "RemoteSession": 761

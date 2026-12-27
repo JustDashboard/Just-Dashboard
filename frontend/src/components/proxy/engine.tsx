@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react"
 import { ChevronDown, Download, Globe, Play, RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import { ago, duration, plural } from "@/lib/format"
 import type {
   EngineAction,

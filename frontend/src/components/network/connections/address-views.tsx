@@ -105,7 +105,8 @@ export function AddressSummary({
           <span className="font-mono">{address}</span>
         </ReadingLine>
         <ReadingLine
-          {...listener}
+          href={listener?.href}
+          label={listener && `${listener.label} on this server`}
           mark={<WireHost size="sm" />}
           name="This server"
           hint={

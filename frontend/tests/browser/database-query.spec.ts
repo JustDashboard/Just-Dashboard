@@ -1428,6 +1428,53 @@ test("a search is asked once, drawn by table with the value marked, and each row
   expect(sent.search[1].searchParams.get("schema")).toBeNull()
 })
 
+for (const hasTouch of [true, false]) {
+  test.describe(`value search with a ${hasTouch ? "finger" : "mouse"}`, () => {
+    test.use({ hasTouch, viewport: { width: hasTouch ? 320 : 1280, height: 860 } })
+
+    test("editing the end of a long value leaves Clear and Search separate", async ({ page }) => {
+      const { sent } = await mockWork(page)
+      await page.goto("/databases/1/search?q=pro")
+      await expect(page.locator("[data-slot=search-table]")).toHaveCount(2)
+      const form = page.getByRole("search")
+      const input = form.getByLabel("The value to find")
+      const clear = form.getByRole("button", { name: "Clear", exact: true })
+      const query = "warehouse-customer-orders-pending-delivery-0123456789@example.com"
+      // Editing the draft leaves the submitted question in place until a deliberate clear.
+      await input.fill("")
+      await input.fill(query)
+      for (const scale of [100, 200]) {
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size + "%"
+        }, scale)
+        await input.press("End")
+        await input.evaluate((field) => field.scrollIntoView({ block: "center" }))
+        await stillFrame(page)
+        const last = await input.evaluate((field) => {
+          const box = field.getBoundingClientRect()
+          const style = getComputedStyle(field)
+          const end =
+            box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+          return { x: end - 3, y: box.top + box.height / 2 }
+        })
+        await expect(form.getByRole("button", { name: "Search" })).toBeInViewport({ ratio: 1 })
+        if (hasTouch) await page.touchscreen.tap(last.x, last.y)
+        else await page.mouse.click(last.x, last.y)
+        await expect(input).toHaveValue(query)
+        await expect(input).toBeFocused()
+      }
+      expect(new URL(page.url()).searchParams.get("q")).toBe("pro")
+      if (hasTouch) await clear.tap()
+      else await input.press("Escape")
+      await expect(input).toHaveValue("")
+      await expect(input).toBeFocused()
+      await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(false)
+      await expect(page.locator("[data-slot=search-table]")).toHaveCount(0)
+      expect(sent.search).toHaveLength(1)
+    })
+  })
+}
+
 test("one scan at a time: Enter while it is out starts no second one, and Stop drops it", async ({
   page,
 }) => {
@@ -2054,7 +2101,9 @@ test("on a narrow pane a cut result keeps its rows: one control for find and col
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "select count(*) from orders;\nselect many from customers;")
-  await page.keyboard.press("ControlOrMeta+Shift+Enter")
+  // Exercise the phone command even on a browser with no hardware keyboard.
+  await commands(page).getByRole("button", { name: "More ways to run" }).click()
+  await page.getByRole("menuitem", { name: /Run everything/ }).click()
   const notice = results(page).locator("[data-slot=result-truncated]")
   await expect(notice).toBeVisible()
 

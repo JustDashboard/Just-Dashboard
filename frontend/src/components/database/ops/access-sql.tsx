@@ -3,7 +3,7 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { read } from "@/components/database/home/read"
-import { ProtectedTag, SectionFrame } from "@/components/database/kit"
+import { EngineMark, ProtectedTag, SectionFrame } from "@/components/database/kit"
 import { dropAccountRequest } from "@/components/database/ops/access-drop"
 import { useAccessFilterFrom } from "@/components/database/ops/access-filter"
 import {
@@ -242,6 +242,7 @@ export function SqlAccess() {
             </Notice>
           ) : list.length === 0 ? (
             <EmptyState
+              mark={<EngineMark engine={engine} />}
               title="The server lists no account"
               description="An account is what an application signs in with. Make one, and give it the database it needs."
               action={

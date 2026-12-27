@@ -128,22 +128,21 @@ export type ServiceLogsProps = {
    */
   readings?: "lines" | "chips" | boolean
   /**
-   * The lens's readings where the page draws them in a grid of its own: a
-   * quick view one of them answers then carries no second count of its own.
+   * Readings shown elsewhere on the page. The corresponding quick views
+   * omit their counts to avoid repeating them over another window.
    */
   answeredBy?: LensReadingsState
   /**
-   * Insights without its row of figures over the chart, for a section that
-   * draws no metric cards: the level chips, the chart's busiest column and
-   * the measure's figures already say what they said.
+   * Hide the readings above the Insights chart if the level chips,
+   * busiest column and measured figures already cover them.
    */
   insightTiles?: false
   /** The window History opens on until the reader picks another: a log written weekly reads empty over a day. */
   initialRange?: LogTimeRange
   /**
-   * A narrowing from outside the pane — a reading pressed on the page's own
-   * grid — applied each time its key changes, in the first reading that
-   * shows the filter.
+   * Apply a filter from outside the pane, such as a press on a daily
+   * count, when its key changes. The first view showing the filter
+   * takes the request.
    */
   ask?: LogAsk & { key: string }
   /** A sheet: no readings, no value columns, no facts beside the name. */

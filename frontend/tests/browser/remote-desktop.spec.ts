@@ -1431,12 +1431,28 @@ test("the session's strip stays one row with both columns open at 1280px", async
   await page.goto(`/remote-desktop/${OFFICE}`)
   await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
   await expect(page.getByRole("navigation", { name: "Computers" })).toBeVisible()
-  await expect(page.getByRole("complementary", { name: "Session" })).toBeVisible()
+  const tools = page.getByRole("complementary", { name: "Session" })
+  await expect(tools).toBeVisible()
   const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
   await expect(strip.getByRole("button", { name: "Keys" })).toBeVisible()
   // It folded Disconnect and fullscreen under the rest at this width.
   expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(44)
   await expect(page.locator("[data-slot=pane-bar]")).toBeHidden()
+
+  // The tunnel reports once a second. Each reading needs a whole row in the narrow pane.
+  const readout = tools.locator("[data-slot=session-readout]")
+  await expect(readout.locator("dt")).toHaveText(["drawn a second", "sent a second", "to draw one"])
+  await expect(readout.locator("dd")).toHaveText([/^\d+$/, /^\d+$/, /^\d+ ms$/])
+  const tops = await readout
+    .locator("dt, dd")
+    .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top))
+  expect(new Set(tops).size).toBe(3)
+  const clipped = await readout
+    .locator("dt, dd")
+    .evaluateAll((cells) =>
+      cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
+    )
+  expect(clipped).toEqual([])
 })
 
 test("a computer that is not in Remote Desktop is said with the way back", async ({ page }) => {

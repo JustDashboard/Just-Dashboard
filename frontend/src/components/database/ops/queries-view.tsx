@@ -6,7 +6,6 @@ import {
   ClockRewind,
   CodeBracket,
   Copy,
-  Database,
   Filter,
   MoreHorizontal,
   Play,
@@ -39,7 +38,7 @@ import { ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { engineFor, type Engine } from "@/components/database/engine"
-import { EngineGlyph } from "@/components/database/kit"
+import { EngineGlyph, EngineMark } from "@/components/database/kit"
 import { StatementsPanel } from "@/components/database/ops/statements-panel"
 import type { DbSettingChange } from "@/components/database/ops/settings-parameters-model"
 import {
@@ -296,6 +295,7 @@ export function DatabaseQueries({
             ) : rows.length === 0 ? (
               <div className="flex items-center justify-center p-6">
                 <QueriesEmpty
+                  engine={engine}
                   log={sqlite ? undefined : data}
                   off={!!enable}
                   noun={noun}
@@ -349,21 +349,24 @@ export function DatabaseQueries({
 
 /** Why the list is empty, in the words of whatever keeps it so. */
 function QueriesEmpty({
+  engine,
   log,
   off,
   noun,
   range,
 }: {
+  engine: Engine
   log?: DbQueryLog
   /** The notice above says what keeps the list empty. */
   off: boolean
   noun: QueryNoun
   range: QueryRange
 }) {
+  const mark = <EngineMark engine={engine} />
   if (!log) {
     return (
       <EmptyState
-        icon={Database}
+        mark={mark}
         title="Nothing run from here yet"
         description="This database is a file, not a server, so nothing records its statements but this dashboard. What is run on the Query page is listed here."
       />
@@ -371,17 +374,13 @@ function QueriesEmpty({
   }
   if (!log.supported) {
     return (
-      <EmptyState
-        icon={Database}
-        title={`No record of ${noun.many} here`}
-        description={log.reason}
-      />
+      <EmptyState mark={mark} title={`No record of ${noun.many} here`} description={log.reason} />
     )
   }
   if (off && log.enable) {
     return (
       <EmptyState
-        icon={Database}
+        mark={mark}
         title={`No ${noun.title.toLowerCase()} recorded`}
         description={`The server writes none until ${log.enable.setting} is changed; the notice above says how.`}
       />
@@ -390,7 +389,7 @@ function QueriesEmpty({
   const window = QUERY_RANGES.find((r) => r.id === range)?.label ?? range
   return (
     <EmptyState
-      icon={Database}
+      mark={mark}
       title={`No ${noun.title.toLowerCase()} in the last ${window}`}
       description={
         log.reason ??

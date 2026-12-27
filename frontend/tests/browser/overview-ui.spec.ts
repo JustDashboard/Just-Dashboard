@@ -8,7 +8,7 @@ import { expectTextFits } from "./text-fit"
 /**
  * The host Overview, against a server with something in every place: the
  * machine drawn as itself with its state and its verbs, the shortcuts that
- * start something, each reading a sentence carrying its last hour, the
+ * start something, each live reading in its own words, the
  * projects as the fleet draws them, the shells and drawings left open, the
  * databases beside the backups, who is spending the machine beside the day's
  * activity, and a row per module saying what it counts in one sentence.
@@ -185,7 +185,7 @@ test("a reading several components need is asked for once on load", async ({ pag
   const asked: string[] = []
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname
-    if (path === "/api/v1/assistant" || path === "/api/v1/deploy/traffic") asked.push(path)
+    if (path.startsWith("/api/v1/")) asked.push(path)
   })
   await page.goto("/")
   await expect(
@@ -196,18 +196,16 @@ test("a reading several components need is asked for once on load", async ({ pag
   await page.waitForTimeout(1000)
   expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(1)
   expect(asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
+  // Activity needs events. The five live readings need no recorded series.
+  expect(asked).toContain("/api/v1/system/metrics/events")
+  expect(asked).not.toContain("/api/v1/system/metrics/history")
 })
 
-test("each reading is a sentence that carries its last hour", async ({ page }) => {
+test("the live resource readings keep per-core use and memory capacity", async ({ page }) => {
   await page.goto("/")
   const cpu = page.locator("[data-slot=reading-line]", { hasText: "CPU" }).first()
-  await expect(cpu.getByRole("img", { name: "CPU over the last hour" })).toBeVisible({
-    timeout: 20_000,
-  })
-  await expect(cpu).toContainText("23.4% busy")
+  await expect(cpu).toContainText("23.4% busy", { timeout: 20_000 })
   await expect(cpu).toContainText("17% user · 5% sys · 1% wait")
-  await expect(page.getByRole("img", { name: "Network over the last hour" })).toBeVisible()
-  // The panel of sparklines that repeated the readings is gone.
   await expect(page.getByRole("heading", { name: "Last hour" })).toHaveCount(0)
   // Every core from the same frame, beside the figure they add up to. The figure is the link's
   // description, outside its name, so the picture is read there rather than as an image of its own.
@@ -215,6 +213,9 @@ test("each reading is a sentence that carries its last hour", async ({ page }) =
   await expect(cpu.getByRole("link")).toHaveAccessibleDescription(/4 cores, the busiest at 31%/)
 
   const lines = page.locator("[data-slot=resources] [data-slot=reading-line]")
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
+  await expect(lines.getByRole("meter")).toHaveCount(1)
+  await expect(lines.getByRole("meter", { name: "Memory" })).toHaveAttribute("aria-valuenow", "56")
   // A live figure keeps its unit with a no-break space (`\s` matches it).
   await expect(lines).toHaveText([
     /CPU.*23\.4% busy/,
@@ -439,10 +440,10 @@ test("every filesystem is a bar of its own after the readings", async ({ page })
   await expect(band.getByRole("meter", { name: "/ used" })).toHaveAttribute("aria-valuenow", "87")
   // Past the warning line the free space takes the bar's tone.
   await expect(disks.first().getByText("10.4 GB", { exact: true })).toHaveClass(/text-warning/)
-  // What the disks are doing is a reading of its own, with its hour.
+  // The combined rate and the two directions stay together.
   const io = page.locator("[data-slot=reading-line]", { hasText: "Disk I/O" })
   await expect(io).toContainText("1.2 MB/s read · 3.9 MB/s write")
-  await expect(io.getByRole("img", { name: "Disk I/O over the last hour" })).toBeVisible()
+  await expect(io).toContainText(/5\.1\sMB\/s/)
 
   // Two disks share a row as two equal bars.
   const [root, srv] = await Promise.all(
@@ -846,9 +847,10 @@ for (const width of [1280, 1720]) {
     // full-page screenshot would stop at the window.
     await page.setViewportSize({ width, height: 2300 })
     await page.goto("/")
-    await expect(page.getByRole("img", { name: "CPU over the last hour" })).toBeVisible({
-      timeout: 20_000,
-    })
+    await expect(page.getByRole("link", { name: "CPU on Metrics" })).toHaveAccessibleDescription(
+      /4 cores, the busiest at 31%/,
+      { timeout: 20_000 },
+    )
     await expect(
       page.getByRole("list", { name: "Services" }).getByRole("listitem").filter({ hasText: "Git" }),
     ).toContainText("4 repositories")
@@ -1119,6 +1121,8 @@ test("on a phone the readings are one column and the fleet keeps its worst three
   // One reading to a line, each the phone's width, none cut off.
   const lines = resources.locator("[data-slot=reading-line]")
   await expect(lines).toHaveCount(5)
+  await expect(lines.getByRole("meter")).toHaveCount(0)
+  await expect(lines.locator("[aria-label='4 cores, the busiest at 31%']")).toBeVisible()
   const [cpu, memory] = await Promise.all([0, 1].map((n) => lines.nth(n).boundingBox()))
   expect(memory!.y).toBeGreaterThan(cpu!.y)
   expect(cpu!.width).toBe(memory!.width)

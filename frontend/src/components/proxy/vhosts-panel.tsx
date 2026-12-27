@@ -51,7 +51,7 @@ import {
 import { ListToolbar } from "@/components/toolbar"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { ProductLogos } from "@/components/product-logo"
+import { ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -67,12 +67,16 @@ import { RouteResolver } from "@/components/proxy/route-resolver"
 import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useNewSiteLink } from "@/components/proxy/site-link"
 import { UnknownHostsFact } from "@/components/proxy/default-site"
-import { siteApp, siteTraffic, sitesVerdict, type SiteApp } from "@/components/proxy/site-apps"
+import { siteTraffic, sitesVerdict } from "@/components/proxy/site-apps"
+import { useProjects } from "@/hooks/use-projects"
+import { siteBackend, type Backend } from "@/components/proxy/site-backend"
+import { cardAnswering } from "@/components/proxy/site-card"
 import { SiteRenameDialog } from "@/components/proxy/site-rename"
 import { SiteImportDialog } from "@/components/proxy/site-import"
 import { SiteBackupsPanel } from "@/components/proxy/site-backups"
 import {
   HourWords,
+  destinationMark,
   RouteMark,
   ServingStatus,
   SiteTLS,
@@ -86,8 +90,6 @@ import {
   SORT_LABEL,
   exportBundle,
   isDown,
-  isRedirect,
-  isStatic,
   matchesChip,
   siteCert,
   siteDestination,
@@ -415,12 +417,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // of sockets: each row's logo and the identity line's marks are this answer.
   const listeners = portsPoll.error ? undefined : portsPoll.data
   const apps = useMemo(() => {
-    const out = new Map<string, SiteApp | undefined>()
-    for (const v of hosts)
-      out.set(siteKey(v), siteApp(v, listeners, siteUpstreams(v, upstreamPoll.data)))
+    const out = new Map<string, Backend>()
+    for (const v of hosts) out.set(siteKey(v), siteBackend(v, listeners ?? [], upstreamPoll.data))
     return out
   }, [hosts, listeners, upstreamPoll.data])
-  const appOf = (v: VHost) => apps.get(siteKey(v))
+  const projects = useProjects([...apps.values()].some((app) => app.projectId))
+  const appOf = (v: VHost) => apps.get(siteKey(v))!
   // A change nginx did not load waits for a reload; with the engine
   // stopped, the rest are enabled rather than serving, and nothing is live.
   const notLive = (v: VHost) =>
@@ -1019,14 +1021,10 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       name: status?.caddyVersion || (status?.ingressContainer ? "Caddy ingress" : "Caddy"),
     },
   ].filter((e): e is { id: string; name: string } => Boolean(e))
-  // The host's sites as the applications they put a domain on, the commonest
-  // first; a host whose sites proxy nothing it can name is its engines.
-  const fronted = new Map<string, number>()
-  for (const v of hosts) {
-    const product = v.enabled ? appOf(v)?.product : undefined
-    if (product) fronted.set(product, (fronted.get(product) ?? 0) + 1)
-  }
-  const marks = [...fronted.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+  // Docker alone tells us the runtime. Lead with the engines if no app is known.
+  const marks = productsByFrequency(
+    hosts.map((v) => (v.enabled ? destinationMark(appOf(v), projects).named : undefined)),
+  ).filter((id) => id !== "docker")
   const tiles = marks.length > 0 ? marks : engines.map((e) => e.id)
 
   return (
@@ -1088,7 +1086,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           <p>The sites below are from the last read, and may be out of date.</p>
           {failure?.raw && (
             <details className="mt-1 min-w-0">
-              <summary className="cursor-pointer hover:text-foreground">
+              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
                 What the server said
               </summary>
               <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
@@ -1359,7 +1357,7 @@ type CardProps = {
   /** Its upstreams as the health check last found them. */
   health: SiteUpstreamHealth[]
   /** What the site hands its requests to, where it proxies. */
-  app?: SiteApp
+  app: Backend
   /** Its last hour, when the traffic summary could read its log. */
   hour?: SiteTrafficReading
   /** New since the last read of the list: it rises in (§11). */
@@ -1400,8 +1398,9 @@ type CardProps = {
  *
  * The state is one word: an upstream that refuses is what its visitors meet,
  * so it takes the place of "serving"; anything the switch or nginx says about
- * the site itself is said first. On a phone the state sits under the name,
- * leaving the full width below them for the hour, expiry and route.
+ * the site itself is said first. On a phone the state shares the name's
+ * line, leaving the next for the hour, expiry and route. Below 20rem of
+ * inner width, give a refusal its own line so the domain stays readable.
  */
 function SiteRow({
   phone,
@@ -1430,7 +1429,9 @@ function SiteRow({
   const title = siteTitle(vhost)
   const names = vhost.serverNames.join(", ")
   const destination = siteDestination(vhost) || "served by configuration"
-  const kind = app?.name ? `${app.name} · ${siteKind(vhost)}` : siteKind(vhost)
+  const origin = siteKind(vhost)
+  const answering = cardAnswering(app, { kind: origin, destination })
+  const kind = answering ? `${answering} · ${origin}` : origin
   // The title is the first domain. What it leaves unsaid goes before the
   // arrow: the file where that is another word, else the other domains.
   const beside = vhost.name !== title ? vhost.name : names !== title ? names || "Default host" : ""
@@ -1469,22 +1470,23 @@ function SiteRow({
     />
   )
   const details = (
-    <span
-      className={cn(
-        "flex min-w-0 items-center gap-1.5",
-        phone && "h-5 text-hint text-muted-foreground",
-      )}
-    >
+    <span className={cn("flex min-w-0 items-center gap-1.5", phone && "min-h-5 flex-wrap gap-y-0")}>
       {/* Renewals and failed requests take precedence over the route.
           The tile already identifies the engine and application. */}
-      {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
+      {narrowHour && (
+        <HourWords
+          hour={narrowHour}
+          compact
+          className="shrink-0 xl:hidden @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal"
+        />
+      )}
       {narrowHour && narrowCert && (
-        <span aria-hidden className="shrink-0 lg:hidden">
+        <span aria-hidden className="shrink-0 lg:hidden @max-xs/site:hidden">
           ·
         </span>
       )}
       {narrowCert && (
-        <span className="flex shrink-0 items-center lg:hidden">
+        <span className="flex max-w-full shrink-0 items-center lg:hidden @max-3xs/choice:*:whitespace-normal">
           <ExpiryStatus cert={narrowCert} />
         </span>
       )}
@@ -1495,6 +1497,7 @@ function SiteRow({
             "shrink-0",
             narrowHour ? "xl:hidden" : "lg:hidden",
             narrowHour && narrowCert && "max-sm:hidden",
+            narrowHour && "@max-xs/site:hidden",
           )}
         >
           ·
@@ -1514,13 +1517,14 @@ function SiteRow({
             className={cn(
               "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-mono",
               narrowHour && narrowCert && "max-sm:hidden",
+              narrowHour && "@max-xs/site:hidden",
             )}
             title={`${beside || names || "Default host"} → ${destination}`}
           >
             {/* A file name may use the room left by the destination.
                 When the route itself is narrow, retain it in the title. */}
             {beside && (
-              <span className="flex min-w-0 items-center gap-1.5 @max-3xs/route:hidden">
+              <span className="flex min-w-0 items-center gap-1.5 max-sm:hidden @max-3xs/route:hidden">
                 <span className={cn("truncate", !names && "font-sans")}>{beside}</span>
                 <ArrowRight aria-hidden className="size-3 shrink-0" />
               </span>
@@ -1528,10 +1532,12 @@ function SiteRow({
             <span
               className={cn(
                 "max-w-full shrink-0 truncate text-foreground",
-                beside && "@3xs/route:max-w-3/4",
+                beside && !phone && "@3xs/route:max-w-3/4",
               )}
             >
-              {destination}
+              {phone && destination.startsWith("http://")
+                ? destination.slice("http://".length)
+                : destination}
             </span>
           </span>
         </>
@@ -1544,7 +1550,9 @@ function SiteRow({
       verb={`Open ${title}`}
       index={index}
       busy={Boolean(busy)}
+      wrapTitle={phone ? "stack" : undefined}
       className={cn(
+        phone && "@container/site gap-2 px-2",
         cursor && "ring-2 ring-ring",
         arrived && "animate-rise",
         !vhost.enabled && "opacity-80",
@@ -1554,24 +1562,28 @@ function SiteRow({
           {cursor && <ScrollHere />}
           {/* One tile on every row, so the names stand on one edge: what
               the site's visitors reach, the engine in its corner. */}
-          <RouteMark
-            vhost={vhost}
-            backend={{
-              kind: isRedirect(vhost)
-                ? "redirect"
-                : isStatic(vhost)
-                  ? "files"
-                  : vhost.upstreams.length > 0
-                    ? "app"
-                    : "config",
-              product: app?.product,
-              projectId: activeOwner(vhost)?.projectId,
-            }}
-          />
+          <RouteMark vhost={vhost} backend={app} />
         </>
       }
-      title={title}
-      description={phone ? <span className="flex h-5 items-center">{state}</span> : details}
+      title={
+        phone ? (
+          <span className="flex min-w-0 items-center gap-2 @max-xs/site:flex-col @max-xs/site:items-start @max-xs/site:gap-0">
+            <span
+              aria-hidden
+              className="max-w-full min-w-0 truncate @max-3xs/choice:whitespace-normal"
+              title={title}
+            >
+              {title}
+            </span>
+            <span className="flex max-w-full shrink-0 items-center @max-3xs/choice:*:whitespace-normal">
+              {state}
+            </span>
+          </span>
+        ) : (
+          title
+        )
+      }
+      description={details}
       trailing={
         !phone && (
           <>
@@ -1620,9 +1632,7 @@ function SiteRow({
           )}
         </PlainActions>
       }
-    >
-      {phone && details}
-    </ChoiceRow>
+    />
   )
 }
 
@@ -1762,7 +1772,7 @@ function SiteToolbar({
   return (
     <>
       <ListToolbar
-        className="flex-nowrap"
+        className="@container/toolbar sm:flex-nowrap"
         search={
           <>
             <SearchInput
@@ -1774,7 +1784,7 @@ function SiteToolbar({
               aria-keyshortcuts="/"
               title="Name, domain, upstream, port, file or path"
               clearable
-              containerClassName="flex-1 max-sm:basis-0 sm:w-auto"
+              containerClassName="flex-1 max-sm:basis-0 sm:w-auto @max-3xs/toolbar:basis-full"
             />
             <ChipStrip aria-label="Filter sites" bleed={false} className="max-xl:hidden">
               {quick.map((key) => (

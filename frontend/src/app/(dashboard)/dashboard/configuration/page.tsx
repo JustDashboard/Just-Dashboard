@@ -90,10 +90,9 @@ import { VerbMenu } from "@/components/verbs"
  * one floating bar, whose command here is *Apply and restart*; it asks the
  * same question, with the same list of changes, that it always asked.
  *
- * **Four readings used to sit under the title** — Answers at, Certificate,
- * Port, Two-factor — and §15 pass 2 is dropped here the way `/git` drops it,
- * by naming where each went. The live address is the identity line's first
- * fact. Address previews a changed destination beside its fields. The certificate's
+ * The four former headline readings now sit beside their controls (§15
+ * pass 2). The live address is the identity line's first fact. Address
+ * previews a changed destination beside its fields. The certificate's
  * state is the Certificate section's head, with its issuer's mark, and the
  * issuer again on the proxy's row of the stack. The port is on the proxy's
  * row, with the two loopback ports on the services that listen on them.
@@ -524,7 +523,7 @@ function Configuration() {
               // What it answers at once these settings are running: the
               // draft's address, a link only while it is the live one. One
               // height either way, so the first keystroke moves no field.
-              <span className="flex h-5 min-w-0 items-center">
+              <span className="flex h-5 min-w-0 items-center pointer-coarse:h-11">
                 {draft.site === saved!.site &&
                 draft.port === saved!.port &&
                 draft.tls === saved!.tls ? (

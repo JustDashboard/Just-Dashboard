@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { Plus, Trash } from "@/components/icons"
+import { ExcalidrawGlyph } from "@/components/boards/glyphs"
 import { ApiError, del, get, post } from "@/lib/api"
 import type { Board, BoardPreview, BoardResource, BoardSummary } from "@/lib/board/boards"
 import { plural, relativeTime } from "@/lib/format"
@@ -125,6 +126,7 @@ export function DrawingList() {
           <IdentityHeader
             label="About Excalidraw"
             mark="excalidraw"
+            fallback={ExcalidrawGlyph}
             title="Excalidraw"
             loading={!boards}
             facts={boards ? drawingFacts(boards) : undefined}

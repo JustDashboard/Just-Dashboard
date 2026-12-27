@@ -205,11 +205,9 @@ function DayBars({
 }
 
 /**
- * Delivery figures computed by the server from persisted runs: frequency,
- * success rate, release duration and time to recover from a failure. Nothing
- * here is estimated by the browser; each tile names its own basis so a figure
- * cannot be read as more than it is. The caller hides this for legacy
- * projects, which the engine never scored.
+ * The server calculates delivery frequency, success rate, release
+ * duration and time to recover from persisted runs. The caller hides
+ * these figures for legacy projects, which the engine never scored.
  *
  * On the Overview that is a sentence on the source's own mark, the wiring's
  * shape, over the releases per day: "14 releases in the last 30 days, all

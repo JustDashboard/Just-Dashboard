@@ -11,10 +11,11 @@ import {
   menuItemClasses,
   menuLabelClasses,
   menuSeparatorClasses,
+  menuShortcutClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
 import { keepMovedFocus } from "@/components/ui/popover"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
 const ToggleOnTap = React.createContext<(() => void) | null>(null)
 
@@ -112,7 +113,7 @@ function DropdownMenuContent({
         {...(props["aria-label"] ? { "aria-labelledby": undefined } : {})}
         onCloseAutoFocus={onCloseAutoFocus}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(
           menuSurfaceClasses,
           "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
@@ -205,10 +206,9 @@ function DropdownMenuRadioItem({
 }
 
 /**
- * A group's name inside a menu: the eyebrow, which is how this product names a
- * group everywhere else — a stat tile, a panel's section, the sidebar. At 14px
- * medium it was louder than the 13px items it heads, so a menu of two groups
- * read as three rows and a heading that looked like a fourth.
+ * Menu groups use the same eyebrow as panel sections and sidebar
+ * groups. At 14px medium, the heading competed with its 13px items
+ * and looked like another row.
  *
  * A label set in mono is a literal — the table a context menu is about — and
  * small caps would corrupt it (§4 on the mono `Tag`), so it keeps its case.
@@ -247,7 +247,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("numeric ml-auto pl-4 text-hint text-muted-foreground", className)}
+      className={cn(menuShortcutClasses, className)}
       {...props}
     />
   )
@@ -284,11 +284,13 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
+  collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         menuSurfaceClasses,
         "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",

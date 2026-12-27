@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils"
 import type { Container, ContainerStats } from "@/lib/types"
 import { Explain } from "@/components/explain"
 import { Meter, utilisationTone } from "@/components/meter"
-import { Sparkline } from "@/components/sparkline"
 import { Status } from "@/components/status-dot"
 import { copyText } from "@/lib/clipboard"
 
@@ -224,7 +223,6 @@ function Reading({
   meter,
   note,
   tone,
-  trend,
   compact,
 }: {
   label: string
@@ -232,7 +230,6 @@ function Reading({
   meter?: number
   note?: string
   tone?: "warning"
-  trend?: number[]
   /** One line, the name in front of the value: no bar, no sentence under it. */
   compact?: boolean
 }) {
@@ -242,22 +239,12 @@ function Reading({
         <span className="caps shrink-0">{label}</span>
         <span
           className={cn(
-            "numeric min-w-0 truncate font-mono text-hint",
+            "numeric min-w-0 font-mono text-hint whitespace-normal",
             tone === "warning" && "text-warning",
           )}
         >
           {value}
         </span>
-        {trend && trend.length > 0 && (
-          <Sparkline
-            values={trend}
-            width={36}
-            height={12}
-            label={`${label} over the last hour`}
-            color="var(--chart-1)"
-            className="shrink-0 animate-rise self-center"
-          />
-        )}
       </span>
     )
   return (
@@ -273,25 +260,13 @@ function Reading({
       <span className="mt-1 flex min-w-0 items-center gap-1.5">
         <span className={meter !== undefined ? "caps shrink-0" : "sr-only"}>{label}</span>
         {meter !== undefined ? (
-          <>
-            <Meter
-              value={meter}
-              tone={utilisationTone(meter)}
-              size="thin"
-              label={label}
-              className="min-w-0 flex-1"
-            />
-            {trend && trend.length > 0 && (
-              <Sparkline
-                values={trend}
-                width={36}
-                height={12}
-                label={`${label} over the last hour`}
-                color="var(--chart-1)"
-                className="shrink-0 animate-rise"
-              />
-            )}
-          </>
+          <Meter
+            value={meter}
+            tone={utilisationTone(meter)}
+            size="thin"
+            label={label}
+            className="min-w-0 flex-1"
+          />
         ) : (
           <span className="min-w-0 truncate text-micro text-muted-foreground">{note}</span>
         )}
@@ -315,12 +290,10 @@ const READING_BUTTON = "hit-area block min-w-0 rounded-sm focus-ring"
 export function CpuReading({
   stat,
   container,
-  trend,
   compact,
 }: {
   stat?: ContainerStats
   container: Container
-  trend?: number[]
   compact?: boolean
 }) {
   // A sample with no interval to measure over is not an idle container: the
@@ -369,7 +342,6 @@ export function CpuReading({
           meter={compact ? undefined : ofLimit}
           // Against a quota, the bar's warning has to survive its removal.
           tone={compact && limit > 0 && ofLimit >= 85 ? "warning" : undefined}
-          trend={trend}
           compact={compact}
         />
       </button>

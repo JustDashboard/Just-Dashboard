@@ -543,7 +543,7 @@ function LogsScreen() {
       label={showRail ? "Hide the sources" : "Show the sources"}
       aria-pressed={showRail}
       // A phone has the bar at the foot for this.
-      className={cn("size-7 shrink-0", short ? "hidden" : "max-md:hidden")}
+      className={cn("size-7 shrink-0 pointer-coarse:size-11", short ? "hidden" : "max-md:hidden")}
       onClick={() => setShowRail((value) => !value)}
     >
       {showRail ? <SidebarLeftClose /> : <SidebarLeftOpen />}

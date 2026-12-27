@@ -4,6 +4,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useRef, useState, useSyncExternalStore } from "react"
 import {
+  ApiKey,
   Check,
   ChevronDown,
   Copy,
@@ -319,23 +320,29 @@ function KeysIdentity({
   spent,
   now,
   command,
+  failed,
 }: {
   /** Undefined while the first read is on its way. */
   usable?: ApiToken[]
   spent?: number
+  failed?: boolean
   now: number
   command?: React.ReactNode
 }) {
   if (!usable) {
     return (
       <IdentityHeader
-        fallback={Key}
+        fallback={ApiKey}
         title="API keys"
-        // Reading is said among the facts, not as a state: the loaded line
-        // has no state, and on a phone a state is a row of its own.
+        // Keep the same header when the first read fails and New key is unavailable.
+        state={null}
         facts={
           <Fact>
-            <TextShimmer>reading</TextShimmer>
+            {failed ? (
+              <Status tone="warning" label="Unavailable" />
+            ) : (
+              <TextShimmer>reading</TextShimmer>
+            )}
           </Fact>
         }
         command={command}
@@ -354,7 +361,7 @@ function KeysIdentity({
     : 0
   return (
     <IdentityHeader
-      fallback={Key}
+      fallback={ApiKey}
       title="API keys"
       state={usable.length === 0 ? <Status tone="unknown" label="none in use" /> : undefined}
       facts={
@@ -429,7 +436,7 @@ export function ApiKeysView({
   if (error && !data)
     return (
       <>
-        <KeysIdentity now={now} />
+        <KeysIdentity now={now} failed />
         {/* A read: another try is always safe to offer. */}
         <ErrorState error={error} onRetry={refresh} retryable />
       </>
@@ -531,6 +538,12 @@ export function ApiKeysView({
   )
   const inactive = orderKeys(spent.filter(matches), order)
   const filtered = Boolean(query.trim() || mine || scope !== "all")
+  const yours = can("system.admin") && data.some((token) => token.userId !== me) && (
+    <FilterChip selected={mine} onClick={() => setMine(!mine)}>
+      Yours
+      <ChipCount>{usable.filter((token) => token.userId === me).length}</ChipCount>
+    </FilterChip>
+  )
   const filters = usable.length > 0 && (
     <ChipStrip role="group" aria-label="Show" bleed={false}>
       <FilterChoices<KeyFilter>
@@ -596,7 +609,14 @@ export function ApiKeysView({
           <Panel plain id="keys" className="scroll-mt-6">
             <PanelHeader
               title="In use"
-              actions={phone ? filters : undefined}
+              actions={
+                phone && (
+                  <>
+                    {filters}
+                    {yours}
+                  </>
+                )
+              }
               count={
                 <span className="numeric text-hint text-muted-foreground" aria-live="polite">
                   {filtered
@@ -607,7 +627,7 @@ export function ApiKeysView({
             />
             <PanelBody flush>
               <ListToolbar
-                className="pt-3"
+                className="max-sm:*:w-full sm:pt-3"
                 search={
                   <SearchInput
                     aria-label="Search keys"
@@ -626,6 +646,7 @@ export function ApiKeysView({
                     onValueChange={(value) => setOrder(value as KeyOrder)}
                     size="sm"
                     aria-label="Sort keys"
+                    className="max-sm:grow"
                   >
                     {ORDERS.map((option) => (
                       <SelectItem key={option.key} value={option.key}>
@@ -636,14 +657,7 @@ export function ApiKeysView({
                 }
                 actions={
                   <>
-                    {can("system.admin") && data.some((token) => token.userId !== me) && (
-                      <FilterChip selected={mine} onClick={() => setMine(!mine)}>
-                        Yours
-                        <ChipCount>
-                          {usable.filter((token) => token.userId === me).length}
-                        </ChipCount>
-                      </FilterChip>
-                    )}
+                    {!phone && yours}
                     {filtered && (
                       <Button size="xs" variant="ghost" onClick={clear}>
                         Clear filters

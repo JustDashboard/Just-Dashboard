@@ -37,7 +37,7 @@ import { mockWorkbench } from "./workbench-fixture"
 type Small = { what: string; width: number; height: number }
 
 const PRESSABLE =
-  'a[href], button, [role="button"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="radio"], [role="combobox"], input:not([type="hidden"]), select, textarea, summary'
+  'a[href], button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="checkbox"], [role="switch"], [role="radio"], [role="combobox"], input:not([type="hidden"]), select, textarea, summary'
 
 /** The targets in `scope` whose press box is under `min` on either side. */
 function smallTargets(scope: Locator, min = 24): Promise<Small[]> {
@@ -231,6 +231,32 @@ async function expectTargets(scope: Locator, what: string, handedOff: RegExp[] =
   expect(await scrollersGrown(scope), `${what}: scrollers grown by a press box`).toEqual([])
 }
 
+/** The menu and its radio choices are in a portal outside the strip. */
+async function tapFilter(trigger: Locator, choice: RegExp) {
+  await expectPressBox(trigger)
+  await trigger.tap()
+  const menu = trigger.page().getByRole("menu")
+  const item = menu.getByRole("menuitemradio", { name: choice })
+  await expect(item).toHaveAttribute("aria-checked", "false")
+  await item.scrollIntoViewIfNeeded()
+  await expectPressBox(item)
+  await expect.poll(() => smallTargets(menu, 44)).toEqual([])
+  await item.tap()
+  await expect(menu).toBeHidden()
+}
+
+/** The startup choices fill more than a phone width, including the masked unit. */
+async function startupStrip(page: Page) {
+  await mockServices(page)
+  await page.goto("/processes/services")
+  const strip = page.getByRole("group", { name: "Startup", exact: true })
+  await expect(strip.getByRole("button", { name: /^Masked/ })).toBeVisible()
+  await risen(page)
+  await strip.scrollIntoViewIfNeeded()
+  expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  return strip
+}
+
 const now = new Date().toISOString()
 
 test.describe("wrapped toolbar targets", () => {
@@ -244,19 +270,26 @@ test.describe("wrapped toolbar targets", () => {
       const toolbar = page.locator("[data-slot=list-toolbar]")
       const reclaim = toolbar.locator(`[data-slot=${kind}-reclaim]`)
       await expect(reclaim).toBeEnabled()
-      const filter = toolbar.getByRole("button", {
-        name: kind === "image" ? /^Not in use/ : /^Filters/,
-      })
+      const filter = toolbar.getByRole("button", { name: "Filters", exact: true })
+      const clear = toolbar.getByRole("button", { name: "Clear every filter" })
       for (const width of [360, 320, 390]) {
         await page.setViewportSize({ width, height: 780 })
         await expectPressBox(reclaim)
-        await expectPressBox(filter)
         if (kind === "image")
           await expectPressBox(toolbar.getByRole("button", { name: "Check now" }))
         // A press can land even when the right side has escaped into the page gutter.
         const bar = (await toolbar.boundingBox())!
         const button = (await reclaim.boundingBox())!
         expect(button.x + button.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+
+        await tapFilter(filter, kind === "image" ? /^Not in use/ : /^Reclaimable/)
+        await expect(
+          toolbar.getByText(kind === "image" ? "3 of 14 shown" : "4 of 16 shown"),
+        ).toBeVisible()
+        await expectPressBox(clear)
+        await clear.tap()
+        await expect(filter).toBeVisible()
+        await expect(clear).toBeHidden()
       }
     })
   }
@@ -311,22 +344,27 @@ test.describe("under a finger at 390", () => {
     await mockImages(page)
     await page.goto("/docker/images")
     await risen(page)
-    // The band and its 16x2 marks went in 0.9.22; Reclaim, the chips and each
-    // row's menu are what a thumb presses on this page now.
+    // The toolbar includes the filters and Reclaim. Each image has its own menu.
     await expect(page.locator("[data-slot=image-reclaim]")).toBeEnabled()
     await expectTargets(page.getByRole("region", { name: "Every image" }), "image list")
   })
 
-  test("a strip of chips scrolls sideways under a thumb, never up and down", async ({ page }) => {
-    // The Containers toolbar's strip makes no room for its chips' press
-    // boxes, which reach 8px past their faces under a finger: the strip held
-    // that much more than it showed, and a swipe along it moved it up.
-    await mockContainers(page)
-    await page.goto("/docker/containers")
-    await risen(page)
-    const strip = page.locator("[data-slot=list-toolbar]").getByRole("group", { name: "Filters" })
-    await expect(strip).toBeVisible()
+  test("a strip of chips scrolls sideways under a thumb, never up and down", async ({
+    page,
+    browserName,
+  }) => {
+    // Each press box reaches 8px past the chip's face. The strip used to
+    // hold that much more than it showed, so a swipe along it moved it up.
+    const strip = await startupStrip(page)
     expect(await strip.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto")
+    // Mobile WebKit exposes neither mouse.wheel nor Chromium's touch event
+    // protocol. Check the same horizontal and vertical bounds in its layout.
+    if (browserName !== "chromium") {
+      await strip.evaluate((el) => el.scrollTo({ top: 60, left: 100, behavior: "instant" }))
+      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+      expect(await strip.evaluate((el) => el.scrollTop)).toBe(0)
+      return
+    }
     const box = (await strip.boundingBox())!
     await page.mouse.move(box.x + 40, box.y + box.height / 2)
     await page.mouse.wheel(0, 60)
@@ -349,7 +387,7 @@ test.describe("under a finger at 390", () => {
     for (const [where, x] of [
       ["a chip", (second.left + second.right) / 2],
       ["the gap between two chips", (first.right + second.left) / 2],
-      ["the bleed before the first chip", first.left / 2],
+      ["the bleed before the first chip", (box.x + first.left) / 2],
     ] as const) {
       await strip.evaluate((el) => (el.scrollLeft = 0))
       const at = { x: Math.round(x), y: Math.round(first.middle) }
@@ -414,7 +452,7 @@ test.describe("under a finger at 390", () => {
     const menu = page.getByRole("menu", { name: "Site filters" })
     await expect(menu.getByText("Sort sites")).toBeVisible()
     await expect(menu.getByText("Filter sites")).toBeVisible()
-    expect(await smallTargets(menu, 44)).toEqual([])
+    await expect.poll(() => smallTargets(menu, 44)).toEqual([])
     const name = menu.getByRole("menuitemradio", { name: "Name", exact: true })
     await expectPressBox(name)
     await name.tap()
@@ -427,23 +465,53 @@ test.describe("under a finger at 390", () => {
   // pressed as its face. The strip makes the room itself now, so each one is
   // its line's height in the layout, holds nothing more, and every chip in it
   // presses as 44px under a finger.
-  for (const [path, mock] of [
-    ["/proxy/certificates", mockShowcase],
-    ["/docker/containers", mockContainers],
-    ["/docker/images", mockImages],
+  // Certificates scroll. Docker fits the two menu triggers on the first
+  // line and can wrap Clear onto a second line after a choice.
+  for (const [path, mock, choices] of [
+    ["/proxy/certificates", mockShowcase, []],
+    [
+      "/docker/containers",
+      mockContainers,
+      [
+        ["Filters", /^Stopped/, 2],
+        ["Project: every project", /^shop-stack/, 2],
+      ],
+    ],
+    [
+      "/docker/images",
+      mockImages,
+      [
+        ["Filters", /^Not in use/, 3],
+        ["Registry: every answer", /^Update available/, 2],
+      ],
+    ],
+    [
+      "/docker/volumes",
+      mockVolumes,
+      [
+        ["Filters", /^Reclaimable/, 4],
+        ["Holder: every holder", /^shop/, 3],
+      ],
+    ],
   ] as const) {
     test(`a strip of chips on ${path} is one 28px line and holds only that`, async ({ page }) => {
       await mock(page)
       await page.goto(path)
-      await risen(page)
       const strips = page.locator("[data-chip-strip]:visible")
+      const rows = page.locator("main [data-slot$='-list'] [data-workspace-item]")
+      if (choices.length) {
+        await expect(rows.first()).toBeVisible()
+        await expect(strips.getByRole("button")).toHaveCount(2)
+      }
+      await risen(page)
       await expect(strips.first()).toBeVisible()
       const read = await strips.evaluateAll((all) =>
         all.map((el) => {
           const style = getComputedStyle(el)
           return {
             label: el.getAttribute("aria-label"),
-            scrolls: style.overflowX === "auto",
+            overflow: style.overflowX,
+            sideways: el.scrollWidth - el.clientWidth,
             footprint:
               el.getBoundingClientRect().height +
               parseFloat(style.marginTop) +
@@ -453,12 +521,28 @@ test.describe("under a finger at 390", () => {
         }),
       )
       for (const strip of read) {
-        expect(strip.scrolls, `${strip.label} scrolls sideways`).toBe(true)
+        expect(strip.overflow, path).toBe(choices.length ? "visible" : "auto")
+        if (choices.length) expect(strip.sideways, path).toBe(0)
         expect(strip.footprint, `${strip.label}'s height in the layout`).toBeCloseTo(28, 1)
         expect(strip.grown, `${strip.label} holds more than it shows`).toBe(0)
       }
       await expectTargets(strips, `${path} chips`)
       expect(await smallTargets(strips, 44), `${path}: chips under 44px`).toEqual([])
+
+      if (!choices.length) return
+      const total = await rows.count()
+      for (const [name, choice, count] of choices) {
+        const trigger = strips.getByRole("button", { name, exact: true })
+        await tapFilter(trigger, choice)
+        await expect(rows).toHaveCount(count)
+        await expect(strips.locator("[data-selected=true]")).toHaveCount(1)
+        await expectPressBoxes(strips.getByRole("button"))
+        const clear = strips.getByRole("button", { name: "Clear every filter" })
+        await clear.tap()
+        await expect(rows).toHaveCount(total)
+        await expect(trigger).toBeVisible()
+        await expect(clear).toBeHidden()
+      }
     })
   }
 
@@ -732,12 +816,8 @@ test("on a narrow window under a mouse, a wheel over a strip's gap scrolls it", 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mockContainers(page)
-  await page.goto("/docker/containers")
-  await risen(page)
+  const strip = await startupStrip(page)
   expect(await page.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true)
-  const strip = page.locator("[data-slot=list-toolbar]").getByRole("group", { name: "Filters" })
-  await expect(strip).toBeVisible()
   const read = await strip.evaluate((el) => {
     const [first, second] = [...el.children].map((chip) => chip.getBoundingClientRect())
     const style = getComputedStyle(el)

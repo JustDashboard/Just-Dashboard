@@ -833,7 +833,7 @@ test.describe("the control center", () => {
     await expect(loading).toHaveCount(0)
     // The page keeps its commands and says when it will ask by itself.
     await expect(page.getByRole("main").getByRole("link", { name: "Add a database" })).toBeVisible()
-    await expect(page.getByText("It is asked again by itself every 30 seconds.")).toBeVisible()
+    await expect(page.getByText("Retries every 30 seconds.")).toBeVisible()
     answer = "given"
     await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(1)
     await page.getByRole("button", { name: "Try again" }).click()

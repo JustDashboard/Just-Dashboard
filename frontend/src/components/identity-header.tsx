@@ -4,7 +4,7 @@ import { breakpointQuery } from "@/lib/breakpoints"
 import { useIsPhone } from "@/hooks/use-mobile"
 import type { HostInfo } from "@/lib/types"
 import { ProductLogo } from "@/components/product-logo"
-import { Cpu, type Icon } from "@/components/icons"
+import { Servers, type Icon } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,7 @@ type IdentityHeaderProps = {
   mark?: string
   /** A picture that is no product — an account's own — in place of the tile. */
   logo?: React.ReactNode
+  /** Use the section symbol when the product is unknown or its artwork fails. Defaults to a host. */
   fallback?: Icon
   /** What the thing is called. Left out only while `loading`, where a bone holds its place. */
   title?: React.ReactNode
@@ -105,9 +106,8 @@ type IdentityHeaderProps = {
  *
  * The mark is the thing itself (§14): the distribution on the Overview, the
  * processor on Metrics. Inside the facts the hypervisor and the processor are
- * drawn bare at the line's height. A host this cannot name keeps a glyph on
- * the tile, never a guessed logo, and the glyph is drawn at the size a logo
- * would be, so sibling headers carry the same weight.
+ * drawn bare at the line's height. A page without an identifiable product
+ * gets a distinct symbol in the same space as a logo.
  *
  * An account's profile opens on the same line, with its own picture where the
  * tile would be.
@@ -119,7 +119,7 @@ type IdentityHeaderProps = {
 export function IdentityHeader({
   mark,
   logo,
-  fallback = Cpu,
+  fallback = Servers,
   title,
   facts,
   aside,
@@ -135,21 +135,30 @@ export function IdentityHeader({
 }: IdentityHeaderProps) {
   const lineFacts = loading && facts === undefined ? <FactsBone /> : factRun(facts)
   const lineTitle = loading && title === undefined ? <Bone className="w-28" /> : title
-  if (state !== undefined || command !== undefined || menu !== undefined)
+  const compact = state !== undefined || command !== undefined || menu !== undefined
+  // Only the artwork changes. A missing or failed logo keeps exactly the
+  // same space as a loaded one, including under the phone's 0.8 scale.
+  const tile =
+    logo ??
+    (loading && mark === undefined ? (
+      <Skeleton
+        className={compact ? "size-10 shrink-0 rounded-lg" : "size-12 shrink-0 rounded-xl"}
+      />
+    ) : (
+      <ProductLogo
+        id={mark}
+        fallback={fallback}
+        size={compact ? "md" : "lg"}
+        className={cn(
+          "has-[>svg]:border-transparent [&>svg]:text-brand",
+          compact ? "[&>svg]:size-7" : "[&>svg]:size-8",
+        )}
+      />
+    ))
+  if (compact)
     return (
       <ProjectLine
-        tile={
-          logo ??
-          (loading && mark === undefined ? (
-            <Skeleton className="size-10 shrink-0 rounded-lg" />
-          ) : (
-            <ProductLogo
-              id={mark}
-              fallback={fallback}
-              className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-            />
-          ))
-        }
+        tile={tile}
         title={lineTitle}
         facts={lineFacts}
         state={loading && state === true ? <Bone className="w-24 text-xs" /> : state}
@@ -191,16 +200,7 @@ export function IdentityHeader({
           own, though: with none, a wide aside on a tablet left the facts a
           word wide, one fact to a line, where the aside should go under. */}
       <div className="grid min-w-0 grid-cols-start-main items-center gap-x-4 gap-y-3 sm:flex sm:flex-[1_1_18rem]">
-        {logo ??
-          (loading && mark === undefined ? (
-            <Skeleton className="size-12 shrink-0 rounded-xl" />
-          ) : (
-            <ProductLogo
-              id={mark}
-              fallback={fallback}
-              className="size-12 rounded-xl [&_img]:size-7 [&>svg]:size-6"
-            />
-          ))}
+        {tile}
         <div className="contents sm:block sm:min-w-0 sm:space-y-1">
           {/* A title that takes the focus (`data-ring-room`, the exposure
               grade after a Retry) is clipped 4px out, so its ring has room

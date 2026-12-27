@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
-import { NetworkDevice } from "@/components/icons"
+import { Linked } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type { Connections, PortsMeta } from "@/lib/types"
@@ -198,7 +198,7 @@ export function ConnectionsPanel() {
               <EmptyNote>No connection matches &ldquo;{query.trim()}&rdquo;.</EmptyNote>
             ) : (
               <EmptyState
-                icon={NetworkDevice}
+                icon={Linked}
                 title={
                   scope === "public" ? "Nothing connected from the internet" : "No connections"
                 }
@@ -287,7 +287,7 @@ export function ConnectionsPanel() {
       <PageContext eyebrow="Network" title="Connections" />
       <IdentityHeader
         className="animate-rise"
-        fallback={NetworkDevice}
+        fallback={Linked}
         title="Connections"
         facts={
           data ? (

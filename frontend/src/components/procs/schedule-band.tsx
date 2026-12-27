@@ -18,7 +18,7 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
+import { ProductGlyph, ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -530,6 +530,7 @@ function UpNextRow({
   onPoint: () => void
   onOpen: () => void
 }) {
+  const product = laneProduct(lane)
   const next = upcoming(lane, now)
   const fired = lane.times.find((t) => t < now && now - t < 60_000)
   const at = next !== undefined ? clockLabel(next, now, zone) : undefined
@@ -541,7 +542,7 @@ function UpNextRow({
       data-lane={lane.key}
       onMouseEnter={onPoint}
       className={cn(
-        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-hairline px-3 transition-colors last:border-b-0 hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem]",
+        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-hairline px-3 transition-colors last:border-b-0 hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
         pointed && "bg-row-hover",
         arrived && "animate-rise",
       )}
@@ -559,7 +560,7 @@ function UpNextRow({
         </span>
       </span>
       <ProductLogo
-        id={laneProduct(lane)}
+        id={product}
         size="sm"
         fallback={lane.kind === "timer" ? Stopwatch : Clock}
         className="hidden size-7 md:flex [&_img]:size-4"
@@ -572,6 +573,7 @@ function UpNextRow({
           className="block max-w-full truncate text-left text-body font-medium hover:underline"
           title={lane.runs}
         >
+          {product && <ProductGlyph id={product} className="mr-1 inline align-[-2px] md:hidden" />}
           {lane.name}
         </button>
         <p className="truncate text-hint text-muted-foreground first-letter:uppercase">

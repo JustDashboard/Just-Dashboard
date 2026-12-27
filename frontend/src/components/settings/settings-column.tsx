@@ -179,9 +179,15 @@ export function NoticeLine({
 }) {
   return (
     <li className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
-      <Status tone={tone} label={title} className="font-medium" />
+      <Status
+        tone={tone}
+        label={title}
+        className="max-w-full min-w-0 font-medium wrap-anywhere whitespace-normal"
+      />
       {detail && <span className="min-w-0 flex-1 text-hint text-muted-foreground">{detail}</span>}
-      {children && <span className="ml-auto flex shrink-0 items-center gap-2">{children}</span>}
+      {children && (
+        <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">{children}</span>
+      )}
     </li>
   )
 }

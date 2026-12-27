@@ -8,7 +8,7 @@ See what the server is doing right now, what it did this week, and what is about
 
 ## The whole machine at a glance
 
-- A live overview of the machine: CPU, memory, load, network, storage and disk I/O
+- Follow live CPU, memory, load, network and disk I/O on Overview and see how much storage is free. Select a reading to open the charts in **Metrics**.
 - Shortcuts to a new project, a new terminal, a new drawing and the files, with the open shells, the drawings edited last, the databases and every backup job one press away
 - A [warning about backup schedules](../guides/administration.md#when-overview-warns-about-backup-schedules) when the dashboard cannot load them or one needs correcting
 - Notable moments, top processes and the day's activity at a glance
@@ -24,7 +24,8 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
 ## A map of the server
 
 - Every system the server runs — each deployment, Compose stack, PM2 app and this dashboard — as its own diagram of what it is made of and wired to, where the server knows they are
-- Each system in a frame drawn as what it is: move it, size it from any edge, give it a colour or another shape, or fold it to its head
+- Each system has a frame. Move it, resize it from any edge or change its colour and shape.
+  When zoomed out, select a system in the sidebar and use **⋯** in the inspector to fold or customise the frame.
 - Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
 - Arranged however you like, remembered against your account, and the map says when it is saved
 - On a phone, open **Systems** or **Inspector** from the bottom bar. **Map** or browser Back returns to your selection at the same zoom and position.

@@ -1052,7 +1052,7 @@ test("a job's page opens on its identity, what it takes and the run it last took
   await expect(picture(page, "What Databases nightly takes")).toHaveCount(0)
   await expect(picture(page, "Where its archives go")).toHaveCount(0)
 
-  // What it holds is one sentence with its trend, not four tiles. How the
+  // The storage figure gives the total and the retention policy. How the
   // last run went is the identity line's end, and when it runs next is a
   // fact of the line: each is said once.
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
@@ -1063,9 +1063,7 @@ test("a job's page opens on its identity, what it takes and the run it last took
   await expect(holding).toContainText("1.7 GB in 12 archives")
   await expect(holding).toContainText("Keeps last 14 archives and 30 days")
   await expect(page.getByText("Last archive", { exact: true })).toBeVisible()
-  await expect(
-    holding.getByRole("img", { name: "Archive size, oldest run to newest" }),
-  ).toBeVisible()
+  await expect(holding.locator("svg[role=img]")).toHaveCount(0)
   await expect(page.getByText(/^next \d+h/)).toHaveCount(1)
   await expect(page.getByText("14 runs · 2 failed")).toBeVisible()
 

@@ -29,7 +29,7 @@ import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import type { SectionKey } from "@/lib/sidebar-sections"
 import { type PollState, usePoll } from "@/hooks/use-poll"
 import { useMetrics } from "@/hooks/use-metrics"
-import { useMetricEvents, useMetricsHistory } from "@/hooks/use-metrics-history"
+import { useMetricEvents } from "@/hooks/use-metrics-history"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import type { MetricsWindow } from "@/lib/metrics/range"
 import type { ConnectionState } from "@/lib/metrics/store"
@@ -77,12 +77,7 @@ import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useBreakpoint } from "@/lib/breakpoints"
 
-// A fixed hour, not the metrics page's draggable window: the landing page is a
-// glance, and there is exactly one range control in the product — on /metrics.
-const HOUR: MetricsWindow = { key: "1h" }
-// Activity reads a day rather than the tiles' hour: a nightly backup and the
-// deploy before lunch are what "recent" means to somebody opening the page,
-// and an hour was "Nothing in the last hour" on most visits.
+// A day includes a nightly backup or the deployment before lunch.
 const DAY: MetricsWindow = { key: "24h" }
 
 /**
@@ -95,7 +90,6 @@ const SHOWN_PROJECTS_NARROW = 3
 
 export default function OverviewPage() {
   const { host, snapshot, error, connection } = useMetrics()
-  const recorded = useMetricsHistory(HOUR)
   const events = useMetricEvents(DAY)
   // A section the account keeps out of its sidebar is kept off its Overview
   // too, and so is the read behind its row: the page asks the server only
@@ -108,17 +102,6 @@ export default function OverviewPage() {
   const reads = useModuleReads(shows, can, nearServices, nearStorage)
   const { confirm, dialog } = useConfirm()
   const verbs = useServerVerbs(reads, shows, host)
-
-  const trends = useMemo(() => {
-    const points = recorded.history?.points ?? []
-    return {
-      cpu: points.map((p) => p.cpu),
-      mem: points.map((p) => p.mem),
-      load: points.map((p) => p.load1),
-      net: points.map((p) => p.rx + p.tx),
-      disk: points.map((p) => p.diskRead + p.diskWrite),
-    }
-  }, [recorded.history])
 
   // The hostname is the page's title once it is known and "Overview" until
   // then, so the heading does not change under the reader.
@@ -216,20 +199,9 @@ export default function OverviewPage() {
 
       <Shortcuts shortcuts={shortcutsFor(reads, shows, can, host?.hostname)} />
 
-      {/* The machine's readings, each a sentence with its last hour, under a
-          head that leads to the page that records them. They were tiles; the
-          operator asked for none on this page. Whether they are arriving is
-          the state on the machine's own line. */}
+      {/* Current readings come from the socket. Metrics owns their history. */}
       <Section title="Resources" actions={<SectionLink href="/metrics">All metrics</SectionLink>}>
-        {ready ? (
-          <ResourceReadings
-            snapshot={ready.snapshot}
-            trends={trends}
-            recorded={!recorded.disabled}
-          />
-        ) : (
-          <ResourceReadingsSkeleton />
-        )}
+        {ready ? <ResourceReadings snapshot={ready.snapshot} /> : <ResourceReadingsSkeleton />}
       </Section>
 
       {shows("deploy") && (

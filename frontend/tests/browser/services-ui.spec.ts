@@ -239,8 +239,9 @@ test("a running unit's page is a live readout of it", async ({ page }) => {
   await expect(
     page.locator("[data-testid='service-readings'] [data-slot='stat-tile']"),
   ).toHaveCount(0)
-  await expect(lines.nth(0)).toContainText("of a core")
-  await expect(lines.nth(0).locator("svg[role='img']")).toBeVisible()
+  await lines.nth(0).scrollIntoViewIfNeeded()
+  await expect(lines.nth(0)).toContainText("0.9% of a core")
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
   await expect(lines.nth(1)).toContainText("peak 61.0 MB")
   await expect(lines.nth(2)).toContainText("of 4915")
   await expect(lines.nth(3)).toContainText("on failure, after 5s")

@@ -2,7 +2,8 @@
 
 import { type ReactNode } from "react"
 import Link from "next/link"
-import { Bell, CheckCircle, Envelope, PaperAirplane } from "@/components/icons"
+import { Bell, Envelope, PaperAirplane } from "@/components/icons"
+import { Notice } from "@/components/state"
 import { plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { NotificationChannel } from "@/lib/types"
@@ -74,48 +75,18 @@ export function AllClear({
 }) {
   const good = rules > 0
   return (
-    <div
-      className={cn(
-        "flex min-h-14 min-w-0 animate-rise items-center gap-3 rounded-xl border bg-choice-surface px-3 py-2.5",
-        good && "border-rule-success",
-      )}
+    <Notice
+      className="animate-rise"
+      tone={good ? "success" : "default"}
+      icon={Bell}
+      title={good ? "Nothing is firing" : idle > 0 ? "Nothing here is followed" : "No rules yet"}
     >
-      <span
-        className={cn(
-          "flex size-10 shrink-0 rounded-lg border bg-background",
-          good ? "border-rule-success" : "border-hairline",
-        )}
-      >
-        <span
-          className={cn(
-            "flex size-full items-center justify-center rounded-[inherit]",
-            good && "bg-wash-success",
-          )}
-        >
-          {good ? (
-            <CheckCircle aria-hidden className="size-5 text-success" />
-          ) : (
-            <Bell aria-hidden className="size-4 text-muted-foreground" />
-          )}
-        </span>
-      </span>
-      <div className="min-w-0">
-        <p className="text-body leading-snug font-medium">
-          {good
-            ? "Nothing is firing"
-            : idle > 0
-              ? "Nothing here is followed"
-              : "No rules yet, so nothing is followed"}
-        </p>
-        <p className="text-hint leading-snug text-pretty text-muted-foreground">
-          {good
-            ? `${plural(rules, "rule")} checked ${cadence}; you are told once when one starts and once when it stops.`
-            : idle > 0
-              ? `${plural(idle, "rule")} ${idle === 1 ? "watches" : "watch"} what is not on this server.`
-              : "Add a rule below and it is checked from the next pass."}
-        </p>
-      </div>
-    </div>
+      {good
+        ? `${plural(rules, "rule")} checked ${cadence}. You’ll be notified when an alert starts or stops.`
+        : idle > 0
+          ? `${plural(idle, "rule")} ${idle === 1 ? "watches" : "watch"} what is not on this server.`
+          : "New rules take effect on the next check."}
+    </Notice>
   )
 }
 

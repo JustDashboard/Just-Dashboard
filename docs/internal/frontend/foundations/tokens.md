@@ -16,20 +16,21 @@ layer, a radius, a duration), or tailwind-merge drops it ([`type.md`](type.md)).
 
 ### Grounds
 
-The window under the page, then the ladder a surface steps up: page, block, floating surface, control; a panel's ground is the one its insides are drawn over. Rules: [`surfaces.md`](surfaces.md).
+The window, page, panels, floating surfaces and buttons. Editable fields sit below the page, including inside a panel. Rules: [`surfaces.md`](surfaces.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
-| `--ground` | `oklch(0.145 0 0)` | `bg-ground` | #0a0a0a |
-| `--canvas` | `oklch(0.16 0 0)` | `bg-canvas` |  |
+| `--ground` | `oklch(0.134 0.0051 262.32)` | `bg-ground` | #07080a |
+| `--canvas` | `oklch(0.1541 0.0046 264.43)` | `bg-canvas` | #0b0c0e |
 | `--background` | `var(--canvas)` | `bg-background` |  |
-| `--card` | `oklch(0.183 0 0)` | `bg-card` |  |
-| `--popover` | `oklch(0.21 0 0)` | `bg-popover` | #181818 |
+| `--card` | `oklch(0.187 0.0063 271.07)` | `bg-card` | #121316 |
+| `--popover` | `oklch(0.2126 0.0067 258.37)` | `bg-popover` | #17191c |
 | `--secondary` | `oklch(0.23 0 0)` | `bg-secondary` |  |
-| `--muted` | `oklch(0.215 0 0)` | `bg-muted` |  |
+| `--muted` | `oklch(0.2217 0.0084 264.39)` | `bg-muted` | #191b1f |
 | `--surface-header` | `color-mix(in oklab, var(--muted) 22%, var(--card))` | `bg-surface-header` |  |
-| `--surface-sunken` | `color-mix(in oklab, var(--background) 55%, var(--card))` | `bg-surface-sunken` |  |
-| `--control` | `oklch(0.225 0 0)` | `bg-control` | #1c1c1c |
+| `--surface-sunken` | `oklch(0.1588 0.0045 264.44)` | `bg-surface-sunken` | #0c0d0f |
+| `--field` | `oklch(0.1395 0.0048 262.8)` | `bg-field` | #08090b |
+| `--control` | `oklch(0.226 0.0083 264.39)` | `bg-control` | #1a1c20 |
 | `--panel-ground` | `var(--card)` |  | set on `[data-slot="panel"]` |
 | `--panel-ground` | `var(--background)` |  | set on `[data-slot="panel"][data-plain]` |
 
@@ -49,7 +50,7 @@ The three inks, and the foreground each ground pairs with; faint keeps 4.5:1. Ru
 
 ### Edges
 
-The three white lines, a frame, a field or control, where a header meets a body, a destination's or control's hover, a control face's lit top catch, a canvas's dots. Rules: [`surfaces.md`](surfaces.md).
+Borders for frames, fields and buttons, plus hover states, dividers and canvas dots. Fields keep a distinct edge on cards and in menus. Rules: [`surfaces.md`](surfaces.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
@@ -62,6 +63,8 @@ The three white lines, a frame, a field or control, where a header meets a body,
 | `--grid-dot` | `oklch(1 0 0 / 0.05)` |  |  |
 | `--border-strong` | `var(--line-strong)` | `border-border-strong` |  |
 | `--wire` | `color-mix(in oklab, var(--foreground) 22%, var(--background))` | `border-wire` |  |
+| `--field-edge` | `oklch(0.5133 0.0184 266.15)` | `border-field-edge` | #626772 |
+| `--field-edge-hover` | `var(--faint)` | `border-field-edge-hover` |  |
 | `--edge` | `oklch(1 0 0 / 0.04)` | `border-edge` |  |
 
 ### Brand
@@ -143,11 +146,11 @@ Hover's three answers, press feedback, selection. Rules: [`states.md`](states.md
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
 | `--row-hover` | `color-mix(in oklab, var(--muted) 55%, transparent)` | `bg-row-hover` |  |
-| `--accent` | `oklch(0.22 0 0)` | `bg-accent` |  |
+| `--accent` | `oklch(0.2222 0.0102 268.22)` | `bg-accent` | #191b20 |
 | `--menu-hover` | `oklch(1 0 0 / 0.06)` | `bg-menu-hover` |  |
 | `--chosen` | `oklch(1 0 0 / 0.07)` | `bg-chosen` |  |
-| `--control-hover` | `oklch(0.25 0 0)` | `bg-control-hover` | #222222 |
-| `--control-active` | `oklch(0.205 0 0)` | `bg-control-active` | #171717 |
+| `--control-hover` | `oklch(0.2515 0.0081 264.42)` | `bg-control-hover` | #202226 |
+| `--control-active` | `oklch(0.2038 0.0067 258.37)` | `bg-control-active` | #15171a |
 
 ### Flow
 
@@ -155,7 +158,7 @@ Register B's focused surface, a choice card's ground and the lit edge. Rules: [`
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
-| `--flow-surface` | `color-mix(in oklab, var(--card) 98%, var(--foreground) 2%)` | `bg-flow-surface` |  |
+| `--flow-surface` | `oklch(0.1774 0.0044 264.46)` | `bg-flow-surface` | #101113 |
 | `--choice-surface` | `var(--card)` | `bg-choice-surface` |  |
 | `--flow-lit` | `color-mix(in oklab, var(--brand) 76%, transparent)` | `bg-flow-lit` |  |
 | `--flow-lit-soft` | `color-mix(in oklab, var(--brand) 24%, transparent)` | `bg-flow-lit-soft` |  |
@@ -452,9 +455,20 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 | `--breakpoint-xl` | `80rem` | `xl:` | 1280 — the sidebar appears and a detail can pin its identity |
 | `--breakpoint-2xl` | `96rem` | `2xl:` | 1536 — a second readings column |
 
+## Other
+
+No family in `frontend/scripts/tokens-doc.mjs` claims these yet; give each one there.
+
+| Token | Value | Utility | Note |
+| --- | --- | --- | --- |
+| `--safe-top` | `env(safe-area-inset-top, 0px)` |  |  |
+| `--safe-right` | `env(safe-area-inset-right, 0px)` |  |  |
+| `--safe-bottom` | `env(safe-area-inset-bottom, 0px)` |  |  |
+| `--safe-left` | `env(safe-area-inset-left, 0px)` |  |  |
+
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `hit-area`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.

@@ -8,7 +8,6 @@ import {
   momentColumns,
   networkFigure,
   networkOffered,
-  networkTrend,
   offeredResources,
   showsNetwork,
   parseResource,
@@ -432,16 +431,10 @@ describe("the network", () => {
     ).toContain("network")
   })
 
-  test("a process's page shows it once measured, and its trend only the windows that measured it", () => {
+  test("a process's page shows network once measured", () => {
     expect(showsNetwork({ netReady: false, history: [{ netReady: false }] })).toBe(false)
     expect(showsNetwork({ netReady: false, history: [{ netReady: true }] })).toBe(true)
-    expect(
-      networkTrend([
-        { netReady: true, netRecv: 1, netSend: 2 },
-        {},
-        { netReady: true, netRecv: 4 },
-      ]),
-    ).toEqual([3, 4])
+    expect(showsNetwork({ netReady: true, history: [] })).toBe(true)
   })
 })
 

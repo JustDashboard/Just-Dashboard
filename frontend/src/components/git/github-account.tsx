@@ -9,7 +9,6 @@ import {
   GitHubMark,
   Key,
   ShieldCheck,
-  Wrench,
 } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -18,6 +17,7 @@ import type { GitHubAccount, GitHubDeviceStart, GitHubDeviceState } from "@/lib/
 import { useAuth } from "@/hooks/use-auth"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { useConfirm } from "@/components/confirm-dialog"
+import { MessageMark } from "@/components/message-mark"
 import { Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
@@ -283,8 +283,9 @@ export function GitHubAccountControl({
           </>
         )}
         {!account.gitConfigured && (
-          <div className="space-y-2 border-t border-rule-warning bg-wash-warning px-3 py-2.5">
+          <div className="space-y-2 border-t border-hairline px-3 py-2.5">
             <p className="text-hint text-muted-foreground">
+              <MessageMark tone="warning" />
               {!account.committerEmail
                 ? "git here has no name and address, so it cannot record a commit as you yet."
                 : "git on this server is not set up to hand the token to every push yet, from the Terminal and ssh as well as this page."}
@@ -296,7 +297,6 @@ export function GitHubAccountControl({
               onClick={useForGit}
               pending={fixing}
             >
-              <Wrench className="size-3.5" />
               Use this account for git
             </Button>
           </div>

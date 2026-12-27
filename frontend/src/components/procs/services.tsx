@@ -18,7 +18,7 @@ import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
-import { ProductLogo, platformProduct, unitProduct } from "@/components/product-logo"
+import { ProductLogo, platformProduct } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
@@ -51,7 +51,7 @@ import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
 import { BusyOrderMenu } from "@/components/procs/busy-order-menu"
-import { cpuTone } from "@/components/procs/shared"
+import { cpuTone, serviceMark } from "@/components/procs/shared"
 import {
   useUnitControl,
   useUnitVerbs,
@@ -543,9 +543,9 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
   )
 }
 
-/** The unit as the product it runs; one this cannot name keeps the page's glyph. */
+/** Prefer the product it runs, then a glyph for the job the service does. */
 function UnitMark({ unit }: { unit: SystemdUnit }) {
-  return <ProductLogo id={unitProduct(unit.name)} size="sm" fallback={Servers} />
+  return <ProductLogo {...serviceMark(unit.name)} size="sm" />
 }
 
 function UnitActions({

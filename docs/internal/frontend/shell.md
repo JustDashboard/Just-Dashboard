@@ -476,8 +476,8 @@ offers *Open in Just Hub*.
   [protocol](../backend/hub-link-protocol.md) §8.10); then *Open in Just Hub* with the host it opens on a
   line of its own, in a new tab with `noopener noreferrer`, when its link is on the hub's own origin, and
   *N more from Just Hub* leading to the Hub page’s Activity view at `/dashboard/hub#notices`, both as text lines rather than buttons. The
-  account card's container, tinted amber or red only for a warning or critical notice, whose glyph is then
-  the warning triangle or the crossed circle; an info notice carries the hub's J. The glyph is drawn and
+  account card’s surface stays neutral. A warning takes a triangle and a critical notice a crossed
+  circle. An info notice carries the hub’s J. The glyph is drawn and
   never read, so a screen reader hears the level as words, *Warning:* or *Critical:* before the title (after
   who says it, as §8.10 asks). The rail is narrow and a
   hub's name may be 64 characters, so only the name is ever cut, and only when it does not fit, with the

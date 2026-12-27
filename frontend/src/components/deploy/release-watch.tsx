@@ -252,7 +252,7 @@ function BeforeAndAfter({ watch }: { watch: RollbackWatch }) {
             mark={<ReleaseMark number={number} tone={tone} />}
             name={name}
             hint={answeredWords(reading)}
-            trend={
+            meter={
               reading &&
               reading.requests > 0 && (
                 <SplitBar

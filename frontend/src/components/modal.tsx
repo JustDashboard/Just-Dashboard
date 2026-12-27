@@ -362,7 +362,7 @@ export const STAGE_CONTROL = STAGE_BUTTON
  * The other dialog surface: a search overlay whose own input *is* its header —
  * the command palette.
  *
- * Both search surfaces put PaletteCancel beside the input on a phone, where
+ * Both search surfaces keep PaletteCancel in the header on a phone, where
  * there is no Escape key and little room for a press outside the dialog.
  */
 export function PaletteModal({

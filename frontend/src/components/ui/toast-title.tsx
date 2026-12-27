@@ -1,20 +1,19 @@
-import { CheckCircle, CrossCircle, Information, LoaderCircle, Warning } from "@/components/icons"
+import { Information } from "@/components/icons"
+import { MessageMark } from "@/components/message-mark"
 
-const marks = {
-  success: [CheckCircle, "text-success"],
-  info: [Information, "text-muted-foreground"],
-  warning: [Warning, "text-warning"],
-  error: [CrossCircle, "text-destructive"],
-  loading: [LoaderCircle, "animate-spin text-muted-foreground"],
+const tones = {
+  success: "success",
+  info: "default",
+  warning: "warning",
+  error: "danger",
+  loading: "loading",
 } as const
 
-// Sonner's icon slot sits outside the scrollable message. Put the mark in
-// the first line so it scrolls away with the title and never covers a reason.
-export function toastTitle(kind: keyof typeof marks, title: string) {
-  const [Icon, ink] = marks[kind]
+// Keep the mark in the first line so it scrolls with a long message.
+export function toastTitle(kind: keyof typeof tones, title: string) {
   return (
     <>
-      <Icon aria-hidden className={`message-mark ${ink}`} />
+      <MessageMark tone={tones[kind]} icon={Information} />
       {title}
     </>
   )

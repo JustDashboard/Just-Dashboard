@@ -574,10 +574,10 @@ function PortsView() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Port, process, user or address"
                 aria-label="Search sockets"
-                className="pr-8"
+                className="pr-8 pointer-coarse:pr-12"
                 trailing={
-                  <span className="flex size-7 items-center justify-center">
-                    <Explain label="Search syntax">
+                  <span className="flex size-7 items-center justify-center pointer-coarse:size-11">
+                    <Explain label="Search syntax" layout="control">
                       Words match the port, process, command, user, address and reach. Narrow by
                       field with <code>:443</code>, <code>[::]:22</code>, <code>0.0.0.0:80</code>,{" "}
                       <code>port:8000-8100</code>, <code>port:5432,6379</code>,{" "}

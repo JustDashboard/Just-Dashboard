@@ -755,11 +755,21 @@ test("a network probe on the watch list reads its connection, not a certificate"
       },
     ]),
   )
+  await page.route("**/api/v1/certificates/watched/5/history", (route) =>
+    json(route, [
+      { checkedAt: new Date(Date.now() - 12 * 60_000).toISOString(), ms: 18 },
+      { checkedAt: new Date(Date.now() - 7 * 60_000).toISOString(), error: "timeout", ms: 5000 },
+      { checkedAt: new Date(Date.now() - 2 * 60_000).toISOString(), ms: 4 },
+    ]),
+  )
   await page.goto("/proxy/certificates?tab=watched")
   const watched = page.getByRole("list", { name: "Watched domains" })
   const row = watched.locator("[data-slot='choice-row']").filter({ hasText: "db.example.com" })
   await expect(row).toContainText("Network probe: connects over TCP to 10.0.0.5:5432")
   await expect(row).toContainText("connects in 4 ms")
+  await expect(row).toContainText("recent peak 18 ms")
+  await expect(row).toContainText("1 failed check")
+  await expect(row.locator("svg[role=img]")).toHaveCount(0)
   await row.getByRole("button", { name: "More actions for db.example.com:5432" }).click()
   await expect(page.getByRole("menuitem", { name: "TLS report" })).toHaveCount(0)
   await expect(page.getByRole("menuitem", { name: "Stop watching" })).toBeVisible()
@@ -971,10 +981,16 @@ test("on a phone every watched row keeps how old its check is in full", async ({
       certificate: { ...certs[0], issuer: "A Rather Long Issuing Authority Name R11" },
     },
   ])
+  await page.route("**/api/v1/certificates/watched/1/history", (route) =>
+    json(route, [
+      { checkedAt: new Date(Date.now() - 8 * 60_000).toISOString(), daysLeft: 30 },
+      { checkedAt: new Date(Date.now() - 3 * 60_000).toISOString(), daysLeft: 29 },
+    ]),
+  )
   await page.goto("/proxy/certificates?tab=watched")
-  const age = page
-    .getByRole("list", { name: "Watched domains" })
-    .getByText(/^checked 3m( \d+s)? ago$/)
+  const watched = page.getByRole("list", { name: "Watched domains" })
+  await expect(watched.getByText("30 to 29 days left")).toBeVisible()
+  const age = watched.getByText(/^checked 3m( \d+s)? ago$/)
   await expect(age).toBeVisible()
   expect(await age.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await age.evaluate((el) => getComputedStyle(el).textOverflow)).not.toBe("ellipsis")
@@ -1677,13 +1693,34 @@ test("a stored report read by a read-only account offers no reload", async ({ pa
   const seen = await scans(page)
   await page.route(
     (url) => url.pathname === "/api/v1/certificates/reports",
-    (route) => json(route, [{ id: 7, grade: "B", daysLeft: 44, reachable: true, checkedAt: now }]),
+    (route) =>
+      json(route, [
+        { id: 7, grade: "B", daysLeft: 44, reachable: true, checkedAt: now },
+        {
+          id: 6,
+          grade: "C",
+          daysLeft: 45,
+          reachable: true,
+          checkedAt: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      ]),
   )
   await page.route("**/api/v1/certificates/reports/7", (route) =>
-    json(route, { id: 7, report: { ...scan, origin: stale }, changes: [] }),
+    json(route, {
+      id: 7,
+      previousId: 6,
+      report: { ...scan, origin: stale },
+      changes: [{ area: "grade", title: "Grade", before: "C", after: "B" }],
+    }),
   )
   await page.goto("/proxy/tls?domain=app.example.com")
   await expect(page.getByText("Stale, renewed on disk", { exact: true })).toBeVisible()
+  const scansList = page.getByRole("list", { name: "Stored scans" })
+  await expect(scansList.getByText("44 days left")).toBeVisible()
+  await expect(scansList.getByText("45 days left")).toBeVisible()
+  await expect(scansList.getByText("C", { exact: true })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Changes since the scan before" })).toBeVisible()
+  await expect(page.getByRole("img", { name: /^(Grade|Days left) over time$/ })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Reload nginx" })).toHaveCount(0)
   await page.getByRole("button", { name: "More actions for app.example.com" }).click()
   await expect(page.getByRole("menuitem", { name: "Scan again" })).toHaveCount(0)

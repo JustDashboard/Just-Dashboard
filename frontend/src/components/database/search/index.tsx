@@ -3,7 +3,7 @@
 import { Explain } from "@/components/explain"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { Cross, MagnifyingGlass, StopCircle } from "@/components/icons"
+import { MagnifyingGlass, StopCircle } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -11,7 +11,6 @@ import { useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 
-import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Sweep } from "@/components/loading"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -282,10 +281,10 @@ export function SqlSearch() {
 
   return (
     <SectionFrame section="search">
-      <div className="min-w-0 space-y-3">
+      <div className="@container/search min-w-0 space-y-3">
         <form
           role="search"
-          className="flex min-w-0 items-center gap-2"
+          className="grid min-w-0 items-center gap-2 @3xs/search:flex"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
@@ -295,24 +294,11 @@ export function SqlSearch() {
             value={draft}
             placeholder="An id, an email, an order number…"
             aria-label="The value to find"
-            // On a phone the field gives way to its button, which stays beside it.
-            containerClassName="min-w-0 flex-1 sm:w-[28rem] sm:max-w-full sm:flex-none"
+            containerClassName="sm:w-[28rem] sm:max-w-full"
+            clearable
+            clearLabel="Clear"
             onChange={(event) => setDraft(event.target.value)}
-            trailing={
-              draft && (
-                <IconAction
-                  type="button"
-                  label="Clear"
-                  className="size-6"
-                  onClick={() => {
-                    setDraft("")
-                    select({ q: null })
-                  }}
-                >
-                  <Cross />
-                </IconAction>
-              )
-            }
+            onClear={() => select({ q: null })}
           />
           {/* Two buttons, not one that changes its type: Stop turned into the
               form's submit under the very press that stopped the scan, and the

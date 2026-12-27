@@ -4,7 +4,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { fixTarget } from "@/components/deploy/failure-cause"
 
 import Link from "next/link"
-import { cn } from "@/lib/utils"
+import { Group } from "@/components/panel"
 import type { DeploymentPreflightFinding } from "@/lib/types"
 import { humanize } from "@/components/deploy/vocabulary"
 import { Status, type Verdict } from "@/components/status-dot"
@@ -51,10 +51,8 @@ export function findingRemedy(finding: DeploymentPreflightFinding) {
  * error with no field attached to it; `action` and `deepLink` are how a
  * finding names its own remedy, so they are never dropped here.
  *
- * It is a toned fence — the rank a `Notice` has, a step inside the review it
- * sits in — with the title at the body's size, the owner as a tag at the
- * row's edge rather than in the middle of the line, and what was measured as
- * the literal it is.
+ * The status names the severity. Keep the owner with the title and what
+ * was measured as a literal below it.
  *
  * `index` disambiguates a DOM id when a code repeats across rows — a mount
  * path outside its roots, an unavailable dependency and a domain conflict all
@@ -84,28 +82,23 @@ export function FindingRow({
   const remedy = findingRemedy(finding)
   const remedyOpensControl = Boolean(onOpenRemedy) && canOpenRemedy && !finding.deepLink
   return (
-    <div
+    <Group
       id={
         finding.fieldId
           ? `finding-${finding.fieldId.replaceAll(".", "-")}-${index ?? 0}`
           : undefined
       }
-      className={cn(
-        "min-w-0 space-y-1.5 rounded-lg border p-3",
-        finding.severity === "blocked" || finding.severity === "decision"
-          ? "border-rule-danger bg-wash-danger"
-          : finding.severity === "warning"
-            ? "border-rule-warning bg-wash-warning"
-            : "border-hairline",
-      )}
+      className="space-y-1.5"
     >
-      <div className="flex min-w-0 items-start gap-2.5">
-        <Status
-          verdict={findingVerdict(finding.severity)}
-          label={humanize(finding.severity)}
-          className="mt-px shrink-0"
-        />
-        <p className="min-w-0 flex-1 text-body leading-snug font-medium">{finding.title}</p>
+      <div className="flex min-w-0 flex-wrap items-start gap-x-2.5 gap-y-1">
+        <p className="min-w-0 flex-1 basis-40 text-body leading-snug font-medium wrap-anywhere">
+          <Status
+            verdict={findingVerdict(finding.severity)}
+            label={humanize(finding.severity)}
+            className="mr-2.5 align-middle"
+          />
+          {finding.title}
+        </p>
         {finding.owner && <Tag className="mt-0.5">{finding.owner}</Tag>}
       </div>
       {finding.measured && (
@@ -148,7 +141,7 @@ export function FindingRow({
           )}
         </p>
       )}
-    </div>
+    </Group>
   )
 }
 

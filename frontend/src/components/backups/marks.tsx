@@ -11,7 +11,7 @@ import {
   containerProducts,
   hasProductLogo,
 } from "@/components/product-logo"
-import { rcloneService, sftpPlace } from "@/components/backups/shared"
+import { rcloneProduct, rcloneService, sftpPlace } from "@/components/backups/shared"
 
 /**
  * What a backup protects and where it goes, drawn as the products they are
@@ -193,6 +193,7 @@ export function ResourceMark({
  * nothing, and a directory on this server, keep glyphs.
  */
 export function destinationProduct(job: BackupJob) {
+  if (job.targetKind === "rclone") return rcloneProduct(job.target.remoteType)
   if (job.targetKind === "b2") return "backblaze"
   if (job.targetKind !== "s3") return undefined
   const host = (job.target.endpoint ?? "").trim().toLowerCase()

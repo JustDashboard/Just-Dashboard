@@ -122,6 +122,10 @@ test("the table's fullness is a reading, and the sections say who is refused and
   // Who is refused and what gets through are the lists' and limits' own rows.
   await expect(section(page, "blocklists")).toContainText("China and Russia")
   await expect(section(page, "limits")).toContainText("22/tcp")
+  const website = rows(page, "limits").filter({ hasText: "Website" })
+  await expect(website.getByText("24h peak")).toBeVisible()
+  await expect(website.getByText("2/min", { exact: true })).toBeVisible()
+  await expect(website.getByRole("img", { name: /refusals per minute/ })).toHaveCount(0)
 })
 
 test("the page says when the table is not loaded and the reader is not trusted", async ({

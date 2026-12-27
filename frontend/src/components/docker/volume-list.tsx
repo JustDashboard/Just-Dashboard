@@ -99,6 +99,16 @@ const COLUMNS = {
 /** The mark's box, so every name starts on one edge. */
 const MARK = "flex w-8 shrink-0 items-center"
 
+// Keep the mark and menu together when only the full width fits a name.
+// Reserve the same space for backup coverage before it arrives.
+const LIST = cn(RUN_BLEED, "@max-3xs/owned-list:-mx-1.5")
+const CARD = cn(
+  RUN_ROW,
+  "@max-3xs/owned-list:grid-cols-main-end @max-3xs/owned-list:p-1.5 @max-3xs/owned-list:wrap-anywhere @max-3xs/owned-list:[&_.truncate]:whitespace-normal",
+)
+const FACTS = cn(RUN_FACTS, "@max-3xs/owned-list:min-h-14 pointer-coarse:mt-2")
+const PRESS = cn(ROW_PRESS, "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11")
+
 export function VolumeList({
   rows,
   groups,
@@ -122,7 +132,11 @@ export function VolumeList({
   const sections: { share?: OwnerShare; rows: VolumeDetail[] }[] = groups ?? [{ rows }]
   if (!wide) {
     return (
-      <div data-slot="volume-list" aria-busy={loading || undefined} className="min-w-0">
+      <div
+        data-slot="volume-list"
+        aria-busy={loading || undefined}
+        className="@container/owned-list min-w-0"
+      >
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -133,7 +147,7 @@ export function VolumeList({
               className={cn(section.share && "mt-4 first:mt-0")}
             >
               {section.share && <GroupHead share={section.share} rows={section.rows} narrow />}
-              <ul aria-label={section.share ? undefined : "Volumes"} className={RUN_BLEED}>
+              <ul aria-label={section.share ? undefined : "Volumes"} className={LIST}>
                 {section.rows.map((volume) => (
                   <NarrowRow
                     key={volume.name}
@@ -354,7 +368,7 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       data-reclaimable={prunable(volume) || undefined}
       className={cn(
         "group transition-colors",
-        RUN_ROW,
+        CARD,
         rowGround(false, marked),
         arrived && "animate-rise",
       )}
@@ -365,20 +379,21 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       <p
         data-slot="volume-facts"
         className={cn(
-          RUN_FACTS,
-          "flex h-5 items-center gap-1.5 text-muted-foreground pointer-coarse:mt-2",
+          FACTS,
+          "flex h-5 items-center gap-1.5 text-muted-foreground",
+          "@max-3xs/owned-list:h-auto @max-3xs/owned-list:flex-col @max-3xs/owned-list:items-start @max-3xs/owned-list:gap-0.5 @max-3xs/owned-list:*:max-w-full",
         )}
       >
         <StandingWord volume={volume} />
         {backup && (
           <>
-            <span aria-hidden className="text-faint">
+            <span aria-hidden className="text-faint @max-3xs/owned-list:hidden">
               ·
             </span>
             <BackupWord backup={backup} short />
           </>
         )}
-        <span className="numeric ml-auto shrink-0 text-foreground">
+        <span className="numeric ml-auto shrink-0 text-foreground @max-3xs/owned-list:mt-auto @max-3xs/owned-list:ml-0">
           {rest.removing === volume.name ? (
             <TextShimmer>Removing…</TextShimmer>
           ) : (
@@ -444,8 +459,8 @@ function Identity({
             title={volume.name}
             className={cn(
               "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
-              ROW_PRESS,
-              "leading-6 pointer-coarse:leading-11",
+              PRESS,
+              "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! pointer-coarse:leading-11",
               anonymous && "text-muted-foreground",
             )}
           >
@@ -470,8 +485,11 @@ function Identity({
       >
         <OwnerWords owner={owner} onHolder={onHolder} />
         {facts.map((fact, index) => (
-          <span key={index} className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
-            <span aria-hidden className="text-faint">
+          <span
+            key={index}
+            className="inline-flex min-w-0 shrink-0 items-center gap-1.5 @max-3xs/owned-list:max-w-full"
+          >
+            <span aria-hidden className="text-faint @max-3xs/owned-list:hidden">
               ·
             </span>
             {fact}
@@ -497,7 +515,8 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
       }}
       className={cn(
         "inline-flex max-w-[60%] min-w-0 shrink items-center gap-1 rounded-sm focus-ring hover:text-foreground",
-        ROW_PRESS,
+        PRESS,
+        "@max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >
@@ -801,16 +820,17 @@ function NarrowGhosts() {
     </span>
   )
   return (
-    <ul aria-hidden data-slot="volume-ghosts" className={RUN_BLEED}>
+    <ul aria-hidden data-slot="volume-ghosts" className={LIST}>
       {GHOSTS.slice(0, 6).map((width, index) => (
-        <li key={index} className={RUN_ROW}>
+        <li key={index} className={CARD}>
           <span className={MARK}>
             <Skeleton className="size-8 shrink-0 rounded-md" />
           </span>
           <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
             <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
           </OwnedRowIdentity>
-          <span className={cn(RUN_FACTS, "pointer-coarse:mt-2")}>{line("h-5", "w-28", true)}</span>
+          <span className="hidden size-8 @max-3xs/owned-list:block pointer-coarse:size-10" />
+          <span className={FACTS}>{line("h-5", "w-28", true)}</span>
         </li>
       ))}
     </ul>

@@ -32,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 
 /** How many programs and containers each reading names; the rest are behind its menu. */
 const SHOWN = 5
@@ -389,17 +390,19 @@ function ContainerReading({
           Show all {ranked.length}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56 [--menu-limit:--spacing(72)]">
+      <DropdownMenuContent
+        align="end"
+        className="[--menu-limit:--spacing(72)] [--menu-min:--spacing(56)]"
+      >
         {ranked.map((c) => (
           <DropdownMenuItem
             key={c.name}
             onSelect={() => router.push(containerHref(c.name, range, span))}
           >
             <ProductGlyph id={imageProduct(c.name)} className="size-3.5" />
-            <span className="min-w-0 truncate">{c.name}</span>
-            <span className="numeric ml-auto pl-3 text-hint text-muted-foreground">
-              {bytes(c.rxBytes + c.txBytes)}
-            </span>
+            <MenuItemText inlineHint hint={bytes(c.rxBytes + c.txBytes)}>
+              {c.name}
+            </MenuItemText>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

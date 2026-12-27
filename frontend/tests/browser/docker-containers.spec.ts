@@ -403,8 +403,7 @@ test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/containers")
 
-  // 1.9 of its 2 cores: amber, and the limit said under the figure as
-  // memory's is, where a container with no limit has its last hour.
+  // 1.9 of its 2 cores, amber with the limit under the figure as memory's is.
   const edge = row(page, "edge-proxy")
   await expect(edge.getByText("1.9 cores", { exact: true })).toHaveClass(/text-warning/)
   await expect(edge.getByText("of 2 cores", { exact: true })).toBeVisible()
@@ -415,10 +414,15 @@ test("a CPU limit is said in words, not only in a colour", async ({ page }) => {
   await expect(narrow.getByText("1.9 of 2 cores", { exact: true })).toHaveClass(/text-warning/)
 })
 
-test("an idle container with a limit keeps its last hour, as a phone says only idle", async ({
+test("an idle container keeps its limit in the title and reads as idle at either width", async ({
   page,
 }) => {
   await mockContainers(page)
+  const history: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/docker/containers/stats/history"))
+      history.push(request.url())
+  })
   // Portainer held to two cores, and using next to none of them.
   const limited = ALL.map((c) => (c.name === "portainer" ? { ...c, cpuLimit: 2 } : c))
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
@@ -430,7 +434,9 @@ test("an idle container with a limit keeps its last hour, as a phone says only i
 
   const portainer = row(page, "portainer")
   await expect(portainer.getByText("idle", { exact: true })).toBeVisible()
-  await expect(portainer.getByRole("img", { name: "CPU over the last hour" })).toBeVisible()
+  await expect(portainer.getByTitle(/of its 2 cores$/)).toBeVisible()
+  await expect(portainer.getByRole("img", { name: "CPU over the last hour" })).toHaveCount(0)
+  expect(history).toEqual([])
   await expect(portainer.getByText(/^of \d/)).toHaveCount(0)
 
   await page.setViewportSize({ width: 390, height: 844 })

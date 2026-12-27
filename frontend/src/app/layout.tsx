@@ -22,14 +22,14 @@ export const metadata: Metadata = {
 // numbers rather than always 0: the pane bar's `env(safe-area-inset-bottom)`
 // and the `pb-safe` utilities keep a bottom layer clear of the home indicator,
 // and the body keeps clear of the notch's sides (globals.css). The browser's
-// own bar takes the page's ground (`--background`, #0d0d0d) rather than its
+// own bar takes the page's ground (`--background`, #0b0c0e) rather than its
 // white default, and its form controls and scrollbars are the dark ones before
 // any stylesheet arrives. `resizes-content` shrinks the layout above an open
 // keyboard on Android, so a composer or the terminal's key strip at the foot
 // of the `h-svh` shell stays in view while typing; iOS ignores it.
 export const viewport: Viewport = {
   viewportFit: "cover",
-  themeColor: "#0d0d0d",
+  themeColor: "#0b0c0e",
   colorScheme: "dark",
   interactiveWidget: "resizes-content",
 }

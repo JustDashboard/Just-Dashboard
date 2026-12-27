@@ -85,7 +85,10 @@ for (const viewport of [
         devices.locator("[data-slot=device-chart] [data-slot=skeleton]").first(),
       ).toBeVisible()
       await risen(page)
+      const mark = identity.locator('[data-icon="traffic"]')
+      await expect(mark).toBeVisible()
       const before = {
+        symbol: await mark.boundingBox(),
         identity: await identity.boundingBox(),
         context: await context.boundingBox(),
         devices: await top(devices),
@@ -97,6 +100,13 @@ for (const viewport of [
       await expect(page.getByLabel("ens3 packets")).toBeVisible()
       await risen(page)
       expect(await identity.boundingBox()).toEqual(before.identity)
+      expect(await mark.boundingBox()).toEqual(before.symbol)
+      // Incoming and outgoing traffic follow the two series in the chart.
+      const directions = await mark.evaluate((svg) =>
+        Array.from(svg.querySelectorAll("path"), (path) => getComputedStyle(path).stroke),
+      )
+      expect(directions).toHaveLength(2)
+      expect(directions[0]).not.toBe(directions[1])
       expect(await context.boundingBox()).toEqual(before.context)
       expect(await top(devices)).toBe(before.devices)
       // The devices are drawn as many as last time, each at the height it lands at.

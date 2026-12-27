@@ -17,7 +17,8 @@ import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
-import { Layout, Puzzle } from "@/components/icons"
+import { Layout } from "@/components/icons"
+import { DashboardMark } from "@/components/logo"
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
@@ -48,7 +49,7 @@ export default function FeaturesPage() {
         <IdentityHeader
           title="Features"
           label="About features"
-          fallback={Puzzle}
+          logo={<DashboardMark size="md" />}
           loading={!defaults.error}
           state={defaults.error ? <Status tone="warning" label="Unavailable" /> : true}
           facts={defaults.error ? <Fact>Your account</Fact> : undefined}
@@ -144,7 +145,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
       <IdentityHeader
         title="Features"
         label="About features"
-        fallback={Puzzle}
+        logo={<DashboardMark size="md" />}
         state={dirty && <EditedTag />}
         facts={
           <>

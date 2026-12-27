@@ -6,7 +6,6 @@ import { bytes, plural } from "@/lib/format"
 import type { NetworkLink, NetworkLivePoint } from "@/lib/types"
 import { WireMark } from "@/components/wire/wire"
 import { ChartPanel } from "@/components/chart-panel"
-import { TileTrend } from "@/components/sparkline"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -41,7 +40,6 @@ export function DeviceTraffic({
     () => (points ?? []).map((p) => ({ ts: p.t * 1000, rx: p.rx, tx: p.tx })),
     [points],
   )
-  const faults = useMemo(() => (points ?? []).map((p) => (p.err ?? 0) + (p.drop ?? 0)), [points])
   const c = link.counters
   const errors = c.rxErrors + c.txErrors
   const dropped = c.rxDropped + c.txDropped
@@ -98,13 +96,6 @@ export function DeviceTraffic({
               }
               name="Faults"
               hint={`${dropped.toLocaleString()} dropped`}
-              trend={
-                <TileTrend
-                  values={faults}
-                  color="var(--chart-3)"
-                  label="Errors and drops over the last fifteen minutes"
-                />
-              }
             >
               <span className={errors + dropped > 0 ? "numeric text-warning" : "numeric"}>
                 {errors === 0 ? "No errors" : plural(errors, "error")}

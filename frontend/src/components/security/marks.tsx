@@ -25,7 +25,7 @@ const JAIL_WORDS: Record<string, string> = {
   caddy: "caddy",
   traefik: "traefik",
   vaultwarden: "vaultwarden",
-  bitwarden: "vaultwarden",
+  bitwarden: "bitwarden",
   nextcloud: "nextcloud",
   gitea: "gitea",
   forgejo: "forgejo",
@@ -41,7 +41,7 @@ const JAIL_WORDS: Record<string, string> = {
   mongodb: "mongodb",
   redis: "redis",
   docker: "docker",
-  wordpress: "php",
+  wordpress: "wordpress",
 }
 
 /** The service a jail watches, by its name; nothing for `sshd`, `recidive` and the rest. */

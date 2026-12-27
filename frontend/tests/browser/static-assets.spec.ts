@@ -44,7 +44,8 @@ test("the home screen launches through the same session check with local icons",
     scope: "/",
     display: "standalone",
     name: "Just Dashboard",
-    theme_color: "#0d0d0d",
+    background_color: "#0b0c0e",
+    theme_color: "#0b0c0e",
   })
   for (const size of [192, 512]) {
     const icon = app.icons.find((entry: { sizes: string }) => entry.sizes === `${size}x${size}`)

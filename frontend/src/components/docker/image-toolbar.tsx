@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronDown, Cross, RefreshClockwise } from "@/components/icons"
-import { ChipStrip, FilterChip } from "@/components/chips"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
 import { SearchInput } from "@/components/search-input"
 import { ListToolbar } from "@/components/toolbar"
@@ -211,7 +211,7 @@ function RegistryMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-56">
+      <DropdownMenuContent align="start" className="[--menu-min:--spacing(56)]">
         <DropdownMenuRadioGroup
           value={state}
           onValueChange={(next) => onState(next as Freshness | "")}
@@ -220,12 +220,10 @@ function RegistryMenu({
           {present.map((each) => (
             <DropdownMenuRadioItem key={each} value={each}>
               <Dot state={each} />
-              <span className={cn("truncate", each === "outdated" && "text-warning")}>
+              <span className={cn("min-w-0", each === "outdated" && "text-warning")}>
                 {FRESHNESS_LABEL[each]}
               </span>
-              <span className="numeric ml-auto pl-4 text-hint text-muted-foreground">
-                {answers[each] ?? 0}
-              </span>
+              <ChipCount menu>{answers[each] ?? 0}</ChipCount>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

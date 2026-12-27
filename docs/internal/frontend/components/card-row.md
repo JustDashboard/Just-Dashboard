@@ -40,11 +40,11 @@ pull requests, a drawing with its preview.
   columns.
 - `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by
   `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). The menu comes last.
-- `children`: a second band at the card's full width. Avoid it: a row with children is taller than
-  its neighbours.
+- `children`: a second band at the card's full width. Use it for status, ownership or controls
+  that need their own line on narrow cards.
 
-The box is `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) inside its 1px edge, so every row is
-58px with a second line or without. A 40px mark makes it 62px.
+`CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) sits inside a 1px edge. At the default text
+size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text can wrap.
 
 ## Props worth knowing
 
@@ -111,10 +111,9 @@ and database fleet cards still carry the shell by hand.
 - **Loading.** `ChoiceListSkeleton({ rows, mark = "sm", lines = 1, aside = true, band })` draws
   ghost cards at `CHOICE_ROW_BOX` inside the same edge: a mark's place (`sm` 32px, `md` 40px,
   `false` none), a bone where the name goes, a second under it with `lines={2}`, and a trailing
-  bone hidden on a phone. Pass `lines={2}` whenever the rows carry a `description`: a card with
-  one is 59px, a pixel over the box. `band={1 | 2}` is for rows that draw `children` on a phone
-  only: below `sm` each ghost holds that many lines of hint under its line, so a phone's list
-  waits as tall as it lands. Every piece keeps `data-slot="skeleton"`. `rows={0}` draws nothing. Use the same component in Network lists.
+  bone hidden on a phone. Pass `lines={2}` whenever the rows carry a `description`.
+  For cards with `children` on a phone, use `band={1 | 2}` to reserve one or two lines
+  of hint text below `sm` while the list loads. Every piece keeps `data-slot="skeleton"`. `rows={0}` draws nothing. Use the same component in Network lists.
 - **Empty.** `EmptyState` with the products the list is for as its `mark`.
 - **Disabled, busy.** Above.
 - **Never grows.** A failure, a sample, a detail goes in the trailing state with a popover, or a
@@ -122,8 +121,9 @@ and database fleet cards still carry the shell by hand.
 
 ## The phone
 
-The card keeps one height; trailing readings that do not fit go (`wide &&`), or a short word replaces
-a long one. A description may wrap on a phone where the sentence *is* the thing (an alert rule).
+Keep the name and the reading needed to make a decision. Move related readings to a
+full-width band below the name when space runs out. Shorten labels if they stay clear.
+A description can wrap when the sentence itself matters, as on an alert rule.
 
 ## Accessibility
 

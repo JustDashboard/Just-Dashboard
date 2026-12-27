@@ -42,9 +42,9 @@ Selected, hover and focus; the focus ring; row actions laid out, never overlaid.
 
 ## 7. Which surface
 
-The surface table (`Panel`, `RowList`, `Pane`, `Well`, `Group`, `StatTile`, `ChoiceCard`,
-`ChoiceRow`, `RankList`, `MissingThing`) and the assistant's conversation column:
-[`components/surfaces.md`](components/surfaces.md#7-which-surface).
+[Which surface](components/surfaces.md#7-which-surface) covers `Panel`, `RowList`, `Pane`, `Well`,
+`Group`, `ChoiceCard`, `ChoiceRow`, `RankList`, `MissingThing` and the assistant's conversation
+column.
 What goes inside a task surface (fields, settings columns, the save bar, sheets, input groups,
 `Segments`, `ChipStrip`, confirmations, folds, options):
 [`components/forms.md`](components/forms.md#7-which-surface-what-goes-inside-a-task-surface).

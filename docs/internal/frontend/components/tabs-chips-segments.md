@@ -253,9 +253,13 @@ top margin on the following list. Padding on that list would intercept the botto
 `ChipCount` is the count after a chip's or a tab's label: tabular, the micro size, in `--faint`
 (4.5:1 on every ground a chip sits on) and in the label's own ink inside a chosen chip, tab or
 segment, which set `--count-ink`. It used to be the label's ink at 80% opacity, which the one-mode
-rule forbids. A chip that is a legend passes its colour as a class (`text-warning`), so "5xx 13" says
-which thirteen. The fleet's rule is the one to copy: a chip whose count is 0 is not drawn, and a
-non-zero failed count wears the danger ink.
+rule forbids. A legend chip can colour its count (`text-warning`). The fleet omits a filter
+with no matches and uses danger ink for a non-zero failed count. Use `<ChipCount menu>` in a
+menu to keep the count clear of the check mark as a long name wraps.
+
+[`DayCounts`](readings.md#daycounts-and-daycountswaiting) keeps all four log filters visible,
+including measured zeros. Each chip provides its own touch height. The group wraps according
+to its width so every count can be read without scrolling sideways.
 
 `ChipStrip` is the run the chips sit in. The links between a proxy site's settings use the same
 strip with their own routes and markers. On a phone it scrolls sideways and bleeds to the page's

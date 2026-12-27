@@ -1,5 +1,4 @@
 import { cn } from "@/lib/utils"
-import type { Tone } from "@/components/tone"
 import { SectionLink } from "@/components/section-link"
 
 /**
@@ -446,8 +445,7 @@ export function Well({
  * radii at the same nesting depth (`rounded-lg` and `rounded-xl`), four grounds
  * (none, `bg-muted/20`, `bg-surface-header`, `bg-surface-sunken`) and three
  * paddings — the deployment wizard alone drew it thirty times. One radius, one
- * padding, and a `tone` for the two cases that need to say something: a group
- * holding an error and a group holding a warning.
+ * padding. Put a warning or error in the group rather than tinting its controls.
  *
  * A group that is a *set of related inputs* — and so wants the grouping said out
  * loud — takes `role="group"` with an `aria-labelledby`, which is what a
@@ -455,12 +453,10 @@ export function Well({
  * its own layout quirks and cannot be flexed reliably across browsers.
  */
 export function Group({
-  tone = "default",
   tinted,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
-  tone?: Tone
   /** A group that should read as a distinct region rather than just fenced. */
   tinted?: boolean
 }) {
@@ -468,12 +464,8 @@ export function Group({
     <div
       data-slot="group"
       className={cn(
-        "min-w-0 rounded-lg border p-3",
-        tone === "default" && "border-hairline",
-        tone === "warning" && "border-rule-warning bg-wash-warning",
-        tone === "danger" && "border-rule-danger bg-wash-danger",
-        tone === "success" && "border-rule-success bg-wash-success",
-        tinted && tone === "default" && "bg-surface-header/50",
+        "min-w-0 rounded-lg border border-hairline p-3",
+        tinted && "bg-surface-header/50",
         className,
       )}
       {...props}

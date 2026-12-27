@@ -47,11 +47,8 @@ export function FilterChoices<T extends string>({
       {label}
       {count !== undefined && (
         <ChipCount
-          className={cn(
-            menu && "ml-auto pl-4",
-            warning && "text-warning",
-            danger && "text-destructive",
-          )}
+          menu={menu}
+          className={cn(warning && "text-warning", danger && "text-destructive")}
         >
           {count}
         </ChipCount>
@@ -81,7 +78,7 @@ export function FilterChoices<T extends string>({
             <ChevronDown aria-hidden className="size-3 shrink-0" />
           </FilterChip>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-56">
+        <DropdownMenuContent align="start" className="[--menu-min:--spacing(56)]">
           <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)}>
             {(all ? [all, ...options] : options).map((option) => (
               <DropdownMenuRadioItem key={option.value} value={option.value} title={option.title}>

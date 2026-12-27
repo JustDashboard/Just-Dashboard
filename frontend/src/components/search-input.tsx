@@ -64,6 +64,8 @@ export function SearchInput({
   debounceMs?: number
   /** A clear button inside the box while it holds text. */
   clearable?: boolean
+  /** Also clear the applied query on the button or Escape, independently of ordinary editing. */
+  onClear?: () => void
   /**
    * Escape empties the box and goes no further, so the sheet or dialog
    * around it stays open. Escape on an empty box still closes it.
@@ -111,8 +113,9 @@ type BoxProps = Omit<React.ComponentProps<typeof Input>, "onApply"> & {
   stopEscape?: boolean
   clearLabel: string
   containerClassName?: string
-  /** Empties the box; left out, the box empties itself through `onChange`. */
   onClear?: () => void
+  /** Empties a deferred draft. A controlled field clears through its own `onChange`. */
+  clearDraft?: () => void
 }
 
 function DeferredSearchInput({
@@ -151,7 +154,7 @@ function DeferredSearchInput({
         if (event.defaultPrevented || event.key !== "Enter") return
         if (!isComposingKey(event.nativeEvent)) search.apply()
       }}
-      onClear={search.clear}
+      clearDraft={search.clear}
     />
   )
 }
@@ -163,6 +166,7 @@ function SearchBox({
   stopEscape,
   clearLabel,
   onClear,
+  clearDraft,
   className,
   containerClassName,
   ref,
@@ -182,13 +186,14 @@ function SearchBox({
   )
   const filled = String(props.value ?? "") !== ""
   const clear = () => {
-    if (onClear) onClear()
+    if (clearDraft) clearDraft()
     else if (own.current) emptyInput(own.current)
+    onClear?.()
     own.current?.focus()
   }
   const editable = !props.disabled && !props.readOnly
   const showClear = clearable && filled && editable
-  const holdEscape = stopEscape && editable && (clearable || !!onClear)
+  const holdEscape = stopEscape && editable && (clearable || !!clearDraft)
   return (
     <div className={cn("relative flex items-center", BOX, !dense && BOX_PAGE, containerClassName)}>
       <MagnifyingGlass
@@ -214,7 +219,7 @@ function SearchBox({
           if (event.defaultPrevented && !heldForSearch(event.nativeEvent)) return
           // Escape while composing dismisses the input method's candidates.
           if (isComposingKey(event.nativeEvent)) return
-          if (editable && (clearable || onClear) && filled) {
+          if (editable && (clearable || clearDraft) && filled) {
             if (stopEscape) {
               event.preventDefault()
               event.stopPropagation()

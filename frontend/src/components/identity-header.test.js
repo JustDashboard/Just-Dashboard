@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 // is all these tests read.
 import { IdentityHeader, IdentityVerbs } from "./identity-header"
 import { Fact } from "./fact-line"
+import { ApiKey, SecureConnection, Traffic } from "./icons"
 
 const draw = (props) => renderToStaticMarkup(h(IdentityHeader, props))
 const noop = mock(() => {})
@@ -78,9 +79,24 @@ describe("IdentityHeader", () => {
     expect(html).toContain('data-slot="fact-line"')
   })
 
-  test("a fallback glyph is drawn at a logo's size on the tile", () => {
-    const html = draw({ title: "a", facts: "x" })
-    expect(html).toContain("[&amp;&gt;svg]:size-6")
+  test("a product leads with its own logo ahead of the section symbol", () => {
+    for (const state of [undefined, true]) {
+      const html = draw({ title: "Traffic", mark: "docker", fallback: Traffic, state })
+      expect(html).toContain('src="/logos/docker.svg"')
+      expect(html).not.toContain('data-icon="traffic"')
+    }
+  })
+
+  test("section symbols are larger than the small mark on a row and remain decorative", () => {
+    const full = draw({ title: "API keys", fallback: ApiKey })
+    const compact = draw({ title: "Traffic", fallback: Traffic, state: true })
+    expect(full).toContain("[&amp;&gt;svg]:size-8")
+    expect(compact).toContain("[&amp;&gt;svg]:size-7")
+    const ssh = draw({ title: "sshd", fallback: SecureConnection })
+    expect(ssh).toContain('data-icon="secure-connection"')
+    for (const html of [full, compact, ssh]) {
+      expect(html).toMatch(/<svg[^>]*aria-hidden="true"[^>]*data-icon=/)
+    }
   })
 })
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
-import { Database, Plus, RotateCounterClockwise, Warning } from "@/components/icons"
+import { Plus, RotateCounterClockwise, Warning } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
 import type { Job } from "@/lib/types"
@@ -11,7 +11,7 @@ import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Field, FormFact, OptionList, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Input } from "@/components/ui/input"
-import { EngineMark } from "@/components/database/kit"
+import { EngineGlyph, EngineMark } from "@/components/database/kit"
 import {
   holdsWords,
   newDatabaseProblem,
@@ -42,6 +42,13 @@ export function DumpFacts({ file, compact = false }: { file: DbBackupFile; compa
       {contents && <FormFact label="Holds">{contents}</FormFact>}
     </>
   )
+}
+
+// The inline mark keeps the entire destination visible. A choice with a
+// separate logo clamps its description to two lines.
+function CurrentDatabaseMark({ className }: { className?: string }) {
+  const { engine } = useDatabase()
+  return <EngineGlyph engine={engine} className={className} />
 }
 
 /**
@@ -220,7 +227,7 @@ export function RestoreDump({
           <ChoiceCard
             selected={target === "this"}
             onClick={() => setTarget("this")}
-            mark={Database}
+            mark={CurrentDatabaseMark}
             verb={`Restore to ${here}`}
             title={numbered ? "Original location" : "Current database"}
             description={<span className="font-mono wrap-anywhere">{here}</span>}

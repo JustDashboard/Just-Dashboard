@@ -1006,9 +1006,15 @@ test("a reader's file view shows its read in flight and why it failed, never an 
 
   // A file removed since the list was read says so, and nothing else is drawn.
   release()
-  const failure = sheet.getByRole("alert")
+  const failure = sheet.getByRole("status")
+  await expect(failure).toHaveAttribute("data-kind", "missing")
   await expect(failure).toContainText("That file is not on disk.")
   await expect(failure).toContainText("removed or renamed since this page last loaded")
+  await expect(
+    failure.getByText("It may have been removed or renamed.", { exact: true }),
+  ).toHaveCount(0)
+  await failure.getByText("What the server said").click()
+  await expect(failure.locator("pre")).toContainText("no such file or directory")
   await expect(sheet.locator(".monaco-editor")).toHaveCount(0)
   await expect(sheet.locator("[data-slot='pane']")).toHaveCount(0)
   const overflow = await sheet.evaluate((element) => element.scrollWidth > element.clientWidth + 1)
@@ -1036,7 +1042,9 @@ test("the config editor offers nothing to save over a file it could not read", a
   await page.getByRole("menuitem", { name: "Raw config" }).click()
 
   const sheet = page.getByRole("dialog")
-  await expect(sheet.getByRole("alert")).toContainText("That file is not on disk.")
+  const missing = sheet.getByRole("status")
+  await expect(missing).toHaveAttribute("data-kind", "missing")
+  await expect(missing).toContainText("That file is not on disk.")
   // An empty buffer was one keystroke from Save and reload over the real file.
   for (const name of ["Test config", "Discard", "Save only", "Save and reload"]) {
     await expect(sheet.getByRole("button", { name, exact: true })).toHaveCount(0)

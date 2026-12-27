@@ -4,7 +4,6 @@ import { ChartActivity, ShieldCheck, Warning } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { DNSTLSReport, DNSView } from "@/lib/types"
 import { WireMark } from "@/components/wire/wire"
-import { TileTrend } from "@/components/sparkline"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
@@ -35,7 +34,6 @@ export function ResolverView({
   view,
   shape,
   asking,
-  trend,
   tls,
   onTLS,
   onChanged,
@@ -45,8 +43,6 @@ export function ResolverView({
   shape: DNSShape
   /** The lookup count rose over the last interval. */
   asking: boolean
-  /** Lookups made between each read and the one before, since the page opened. */
-  trend: number[]
   tls?: DNSTLSReport
   onTLS: (report: DNSTLSReport) => void
   onChanged: () => void
@@ -62,7 +58,7 @@ export function ResolverView({
             count={inFlight !== undefined ? `${inFlight.toLocaleString()} in flight` : undefined}
           />
           <PanelBody flush>
-            <Readings view={view} trend={trend} />
+            <Readings view={view} />
           </PanelBody>
         </Panel>
       )}
@@ -119,7 +115,7 @@ export function ResolverView({
  * is a sentence in amber and a bogus answer one in red, on the marks the
  * rest of the product's readings stand on.
  */
-function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
+function Readings({ view }: { view?: DNSView }) {
   if (!view) {
     return (
       <ReadingLines aria-hidden className="xl:grid-cols-1 2xl:grid-cols-2">
@@ -136,8 +132,8 @@ function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
   const unavailable = resolved.statisticsError ?? "no resolver statistics"
   const troubled = stats ? failing(stats) : false
   return (
-    // With the views beside the page and a trend at each line's end, two
-    // columns cut off both the failure count and the cache breakdown.
+    // With the views beside the page, two columns at `xl` cut off both the
+    // failure count and the cache breakdown.
     <ReadingLines className="xl:grid-cols-1 2xl:grid-cols-2">
       <ReadingLine
         mark={
@@ -156,13 +152,6 @@ function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
           stats
             ? `${stats.cacheHits.toLocaleString()} from cache · ${stats.cacheMisses.toLocaleString()} upstream · ${stats.cacheSize.toLocaleString()} held`
             : unavailable
-        }
-        trend={
-          <TileTrend
-            values={trend}
-            label="Lookups between reads, since the page opened"
-            color={HUE.net}
-          />
         }
       >
         {stats ? (

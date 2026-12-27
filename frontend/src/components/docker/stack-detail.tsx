@@ -21,7 +21,6 @@ import { ApiError, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type {
   Container,
-  ContainerSparkline,
   ContainerStats,
   DockerEvent,
   DockerEventFeed,
@@ -279,23 +278,6 @@ function StackBody({
 
   const { containers, socketDown, stats, rates } = useStackContainers(name)
 
-  // An hour of shape per container, in one request: this second's reading
-  // says nothing about the ten minutes a service spent pinned before it.
-  const trends = usePoll<ContainerSparkline[]>(
-    (signal) =>
-      get<ContainerSparkline[]>(
-        "/docker/containers/stats/history",
-        { range: "1h", points: 40 },
-        signal,
-      ),
-    120_000,
-    [],
-  )
-  const trendByName = useMemo(
-    () => new Map((trends.data ?? []).map((line) => [line.name, line])),
-    [trends.data],
-  )
-
   // What Docker did to the stack's containers: polled, because the polled
   // copy is the one the server laid against the audit log, and followed.
   const feed = usePoll<DockerEventFeed>(
@@ -332,12 +314,11 @@ function StackBody({
             containers: socketDown ? [] : (containers ?? []),
             stats,
             rates,
-            trends: trendByName,
             events,
             now: readAt,
           })
         : [],
-    [data, containers, socketDown, stats, rates, trendByName, events, readAt],
+    [data, containers, socketDown, stats, rates, events, readAt],
   )
   // Named by the row each happened to, so a replica's crash opens that replica.
   const changes = useMemo(() => rowChanges(serviceChanges(events), readings), [events, readings])
@@ -495,13 +476,11 @@ function StackBody({
       scrollIntoViewRespectingMotion(services.current, { block: "start" }),
     )
 
-  const refreshTrends = trends.refresh
   useEffect(() => {
     onControls({
       refresh: () => {
         reload()
         refreshFeed()
-        refreshTrends()
       },
       escape: () => {
         if (!state) return false

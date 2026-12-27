@@ -223,8 +223,8 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
         key={warning.key}
         tone={warning.tone}
         title={
-          <span className="flex items-center gap-1.5">
-            <span>{warning.title}</span>
+          <>
+            {warning.title}{" "}
             {warning.help && (
               <Explain
                 label={
@@ -236,7 +236,7 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
                 {warning.help}
               </Explain>
             )}
-          </span>
+          </>
         }
       >
         <p>{warning.body}</p>

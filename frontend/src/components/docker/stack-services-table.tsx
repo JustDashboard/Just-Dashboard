@@ -7,7 +7,6 @@ import { surfacePress } from "@/lib/choice-press"
 import { bytes, percent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
-import { Sparkline } from "@/components/sparkline"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -164,8 +163,8 @@ export function ServicesPanel({
 /**
  * A stack's services, one row each: the service as the product its image is,
  * the name the button that opens its container, its state and how long it
- * has been in it or how it went down, its processor's last hour beside this
- * second's share, its memory against its limit, its published ports and its
+ * has been in it or how it went down, its current processor use,
+ * its memory against its limit, its published ports and its
  * verbs. A row is one height in every state: the state's second line holds
  * its place with a space when there is nothing to say.
  *
@@ -202,7 +201,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
         <TableRow>
           <TableHead className="pl-5">Service</TableHead>
           <TableHead className="w-46 @4xl/reading:w-52 @5xl/reading:w-56">State</TableHead>
-          <TableHead className="w-28 text-right @4xl/reading:w-32">CPU</TableHead>
+          <TableHead className="w-24 text-right">CPU</TableHead>
           <TableHead className="w-42 text-right @4xl/reading:w-52">Memory</TableHead>
           <TableHead className="hidden w-40 pl-6 @5xl/reading:table-cell">Ports</TableHead>
           <TableHead className="w-32 pr-5 pointer-coarse:w-38">
@@ -462,10 +461,7 @@ function Unread() {
   return <p className="text-right font-mono text-faint">—</p>
 }
 
-/**
- * A share of one core, the unit Docker counts in, beside the hour it came
- * out of. Against a quota where the service has one, and amber near it.
- */
+/** Docker counts one core as 100%. Only a configured quota can put the figure in warning. */
 function CpuCell({ reading }: { reading: ServiceReading }) {
   const { stat } = reading
   if (!stat || stat.cpuReady === false) return <Unread />
@@ -473,26 +469,14 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
   const near = limit > 0 && stat.cpuPercent / limit >= NEAR_LIMIT
   return (
     <div
-      className="flex items-center justify-end gap-2"
+      className={cn("numeric text-right font-mono", near && "text-warning")}
       title={
         limit > 0
           ? `${percent(stat.cpuPercent)} of one core, limited to ${limit} core${limit === 1 ? "" : "s"}`
           : `${percent(stat.cpuPercent)} of one core`
       }
     >
-      {reading.trend && reading.trend.length > 1 && (
-        <Sparkline
-          values={reading.trend}
-          width={44}
-          height={16}
-          color={HUE.cpu}
-          label={`${reading.key}'s processor over the last hour`}
-          className="min-w-0 animate-rise"
-        />
-      )}
-      <span className={cn("numeric w-12 text-right font-mono", near && "text-warning")}>
-        {percent(stat.cpuPercent)}
-      </span>
+      {percent(stat.cpuPercent)}
     </div>
   )
 }

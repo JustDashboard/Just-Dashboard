@@ -9,7 +9,6 @@ import { targetLabel, type ScanTarget } from "@/lib/scan-target"
 import type { TLSScan } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { Sparkline } from "@/components/sparkline"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, Notice } from "@/components/state"
@@ -111,10 +110,6 @@ export function ScanHistoryPanel({
 }) {
   const { confirm, dialog } = useConfirm()
   const summaries = history.summaries ?? []
-  // Oldest first, as a line reads left to right.
-  const oldestFirst = summaries.toReversed()
-  const days = oldestFirst.flatMap((scan) => (scan.daysLeft === undefined ? [] : [scan.daysLeft]))
-  const grades = oldestFirst.map((scan) => gradeRank(scan.grade))
   const label = targetLabel(target)
 
   const forget = () =>
@@ -181,12 +176,6 @@ export function ScanHistoryPanel({
           </EmptyNote>
         ) : (
           <>
-            {summaries.length > 1 && (
-              <div className="grid grid-cols-2 gap-4">
-                <Trend label="Grade" values={grades} max={GRADES.length - 1} />
-                <Trend label="Days left" values={days} />
-              </div>
-            )}
             <Changes stored={history.shown} />
             <RowList aria-label="Stored scans">
               {summaries.map((scan) => {
@@ -220,15 +209,6 @@ export function ScanHistoryPanel({
       </PanelBody>
       {dialog}
     </Panel>
-  )
-}
-
-function Trend({ label, values, max }: { label: string; values: number[]; max?: number }) {
-  return (
-    <div className="min-w-0">
-      <p className="eyebrow text-muted-foreground">{label}</p>
-      <Sparkline values={values} max={max} width={160} height={28} label={`${label} over time`} />
-    </div>
   )
 }
 
@@ -296,11 +276,4 @@ function WatchButton({ target }: { target: ScanTarget }) {
       {watched === key ? "Watched" : "Watch"}
     </Button>
   )
-}
-
-// Worst to best, so a higher point on the line is a better grade.
-const GRADES = ["F", "E", "D", "C", "B", "A-", "A", "A+"]
-
-function gradeRank(grade: string) {
-  return Math.max(0, GRADES.indexOf(grade))
 }

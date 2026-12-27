@@ -194,13 +194,12 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
 
 - **Three inks, none faded.** `--faint` keeps 4.5:1 on every ground, and text is never dimmed with
   opacity (1.4.3). A disabled control is the exception the standard allows.
-- **Controls share Just Hub's hairline edge and dark control face** (T3's solid `--control-edge`
-  was retired in 0.10.3 at the operator's request): inputs, selects and outline buttons use
-  `--border` on `--control` (stepping to `--border-strong` on hover), checkboxes and unchecked
-  switches use `--border-strong`, and a glyph that carries meaning keeps 3:1.
-  The default hairlines fall below 3:1. With `prefers-contrast: more`, controls use
-  `--faint` and `--muted-foreground` for those borders to keep at least 3:1 on the field
-  and its surroundings. Checked and invalid states retain their own colours.
+- **A field is visible on every surface.** `--field-edge` has at least 3:1 contrast with
+  `--field` and with the page, flow, card and popover around it. Hover strengthens the edge.
+  Select triggers and outline buttons use `--border` on `--control` and `--border-strong` on
+  hover. Checkboxes and unchecked switches use `--border-strong`. These default hairlines
+  fall below 3:1. With `prefers-contrast: more`, controls use stronger borders. Checked and
+  invalid states retain their own colours. A glyph that carries meaning keeps 3:1.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
 - **Small text** (T1). `text-hint` is 12px and `text-micro` is 11px on every pointer.
