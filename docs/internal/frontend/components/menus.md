@@ -180,6 +180,12 @@ that default. The Packages browser spec checks Escape and the view picker. The d
 row spec holds the menu open until the redirect editor has focus, then finishes its exit
 and checks that the destination field still has focus.
 
+Dropdowns and popovers key their content by the opening count from `useOverlayOpening`.
+Reopening during the exit animation replaces the old focus scope and outside-press handler.
+Otherwise the closing menu can dismiss the new one on the very press that opened it. The
+Files spec pauses the exit after **Show hidden files**, reopens the folder menu and checks
+that **New folder here** still puts focus in the name field.
+
 `PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
 measures the room on the chosen side of the trigger. The surface fits that width and height
 and scrolls inside when needed. Callers set the width they want and leave the limits there.

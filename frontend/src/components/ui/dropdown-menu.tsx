@@ -14,10 +14,10 @@ import {
   menuShortcutClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
-import { keepMovedFocus } from "@/components/ui/popover"
+import { keepMovedFocus, useOverlayOpening } from "@/components/ui/popover"
 import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
-const ToggleOnTap = React.createContext<(() => void) | null>(null)
+const MenuContext = React.createContext<{ toggle: () => void; opens: number } | null>(null)
 
 function DropdownMenu({
   open,
@@ -27,19 +27,20 @@ function DropdownMenu({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   const [localOpen, setLocalOpen] = React.useState(defaultOpen)
   const shown = open ?? localOpen
+  const { opens } = useOverlayOpening(shown)
   function change(next: boolean) {
     if (open === undefined) setLocalOpen(next)
     onOpenChange?.(next)
   }
   return (
-    <ToggleOnTap.Provider value={() => change(!shown)}>
+    <MenuContext.Provider value={{ toggle: () => change(!shown), opens }}>
       <DropdownMenuPrimitive.Root
         data-slot="dropdown-menu"
         open={shown}
         onOpenChange={change}
         {...props}
       />
-    </ToggleOnTap.Provider>
+    </MenuContext.Provider>
   )
 }
 
@@ -64,7 +65,7 @@ function DropdownMenuTrigger({
   // A menu in a short viewport can cover its trigger. Opening on touch-down
   // lets the release pick the item under the finger. Wait for a completed
   // tap instead. A scroll cancels it and mouse/keyboard keep Radix's handling.
-  const toggle = React.useContext(ToggleOnTap)
+  const menu = React.useContext(MenuContext)
   const tap = React.useRef(false)
   return (
     <DropdownMenuPrimitive.Trigger
@@ -90,7 +91,7 @@ function DropdownMenuTrigger({
         const tapped = tap.current
         tap.current = false
         onClick?.(event)
-        if (tapped && !event.defaultPrevented && !props.disabled) toggle?.()
+        if (tapped && !event.defaultPrevented && !props.disabled) menu?.toggle()
       }}
     />
   )
@@ -104,9 +105,13 @@ function DropdownMenuContent({
   onCloseAutoFocus = keepMovedFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const menu = React.useContext(MenuContext)
   return (
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.Content
+        // Otherwise the fading menu treats the press that reopened it as an
+        // outside press and immediately dismisses its replacement.
+        key={menu?.opens}
         data-slot="dropdown-menu-content"
         // Radix names the menu after its trigger, including any hidden label for
         // another width. An explicit menu name should take precedence.

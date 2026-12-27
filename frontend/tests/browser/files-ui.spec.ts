@@ -576,12 +576,26 @@ test.describe("native Files interactions", () => {
     await tree.getByRole("button", { name: "photos", exact: true }).click()
     await expect(tree.getByText("beach.png", { exact: true })).toBeVisible()
     await expect(tree.getByText(".album", { exact: true })).toHaveCount(0)
-    await tree.getByRole("button", { name: "More for this folder" }).click()
-    await page.getByRole("menuitemcheckbox", { name: "Show hidden files" }).click()
+    // The listing can refresh before the menu finishes closing. Hold its exit
+    // so the next press always exercises that overlap, even on a slow worker.
+    const pause = await page.addStyleTag({
+      content:
+        '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-play-state: paused }',
+    })
+    const more = tree.getByRole("button", { name: "More for this folder" })
+    const hidden = page.getByRole("menuitemcheckbox", { name: "Show hidden files" })
+    await more.click()
+    await hidden.click()
     await expect(tree.getByText(".profile", { exact: true })).toBeVisible()
     await expect(tree.getByText(".album", { exact: true })).toBeVisible()
-    await tree.getByRole("button", { name: "More for this folder" }).click()
-    await expect(page.getByRole("menuitemcheckbox", { name: "Show hidden files" })).toBeChecked()
+    await expect(page.locator("[data-slot=dropdown-menu-content]")).toHaveAttribute(
+      "data-state",
+      "closed",
+    )
+    await more.click()
+    await expect(more).toHaveAttribute("aria-expanded", "true")
+    await expect(hidden).toBeChecked()
+    await pause.evaluate((style) => style.parentNode?.removeChild(style))
     await page.getByRole("menuitem", { name: "New folder here" }).click()
     const name = tree.getByPlaceholder("folder name")
     await expect(name).toBeFocused()
