@@ -208,14 +208,14 @@ export function DatabaseQueries({
       : undefined
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="@container/queries flex min-h-0 flex-1 flex-col">
       {heading && (
         // The one sentence the reader came for, beside the name and wrapping
         // rather than cut.
         <div className="flex shrink-0 items-start gap-x-2 border-b border-hairline px-2.5 py-2.5">
           <EngineGlyph engine={engine} className="mt-px" />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="shrink-0 text-body font-medium">
+            <span className="min-w-0 text-body font-medium wrap-anywhere">
               {sqlite ? "Statements run from here" : noun.title}
             </span>
             {heading.why && (
@@ -226,12 +226,13 @@ export function DatabaseQueries({
           </div>
         </div>
       )}
-      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline">
+      {/* Keep both orders visible when three time filters would take the whole row. */}
+      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline @max-sm/queries:flex-col @max-sm/queries:gap-y-2 @max-sm/queries:py-2 @max-sm/queries:pointer-coarse:gap-y-4">
         <ChipStrip
           aria-label="Which statements"
           bleed={false}
           oneLine
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem]"
+          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem] @max-sm/queries:flex-none"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest
@@ -246,10 +247,11 @@ export function DatabaseQueries({
           )}
         </ChipStrip>
         {!sqlite && shown !== "top" && (
-          <div
-            role="group"
+          <ChipStrip
             aria-label="Window"
-            className="flex shrink-0 items-center gap-0.5 border-l border-hairline px-1"
+            bleed={false}
+            oneLine
+            className="shrink-0 border-l border-hairline px-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:px-2 @max-sm/queries:[--strip-edge:0.5rem]"
           >
             {QUERY_RANGES.map((r) => (
               <FilterChip
@@ -261,7 +263,7 @@ export function DatabaseQueries({
                 {r.label}
               </FilterChip>
             ))}
-          </div>
+          </ChipStrip>
         )}
       </div>
 

@@ -126,7 +126,9 @@ Statements, and Home's busiest statements) is one dialog of three asked-for step
 added to what the server loads at start, the restart, the extension — and a PostgreSQL server made
 on `/databases/new` counts its statements from its first start, with slow-statement plans
 (auto_explain) as an option. An empty Queries view names the selected window and keeps the
-time filters and log availability visible. Logs' Queries view (`ops/queries-view.tsx`) says when
+time filters and log availability visible. When the pane has less than 24rem, the time
+window moves below the statement order. Both use `ChipStrip` so a longer option can scroll
+without hiding the other group. Logs' Queries view (`ops/queries-view.tsx`) says when
 the server records no slow statements — Postgres's `log_min_duration_statement` off, MySQL's slow log off or
 kept only in a file — with the statement that changes it to copy, and for an administrator a *Turn
 on* that sets the same parameters through `PUT /databases/{id}/settings` (Postgres's reload

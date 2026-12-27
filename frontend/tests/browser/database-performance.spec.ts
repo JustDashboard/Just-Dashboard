@@ -3048,6 +3048,33 @@ const ENTRY = {
   db: "shop",
 }
 
+test.describe("statement logs on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("enlarged statement filters keep both order and time range reachable", async ({ page }) => {
+    await mockOps(page, {
+      queryLog: { supported: true, source: "log", entries: [ENTRY], truncated: false },
+    })
+    await visit(page, "/databases/1/logs")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const order = page.getByRole("group", { name: "Which statements" })
+    const range = page.getByRole("group", { name: "Window", exact: true })
+    const latest = order.getByRole("button", { name: "Latest" })
+    const slowest = order.getByRole("button", { name: "Slowest" })
+    for (const group of [order, range]) {
+      await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBoxes(group === order ? latest.or(slowest) : group.getByRole("button"))
+    }
+    await slowest.tap()
+    await expect(slowest).toHaveAttribute("aria-pressed", "true")
+    const hour = range.getByRole("button", { name: "1h", exact: true })
+    await hour.tap()
+    await expect(hour).toHaveAttribute("aria-pressed", "true")
+    await latest.tap()
+    await expect(latest).toHaveAttribute("aria-pressed", "true")
+  })
+})
+
 test("the queries are named in the engine's words, from the registry and from where they were read", async ({
   page,
 }) => {
