@@ -856,7 +856,16 @@ test("the list draws each drawing, names what it links to, and the old address l
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
   const card = page.getByRole("list", { name: "Drawings" }).locator(":scope > li")
-  await expect(card.locator("svg text", { hasText: "api" })).toHaveCount(1)
+  const title = card.locator("svg text", { hasText: "api" })
+  await expect(title).toHaveCount(1)
+  // An unversioned font URL serves the app shell with a successful status.
+  // Ask the browser to decode the face used by the drawing itself.
+  const faces = await title.evaluate(async (word) => {
+    const [drawing] = getComputedStyle(word).fontFamily.split(",")
+    const loaded = await document.fonts.load(`16px ${drawing}`, word.textContent ?? "")
+    return loaded.map((face) => face.family.replaceAll('"', ""))
+  })
+  expect(faces).toContain("Excalidraw Virgil")
   await expect(card).toContainText("edited")
   await expect(card).toContainText("Links this server, Storefront and Orders")
 

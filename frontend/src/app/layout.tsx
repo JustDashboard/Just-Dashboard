@@ -5,6 +5,7 @@ import { AuthProvider } from "@/hooks/use-auth"
 import { API_BASE } from "@/lib/api"
 import { sessionProbeScript } from "@/lib/session-probe"
 import { themeBootstrapScript } from "@/lib/themes"
+import { EXCALIDRAW_ASSETS } from "@/lib/vendored"
 import { sourceSans3 } from "./font"
 import { sourceSans3 as sourceSans3Italic } from "./font-italic"
 import "./globals.css"
@@ -47,6 +48,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       suppressHydrationWarning
     >
       <head>
+        {/* Thumbnails use the editor's versioned file without loading the
+            editor. Give it a separate name from the face it registers. */}
+        <style nonce={nonce}>
+          {`@font-face{font-family:"Excalidraw Virgil";src:url("${EXCALIDRAW_ASSETS}fonts/Virgil/Virgil-Regular.woff2") format("woff2");font-display:swap}`}
+        </style>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootstrapScript() }} />
         {/* Every page below is a splash until the session is known, so the
             question is asked from here, while the JavaScript that will read
