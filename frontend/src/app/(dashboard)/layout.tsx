@@ -17,7 +17,7 @@ import { CommandPaletteProvider, useCommandPalette } from "@/components/shell/co
 import { MagnifyingGlass } from "@/components/icons"
 import { Sweep } from "@/components/loading"
 import { NavScopeProvider } from "@/components/shell/nav-scope"
-import { SavedFolderColours } from "@/components/files/folder-colour"
+import { SavedFolderColours } from "@/components/files/file-places"
 import { WorkspaceCommandsProvider } from "@/components/workspace/commands"
 import { NetworkChangeConfirmation } from "@/components/network/change-confirmation"
 import { HeldSessionsHost, HeldSessionsProvider } from "@/components/remote-desktop/held-sessions"
@@ -165,6 +165,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                       {/* A phone has no ⌘K and the rail's search field is inside
                         a closed sheet, so search had no way in at all here. */}
                       <div className="ml-auto flex items-center">
+                        <div data-slot="session-actions" className="flex items-center" />
                         <MobileSearch />
                       </div>
                     </div>
