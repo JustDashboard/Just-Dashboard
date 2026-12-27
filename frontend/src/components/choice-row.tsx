@@ -181,7 +181,7 @@ export function ChoiceRow({
           // words its name did not, so a voice user who says what they see
           // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
           // The title stays readable unless the verb says every word of it.
-          <span className="relative block max-w-full min-w-0">
+          <span className="relative block max-w-full min-w-0 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:items-center @max-3xs/choice:pointer-coarse:min-h-[44px]">
             <span aria-hidden={nameSays(verb, title) || undefined} className={nameClass}>
               {title}
             </span>

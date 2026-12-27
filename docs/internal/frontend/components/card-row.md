@@ -38,6 +38,8 @@ title link and the separate menu remain usable at enlarged text sizes.
   "Requests" does not. Axe cannot read a name against words it is laid over, so
   `axe-gate.spec.ts` checks the first run of words under every press laid over its words itself. A word that says more about the thing (its kind as a `Tag`, its port) may
   stay out of the verb.
+  Below 16rem, a title under the actions gets at least 44px of its own on touch screens.
+  This keeps a tap near the name from activating the command above it.
 - `description`: one line under the title; `columns` sets them side by side for a list read down its
   columns.
 - `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by

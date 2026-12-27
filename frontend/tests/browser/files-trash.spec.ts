@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -594,7 +595,10 @@ test.describe("Trash on a phone", () => {
     for (const name of ["notes.md", "Restore notes.md", "Details for notes.md"]) {
       await expect(list.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 })
     }
-    await list.getByRole("button", { name: "notes.md", exact: true }).tap()
+    // The top edge of the name used to be closer to Restore than to the title.
+    const file = list.getByRole("button", { name: "notes.md", exact: true })
+    await expectPressBoxes(file)
+    await file.tap({ position: { x: 120, y: 1 } })
     await expect(page).toHaveURL(/item=ff/)
   })
 
