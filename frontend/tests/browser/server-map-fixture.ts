@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import { expect, type Locator, type Page, type Route } from "@playwright/test"
 import { host, snapshot, user } from "./host-fixture"
 
@@ -736,7 +737,7 @@ export async function mockServerMap(
       }
       return json(route, { layout: saved.layout, updatedAt: saved.layout ? at : undefined })
     }
-    if (path === "/dashboard/update") return json(route, { current: "0.8.2", latest: "0.8.2" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.8.2"))
     return json(route, [])
   })
   return { saved }

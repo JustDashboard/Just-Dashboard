@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import { mockHost } from "./host-fixture"
 import { PG_LINES } from "./logs-lens-fixture"
@@ -939,7 +940,7 @@ export async function mockContainerPage(
         compose: `services:\n  ${spec.name}:\n    image: ${spec.image}\n    restart: always\n`,
       })
     }
-    if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.7.1"))
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "28.4.0" })
     if (path === "/docker/health") return json(route, diagnosis)
     if (path === "/docker/containers/") return json(route, inventory)

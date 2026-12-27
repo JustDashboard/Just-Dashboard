@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import type { Job, JobLine } from "@/lib/types"
 
@@ -869,7 +870,7 @@ export async function mockStackDetail(
       return route.fulfill({ status: 202, json: mocks.job })
     }
     if (path === "/auth/session") return json(route, user)
-    if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.7.1"))
     if (path === "/system/host") return json(route, HOST)
     if (path === "/system/metrics") return json(route, SNAPSHOT)
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "29.8.0" })

@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import { expect } from "@playwright/test"
 import type { Page, Route } from "@playwright/test"
 import type {
@@ -2623,7 +2624,7 @@ export async function mockProject(
     let body: unknown
 
     if (path === "/auth/session") body = user
-    else if (path === "/dashboard/update") body = { current: "0.6.7", latest: "0.6.7" }
+    else if (path === "/dashboard/update") body = currentDashboard("0.6.7")
     else if (path === "/deploy/" && url.searchParams.get("view") === "fleet") {
       body = {
         deployments: [
@@ -3375,7 +3376,7 @@ export async function mockDraftJourney(
     const path = url.pathname.replace(/^\/api\/v1/, "")
     const method = request.method()
     if (path === "/auth/session") return json(route, user)
-    if (path === "/dashboard/update") return json(route, { current: "0.6.7", latest: "0.6.7" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.6.7"))
     // The import picker asks both GitHub identities who they can reach. Left
     // unmocked these fell through to the 503 below, so every run of this
     // fixture drew "Not mocked" across the top of the repository list — the

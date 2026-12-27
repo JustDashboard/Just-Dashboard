@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { PG_LINES } from "./logs-lens-fixture"
@@ -466,7 +467,7 @@ async function mockDocker(page: Page) {
       case "/auth/session":
         return json(route, user)
       case "/dashboard/update":
-        return json(route, { current: "0.6.7", latest: "0.6.7" })
+        return json(route, currentDashboard("0.6.7"))
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.8.0" })
       case "/docker/containers/":

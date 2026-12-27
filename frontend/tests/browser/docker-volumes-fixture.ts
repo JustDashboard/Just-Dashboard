@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import { showcaseFleet } from "./deploy-fixture"
 
@@ -674,7 +675,7 @@ export async function mockVolumes(
       case "/auth/session":
         return json(route, session)
       case "/dashboard/update":
-        return json(route, { current: "0.7.1", latest: "0.7.1" })
+        return json(route, currentDashboard("0.7.1"))
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.8.0" })
       case "/docker/containers/":
