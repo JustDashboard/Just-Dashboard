@@ -941,13 +941,13 @@ test.describe("Overview shortcuts on touch", () => {
     await expect(io).toBeChecked()
   })
 
-  test("names fit in pairs and larger text keeps the shortcut details", async ({ page }) => {
-    await page.goto("/")
-    const cards = page.locator("[data-slot=shortcut]")
-    await expect(cards).toHaveCount(4)
-    await expect(cards.nth(1)).toContainText("3 open · operator")
-    await page.evaluate(() => document.fonts.ready)
-    for (const scale of [100, 150, 200]) {
+  for (const scale of [100, 150, 200]) {
+    test(`the host and all four shortcuts fit at ${scale}% text`, async ({ page }) => {
+      await page.goto("/")
+      const cards = page.locator("[data-slot=shortcut]")
+      await expect(cards).toHaveCount(4)
+      await expect(cards.nth(1)).toContainText("3 open · operator")
+      await page.evaluate(() => document.fonts.ready)
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
@@ -975,8 +975,8 @@ test.describe("Overview shortcuts on touch", () => {
         await expectTextFits(card.getByText(name, { exact: true }))
         if (scale > 100) await expectTextFits(card.getByText(detail, { exact: true }))
       }
-    }
-  })
+    })
+  }
 })
 
 test("a new terminal opens in the account's home, and is a link the whole way across", async ({

@@ -23,12 +23,18 @@ administrator's: the shared `PromptDialog` opened on the name the machine has, t
 refusal kept in the dialog with the host's words, and the machine's line and every page's title
 following once the host has taken the name) and *Restart the dashboard*,
 which goes to Configuration where the restart is confirmed and followed: there is no route that
-restarts the machine); Shortcuts — the four things a visit starts, as lit cards
-two by two and four across once the content is 42rem wide, each counting what it adds to and ending
-in a glyph for whether it makes something or goes somewhere: New project, New terminal (in the
-account's home), New drawing (made in place and opened) and Browse files, every one gated on its
-section being in the sidebar and on the capability its destination needs, and those with a
-destination real links; a Resources section headed by an All metrics link, holding five live
+restarts the machine).
+
+The Shortcuts section offers New project, New terminal (in the account's home), New drawing
+and Browse files.
+Each needs its section in the sidebar and the account's permission. Destinations are links.
+New drawing creates the drawing before opening it. Only creation shortcuts show a plus when
+space allows. Cards fit two across on a phone and four across at 42rem. At narrow widths with
+enlarged text they stack, with each detail spanning the card below the icon and name.
+`tests/browser/overview-ui.spec.ts` checks the host actions and shortcuts at 320px with
+100%, 150% and 200% text.
+
+The Resources section has an All metrics link and five live
 readings as `ReadingLine`s, each a link to Metrics (CPU with a bar per core, memory, load, network
 and disk I/O: a glyph on the measurement's hue, which takes amber or red past its line, the reading
 as words, the detail underneath and each figure gliding to the next two-second frame). Memory
@@ -1110,7 +1116,8 @@ above it are drawn as usual
 `lib/unit-runs.ts` (`units.ts`, `pm2-shared.ts`, `pm2-facts.ts`, `process-facts.ts`,
 `service-facts.ts` and these unit-tested); checked by `tests/browser/processes-ui.spec.ts`,
 `tests/browser/pm2-application.spec.ts` and
-`tests/browser/services-ui.spec.ts`
+`tests/browser/services-ui.spec.ts`. The PM2 spec checks horizontal overflow and icon button
+names separately for each view at 390px and 1280px.
 
 ## `/system-users`
 

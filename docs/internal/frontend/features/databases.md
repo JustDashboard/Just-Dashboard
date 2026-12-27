@@ -399,7 +399,9 @@ the distribution bar is a label for that button. Even when a type occupies one p
 bar, its name remains a full touch target and there is one tab stop for the pair. The same
 filter can be built from missing fields and sample values. Where a button shows a percentage,
 its accessible name includes it so a spoken command can use the visible label
-(`database-mongo.spec.ts`).
+(`database-mongo.spec.ts`). The same spec checks that a read-only pipeline preserves its
+stages when saved as a view. A separate case checks that a pipeline with `$out` disables
+view creation.
 
 In the MongoDB command reference and the Redis Pub/Sub channel list a touch row has the full
 44px for its own press. It fills the command prompt or the channel field. Running the command

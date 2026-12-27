@@ -1949,8 +1949,10 @@ test.describe("aggregations", () => {
       viewOn: "orders",
       pipeline: '[\n  { $match: { status: "paid" } },\n  { $limit: 5 }\n]',
     })
+  })
 
-    // A view is nothing to write into: a pipeline that writes is not offered as one.
+  test("a pipeline that writes cannot become a view", async ({ page }) => {
+    await mockMongo(page)
     await page.goto(`${QUERY}?db=${DB}&collection=orders`)
     await build(page, '[ { $out: "copy" } ]')
     await page.getByRole("button", { name: "Export" }).click()

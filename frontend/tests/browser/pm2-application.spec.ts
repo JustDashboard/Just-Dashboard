@@ -563,17 +563,17 @@ for (const width of [1280, 390]) {
       expect(Math.round(loaded.x)).toBe(Math.round(loading.x))
     })
 
-    test("nothing is cut off or scrolls sideways", async ({ page }) => {
-      await mockPM2(page)
-      for (const path of [
-        "/processes/pm2",
-        "/processes/pm2/api",
-        "/processes/pm2/api?tab=instances",
-        "/processes/pm2/api?tab=logs",
-        "/processes/pm2/api?tab=environment",
-        "/processes/pm2/api?tab=control",
-        "/processes/pm2/worker",
-      ]) {
+    for (const path of [
+      "/processes/pm2",
+      "/processes/pm2/api",
+      "/processes/pm2/api?tab=instances",
+      "/processes/pm2/api?tab=logs",
+      "/processes/pm2/api?tab=environment",
+      "/processes/pm2/api?tab=control",
+      "/processes/pm2/worker",
+    ]) {
+      test(`${path} fits the viewport and labels its icon buttons`, async ({ page }) => {
+        await mockPM2(page)
         await page.goto(path)
         await page.waitForLoadState("networkidle")
         const overflow = await page.evaluate(
@@ -592,8 +592,8 @@ for (const width of [1280, 390]) {
           return bad
         })
         expect(unnamed, `unlabelled icon-only controls on ${path}`).toEqual([])
-      }
-    })
+      })
+    }
   })
 }
 

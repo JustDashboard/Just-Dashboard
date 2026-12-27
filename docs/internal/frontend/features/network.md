@@ -598,7 +598,9 @@ The changed-file gate also runs the design-system checks. `tests/browser/network
 `network-fixture.ts`) checks every Network page's structure — no unnamed control, no pill, no frame
 that is not a table, no sideways scroll on a phone — the redirects, the overview's topology and
 findings, a device page's guards, the create forms' bodies, the routing decision and a peer's QR
-code; `JD_NETWORK_SHOTS` writes review screenshots at 390 and 1440. `network-device-page.spec.ts`
+code. New device, New namespace, Add route, Add rule and Add a device each have a separate
+check for accessible control names and closing with Escape. `JD_NETWORK_SHOTS` writes review screenshots at 390 and 1440.
+`network-device-page.spec.ts`
 covers the Interfaces list and device details at 390, 1280 and 1440px. It checks that cards and
 rows keep a consistent height and the opening line stays in place while loading. It also checks the
 old `?device=` links, each verb's request, the return to the filtered list and read-only access.
