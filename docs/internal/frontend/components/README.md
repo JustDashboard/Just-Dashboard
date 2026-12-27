@@ -269,7 +269,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `CanvasViewControls` | [Workbench](workbench.md) | `components/canvas-zoom.tsx` | The inspector and full-screen controls shared by both maps and the database diagram. | keep |
 | `MoveBar` | [Workbench](workbench.md) | `components/move-bar.tsx` | Four buttons that move what is chosen on a canvas a step a press, for a pointer that cannot drag (WCAG 2.5.7); with `verb="Size"` they size it (`data-verb`), and `can` holds a way that would change nothing. | keep |
 | `ZoomBar`, `FLOAT` | [Workbench](workbench.md) | `components/database/diagram/chrome.tsx` | The ER diagram's own zoom bar and its ground; `CanvasZoom` and `FLOAT` from `canvas-zoom.tsx` draw them. | retired (0.9.0) |
-| `EditorLoading` | [Workbench](workbench.md) | `components/monaco-runtime.tsx` | One loading status for the editor and the version comparison. | keep |
+| `loadEditorModule`, `loadMonaco`, `EditorLoading` | [Workbench](workbench.md) | `components/monaco-runtime.tsx` | Load the local editor module and runtime on demand. Share one loading status for editing and comparisons. | keep |
 | `CodeEditor`, `EditorCommands` (type) | [Workbench](workbench.md) | `components/code-editor.tsx` | Monaco, wired to the dashboard's palette and keys. | keep |
 | `PaneBar`, `PaneBack`, `paneShown`, `PaneBreak` (type), `PaneStop` (type) | [Workbench](workbench.md) | `components/phone-panes.tsx` | One pane at a time on a phone: the bar at the foot (a bar in the bottom stack), the way back, and which pane shows. | keep |
 | `ResizeHandle` | [Workbench](workbench.md) | `components/resize-handle.tsx` | The grab strip between a side column and the work, by pointer or by keys. | keep |

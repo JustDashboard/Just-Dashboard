@@ -153,6 +153,10 @@ one schema-aware completion provider per language. Both the editor and the read-
 use `EditorLoading` while the browser loads the React component and then Monaco. The same spinner
 and **Loading editor** status stay in place until the text is ready.
 
+Use `loadEditorModule` to import the React controls with the dashboard's versioned local
+assets configured. For the editor API alone, `loadMonaco` shares a single initialization
+across SQL completions and Markdown code blocks.
+
 ## Canvases
 
 Both maps and the database diagram put `CanvasViewControls` at the top right. The inspector
