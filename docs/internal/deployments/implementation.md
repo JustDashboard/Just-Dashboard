@@ -2989,16 +2989,19 @@ them otherwise. Legacy `?tab=` links
 redirect to these routes. Operation failures are titled by the operation and re-read the project at
 once so the header and the Danger zone never disagree about a stopped service.
 
-The Overview is, in order: the run in flight, as the runs list's own row with its stage and a light
-round its edge (and confetti, once, if the reader watched it go live); the production block — the
-site preview, the website laid out at desktop width (or a phone's, from a switch in its strip) and
-shrunk into one tile that is a link to it, beside the way a request reaches the project (source
-with automatic deployments, the live release with who deployed it, the runtime's containers and
-health, domains with their certificates), each drawn as its product, over four readings (requests
-a minute, the failing share, processor and memory, each carrying its last hour and each a way to
-the page that has the rest); first sign-in, for a template that declares one; the delivery
-figures; the recent deployments; then release history, whose columns share the split of the lists
-above and whose single failure cause is a count instead of a full-width bar. The Overview keeps the
+The Overview opens with the run in flight. It uses the runs list's row with its stage and a light
+round its edge (and confetti, once, if the reader watched it go live). On a phone with enlarged
+text, a card narrower than 16rem lets the commit subject take up to three lines and lets the
+revision, author and stage wrap. The whole row remains a single link.
+
+Next, the production block pairs a linked site preview with the project's source and automatic
+deployments, the release and who deployed it, container health, domains and certificates.
+The preview switches between desktop and phone widths. Below it, the four readings show requests
+per minute, the share that failed, processor use and memory over the last hour. Each links to its
+full report. Templates that declare a first sign-in show it here.
+
+Delivery figures and recent deployments precede release history. Its columns align with the
+lists above it. A single failure cause appears as a count. The Overview keeps the
 delivery figures compact. Below the run history on Deployments, **Delivery** uses the same sentence
 over one line of facts and retains the release-time trend. From `2xl`, recent
 deployments sit beside the preview environments. For a project deploying a github.com repository, that

@@ -12,6 +12,10 @@ project subpages
 On a phone the project header shows the live release number when it fits beside the source
 and runtime. The time and promotion details stay on Overview and in the deployment history.
 The address keeps its full touch target even when the domain is shortened.
+When enlarged text leaves a phone card less than 16rem wide, the **In progress** list keeps
+the timer below Cancel. The project, environment and stage have the full width beneath them.
+The project's **Overview** uses the same layout for its active run, allowing more lines for
+the source, author and progress.
 
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
 On phones, *Use URL* jumps to the clone form and *Change template* returns to

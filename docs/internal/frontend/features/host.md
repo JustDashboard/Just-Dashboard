@@ -309,7 +309,9 @@ five of them, each with its state, how long it has been up and its memory over i
 head saying what they hold together against the machine; beside them what happened to the containers
 lately (`overview-activity.tsx`), one row a container, newest first, opening the container where it
 is still there; then the compose projects as one-line cards beside the disk (with the volumes
-nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
+nothing mounts) or the cleanup. With enlarged text on a phone the engine version can sit
+under Docker and a container's memory beside its mark, leaving the whole card width for its
+name and state. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
 `⋯` on the identity line. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
@@ -1378,7 +1380,8 @@ tester run on the page and draw no working bar.
   frame; `overview.ts` (unit-tested) holds their order (what is failing, then what is starting, then
   the running by memory, kept across frames until one clearly passes the one above, through
   `settleOrder`), what they hold together, and the line under each card's state word, which does not
-  say twice what the word says. A container is *failing* as `containers.ts` reads it for the
+  say twice what the word says. Below 16rem of card width, names and status can wrap and the
+  processor reading stays on the container page. A container is *failing* as `containers.ts` reads it for the
   Containers page, with the event log telling a kill for memory from a stop, so the overview's verdict,
   its cards and the table the verdict opens count the same containers. `overview.ts` also holds
   Activity's words: Docker's events one line per container, a stop's kill, die and stop as one stop

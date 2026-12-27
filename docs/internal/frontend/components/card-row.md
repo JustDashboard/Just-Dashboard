@@ -53,6 +53,7 @@ and menu the first line of the card. Put status, owner and last activity below a
 Place any inline role or sign-in control in a separate row inside the same card. With
 `wrapTitle="stack"`, a card narrower than 16rem gives the name and description all the space
 below the mark and actions. The name can then wrap onto as many lines as it needs.
+A trailing reading sits below the action on the right, as on a deployment's clock below Cancel.
 
 | Prop | Does |
 | --- | --- |

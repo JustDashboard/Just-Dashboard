@@ -410,9 +410,10 @@ function PageViewControls<T extends string>({
         compact
           ? "h-11 min-w-0 items-center"
           : "sticky top-0 z-raised max-h-[min(100%,calc(100svh-10rem))] w-44 flex-col self-start xl:in-[[data-detail-scroll]]:max-h-[100cqh]",
-        // A companion picker can share this line until text scaling leaves
-        // too little room for both labels.
-        compact && !workbench && trailing && "@container/view-controls h-auto min-h-11 flex-wrap",
+        // At large text sizes give the name the prefix's space, even when
+        // this is the only picker. A companion picker can take another row.
+        compact && !workbench && "@container/view-controls",
+        compact && !workbench && trailing && "h-auto min-h-11 flex-wrap",
         workbench && "h-10",
         workbench && className,
       )}

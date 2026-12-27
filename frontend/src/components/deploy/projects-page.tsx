@@ -399,7 +399,8 @@ function Fleet() {
  * started the run follows its name; narrower, the stage's word says where it
  * is, and who started it is on the run's page. A phone has no room for the
  * stage beside the name and keeps one slim line under it — the path and the
- * stage, nothing else.
+ * stage. With enlarged text the clock sits below Cancel and the project
+ * name, environment and stage each have the card's full width.
  */
 function InProgressPanel({
   work,
@@ -445,7 +446,10 @@ function InProgressPanel({
             const commit = runCommit(run)
             const stage = stageOf(run, item)
             const elapsed = (
-              <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground">
+              <span
+                data-run-clock
+                className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground"
+              >
                 {runClock(run, item, now)}
               </span>
             )
@@ -476,12 +480,23 @@ function InProgressPanel({
                     <ProductLogo size="sm" fallback={CloudUpload} />
                   )
                 }
-                title={item.projectName}
+                wrapTitle={!wide && "stack"}
+                title={
+                  wide ? (
+                    item.projectName
+                  ) : (
+                    <span className="block @3xs/choice:truncate">{item.projectName}</span>
+                  )
+                }
                 description={
                   <span className="flex min-w-0 items-center gap-1.5">
                     {/* Whole beside the starter, which gives way first; alone,
                         beside the stage and Cancel, it is what gives way. */}
-                    <span className={roomy ? "shrink-0" : "min-w-0 truncate"}>
+                    <span
+                      className={
+                        roomy ? "shrink-0" : "min-w-0 truncate @max-3xs/choice:whitespace-normal"
+                      }
+                    >
                       {runTitle(run)} · {item.environment}
                     </span>
                     {roomy && starter}
@@ -520,9 +535,11 @@ function InProgressPanel({
                 }
               >
                 {!wide && (
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-1">
                     {path}
-                    <TextShimmer className="truncate text-hint font-medium">{stage}</TextShimmer>
+                    <TextShimmer className="text-hint font-medium @max-3xs/choice:wrap-anywhere @3xs/choice:truncate">
+                      {stage}
+                    </TextShimmer>
                   </div>
                 )}
               </ChoiceRow>

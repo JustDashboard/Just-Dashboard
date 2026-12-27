@@ -573,7 +573,9 @@ The secret dialog stays mounted through the first-key refresh and
 cannot close while creation is pending. With no keys the empty state says what one is for.
 
 **Dashboard users** puts **New user** on the title line. The first fact flags missing enrollment
-or password-only access according to policy. Press it to show the affected accounts. Counts and
+or password-only access according to policy. Press it to show the affected accounts.
+With enlarged text, the warning keeps the count, role and two-factor status on one line.
+The button's accessible name also states the full warning. Counts and
 the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
 name and menu. Below `xl`, two-factor status and recent sign-in share a line. The role picker and
 labelled sign-in switch have their own row below. When large text leaves less than 16rem for a

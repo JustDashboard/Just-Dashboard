@@ -151,7 +151,7 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="min-w-40 flex-1 sm:w-44 sm:flex-none"
+            className="min-w-40 flex-1 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
           />
           <Button
             type="submit"

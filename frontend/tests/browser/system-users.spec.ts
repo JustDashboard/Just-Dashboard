@@ -2,6 +2,7 @@ import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { mockSystemUsers, session } from "./system-users-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -1599,6 +1600,33 @@ test.describe("on a phone", () => {
       await choice.tap()
       await expect(choice).toBeChecked()
     }
+  })
+
+  test("large text keeps role names whole and gives access rules their own line", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await open(page, "/system-users/new")
+    const group = page.getByRole("radiogroup", { name: "Account type" })
+    const option = group.getByRole("radio", { name: "Administrator", exact: true })
+    const title = option.getByText("Administrator", { exact: true })
+    const hint = option.getByText("Root access with a password", { exact: true })
+    await risen(page)
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await option.scrollIntoViewIfNeeded()
+      await expectTextFits(title)
+      await expectTextFits(hint)
+      const name = (await title.boundingBox())!
+      const detail = (await hint.boundingBox())!
+      expect(name.height).toBeLessThanOrEqual((20 * scale) / 100 + 1)
+      expect(detail.x).toBeLessThan(name.x)
+      expect(detail.y).toBeGreaterThanOrEqual(name.y + name.height)
+    }
+    await hint.tap()
+    await expect(option).toBeChecked()
   })
 
   test("the five account types form one column with every access rule readable", async ({

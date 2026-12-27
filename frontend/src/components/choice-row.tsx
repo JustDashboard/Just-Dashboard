@@ -223,7 +223,7 @@ export function ChoiceRow({
           </span>
         )}
       </span>
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex shrink-0 items-center gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
         {actions && (
           // The row around these is a click target, so a press that lands

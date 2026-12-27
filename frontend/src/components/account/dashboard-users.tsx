@@ -255,6 +255,13 @@ function PeopleIdentity({
     .filter((u) => !neverSignedIn(u))
     .sort((a, b) => (b.lastLoginAt ?? "").localeCompare(a.lastLoginAt ?? ""))[0]
   const verdict = peopleVerdict(users, require2fa)
+  const missing = verdict.admins || verdict.bare
+  const group = plural(missing, verdict.admins ? "administrator" : "account")
+  const shortGroup = plural(missing, verdict.admins ? "admin" : "user")
+  const warning = `${group} ${require2fa ? "must enrol before signing in" : "on a password alone"}`
+  const shortWarning = require2fa
+    ? `${shortGroup} ${missing === 1 ? "needs" : "need"} 2FA`
+    : `${shortGroup} without 2FA`
   return (
     <IdentityHeader
       fallback={Users}
@@ -266,21 +273,37 @@ function PeopleIdentity({
             {verdict.bare > 0 ? (
               <button
                 type="button"
+                title={warning}
                 onClick={() => onScope("bare")}
                 className="hit-area inline-flex items-center rounded-sm align-top focus-ring"
                 aria-label={
                   require2fa
-                    ? "Only accounts requiring enrollment"
-                    : "Only the accounts a password alone opens"
+                    ? `Only accounts requiring enrollment, ${warning}`
+                    : `Only the accounts a password alone opens, ${warning}`
                 }
               >
                 <Status
                   tone={verdict.tone}
-                  label={`${plural(verdict.admins > 0 ? verdict.admins : verdict.bare, verdict.admins > 0 ? "administrator" : "account")} ${require2fa ? "must enrol before signing in" : "on a password alone"}`}
+                  label={
+                    <>
+                      <span className="@max-3xs/identity:hidden">{warning}</span>
+                      <span className="hidden @max-3xs/identity:inline">{shortWarning}</span>
+                    </>
+                  }
                 />
               </button>
             ) : (
-              <Status verdict="ok" label="every enabled account asks for a code" />
+              <Status
+                verdict="ok"
+                label={
+                  <>
+                    <span className="@max-3xs/identity:hidden">
+                      every enabled account asks for a code
+                    </span>
+                    <span className="hidden @max-3xs/identity:inline">All enabled use 2FA</span>
+                  </>
+                }
+              />
             )}
           </Fact>
           <Fact>{plural(users.length, "account")}</Fact>

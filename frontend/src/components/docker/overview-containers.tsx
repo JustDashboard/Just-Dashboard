@@ -140,7 +140,11 @@ export function ContainerCards({
       />
       <PanelBody flush>
         {!read ? (
-          <ChoiceListSkeleton rows={waiting} lines={2} className="pt-3" />
+          <ChoiceListSkeleton
+            rows={waiting}
+            lines={2}
+            className="pt-3 @max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
+          />
         ) : shown.length === 0 ? (
           <div className="pt-3">
             {/* One card's box, which is what it waits as next time. */}
@@ -236,6 +240,8 @@ function HeadFigures({
  * One container: its product, its name over its image, its state over how
  * long, and its memory over its processor. On a phone the memory ends the
  * name's line and the state is the line under it, as a project's card does.
+ * With enlarged text the figure would take the whole name's line. Put it
+ * beside the mark and give both the name and state the card's full width.
  *
  * Near its memory limit the figure turns amber and the line under the state
  * says how near, in words, where the colour alone and a title on the figure
@@ -282,10 +288,9 @@ function ContainerCard({
       href={`/docker/containers/${encodeURIComponent(container.id)}`}
       verb={`Open ${container.name}`}
       workspaceItem={{ id: `container:${container.id}`, name: container.name }}
-      // On a phone nothing is drawn in `trailing`, and the gap before it stood
-      // beside the card's own padding: the figure ended twice as far in as the
-      // logo starts.
-      className="max-md:pr-0"
+      wrapTitle="stack"
+      // When the trailing column is hidden, its gap supplies the right gutter.
+      className="@3xs/choice:max-md:pr-0"
       leading={
         <span className="flex w-9 items-center">
           <ProductLogos
@@ -297,13 +302,13 @@ function ContainerCard({
       }
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate" title={container.name}>
+          <span className="truncate @max-3xs/choice:whitespace-normal" title={container.name}>
             {container.name}
           </span>
           {memory && (
             <span
               className={cn(
-                "numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal md:hidden",
+                "numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal md:hidden @max-3xs/choice:hidden",
                 near ? "text-warning" : "text-muted-foreground",
               )}
             >
@@ -314,19 +319,19 @@ function ContainerCard({
       }
       description={
         <>
-          <span className="numeric md:hidden">
+          <span className="numeric @3xs/choice:md:hidden">
             <span className={TEXT_TONE[tone]}>{word}</span>
             {detail && " · "}
             {detail && <span className={cn(near && "text-warning")}>{detail}</span>}
           </span>
-          <span className="font-mono max-md:hidden" title={container.image}>
+          <span className="font-mono max-md:hidden @max-3xs/choice:hidden" title={container.image}>
             {container.image}
           </span>
         </>
       }
       trailing={
-        <span className="flex items-center gap-4 max-md:hidden">
-          <span className="w-36 min-w-0" data-container-state>
+        <span className="flex items-center gap-4 @3xs/choice:max-md:hidden">
+          <span className="w-36 min-w-0 @max-3xs/choice:hidden" data-container-state>
             {/* The word on a row of 20px and the line under it at 16, so the
                 column is as tall as the name over its image and the card
                 stands at its ghost's height. Inline, the word's line box
@@ -343,9 +348,12 @@ function ContainerCard({
               {detail || " "}
             </span>
           </span>
-          <span className="w-[4.5rem] text-right" data-container-usage>
+          <span className="w-[4.5rem] text-right @max-3xs/choice:w-auto" data-container-usage>
             <span
-              className={cn("numeric block font-mono text-body", near && "text-warning")}
+              className={cn(
+                "numeric block font-mono text-body @max-3xs/choice:text-hint",
+                near ? "text-warning" : "@max-3xs/choice:text-muted-foreground",
+              )}
               title={
                 memory &&
                 (limited
@@ -355,7 +363,9 @@ function ContainerCard({
             >
               {memory ?? " "}
             </span>
-            <span className="numeric block text-hint text-muted-foreground">{cpu ?? " "}</span>
+            <span className="numeric block text-hint text-muted-foreground @max-3xs/choice:hidden">
+              {cpu ?? " "}
+            </span>
           </span>
         </span>
       }

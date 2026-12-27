@@ -259,6 +259,14 @@ function JoinedChoice({
       aria-describedby={hint ? detail : undefined}
       className={cn(
         "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:-outline-offset-2",
+        // The whole group measures the available line. Keep the name with
+        // the radio, and let its explanation run beneath both at large type.
+        "@max-3xs/choice-grid:grid @max-3xs/choice-grid:gap-1 @max-3xs/choice-grid:px-1.5",
+        logo || Mark
+          ? "@max-3xs/choice-grid:grid-cols-start-main-end"
+          : "@max-3xs/choice-grid:grid-cols-main-end",
+        logo &&
+          "@max-3xs/choice-grid:[&>:first-child]:size-4 @max-3xs/choice-grid:[&>:first-child>*]:size-2.5",
         split && "xl:rounded-xl xl:border xl:bg-choice-surface xl:hover:border-flow-lit",
         selected
           ? "bg-accent"
@@ -275,10 +283,13 @@ function JoinedChoice({
           className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
         />
       )}
-      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
-        <ChoiceCardTitle>{label}</ChoiceCardTitle>
+      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere @max-3xs/choice-grid:contents">
+        <ChoiceCardTitle className="min-w-0">{label}</ChoiceCardTitle>
         {hint && (
-          <ChoiceCardHint id={detail} className="leading-4">
+          <ChoiceCardHint
+            id={detail}
+            className="leading-4 @max-3xs/choice-grid:col-span-full @max-3xs/choice-grid:row-start-2"
+          >
             {hint}
           </ChoiceCardHint>
         )}
@@ -404,7 +415,7 @@ export function ChoiceGrid({
           "grid min-w-0 gap-3",
           single && join
             ? cn(
-                "grid-cols-1 gap-0 divide-y divide-hairline overflow-hidden rounded-xl border bg-choice-surface",
+                "@container/choice-grid grid-cols-1 gap-0 divide-y divide-hairline overflow-hidden rounded-xl border bg-choice-surface",
                 join === "narrow" &&
                   "xl:grid-cols-5 xl:gap-3 xl:divide-y-0 xl:overflow-visible xl:rounded-none xl:border-0 xl:bg-transparent",
               )

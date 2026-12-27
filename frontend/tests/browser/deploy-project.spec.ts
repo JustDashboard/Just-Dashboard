@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import {
   deployment,
   expectSaved,
@@ -1829,6 +1830,40 @@ test("a run in flight opens the overview as a card that follows it", async ({ pa
     "href",
     "/deploy/7/runs/84",
   )
+})
+
+test("the run in flight keeps its source and stage readable with enlarged text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7")
+  const card = page.getByRole("list", { name: "Deployment in progress" })
+  await expect(card.getByRole("link", { name: "Open #14 Deploy" })).toHaveAttribute(
+    "href",
+    "/deploy/7/runs/84",
+  )
+  await page.evaluate(() => document.fonts.ready)
+  for (const scale of [150, 200]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`
+    }, scale)
+    await card.scrollIntoViewIfNeeded()
+    for (const text of [
+      "#14 Deploy",
+      "Retry checkout when the card network times out",
+      "main",
+      "a12bc34",
+      "by operator",
+      "Verifying",
+      "Readiness checks",
+    ]) {
+      await expectTextFits(card.getByText(text, { exact: true }))
+    }
+    await expect(card.getByRole("img", { name: "Stage 6 of 7: Verify" })).toBeInViewport({
+      ratio: 1,
+    })
+  }
 })
 
 test("Deploy a specific version offers what the project deployed and names what it will build", async ({

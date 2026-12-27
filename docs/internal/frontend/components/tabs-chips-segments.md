@@ -94,7 +94,8 @@ the chooser and its open popover together, leaving the conversation mounted.
 
 A compact page picker can share its line with a related control in `trailing`, as Traffic
 does with its chart device. If the two labels need more room, the second control wraps.
-The view name stays visible and a screen reader can still read the View prefix.
+Below 16rem of space, even a single picker gives the view name the width of the View prefix.
+The prefix stays in the accessible name. A workbench keeps its own compact control.
 
 Keep a workbench's full width. When page-level choices belong in an existing 40px header,
 use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and

@@ -227,8 +227,8 @@ none has a `StatGrid`:
   coverage summary beside the filters opens the day's recorded, unrecorded and incomplete hours. The 24-hour strip gives the detail for a selected hour. It fits
   4, 6, 12 or 24 hours per row to the panel width, leaving each hour at least 44px on
   touch screens. Its loading state reserves the same rows. Gaps are
-  unknown when coverage is capped. Choose a day in the toolbar or
-  open **Filters** for the observed peer IP and container identity. **Apply filters** reads the
+  unknown when coverage is capped. Below 16rem of toolbar width the date gets its own line
+  above Read and Filters. Choose a day in the toolbar or open **Filters** for the observed peer IP and container identity. **Apply filters** reads the
   selection and **Cancel** discards the edits. Wide tables lead with the UTC hour and place
   the endpoints together. A compact table moves the measurement source under the socket
   state. Narrow lists keep the hour beside the owner, give the endpoints

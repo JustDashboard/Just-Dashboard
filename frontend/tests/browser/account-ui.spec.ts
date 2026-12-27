@@ -960,6 +960,10 @@ test("a long account name and sign-in controls have their own space", async ({ p
   await page.setViewportSize({ width: 320, height: 900 })
   for (const scale of [150, 200]) {
     const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+    await header.scrollIntoViewIfNeeded()
+    const warning = header.getByRole("button", { name: /Only the accounts a password alone opens/ })
+    await expectTextFits(warning.getByText("1 admin without 2FA", { exact: true }))
+    await expectPressBox(warning, 24)
     await account.evaluate((card) => card.scrollIntoView({ block: "center" }))
     await expectTextFits(account.getByText(name, { exact: true }))
     await expectTextFits(account.getByText("@maria", { exact: true }))

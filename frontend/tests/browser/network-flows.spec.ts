@@ -335,6 +335,35 @@ test("read-only role sees the privacy boundary without requesting flow metadata"
 test.describe("recorded hours on touch screens", () => {
   test.use({ hasTouch: true })
 
+  test("large text keeps the socket view and date control whole", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 920 })
+    await install(page, [], recordingReport)
+    await page.goto("/network/flows")
+    await loaded(page)
+    await risen(page)
+    const panel = page.getByRole("region", { name: "Socket hours" })
+    const picker = page.getByRole("button", { name: "View: Socket hours" })
+    const day = panel.getByLabel("Day (UTC)")
+    const read = panel.getByRole("button", { name: "Read period" })
+    const filters = panel.getByRole("button", { name: "Filters", exact: true })
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await picker.scrollIntoViewIfNeeded()
+      await expectTextFits(picker.getByText("Socket hours", { exact: true }))
+      await expectPressBoxes(picker)
+      await day.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBoxes(read.or(filters))
+      const field = (await day.boundingBox())!
+      const box = (await panel.boundingBox())!
+      expect(field.x).toBeGreaterThanOrEqual(box.x)
+      expect(field.x + field.width).toBeLessThanOrEqual(box.x + box.width)
+      expect((await read.boundingBox())!.y).toBeGreaterThanOrEqual(field.y + field.height)
+      expect(await day.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    }
+  })
+
   test("the day, filters and both socket rows fit on a 320px phone", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await install(page, [], recordingReport)
