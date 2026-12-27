@@ -451,6 +451,8 @@ test.describe("the Metrics controls on touch", () => {
     await expect(details).toContainText("sampled every 15s, kept 7d")
     await page.keyboard.press("Escape")
     await expect(details).toBeHidden()
+    // The fading dialog can still cover Live until it hands focus back.
+    await expect(name).toBeFocused()
     await range.getByRole("radio", { name: "Live", exact: true }).tap()
     const span = page.getByText("Last 5 minutes", { exact: true })
     await expect(span).toBeVisible()

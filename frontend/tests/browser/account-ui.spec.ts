@@ -401,6 +401,7 @@ for (const width of [1280, 390]) {
     await expect(activity).toHaveAttribute("aria-expanded", "false")
     const bar = page.getByRole("region", { name: "Save changes" })
     const name = page.getByLabel("Name", { exact: true })
+    await risen(page)
     const before = await name.boundingBox()
     await name.fill("Ion P.")
     await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(1)

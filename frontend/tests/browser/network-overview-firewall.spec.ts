@@ -475,6 +475,10 @@ test.describe("phone firewall", () => {
       await actions.tap()
       const sheet = page.getByRole("dialog")
       await expect(sheet).toContainText(source)
+      // The sheet scales up as it opens. Measure the actions at their final size.
+      await sheet.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished)),
+      )
       for (const name of ["Edit rule", "Delete rule", "Remove in a plan", "Rule history"]) {
         const action = sheet.getByRole("button", { name, exact: true })
         await expect(action).toBeInViewport({ ratio: 1 })
