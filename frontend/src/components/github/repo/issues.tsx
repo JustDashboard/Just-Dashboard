@@ -23,13 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   RepoDetailBody,
@@ -150,22 +144,24 @@ function IssuesWorkbench() {
           <>
             <Segments label="Which issues" value={filter} options={FILTERS} onChange={setFilter} />
             {(labels.data?.length ?? 0) > 0 && (
-              <Select value={label} onValueChange={setLabel}>
-                <SelectTrigger aria-label="Label" size="sm" className="max-w-36 min-w-16 shrink">
-                  {label === ANY_LABEL ? (
+              <Select
+                value={label}
+                onValueChange={setLabel}
+                aria-label="Label"
+                size="sm"
+                className="max-w-36 min-w-16 shrink"
+                displayValue={
+                  label === ANY_LABEL ? (
                     <span className="text-muted-foreground">Label</span>
-                  ) : (
-                    <SelectValue />
-                  )}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY_LABEL}>Any label</SelectItem>
-                  {labels.data?.map((l) => (
-                    <SelectItem key={l.name} value={l.name}>
-                      {l.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                  ) : undefined
+                }
+              >
+                <SelectItem value={ANY_LABEL}>Any label</SelectItem>
+                {labels.data?.map((l) => (
+                  <SelectItem key={l.name} value={l.name}>
+                    {l.name}
+                  </SelectItem>
+                ))}
               </Select>
             )}
             {/* The edge is held by this box, not the button: a held button sits

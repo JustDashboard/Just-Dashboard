@@ -20,13 +20,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type DraftFamily = Omit<NativeFamily, "addresses" | "dns" | "domains"> & {
   addresses: string
@@ -321,17 +315,13 @@ function NativeFamilyFields({
           onValueChange={(method) => {
             if (methods.some((option) => option.value === method)) onChange({ ...value, method })
           }}
+          id={`${id}-method`}
         >
-          <SelectTrigger id={`${id}-method`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {methods.map((method) => (
-              <SelectItem key={method.value} value={method.value}>
-                {method.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {methods.map((method) => (
+            <SelectItem key={method.value} value={method.value}>
+              {method.label}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       <FieldRow>

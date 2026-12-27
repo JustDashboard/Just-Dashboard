@@ -10,13 +10,7 @@ import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { errorMessage, get, post } from "@/lib/api"
 import { pathDraftFromQuery, pathRequest, type PathDraft } from "@/lib/network/investigator"
 import type { PathResult, PathSources } from "@/lib/network/investigator-types"
@@ -25,8 +19,7 @@ import { ToolEmpty, ToolHead } from "./tool-frame"
 import { PATH_TOOL } from "./tool-links"
 
 /** What the rail and the empty pane say the investigator does. */
-export const PATH_HINT =
-  "Follow DNS, the policy rules, the kernel route and the owners that explain one connection, each step marked as a snapshot, a model, a measurement or unknown"
+export const PATH_HINT = "Trace DNS, policy rules, routes and owners for one connection"
 
 type Query = { get(name: string): string | null; toString(): string }
 
@@ -115,7 +108,12 @@ export function PathTool({
 
   return (
     <div className="min-w-0 space-y-5">
-      <ToolHead tool={PATH_TOOL} hue={hue} label="Connection path" hint={PATH_HINT} />
+      <ToolHead
+        tool={PATH_TOOL}
+        hue={hue}
+        label="Connection path"
+        hint={`${PATH_HINT}. Each step is marked Snapshot, Model, Measured or Unknown`}
+      />
       {/* As every tool: the fields are in the page only while it is in view.
           The draft is this component's, so a switch loses nothing. */}
       {active && (
@@ -278,7 +276,7 @@ export function PathTool({
           )}
           {error && (
             <div className="space-y-1.5">
-              <ErrorState error={error} onRetry={request && !busy ? submit : undefined} />
+              <ErrorState error={error} />
               {result && (
                 <p className="text-hint text-muted-foreground">
                   The previous report stays below with its own scope.
@@ -322,17 +320,18 @@ function PathSelect({
   className?: string
 }) {
   return (
-    <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger id={id} className={cn("w-full", className)}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+    <Select
+      value={value}
+      onValueChange={onChange}
+      disabled={disabled}
+      id={id}
+      className={cn("w-full", className)}
+    >
+      {options.map((option) => (
+        <SelectItem key={option.value} value={option.value}>
+          {option.label}
+        </SelectItem>
+      ))}
     </Select>
   )
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { ONWARD_LINK } from "@/components/inline-link"
 import { useCallback, useMemo, useState } from "react"
 import { ArrowRight } from "@/components/icons"
 import { clock, relativeTime, timestamp } from "@/lib/format"
@@ -77,11 +78,7 @@ export function ContainerRecent({
       <PanelHeader
         title="Recent"
         actions={
-          <button
-            type="button"
-            onClick={onEvents}
-            className="hit-area flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-          >
+          <button type="button" onClick={onEvents} className={ONWARD_LINK}>
             All events <ArrowRight className="size-3" />
           </button>
         }

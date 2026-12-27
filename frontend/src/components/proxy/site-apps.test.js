@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { listenerAt, siteApp, upstreamEndpoint } from "./site-apps"
+import { listenerAt, upstreamEndpoint } from "./site-apps"
+import { siteBackend } from "./site-backend"
 
 const vhost = (overrides) => ({
   name: "app.example.com",
@@ -56,51 +57,62 @@ describe("listenerAt", () => {
 
   test("never reads a remote upstream or a socket bound elsewhere", () => {
     expect(listenerAt("http://10.0.0.5:3000", [listener({})])).toBeUndefined()
+    expect(listenerAt("http://127.0.0.2:3000", [listener({})])).toBeUndefined()
     expect(listenerAt("http://127.0.0.1:3000", [listener({ address: "10.0.0.2" })])).toBeUndefined()
   })
 })
 
-describe("siteApp", () => {
+describe("siteBackend", () => {
   test("names a container by its image and a program by its name", () => {
     const grafana = listener({
       process: "docker-proxy",
       container: { id: "c1", name: "grafana", image: "grafana/grafana:11.2.0" },
     })
-    expect(siteApp(vhost({}), [grafana], [])).toEqual({
+    expect(siteBackend(vhost({}), [grafana])).toMatchObject({
       address: "127.0.0.1:3000",
       product: "grafana",
       name: "grafana",
     })
-    expect(siteApp(vhost({}), [listener({})], [])).toEqual({
+    expect(siteBackend(vhost({}), [listener({})])).toMatchObject({
       address: "127.0.0.1:3000",
       product: "nodejs",
       name: "node",
     })
   })
 
-  test("draws no logo it cannot read off the socket", () => {
-    // An image that names nothing is Docker's, which says nothing of the app.
+  test("a container confirms Docker but a familiar port alone names nothing", () => {
     const bare = listener({ container: { id: "c1", name: "shop", image: "c9051a2ac152" } })
-    expect(siteApp(vhost({}), [bare], []).product).toBeUndefined()
-    // No socket on the list: the port alone is not a product.
-    expect(siteApp(vhost({ upstreams: ["http://127.0.0.1:5432"] }), [], [])).toEqual({
-      address: "127.0.0.1:5432",
-      product: undefined,
-      name: undefined,
-    })
+    expect(siteBackend(vhost({}), [bare]).product).toBe("docker")
+    const local = vhost({ upstreams: ["http://127.0.0.1:5432"] })
+    expect(siteBackend(local, []).product).toBeUndefined()
+    expect(
+      siteBackend(local, [listener({ port: 5432, process: "unknown" })]).product,
+    ).toBeUndefined()
   })
 
-  test("follows an upstream block to its first server", () => {
+  test("follows a pool to its first member, including its deployment", () => {
     const site = vhost({
       upstreams: ["http://app_pool"],
       pools: [{ name: "app_pool", servers: ["127.0.0.1:3000", "127.0.0.1:3001"] }],
     })
-    expect(siteApp(site, [listener({})], []).address).toBe("127.0.0.1:3000")
+    const release = listener({
+      container: { id: "abc", name: "jd-e7-r10", image: "123abc", deployment: { projectId: 7 } },
+    })
+    expect(siteBackend(site, [release])).toMatchObject({
+      address: "127.0.0.1:3000",
+      product: "docker",
+      projectId: 7,
+    })
   })
 
-  test("falls back to the health check's owner, and proxies nothing for a static site", () => {
-    const health = [{ address: "127.0.0.1:3000", owner: "grafana-server", state: "up" }]
-    expect(siteApp(vhost({}), [], health).product).toBe("grafana")
-    expect(siteApp(vhost({ upstreams: [] }), [], [])).toBeUndefined()
+  test("only the matching upstream check can identify a program", () => {
+    const site = vhost({})
+    const unrelated = { file: site.path, address: "127.0.0.1:3100", owner: "grafana-server" }
+    const check = { ...unrelated, address: "127.0.0.1:3000", owner: "docker-proxy" }
+    expect(siteBackend(site, [], { targets: [unrelated] }).product).toBeUndefined()
+    expect(siteBackend(site, [], { targets: [unrelated, check] }).product).toBe("docker")
+    const grafana = { ...check, owner: "grafana-server" }
+    expect(siteBackend(site, [], { targets: [grafana] }).product).toBe("grafana")
+    expect(siteBackend(vhost({ upstreams: [] }), [listener({})]).product).toBeUndefined()
   })
 })

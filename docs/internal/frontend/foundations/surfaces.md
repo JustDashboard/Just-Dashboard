@@ -31,9 +31,10 @@ it with no frame either.
 **Lines.** `--line-subtle`, `--line` and `--line-strong` are white at 6, 9 and 16%, so one edge reads
 the same on every ground. `--border` and `--input` are `--line`; `--hairline` is `--line-subtle`.
 
-**Grounds.** A surface steps up the ladder `--background` → `--card` → `--control`. A header strip
-is `--surface-header`, a well `--surface-sunken`. A hairline (`--hairline`) is where rows or
-workspace panes meet.
+**Grounds.** Read the page on `--canvas`, group content on `--card` and use
+`--popover` for a menu or sheet. Keep a large chooser close to the page with
+`--flow-surface`. A header uses `--surface-header`, a well uses `--surface-sunken`
+and adjacent rows share a `--hairline`.
 
 **Which blocks are framed.** A table, a `Pane`, a `Well`, a `Group`, and the danger zone. Everything
 else on a page is plain: a section is a title with space below it (D6). A framed block that is none of
@@ -80,16 +81,18 @@ hairline on the top edge, a dark lip below, a drop shadow, and an inversion on `
 removed. Forty-nine surfaces all claiming to stand in front of the page is a page with no foreground,
 and the treatment spent five CSS properties saying what a one-pixel border already says.
 
-**A control's face sits a hair above the page** (0.9.1; unified with Just Hub's hairline controls
-in 0.10.3). Outline buttons, select triggers, inputs, textareas, input groups and outline toggles
-share `--control` (`#1c1c1c`), a 9% white hairline (`border-border`), and one subtle 4% white inset
-pixel along their top (`shadow-edge`). On hover the border steps to `border-border-strong`
-(16% white). Buttons, select triggers and outline toggles also change fill to `--control-hover`
-(`#222222`). Text fields keep their resting fill. Coloured faces
-carry the brighter `shadow-edge-brand` and `shadow-edge-danger`; faces without an outer border (such
-as the rail's search trigger) carry `border-t-edge`. It is an inset, not a drop shadow: it casts
-nothing and moves nothing, and a press is still colour (`--control-active`, `#171717`). Keycaps go
-the other way, set a step into whatever holds them (`bg-ground/50`, a `--line` edge).
+**Editable fields sit below the page.** Use `fieldSurface` from `ui/input.tsx` for
+an input, a textarea, a grouped input or a path being edited. Its `--field` fill
+(`#08090b`) and `--field-edge` border (`#626772`) stay distinct inside a card, a
+flow or a menu. Hover changes only the border. In increased contrast mode both the
+idle and hover borders get stronger. A group draws this edge once, on its outside.
+
+**Buttons sit above the page.** Outline buttons, select triggers and outline toggles
+use `--control` (`#1a1c20`) with a 9% white border and a 4% white inset pixel at
+the top (`shadow-edge`). Hover uses `--control-hover` (`#202226`) and a 16% white
+border. A press uses `--control-active` (`#15171a`). Coloured faces use
+`shadow-edge-brand` or `shadow-edge-danger`. A trigger without an outside border
+can use `border-t-edge`. Keycaps sit inside the control on `bg-ground/50`.
 
 What separates a surface now:
 
@@ -108,15 +111,9 @@ in 0.7.1, are the Deployments section's project cards, and they are the lit edge
 (§16) rather than frames: each card opens its project. Three kinds of thing stopped
 taking a frame:
 
-- a run of figures — `StatGrid` draws hairlines *between* tiles and nothing around them (`framed`
-  restores the box for the one case a run sits inside another surface). Every tile keeps the same
-  inset, the first in a row included: the first column used to drop its left padding to line its
-  name up with the title, and on a `StatLink` that put the hover wash flush against the name, one
-  tile of the row drawn tighter than the rest. A tile left alone on the last row takes the whole row
-  rather than sit beside a hole — five two-up is two, two and one. The Overview's Services row was one
-  of these until 0.8.7:
-  a module's headline figure is a reading, and eight framed cards under a page that had just stopped
-  drawing boxes were eight boxes. They are rows you open now, a sentence each (§15, §16);
+- a run of figures. The Overview's Services used to be eight framed cards. Since 0.8.7 each
+  service is a sentence in a row you open (§15, §16). Security's daily figures were the
+  last tiles. SSH and fail2ban now show each daily count in a `FilterChip` with a `ChipCount`.
 - a list that is the whole of a section — `Panel plain` keeps the panel's anatomy (header, toolbar,
   body, footer) and drops the border and ground, so the title and spacing mark the block. Recent
   activity on the Overview, every chart, list and hardware reading on the
@@ -232,10 +229,10 @@ taking a frame:
   much is covered — every thing on it is taken, opening the job that covers it or a new backup with
   it picked — with a job's own page opening on an identity line and what it takes, one line each, over its
   reading, and its runs one frame around a rail of the runs and an inspector of the picked one,
-  the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over everything
-  signed in as the account as two short lists (sessions, keys) and the roles as a ladder, Sessions' identity line over
-  this device and rows that carry each session's life on a shared axis, the keys as rows under
-  chips, the users' identity line and band over cards in a
+  the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over the
+  editable profile, session and key previews behind their counts, and a compact role comparison,
+  Sessions' identity line over this device and the remaining sessions, the keys as rows under
+  filters, the users' identity line over cards in a
   `ChoiceList` under chips, Security's sections in one centred column (its picture of what a
   sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
@@ -296,7 +293,8 @@ phone, where four facts wrap and a single bar in their place did not.
 
 **A section page beside Notifications reads as Notifications does.** Log drains, Secret stores, Shared
 variables and Templates each open on their list: one-line `ChoiceRow`s, or the picker's cards for
-templates. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` (removed) picture of the projects, this
+templates. Templates and server variables keep the inventory count and creation action
+on the identity line above their lists. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` (removed) picture of the projects, this
 server and its items; what it said that no row does is a line under the list (the projects no drain
 copies, the projects whose next run cannot read a key) or, for Templates, the chosen card's facts
 under the grid. A row's

@@ -35,13 +35,7 @@ import {
 } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { LoadingRows } from "@/components/loading"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { read } from "@/components/database/home/read"
 import { ChangeDialog } from "@/components/database/schema/change-dialog"
 import type { DdlRequest } from "@/components/database/schema/changes"
@@ -233,26 +227,23 @@ export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
                 <Select
                   value={version || SERVER_CHOICE}
                   onValueChange={(next) => setVersion(next === SERVER_CHOICE ? "" : next)}
+                  id={`${ids}-version`}
+                  className="w-full font-mono text-xs"
                 >
-                  <SelectTrigger id={`${ids}-version`} className="w-full font-mono text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
-                      {data.availableVersion} (default)
-                    </SelectItem>
-                    {data.versions
-                      .filter((one) => one.version !== data.availableVersion)
-                      .map((one) => (
-                        <SelectItem
-                          key={one.version}
-                          value={one.version}
-                          className="font-mono text-xs"
-                        >
-                          {one.version}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
+                  <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
+                    {data.availableVersion} (default)
+                  </SelectItem>
+                  {data.versions
+                    .filter((one) => one.version !== data.availableVersion)
+                    .map((one) => (
+                      <SelectItem
+                        key={one.version}
+                        value={one.version}
+                        className="font-mono text-xs"
+                      >
+                        {one.version}
+                      </SelectItem>
+                    ))}
                 </Select>
               </Field>
             )}
@@ -273,24 +264,21 @@ export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
                 <Select
                   value={schema || SERVER_CHOICE}
                   onValueChange={(next) => setSchema(next === SERVER_CHOICE ? "" : next)}
+                  id={`${ids}-schema`}
+                  className="w-full font-mono text-xs"
                 >
-                  <SelectTrigger id={`${ids}-schema`} className="w-full font-mono text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
-                      {data.defaultSchema
-                        ? `${data.defaultSchema} (default)`
-                        : "The search path's first"}
-                    </SelectItem>
-                    {data.schemas
-                      .filter((one) => one !== data.defaultSchema)
-                      .map((one) => (
-                        <SelectItem key={one} value={one} className="font-mono text-xs">
-                          {one}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
+                  <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
+                    {data.defaultSchema
+                      ? `${data.defaultSchema} (default)`
+                      : "The search path's first"}
+                  </SelectItem>
+                  {data.schemas
+                    .filter((one) => one !== data.defaultSchema)
+                    .map((one) => (
+                      <SelectItem key={one} value={one} className="font-mono text-xs">
+                        {one}
+                      </SelectItem>
+                    ))}
                 </Select>
               )}
             </Field>
@@ -385,17 +373,17 @@ export function UpdateExtension({ extension, onClose, onDone }: DialogProps) {
               options={updates.map((one) => ({ value: one, label: one, mono: true }))}
             />
           ) : (
-            <Select value={target} onValueChange={setPicked}>
-              <SelectTrigger id={`${ids}-target`} className="w-full font-mono text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {updates.map((one) => (
-                  <SelectItem key={one} value={one} className="font-mono text-xs">
-                    {one === data.availableVersion ? `${one} (default)` : one}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={target}
+              onValueChange={setPicked}
+              id={`${ids}-target`}
+              className="w-full font-mono text-xs"
+            >
+              {updates.map((one) => (
+                <SelectItem key={one} value={one} className="font-mono text-xs">
+                  {one === data.availableVersion ? `${one} (default)` : one}
+                </SelectItem>
+              ))}
             </Select>
           )}
         </Field>

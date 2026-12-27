@@ -5,7 +5,7 @@ import { Copy, Plus, Trash } from "@/components/icons"
 import { ApiError, errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { Field, FormFact } from "@/components/form"
-import { IconAction, RowActions } from "@/components/icon-action"
+import type { Verb } from "@/components/verbs"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -175,29 +175,28 @@ export function SetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyE
         empty={<EmptyNote>No member matches {filter}.</EmptyNote>}
         actionsWidth="3.5rem"
         actions={(row) => {
-          // A control named "Remove" and nothing else says nothing: the member
-          // that is the empty string is named for what it is.
-          const label = bytesLabel(row.value ?? "").slice(0, 60) || "the empty member"
-          return (
-            <RowActions>
-              <IconAction
-                label={`Copy ${label}`}
-                className="size-6"
-                onClick={() => void copyText(bytesLabel(row.value ?? ""), "Member copied")}
-              >
-                <Copy />
-              </IconAction>
-              {canDestroy && (
-                <IconAction
-                  label={`Remove ${label}`}
-                  className="size-6"
-                  onClick={() => remove(row)}
-                >
-                  <Trash />
-                </IconAction>
-              )}
-            </RowActions>
-          )
+          const { value } = row
+          const label = bytesLabel(value ?? "").slice(0, 60) || "the empty member"
+          const verbs: Verb[] = [
+            {
+              key: "copy",
+              label: `Copy ${label}`,
+              short: "Copy",
+              icon: Copy,
+              run: () => void copyText(bytesLabel(value ?? ""), "Member copied"),
+            },
+          ]
+          if (canDestroy) {
+            verbs.push({
+              key: "remove",
+              label: `Remove ${label}`,
+              short: "Remove",
+              danger: true,
+              icon: Trash,
+              run: () => remove(row),
+            })
+          }
+          return { label, verbs }
         }}
       />
       {draft !== null && (

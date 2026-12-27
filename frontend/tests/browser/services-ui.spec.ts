@@ -1,10 +1,17 @@
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { expect, test } from "@playwright/test"
-import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
+import { mockServices, NOW, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
 test.use({ viewport: { width: 1440, height: 900 } })
+
+// Other specs can load this fixture long before a worker reaches Services.
+// Read every sample at the instant its boot and change times were measured.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW))
+})
 
 /**
  * The Services page against a host whose services carry their live readings:
@@ -58,6 +65,7 @@ test("the Order menu ranks who is busiest and what changed, where the band did, 
   await order.click()
   await page.getByRole("menuitemradio", { name: "Most processor" }).click()
   await expect(page.getByRole("button", { name: "Order: Most processor" })).toBeVisible()
+  await expect(page.locator("[data-slot=panel-footer]")).toContainText("Most processor")
   await expect
     .poll(async () => (await rowNames(page)).slice(0, 3))
     .toEqual(["mongod.service", "prometheus.service", "docker.service"])
@@ -109,15 +117,18 @@ test("the chips count and narrow, the verdict narrows to the failed, and Escape 
   const names = await rowNames(page)
   expect(names.slice(0, 2)).toEqual(["postgresql.service", "certbot.service"])
   expect(names).not.toContain("display-manager.service")
-  await expect(page.locator("[data-slot='panel-footer']")).toContainText(
-    "1 referenced but not installed",
-  )
+  const footer = page.locator("[data-slot='panel-footer']")
+  await expect(footer).toContainText("1 referenced but not installed")
+  await expect(footer).not.toContainText("matching")
+  await expect(page.locator("[data-slot=panel-count]")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Any startup\s*38$/ })).toBeVisible()
 
   await page
     .locator("[data-slot='host-identity']")
     .getByRole("button", { name: /2 services failed/ })
     .click()
   expect(await rowNames(page)).toEqual(["postgresql.service", "certbot.service"])
+  await expect(footer).toContainText("2 services matching")
   await expect(states.getByRole("button", { name: /Failed/ })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -228,8 +239,9 @@ test("a running unit's page is a live readout of it", async ({ page }) => {
   await expect(
     page.locator("[data-testid='service-readings'] [data-slot='stat-tile']"),
   ).toHaveCount(0)
-  await expect(lines.nth(0)).toContainText("of a core")
-  await expect(lines.nth(0).locator("svg[role='img']")).toBeVisible()
+  await lines.nth(0).scrollIntoViewIfNeeded()
+  await expect(lines.nth(0)).toContainText("0.9% of a core")
+  await expect(lines.locator("svg[role=img]")).toHaveCount(0)
   await expect(lines.nth(1)).toContainText("peak 61.0 MB")
   await expect(lines.nth(2)).toContainText("of 4915")
   await expect(lines.nth(3)).toContainText("on failure, after 5s")
@@ -317,6 +329,11 @@ test("a failed unit's page says why, and leads to its journal", async ({ page })
   const last = page.locator("section").filter({ hasText: "Last run" })
   await expect(last).toContainText("exit 1")
   await expect(last).toContainText("1.2 GB")
+  expect(
+    await last
+      .locator("dl")
+      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length),
+  ).toBe(3)
   expect(mocks.inventories).toEqual([])
 
   // The notice's button; the journal's row under Where it runs goes to the same place.
@@ -558,6 +575,59 @@ for (const width of [1280, 1720]) {
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
+  test("Start stays beside the failure and a named menu confirms the running unit", async ({
+    page,
+  }) => {
+    const mocks = await mockServices(page)
+    await page.goto("/processes/services")
+    const failed = page.locator("li[data-workspace-item='postgresql.service']")
+    await expect(failed.getByRole("button", { name: "Start", exact: true })).toBeVisible()
+    const reason = failed.getByText("start limit hit · 12m ago")
+    await expect(reason).toBeVisible()
+    expect(
+      await reason.evaluate((node) => {
+        const line = node.parentElement!
+        return line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight
+      }),
+    ).toBe(true)
+    await page.getByPlaceholder("Name or description").fill("docker.service")
+    const running = page.locator("li[data-workspace-item='docker.service']")
+    await expect(running.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
+    const more = running.getByRole("button", { name: "More actions for docker.service" })
+    for (const action of ["Restart", "Stop"]) {
+      await more.tap()
+      await page.getByRole("menuitem", { name: action, exact: true }).tap()
+      const dialog = page.getByRole("dialog", { name: `${action} unit` })
+      await expect(dialog).toContainText("docker.service")
+      expect(mocks.actions).toEqual([])
+      await dialog
+        .getByRole("button", { name: action === "Stop" ? action : "Cancel", exact: true })
+        .tap()
+      await expect(dialog).toBeHidden()
+    }
+    await expect.poll(() => mocks.actions).toEqual(["docker.service/stop"])
+    await expect(page).toHaveURL(/\/processes\/services(\?|$)/)
+  })
+
+  test("Last run stacks the full Ended timestamp and keeps the journal in reach", async ({
+    page,
+  }) => {
+    await mockServices(page)
+    await page.goto("/processes/services/postgresql.service")
+    await expect(page.getByText("Failed: start limit hit")).toBeVisible()
+    const last = page.locator("dl").filter({ has: page.getByText("Ended", { exact: true }) })
+    await expect(last.locator("dd").first()).toHaveText(/\d{4}.*\d\d:\d\d:\d\d/)
+    expect(
+      await last.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length),
+    ).toBe(1)
+    const ended = last.locator("div").first()
+    for (const text of [ended.locator("dt"), ended.locator("dd")]) {
+      expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    }
+    await page.getByRole("button", { name: "Read its journal" }).first().tap()
+    await expect(page).toHaveURL(/\?tab=journal$/)
+  })
+
   test("nothing scrolls sideways and every row's verbs are reachable", async ({ page }) => {
     await mockServices(page)
     await page.goto("/processes/services")
@@ -581,6 +651,11 @@ test.describe("on a phone", () => {
     // No rail on a phone: the page is the one pane, with the way back.
     await expect(page.getByRole("navigation", { name: "Services" })).toBeHidden()
     await expect(page.getByRole("link", { name: "Services" }).first()).toBeVisible()
+    // Hidden facts still wrap under a one-line header. They must leave every
+    // pixel of the picker directly below free to receive a tap.
+    const picker = page.locator("[data-slot=page-view-picker]")
+    await expect(picker).toBeVisible()
+    await expectPressBox(picker)
     for (const tab of [
       "Overview",
       "Processes",
@@ -591,7 +666,7 @@ test.describe("on a phone", () => {
       "Control",
     ]) {
       await choosePageView(page, new RegExp("^" + tab))
-      await expect(page.locator("[data-slot=page-view-picker]")).toContainText(tab)
+      await expect(picker).toContainText(tab)
 
       await stillFrame(page)
       const overflow = await page.evaluate(

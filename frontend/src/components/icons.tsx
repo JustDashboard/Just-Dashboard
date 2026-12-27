@@ -168,8 +168,8 @@ import { cn } from "@/lib/utils"
  * the glyph, because that is what they always were. Where Heroicons has no
  * drawing at all — there is no floppy disk, no git branch — the mapping picks
  * the nearest true thing (`DocumentArrowDown` for save, `Share` for a branch)
- * and says so next to it. The side-panel toggles, circular arrows and loading
- * ring have their own drawings here.
+ * and says so next to it. The toggles, API key, secure shell, traffic,
+ * circular arrows and loading ring have their own drawings here.
  *
  * **Both themes come free, and that is a property to protect.** Every glyph
  * here uses `currentColor` for its fill or stroke — no hard-coded hex,
@@ -461,6 +461,66 @@ export const Router: Icon = adapt(WifiIcon, "Router")
 // The Network section's own mark: nodes joined by lines, which is what the
 // section draws on every page — a topology, not one device or one route.
 export const Topology: Icon = adapt(ShareIcon, "Topology")
+
+// Both marks also appear at 16px in the rail. There they inherit the
+// row's ink. At the head of a page the second ink picks out the code
+// brackets or follows the two colours of the in/out chart.
+export function ApiKey({ size = 16, title, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      data-slot="icon"
+      data-icon="api-key"
+      {...props}
+    >
+      {title && <title>{title}</title>}
+      <path
+        className="in-[.identity-rows]:text-chart-2"
+        d="m5.2 8.5-3.5 3.5 3.5 3.5m13.6-7 3.5 3.5-3.5 3.5"
+      />
+      <circle cx="14" cy="5.9" r="3.4" />
+      <path d="m12.85 9.2-4.2 11.6m1-2.7 2.2.8" />
+    </svg>
+  )
+}
+
+export function Traffic({ size = 16, title, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      data-slot="icon"
+      data-icon="traffic"
+      {...props}
+    >
+      {title && <title>{title}</title>}
+      <path
+        className="in-[.identity-rows]:text-chart-5"
+        d="M6.6 3.8V20m-4.3-4.45L6.6 20l4.3-4.45"
+      />
+      <path
+        className="in-[.identity-rows]:text-chart-2"
+        d="M17.4 20.2V4m-4.3 4.45L17.4 4l4.3 4.45"
+      />
+    </svg>
+  )
+}
+
 export const ServerMap: Icon = adapt(MapIcon, "ServerMap")
 // A bridge is several ports made one network: a group, not a stack.
 export const Bridge: Icon = adapt(RectangleGroupIcon, "Bridge")
@@ -514,13 +574,36 @@ export const GitHubMark: Icon = function GitHubMark({ size = 16, ...props }: Ico
 
 /* Security. There is one shield drawing with a check and one with an
    exclamation — `Shield`, `ShieldCheck` and `FirewallCheck` are the former,
-   `ShieldOff` the latter. SSH is the key: a shell with a key is what the page
-   is about. */
+   `ShieldOff` the latter. A prompt in a padlock identifies SSH. The key belongs
+   to its Add a key action. */
 export const Shield: Icon = adapt(ShieldCheckIcon, "Shield")
 export const ShieldCheck: Icon = adapt(ShieldCheckIcon, "ShieldCheck")
 export const ShieldOff: Icon = adapt(ShieldExclamationIcon, "ShieldOff")
 export const FirewallCheck: Icon = adapt(ShieldCheckIcon, "FirewallCheck")
-export const SecureConnection: Icon = adapt(KeyIcon, "SecureConnection")
+export function SecureConnection({ size = 16, title, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      data-slot="icon"
+      data-icon="secure-connection"
+      {...props}
+    >
+      {title && <title>{title}</title>}
+      <path d="M7 9V7a5 5 0 0 1 10 0v2" />
+      <rect x="2.6" y="9" width="18.8" height="12.6" rx="2.8" />
+      <path className="in-[.identity-rows]:text-chart-2" d="m7.3 12.8 2.8 2.5-2.8 2.5m6 0h3.3" />
+    </svg>
+  )
+}
+
 export const LockClosed: Icon = adapt(LockClosedIcon, "LockClosed")
 export const LockOpen: Icon = adapt(LockOpenIcon, "LockOpen")
 export const Key: Icon = adapt(KeyIcon, "Key")

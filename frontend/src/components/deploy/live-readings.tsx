@@ -10,7 +10,6 @@ import type { ContainerHistory, TrafficPulse } from "@/lib/types"
 import { utilisationTone } from "@/components/meter"
 import { NoReading, ReadingLine } from "@/components/reading-line"
 import { StatusDot } from "@/components/status-dot"
-import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes } from "@/components/live-figure"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { WireMark } from "@/components/wire/wire"
@@ -55,15 +54,6 @@ export function TrafficReadings({ projectId }: { projectId: number }) {
         }
         name="Traffic"
         hint={ready ? `${ready.pages.toLocaleString()} page views in the last hour` : waiting}
-        trend={
-          ready && (
-            <TileTrend
-              values={ready.points}
-              label="Requests per minute, last hour"
-              color={HUE.net}
-            />
-          )
-        }
       >
         {ready ? (
           <>
@@ -112,12 +102,8 @@ export function failingWords(rate: number) {
 }
 
 /**
- * What the container is using, from the live stats socket — the reading
- * Docker's own page shows — with the last hour from the recorded history at the
- * line's end. With no frame yet the last recorded minute is the figure, said as
- * that and never drawn as live (§11). The socket is `useContainerLive`'s, so
- * the minutes read here are already on Runtime's live charts when the reader
- * follows the line.
+ * Live usage comes from the same socket as the container's Runtime charts.
+ * Until the first frame arrives, show the last recorded minute and name it.
  */
 export function UsageReadings({
   containerId,
@@ -142,11 +128,10 @@ export function UsageReadings({
       ),
     60000,
     [containerId],
-    { enabled: Boolean(containerId) },
+    { enabled: Boolean(containerId) && !feed.stats },
   )
   const stats = feed.stats
-  const points = history.data?.points ?? []
-  const recorded = stats ? undefined : points.at(-1)
+  const recorded = stats ? undefined : history.data?.points.at(-1)
 
   const streamedCpu = stats?.cpuReady ? stats.cpuPercent : undefined
   const cpuShare =
@@ -188,15 +173,6 @@ export function UsageReadings({
                 ? `${percent(cpuShare)} of its limit`
                 : name
         }
-        trend={
-          cpuShare === undefined && (
-            <TileTrend
-              values={points.flatMap((point) => (point.cpuPeak === null ? [] : [point.cpuPeak]))}
-              label="CPU over the last hour"
-              color={HUE.cpu}
-            />
-          )
-        }
       >
         {cpu === undefined ? (
           <NoReading>No reading yet</NoReading>
@@ -227,15 +203,6 @@ export function UsageReadings({
                 : stats.memHostPercent !== undefined
                   ? `No limit, ${percent(stats.memHostPercent)} of the host`
                   : "No limit"
-        }
-        trend={
-          memoryShare === undefined && (
-            <TileTrend
-              values={points.map((point) => point.memBytesPeak)}
-              label="Memory over the last hour"
-              color={HUE.mem}
-            />
-          )
         }
       >
         {memory === undefined ? (

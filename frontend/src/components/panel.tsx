@@ -1,5 +1,4 @@
 import { cn } from "@/lib/utils"
-import type { Tone } from "@/components/tone"
 import { SectionLink } from "@/components/section-link"
 
 /**
@@ -61,7 +60,7 @@ export function Panel({
         // card, because the card is what you press.
         !isPlain &&
           !interactive &&
-          "in-data-[slot=page]:max-sm:-mx-5 in-data-[slot=page]:max-sm:rounded-none in-data-[slot=page]:max-sm:border-x-0",
+          "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)] in-data-[slot=page]:max-sm:rounded-none in-data-[slot=page]:max-sm:border-x-0",
         interactive && !isPlain && "transition-colors hover:border-border-strong",
         className,
       )}
@@ -152,6 +151,8 @@ export function PanelHeader({
       data-slot="panel-header"
       className={cn(
         "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3",
+        // A strip between the title and actions can wrap above a compact control.
+        Boolean(children) && "pointer-coarse:gap-y-4",
         plain
           ? "min-h-0 px-0 pt-0 pb-3"
           : "group-data-[plain]/panel:min-h-0 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pt-0 group-data-[plain]/panel:pb-3",
@@ -162,7 +163,18 @@ export function PanelHeader({
         {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
         {title && (
           <Heading className={HEAD_TITLE}>
-            <span className="truncate">{title}</span>
+            {/* A form heading names the fields below it. Let the words wrap
+                without clipping an adjacent help button's press box. */}
+            <span
+              className={cn(
+                "min-w-0",
+                plain && typeof title === "string"
+                  ? "wrap-anywhere"
+                  : "truncate has-[[data-slot=explain]]:overflow-visible",
+              )}
+            >
+              {title}
+            </span>
             {advanced && (
               <span
                 className="caps shrink-0"
@@ -180,7 +192,7 @@ export function PanelHeader({
           filter past the header, and a row that cannot shrink scrolled the
           page sideways instead of wrapping its own controls. */}
       {(counted || actions || link) && (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4">
           {counted && (
             <span data-slot="panel-count" className="numeric mr-1 text-hint text-muted-foreground">
               {count}
@@ -207,7 +219,7 @@ export function PanelToolbar({ className, ...props }: React.ComponentProps<"div"
     <div
       data-slot="panel-toolbar"
       className={cn(
-        "flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-2.5",
+        "flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-2.5 pointer-coarse:gap-y-4",
         "group-data-[plain]/panel:px-0",
         className,
       )}
@@ -440,8 +452,7 @@ export function Well({
  * radii at the same nesting depth (`rounded-lg` and `rounded-xl`), four grounds
  * (none, `bg-muted/20`, `bg-surface-header`, `bg-surface-sunken`) and three
  * paddings — the deployment wizard alone drew it thirty times. One radius, one
- * padding, and a `tone` for the two cases that need to say something: a group
- * holding an error and a group holding a warning.
+ * padding. Put a warning or error in the group rather than tinting its controls.
  *
  * A group that is a *set of related inputs* — and so wants the grouping said out
  * loud — takes `role="group"` with an `aria-labelledby`, which is what a
@@ -449,12 +460,10 @@ export function Well({
  * its own layout quirks and cannot be flexed reliably across browsers.
  */
 export function Group({
-  tone = "default",
   tinted,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
-  tone?: Tone
   /** A group that should read as a distinct region rather than just fenced. */
   tinted?: boolean
 }) {
@@ -462,12 +471,8 @@ export function Group({
     <div
       data-slot="group"
       className={cn(
-        "min-w-0 rounded-lg border p-3",
-        tone === "default" && "border-hairline",
-        tone === "warning" && "border-rule-warning bg-wash-warning",
-        tone === "danger" && "border-rule-danger bg-wash-danger",
-        tone === "success" && "border-rule-success bg-wash-success",
-        tinted && tone === "default" && "bg-surface-header/50",
+        "min-w-0 rounded-lg border border-hairline p-3",
+        tinted && "bg-surface-header/50",
         className,
       )}
       {...props}

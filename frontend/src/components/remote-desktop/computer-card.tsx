@@ -40,9 +40,8 @@ import {
  * is in the menu with Edit and Remove. A computer in a session runs a light
  * round its edge.
  *
- * On a phone the round trip ends the name's line and the state is the line
- * under it, with what is not saved in its place: it is what the session will
- * stop to ask for.
+ * Compact cards put the round trip after the name. Leave room below the
+ * state for what the session will stop to ask for, even at large type.
  */
 export function ComputerRow({
   computer,
@@ -68,7 +67,7 @@ export function ComputerRow({
       tone={reachTone(reach)}
       live={reach.kind === "live"}
       label={state}
-      className="min-w-0"
+      className="shrink-0"
     />
   )
   return (
@@ -84,11 +83,14 @@ export function ComputerRow({
       }
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate" title={computer.name}>
+          <span
+            className="min-w-0 truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+            title={computer.name}
+          >
             {computer.name}
           </span>
           {trip && (
-            <span className="numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal text-muted-foreground sm:hidden">
+            <span className="numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal text-muted-foreground sm:@lg/choice:hidden">
               {trip.trip}
             </span>
           )}
@@ -100,7 +102,10 @@ export function ComputerRow({
               ways in and the address give way: beside the sidebar on a
               tablet the line has half a screen, and the warning was the
               part cut off. */}
-          <span data-slot="computer-ways" className="flex min-w-0 max-sm:hidden">
+          <span
+            data-slot="computer-ways"
+            className="flex min-w-0 max-sm:hidden @max-lg/choice:hidden"
+          >
             <span className="min-w-0 truncate">
               {waysIn(computer)} · <span className="font-mono">{signInAddress(computer)}</span>
             </span>
@@ -113,16 +118,24 @@ export function ComputerRow({
           </span>
           <span
             data-slot="computer-line"
-            className="flex min-w-0 items-center gap-1.5 sm:hidden"
+            className="flex min-w-0 items-center gap-1.5 @max-xs/choice:flex-col @max-xs/choice:items-start @max-xs/choice:gap-y-0 sm:@lg/choice:hidden"
             title={reach.label}
           >
             {status}
-            <span className={cn("min-w-0 truncate", gap && "text-warning")}>· {gap ?? detail}</span>
+            <span
+              className={cn(
+                "min-w-0 truncate @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal",
+                gap && "text-warning",
+              )}
+            >
+              <span className="@max-xs/choice:hidden">· </span>
+              {gap ?? detail}
+            </span>
           </span>
         </>
       }
       trailing={
-        <span className="flex items-center gap-4 max-sm:hidden">
+        <span className="flex items-center gap-4 max-sm:hidden @max-lg/choice:hidden">
           <span
             data-slot="computer-state"
             data-state={reach.kind}

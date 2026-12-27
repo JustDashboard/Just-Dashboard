@@ -932,6 +932,7 @@ async function mockGrants(page: Page, options: Options = {}) {
 
 const ACCOUNT = "/databases/1/access?account=reporting"
 const matrix = (page: Page) => page.locator("[data-slot=grants-matrix]")
+const pendingGrants = (page: Page) => page.getByRole("region", { name: "Pending grants" })
 
 test("EXECUTE is granted on one function of several that share a name", async ({ page }) => {
   const server = await mockGrants(page)
@@ -950,7 +951,7 @@ test("EXECUTE is granted on one function of several that share a name", async ({
   await expect(matrix(page)).toContainText("until EXECUTE is taken from PUBLIC")
 
   await list.getByRole("button", { name: "EXECUTE on order_count(cid text)" }).click()
-  const pending = page.locator("[data-slot=grants-pending]")
+  const pending = pendingGrants(page)
   await expect(pending).toContainText("1 change not applied")
   await pending.getByRole("button", { name: "Review…" }).click()
 
@@ -984,7 +985,7 @@ test("EXECUTE on every function of a schema is one request that can cover later 
     .getByRole("button", { name: /^Functions/ })
     .click()
   await matrix(page).getByRole("button", { name: "EXECUTE on every function in public" }).click()
-  await page.locator("[data-slot=grants-pending]").getByRole("button", { name: "Review…" }).click()
+  await pendingGrants(page).getByRole("button", { name: "Review…" }).click()
   const review = page.getByRole("dialog", { name: /Change what readers holds/ })
   await expect(review).toContainText(
     `GRANT EXECUTE ON ALL ROUTINES IN SCHEMA "public" TO "readers"`,
@@ -1008,10 +1009,7 @@ for (const [held, catalog] of [
       .getByRole("button", { name: /^Functions/ })
       .click()
     await matrix(page).getByRole("button", { name: "EXECUTE on every function in public" }).click()
-    await page
-      .locator("[data-slot=grants-pending]")
-      .getByRole("button", { name: "Review…" })
-      .click()
+    await pendingGrants(page).getByRole("button", { name: "Review…" }).click()
     const review = page.getByRole("dialog", { name: /Change what readers holds/ })
     // ALL ROUTINES IN SCHEMA would reach the functions the matrix does not show.
     await expect(review).toContainText(
@@ -1045,7 +1043,7 @@ test("privileges are granted on single columns, and columns pressed alike are on
   await list.getByRole("button", { name: "SELECT on notes.id" }).click()
   await list.getByRole("button", { name: "SELECT on notes.owner" }).click()
   await list.getByRole("button", { name: "UPDATE on notes.owner" }).click()
-  await page.locator("[data-slot=grants-pending]").getByRole("button", { name: "Review…" }).click()
+  await pendingGrants(page).getByRole("button", { name: "Review…" }).click()
 
   const review = page.getByRole("dialog", { name: /Change what reporting holds/ })
   await expect(review).toContainText(`GRANT SELECT ("id")`)

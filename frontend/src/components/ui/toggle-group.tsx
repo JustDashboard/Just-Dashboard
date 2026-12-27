@@ -6,6 +6,7 @@ import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { useField } from "@/components/form"
+import { useEdgeFade } from "@/components/tabs"
 import { hitAreaClasses } from "@/components/ui/button"
 import { toggleVariants } from "@/components/ui/toggle"
 
@@ -24,14 +25,32 @@ const ToggleGroupContext = React.createContext<
 /**
  * A segment's height inside the track, so the whole control is a button's
  * height: a 1px edge and 3px of padding on each side, then the segment. 36/44
- * at `default` (a form's line), 32/40 at `sm`, 40/48 at `lg`. The compact one
- * keeps the hit area the compact toggle had.
+ * at `default` (a form's line), 32/40 at `sm`, 40/48 at `lg`. The press box
+ * can extend vertically into the track. Each item reserves its own width.
  */
 const SEGMENT_SIZE = {
   default: "h-7 pointer-coarse:h-9",
-  sm: `h-6 pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
+  sm: "h-6 pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-3.5",
   lg: "h-8 pointer-coarse:h-10",
 } as const
+
+/** Keep the track and its sliding face together inside one horizontal scroller. */
+function SegmentViewport({ children, fill }: { children: React.ReactNode; fill: boolean }) {
+  const edge = useEdgeFade<HTMLDivElement>()
+  return (
+    <div
+      {...edge}
+      data-slot="toggle-group-scroll"
+      className={cn(
+        "flex w-fit max-w-full min-w-0 scroll-px-8 [scrollbar-width:none] items-center overflow-x-auto overflow-y-hidden pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden",
+        fill && "w-full",
+        edge.className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
 
 /**
  * A row of toggles. Joined (`variant="outline"`, no spacing) it is the
@@ -57,12 +76,15 @@ function ToggleGroup({
   variant,
   size,
   spacing = 0,
+  scrollable = false,
   children,
   ref,
   ...rest
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Root> &
   VariantProps<typeof toggleVariants> & {
     spacing?: number
+    /** Keep a long range of presets on one line in a narrow header. */
+    scrollable?: boolean | "fill"
   }) {
   const field = useField()
   const named = Boolean(rest["aria-label"] || rest["aria-labelledby"])
@@ -88,6 +110,7 @@ function ToggleGroup({
   React.useLayoutEffect(() => {
     const el = root.current
     if (!segmented || !single || !el) return
+    const viewport = scrollable ? el.parentElement : null
     const measure = () => {
       const on = el.querySelector<HTMLElement>(
         ":scope > [data-slot=toggle-group-item][data-state=on]",
@@ -95,12 +118,23 @@ function ToggleGroup({
       setFace(
         on ? { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight } : null,
       )
+      // A remembered choice can be off screen after rotation. Clear the edge
+      // fade without scrolling the page to a chart below the fold.
+      if (viewport && on && viewport.scrollWidth > viewport.clientWidth) {
+        const room = parseFloat(getComputedStyle(viewport).scrollPaddingLeft)
+        const left = el.clientLeft + on.offsetLeft
+        const right = left + on.offsetWidth
+        if (left < viewport.scrollLeft + room) viewport.scrollLeft = left - room
+        else if (right > viewport.scrollLeft + viewport.clientWidth - room)
+          viewport.scrollLeft = right + room - viewport.clientWidth
+      }
     }
     measure()
     // Placed first without a transition, then allowed to slide.
     const frame = requestAnimationFrame(() => setSliding(true))
     const resize = new ResizeObserver(measure)
     resize.observe(el)
+    if (viewport) resize.observe(viewport)
     const mutate = new MutationObserver(measure)
     mutate.observe(el, { subtree: true, attributes: true, attributeFilter: ["data-state"] })
     return () => {
@@ -108,7 +142,7 @@ function ToggleGroup({
       resize.disconnect()
       mutate.disconnect()
     }
-  }, [segmented, single])
+  }, [segmented, single, scrollable])
 
   const setRef = (node: HTMLDivElement | null) => {
     root.current = node
@@ -116,7 +150,7 @@ function ToggleGroup({
     else if (ref) ref.current = node
   }
 
-  return (
+  const group = (
     <ToggleGroupPrimitive.Root
       ref={setRef}
       data-slot="toggle-group"
@@ -130,6 +164,7 @@ function ToggleGroup({
         segmented
           ? "relative isolate max-w-full items-stretch gap-0.5 border border-hairline bg-control p-0.75 aria-invalid:border-destructive"
           : "gap-[--spacing(var(--gap))]",
+        scrollable && "w-max max-w-none shrink-0",
         className,
       )}
       {...props}
@@ -159,6 +194,11 @@ function ToggleGroup({
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
   )
+  return scrollable ? (
+    <SegmentViewport fill={scrollable === "fill"}>{group}</SegmentViewport>
+  ) : (
+    group
+  )
 }
 
 // Forced colours (Windows High Contrast) repaint every fill as the page and
@@ -166,11 +206,11 @@ function ToggleGroup({
 // takes the system's own selection, Highlight under HighlightText, kept from
 // that repaint, as the chosen tab does (`components/tabs.tsx`): its own face
 // until the sliding one is measured, then the face's, which is Highlight too.
-// Its ring is inset, inside that face, so there it is HighlightText: a
-// Highlight ring on a Highlight face would not be seen. Whole class names,
-// for Tailwind.
-const SEGMENT_FORCED =
-  "data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:forced-colors:forced-color-adjust-none data-[state=on]:forced-colors:[--ring:HighlightText]"
+// A preset's ring sits outside the face. A segment's is inset, where a
+// Highlight ring would disappear against the selection.
+const CHOSEN_FORCED =
+  "data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:forced-colors:forced-color-adjust-none"
+const SEGMENT_FORCED = `${CHOSEN_FORCED} data-[state=on]:forced-colors:[--ring:HighlightText]`
 
 function ToggleGroupItem({
   className,
@@ -196,6 +236,8 @@ function ToggleGroupItem({
           "data-[state=on]:bg-chosen data-[state=on]:shadow-edge group-data-[face]/toggle-group:data-[state=on]:bg-transparent group-data-[face]/toggle-group:data-[state=on]:shadow-none",
           SEGMENT_FORCED,
           "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+          hitAreaClasses,
+          "pointer-coarse:min-w-11",
           SEGMENT_SIZE[itemSize],
           className,
         )}
@@ -219,6 +261,8 @@ function ToggleGroupItem({
         }),
         "w-auto min-w-0 shrink-0 px-3 focus:z-raised focus-visible:z-raised",
         "data-[spacing=0]:rounded-none data-[spacing=0]:first:rounded-l-md data-[spacing=0]:last:rounded-r-md",
+        CHOSEN_FORCED,
+        "data-[state=on]:forced-colors:[--ring:Highlight]",
         className,
       )}
       {...props}

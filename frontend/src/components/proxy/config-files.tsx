@@ -13,6 +13,7 @@ import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { ConfigFolderPicker } from "@/components/proxy/config-reach"
 import { openableFile } from "@/components/proxy/engine-lifecycle"
 import {
   editorPath,
@@ -44,25 +45,25 @@ const FILTERS: FileFilter[] = ["all", "read", "unread", "managed", "hand"]
 export function ConfigFilesView({
   tree,
   admin,
-  query,
-  onQueryChange: setQuery,
   onOpen,
 }: {
   tree: ProxyConfigFiles
   admin: boolean
-  /** The search, held by the page so the picture over the list can narrow it to a folder. */
-  query: string
-  onQueryChange: (query: string) => void
   onOpen: (path: string, line?: number) => void
 }) {
+  const [query, setQuery] = useSessionState("proxy.config.query", "")
+  const [folder, setFolder] = useSessionState<string | null>("proxy.config.folder", null)
+  const folders = useMemo(() => groupByFolder(tree.files, tree.root), [tree.files, tree.root])
+  const selected = folders.find((group) => group.folder === folder)
+  const entries = selected?.entries ?? tree.files
   const [filter, setFilter] = useSessionState<FileFilter>("proxy.config.filter", "all")
-  const counts = useMemo(() => filterCounts(tree.files), [tree.files])
+  const counts = useMemo(() => filterCounts(entries), [entries])
   // A remembered filter with nothing under it any more shows every file
   // rather than an empty list with no chip lit to explain it.
   const active = filter !== "all" && counts[filter] === 0 ? "all" : filter
   const groups = useMemo(
-    () => groupByFolder(visibleFiles(tree.files, tree.root, active, query), tree.root),
-    [tree.files, tree.root, active, query],
+    () => groupByFolder(visibleFiles(entries, tree.root, active, query), tree.root),
+    [entries, tree.root, active, query],
   )
   const problem = tree.problem
   const problemFile = problem?.file
@@ -107,8 +108,18 @@ export function ConfigFilesView({
               <SearchInput
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="File or folder"
+                placeholder="Find a file"
+                clearable
+                containerClassName="flex-1 max-sm:basis-0 sm:max-w-80"
                 aria-label="Search files"
+              />
+            }
+            sort={
+              <ConfigFolderPicker
+                tree={tree}
+                groups={folders}
+                folder={selected?.folder ?? null}
+                onFolder={setFolder}
               />
             }
             chips={
@@ -124,7 +135,20 @@ export function ConfigFilesView({
           />
 
           {groups.length === 0 ? (
-            <EmptyNote>No files match.</EmptyNote>
+            <EmptyNote>
+              No files match.{" "}
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setFilter("all")
+                  setFolder(null)
+                  setQuery("")
+                }}
+              >
+                Reset filters
+              </Button>
+            </EmptyNote>
           ) : (
             groups.map((group) => {
               const where = group.folder ? `${group.folder}/` : tree.root
@@ -199,7 +223,7 @@ function FileRow({
           {/* An inert row says it is: a password file is never opened here,
               and a link to outside the directory or to nothing opens nothing. */}
           {!open && (
-            <span className="text-hint text-muted-foreground">
+            <span className="text-hint text-muted-foreground max-sm:hidden">
               {entry.protected ? "hidden" : "not opened here"}
             </span>
           )}

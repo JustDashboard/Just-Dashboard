@@ -19,6 +19,12 @@ test("the source strip switches the active source and is the only way in", async
   // the fifth, has its own spec: deploy-new-stack.spec.ts.)
   const strip = page.getByRole("group", { name: "Project source" })
   await expect(strip.getByRole("button")).toHaveCount(5)
+  await expect(
+    strip.getByRole("button", { name: "Docker", exact: true }).locator("img"),
+  ).toHaveAttribute("src", "/logos/docker.svg")
+  await expect(
+    strip.getByRole("button", { name: "Git repository", exact: true }).locator("img"),
+  ).toHaveAttribute("src", "/logos/git.svg")
   await expect(strip.getByRole("button", { name: "Compose", exact: true })).toHaveCount(0)
   await expect(page.getByRole("tablist")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Git repository", exact: true })).toHaveAttribute(
@@ -327,6 +333,7 @@ test("entering a static output directory keeps the build section open", async ({
 test("an invalid project name is flagged beside the field and clears once fixed", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
   await mockNewProject(page)
   await page.goto("/deploy/new")
   await page.getByRole("button", { name: "Import operator/wesmokefish" }).click()
@@ -335,7 +342,17 @@ test("an invalid project name is flagged beside the field and clears once fixed"
   await name.fill("invalid name")
   await name.blur()
   await expect(name).toHaveAttribute("aria-invalid", "true")
-  await expect(page.getByText("Start with a letter or number.", { exact: false })).toBeVisible()
+  const explanation = page.getByText("Start with a letter or number.", { exact: false })
+  await expect(explanation).toBeVisible()
+  const lines = await explanation.evaluate((message) => {
+    const range = document.createRange()
+    range.selectNodeContents(message.lastChild!)
+    return Array.from(range.getClientRects(), (line) => line.left)
+  })
+  const mark = (await explanation.locator("svg").boundingBox())!
+  expect(lines.length).toBeGreaterThan(1)
+  expect(lines[0]).toBeGreaterThan(mark.x + mark.width)
+  for (const x of lines.slice(1)) expect(x).toBeCloseTo(mark.x, 0)
   await name.fill("valid-name")
   await expect(name).toHaveAttribute("aria-invalid", "false")
 
@@ -1601,4 +1618,149 @@ test("a chosen stack's settings fit a phone's width", async ({ page }) => {
     return shell.scrollWidth - shell.clientWidth
   })
   expect(across).toBe(0)
+})
+
+test.describe("touch source shortcuts", () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 844, height: 390 },
+    contextOptions: { reducedMotion: "reduce" },
+  })
+
+  test("clone options leave the repository filter and Use URL clear in landscape", async ({
+    page,
+  }) => {
+    await mockNewProject(page)
+    await page.goto("/deploy/new")
+    await expect(page.getByRole("button", { name: "Import operator/wesmokefish" })).toBeVisible()
+
+    // Measure before Playwright can scroll a covered control into view.
+    const filter = page.getByRole("textbox", { name: "Filter repositories" })
+    const options = page.getByRole("button", { name: /^Clone options/ })
+    const search = (await filter.boundingBox())!
+    const fold = (await options.boundingBox())!
+    expect(fold.y).toBeGreaterThanOrEqual(search.y + search.height)
+    expect(fold.height).toBeGreaterThanOrEqual(44)
+
+    await page.getByRole("button", { name: "Use URL", exact: true }).tap()
+    const url = page.getByRole("textbox", { name: "Clone URL", exact: true })
+    await expect(url).toBeFocused()
+    await expect(url).toBeInViewport()
+    await expect(options).toHaveAttribute("aria-expanded", "false")
+  })
+
+  test("the final Import clears a floating dock in both the page and the desktop column", async ({
+    page,
+  }) => {
+    await mockNewProject(page)
+    await page.goto("/deploy/new")
+    await page.addStyleTag({ content: ":root { --bottom-stack: 96px !important }" })
+    const submit = page.getByRole("button", { name: "Import", exact: true })
+    await page.getByRole("textbox", { name: "Clone URL", exact: true }).fill("https://git.test/app")
+    await expect(submit).toBeEnabled()
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport)
+      // Scroll as far as the layout allows. A tap alone could move the
+      // button to the middle of the window and hide the overlap.
+      await expect
+        .poll(() =>
+          submit.evaluate((button) => {
+            for (let el = button.parentElement; el; el = el.parentElement) {
+              if (getComputedStyle(el).overflowY === "auto") el.scrollTop = el.scrollHeight
+            }
+            return window.innerHeight - button.getBoundingClientRect().bottom
+          }),
+        )
+        .toBeGreaterThanOrEqual(96)
+      await expect(submit).toBeInViewport({ ratio: 1 })
+      await submit.tap({ trial: true })
+    }
+  })
+
+  test("large text leaves room to filter, import and edit each hostname", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockNewProject(page)
+    await page.goto("/deploy/new")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const repo = page.getByRole("button", { name: "Import operator/wesmokefish" })
+    await expect(repo).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+
+    // The clear button used to consume all the space for the typed query.
+    const filter = page.getByRole("textbox", { name: "Filter repositories" })
+    await filter.fill("we")
+    const clear = page.getByRole("button", { name: "Clear filter", exact: true })
+    await expect(clear).toBeVisible()
+    expect(await filter.evaluate((input) => input.scrollWidth <= input.clientWidth + 1)).toBe(true)
+    expect((await repo.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    const accounts = page.getByRole("list", { name: "GitHub connections" })
+    const frame = (await accounts.boundingBox())!
+    const signedIn = (await accounts.getByText("Signed in").boundingBox())!
+    expect(signedIn.x + signedIn.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
+
+    const options = page.getByRole("button", { name: /^Clone options/ })
+    await options.tap()
+    const submodules = page.getByRole("switch", { name: "Clone submodules" })
+    await submodules.tap()
+    await expect(submodules).toBeChecked()
+    await options.tap()
+    await clear.tap()
+    await repo.tap()
+    await page.getByRole("button", { name: "Change the runtime settings" }).tap()
+
+    const add = page.getByRole("button", { name: "Add another hostname" })
+    const panel = (await page.locator('[data-slot="flow-panel"]').boundingBox())!
+    const command = (await add.boundingBox())!
+    expect(command.x + command.width).toBeLessThanOrEqual(panel.x + panel.width)
+    await add.tap()
+    for (const name of ["Hostname", "Also answers to 2"]) {
+      const input = page.getByRole("textbox", { name, exact: true })
+      const field = (await input.boundingBox())!
+      expect(field.width).toBeGreaterThanOrEqual(100)
+      await input.tap()
+      await expect(input).toBeFocused()
+    }
+  })
+
+  test("a Docker selection leaves the filter and Use registry clear in landscape", async ({
+    page,
+  }) => {
+    await mockNewProject(page)
+    await page.route("**/api/v1/docker/images", (route) =>
+      json(route, [{ id: "nginx", repoTags: ["nginx:latest"], size: 1024, containers: 0 }]),
+    )
+    await page.route("**/api/v1/docker/containers/", (route) => json(route, []))
+    await page.route("**/api/v1/docker/stacks/", (route) => json(route, []))
+    await page.goto("/deploy/new?source=compose")
+    await page.getByRole("checkbox", { name: "Select nginx:latest" }).tap()
+    const actions = page.locator('[data-slot="flow-actions"]').filter({
+      has: page.getByRole("button", { name: "Continue with 1 image" }),
+    })
+    await expect(actions).toBeVisible()
+    await page.locator('[data-slot="page"]').evaluate((element) => {
+      element.closest<HTMLElement>("[data-workspace-shell-scroll]")!.scrollTop = 0
+    })
+    const filter = page.getByRole("textbox", { name: "Filter stacks and images" })
+    const search = (await filter.boundingBox())!
+    expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(search.y + search.height)
+
+    await page.getByRole("button", { name: "Use registry", exact: true }).tap()
+    const image = page.getByRole("textbox", { name: "Image reference" })
+    await expect(image).toBeFocused()
+    await expect(image).toBeInViewport()
+
+    // Rotate with a selection. The image name still needs its own press target
+    // alongside the checkbox, even when the name and version have to wrap.
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const use = page.getByRole("button", { name: "Use nginx:latest" })
+    expect((await use.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    await page.getByRole("checkbox", { name: "Select nginx:latest" }).tap()
+    await expect(actions).toBeHidden()
+    await expect(use).toBeVisible()
+  })
 })

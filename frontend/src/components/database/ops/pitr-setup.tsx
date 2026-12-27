@@ -10,13 +10,7 @@ import { Field, FieldRow, FormFact, Statement } from "@/components/form"
 import { ScheduleBuilder, scheduleExpression, scheduleFields } from "@/components/schedule-builder"
 import { Notice } from "@/components/state"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   PLAN_AFTER_MS,
   commandLine,
@@ -275,17 +269,16 @@ export function SetupPitr({
           <Select
             value={form.fromJob ? String(form.fromJob) : ""}
             onValueChange={(value) => set({ fromJob: Number(value) })}
+            id={`${ids}-job`}
+            size="sm"
+            className="w-full"
+            placeholder="Choose a job"
           >
-            <SelectTrigger id={`${ids}-job`} size="sm" className="w-full">
-              <SelectValue placeholder="Choose a job" />
-            </SelectTrigger>
-            <SelectContent>
-              {usable.map((job) => (
-                <SelectItem key={job.id} value={String(job.id)}>
-                  {job.name} · {targetLabel(job)}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {usable.map((job) => (
+              <SelectItem key={job.id} value={String(job.id)}>
+                {job.name} · {targetLabel(job)}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       )}

@@ -238,8 +238,8 @@ export function EventsPage() {
     return foldBursts(foldRestarts(kept).filter((entry) => matches(entry, reading, back)))
   }, [inWindow, kinds, search, container, reading, back])
   const shown = everything ? entries : entries.slice(0, FEED_ROWS)
-  // Every event a row stands for, the OOM note folded into an exit included,
-  // so the title says what the All chip says (PGH-32).
+  // The All chip counts events, so a narrowed result must count every event
+  // a folded row stands for, including an OOM note folded into an exit (PGH-32).
   const eventCount = entries.reduce(
     (sum, entry) =>
       sum +
@@ -355,7 +355,10 @@ export function EventsPage() {
                   else toggleReading("failures")
                 }}
               />
-              <Status {...socketReading(socket.state)} className="text-xs" />
+              <Status
+                {...socketReading(socket.state)}
+                className={cn("text-xs", socket.state !== "open" && "@max-3xs/identity:hidden")}
+              />
             </>
           }
           facts={
@@ -440,13 +443,12 @@ export function EventsPage() {
               </PanelBody>
             </Panel>
 
-            {/* Plain: the feed is sentences, not a table, so it is a title
-                and a hairline with its rows on hairlines, and it scrolls with
-                the page (§2). It was a framed panel with a scroll of its own. */}
+            {/* The feed scrolls with the page, so only its rows need dividers. */}
             <Panel plain aria-label="Events">
-              {/* The count is of events, as the All chip's is: a folded loop
-                  is one row and all its events. */}
-              <PanelHeader title="Events" count={plural(eventCount, "event")}>
+              <PanelHeader
+                title="Events"
+                count={eventCount < inWindow.length && plural(eventCount, "event")}
+              >
                 <ChipStrip
                   role="group"
                   aria-label="Kind"
@@ -555,9 +557,7 @@ export function EventsPage() {
               <PanelFooter className="gap-x-2 gap-y-1 text-hint text-muted-foreground">
                 <Status {...socketReading(socket.state)} className="text-hint" />
                 <span className="text-faint">·</span>
-                <span className="numeric">
-                  {plural(eventCount, "event")} in {win.words}
-                </span>
+                <span className="numeric">{win.words}</span>
                 {meta?.since && (
                   <>
                     <span className="text-faint">·</span>
@@ -621,28 +621,41 @@ function Verdict({
       <Status tone="warning" label="Not listening" />
     )
   }
+  const verdict =
+    looping.length === 1
+      ? `${looping[0]} is in a restart loop`
+      : looping.length > 1
+        ? `${plural(looping.length, "container")} in a restart loop`
+        : `${plural(failed, "container")} failed`
   return (
     <VerdictButton
       pressed={pressed}
       onPress={onPress}
-      label={looping.length === 1 ? `${looping[0]} is in a restart loop` : undefined}
+      label={looping.length === 1 ? verdict : undefined}
     >
       <Status
         tone="danger"
         live={looping.length > 0}
         label={
-          looping.length === 1 ? (
-            <span className="inline-flex max-w-full items-baseline gap-1">
-              <span className="max-w-24 truncate sm:max-w-64" title={looping[0]}>
-                {looping[0]}
-              </span>{" "}
-              is in a restart loop
+          <>
+            <span className="hidden @max-3xs/identity:inline">
+              {looping.length === 1
+                ? "Restart loop"
+                : looping.length > 1
+                  ? plural(looping.length, "loop")
+                  : `${failed} failed`}
             </span>
-          ) : looping.length > 1 ? (
-            `${plural(looping.length, "container")} in a restart loop`
-          ) : (
-            `${plural(failed, "container")} failed`
-          )
+            {looping.length === 1 ? (
+              <span className="inline-flex max-w-full items-baseline gap-1 @max-3xs/identity:hidden">
+                <span className="max-w-24 truncate sm:max-w-64" title={looping[0]}>
+                  {looping[0]}
+                </span>{" "}
+                is in a restart loop
+              </span>
+            ) : (
+              <span className="@max-3xs/identity:hidden">{verdict}</span>
+            )}
+          </>
         }
       />
     </VerdictButton>
@@ -686,6 +699,7 @@ function ReadingChips({
           key={kind}
           selected={reading === kind}
           title={READING_TITLE[kind]}
+          className="max-sm:h-auto max-sm:min-h-7 max-sm:max-w-full max-sm:whitespace-normal"
           onClick={() => onReading(kind)}
         >
           {READING_LABEL[kind]}

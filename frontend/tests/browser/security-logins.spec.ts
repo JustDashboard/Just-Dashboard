@@ -144,6 +144,35 @@ test.describe("logins", () => {
     await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true")
   })
 
+  test("the account, full IPv4 address and terminal remain visible with End", async ({ page }) => {
+    const from = "192.168.100.100"
+    await mock(page, [], {
+      overrides: { "/ssh-sessions": [loginSessions[0], { ...loginSessions[1], from }] },
+    })
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(LOGINS)
+      if (width === 320) await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      await loaded(page)
+      const row = page.locator('[data-workspace-item][data-workspace-name="deploy"]:visible')
+      await expect(row.getByRole("button", { name: "End deploy's session on pts/1" })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      if (width === 320) {
+        const mine = page.locator("[data-workspace-item][data-you]:visible")
+        await expect(mine.getByText("ubuntu", { exact: true })).toBeVisible()
+        await expect(mine.getByText("your address", { exact: true })).toBeVisible()
+      }
+      for (const word of ["deploy", from, "pts/1"]) {
+        const value = row.getByText(word, { exact: true })
+        await expect(value).toBeVisible()
+        expect(
+          await value.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          `${width} ${word}`,
+        ).toBe(true)
+      }
+    }
+  })
+
   test("Signed in now is a table: who, from where, how, since, idle and what is running", async ({
     page,
   }) => {

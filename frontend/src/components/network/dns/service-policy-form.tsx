@@ -20,18 +20,13 @@ import {
   type DNSRecordAction,
   type DNSRecordErrors,
 } from "@/lib/network/dns-service-policy"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Field } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 export type DNSPolicyAction = DNSRecordAction | DNSDomainFilterAction | "client_groups"
 type Props = {
@@ -75,7 +70,7 @@ function FormErrors({
                 {fields[key] ? (
                   <a
                     href={`#${fields[key].id}`}
-                    className="underline underline-offset-2"
+                    className={INLINE_LINK}
                     onClick={() => document.getElementById(fields[key].id)?.focus()}
                   >
                     {fields[key].label}: {error}
@@ -168,18 +163,16 @@ function DomainFilterForm({
           errors.disposition && <span id={`${id}-disposition-error`}>{errors.disposition}</span>
         }
       >
-        <Select value={disposition} onValueChange={setDisposition} disabled={Boolean(held) || busy}>
-          <SelectTrigger
-            id={`${id}-disposition`}
-            aria-invalid={Boolean(errors.disposition)}
-            aria-describedby={errors.disposition ? `${id}-disposition-error` : undefined}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="deny">Deny</SelectItem>
-            <SelectItem value="allow">Allow</SelectItem>
-          </SelectContent>
+        <Select
+          value={disposition}
+          onValueChange={setDisposition}
+          disabled={Boolean(held) || busy}
+          id={`${id}-disposition`}
+          aria-invalid={Boolean(errors.disposition)}
+          aria-describedby={errors.disposition ? `${id}-disposition-error` : undefined}
+        >
+          <SelectItem value="deny">Deny</SelectItem>
+          <SelectItem value="allow">Allow</SelectItem>
         </Select>
       </Field>
       <p className="text-body text-muted-foreground">
@@ -350,21 +343,20 @@ function RecordForm({
             htmlFor={`${id}-zone`}
             error={errors.zone && <span id={`${id}-zone-error`}>{errors.zone}</span>}
           >
-            <Select value={zone} onValueChange={setZone} disabled={busy}>
-              <SelectTrigger
-                id={`${id}-zone`}
-                aria-invalid={Boolean(errors.zone)}
-                aria-describedby={errors.zone ? `${id}-zone-error` : undefined}
-              >
-                <SelectValue placeholder="Select a native zone" />
-              </SelectTrigger>
-              <SelectContent>
-                {view.snapshot?.zones.map((item) => (
-                  <SelectItem key={item.name} value={item.name}>
-                    {item.name} · {item.type}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={zone}
+              onValueChange={setZone}
+              disabled={busy}
+              id={`${id}-zone`}
+              aria-invalid={Boolean(errors.zone)}
+              aria-describedby={errors.zone ? `${id}-zone-error` : undefined}
+              placeholder="Select a native zone"
+            >
+              {view.snapshot?.zones.map((item) => (
+                <SelectItem key={item.name} value={item.name}>
+                  {item.name} · {item.type}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <div>
@@ -465,18 +457,16 @@ function RecordForm({
           htmlFor={`${id}-type`}
           error={errors.type && <span id={`${id}-type-error`}>{errors.type}</span>}
         >
-          <Select value={type} onValueChange={setType} disabled={Boolean(problem) || busy}>
-            <SelectTrigger
-              id={`${id}-type`}
-              aria-invalid={Boolean(errors.type)}
-              aria-describedby={errors.type ? `${id}-type-error` : undefined}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="A">A</SelectItem>
-              <SelectItem value="AAAA">AAAA</SelectItem>
-            </SelectContent>
+          <Select
+            value={type}
+            onValueChange={setType}
+            disabled={Boolean(problem) || busy}
+            id={`${id}-type`}
+            aria-invalid={Boolean(errors.type)}
+            aria-describedby={errors.type ? `${id}-type-error` : undefined}
+          >
+            <SelectItem value="A">A</SelectItem>
+            <SelectItem value="AAAA">AAAA</SelectItem>
           </Select>
         </Field>
         <Field
@@ -573,22 +563,17 @@ function ClientGroupsForm({ view, problem, busy, onStage }: Props) {
             setGroups([...(clients.find((item) => item.address === next)?.client.groups ?? [])])
             setErrors({})
           }}
+          id={`${id}-address`}
+          aria-invalid={Boolean(errors.address)}
+          aria-describedby={errors.address ? `${id}-address-error` : undefined}
+          placeholder="Select an existing literal client"
         >
-          <SelectTrigger
-            id={`${id}-address`}
-            aria-invalid={Boolean(errors.address)}
-            aria-describedby={errors.address ? `${id}-address-error` : undefined}
-          >
-            <SelectValue placeholder="Select an existing literal client" />
-          </SelectTrigger>
-          <SelectContent>
-            {clients.map((item, index) => (
-              <SelectItem key={`${index}-${item.address}`} value={item.address}>
-                {item.address}
-                {item.client.name ? ` · ${item.client.name}` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {clients.map((item, index) => (
+            <SelectItem key={`${index}-${item.address}`} value={item.address}>
+              {item.address}
+              {item.client.name ? ` · ${item.client.name}` : ""}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       <fieldset

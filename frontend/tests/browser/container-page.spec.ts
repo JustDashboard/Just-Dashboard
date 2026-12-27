@@ -53,6 +53,8 @@ test("a container opens on its identity, its live readings and the project it ru
   await expect(readings.getByText("of 2.0 GB")).toBeVisible()
   await expect(readings.getByText("of 2 cores")).toBeVisible()
   await expect(readings.getByText(/^in .*\/s · out .*\/s$/)).toBeVisible()
+  await expect(readings.getByRole("meter", { name: "CPU quota used" })).toBeVisible()
+  await expect(readings.getByRole("meter", { name: "Memory limit used" })).toBeVisible()
 
   // Its project, as a live table with this container marked and not a link.
   const company = page.getByRole("region", { name: "Containers beside it" })
@@ -64,6 +66,58 @@ test("a container opens on its identity, its live readings and the project it ru
   await company.getByRole("link", { name: "postgres", exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${POSTGRES}\\?tab=overview$`))
 })
+
+for (const width of [1280, 1440]) {
+  test(`the Compose table keeps a whole port and memory limit at ${width}px`, async ({ page }) => {
+    await mockContainerPage(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/docker/containers/${POSTGRES}?tab=overview`)
+    const company = page.getByRole("region", { name: "Containers beside it" })
+    const n8n = company.getByRole("row").filter({ hasText: "automations-n8n-1" })
+    const ports = n8n.getByRole("cell").filter({ hasText: "9464 → 9464" })
+    const more = ports.getByRole("button", { name: "+1 more published port" })
+    await expect(more).toHaveText("+1")
+    await more.scrollIntoViewIfNeeded()
+    const limit = company.getByText("/ 256.0 MB", { exact: true })
+    await expect(limit).toBeVisible()
+    expect(
+      await limit.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
+    ).toBe(true)
+    expect(
+      await ports.evaluate((cell) => {
+        const bounds = cell.getBoundingClientRect()
+        return [...cell.querySelectorAll("button, a")].every((control) => {
+          const box = control.getBoundingClientRect()
+          return (
+            box.left >= bounds.left && box.right <= bounds.right && box.right <= window.innerWidth
+          )
+        })
+      }),
+    ).toBe(true)
+
+    // The overflow belongs to the neighbouring container. Opening it must
+    // leave the reader on postgres and keep the second port actionable.
+    await more.press("Enter")
+    const overflow = page.getByRole("dialog", { name: "+1 more published port" })
+    await expect(overflow.getByText("5678 → 5678")).toBeVisible()
+    // A local link is reached by Tab. A remote share is a button and
+    // receives focus as the popover opens.
+    const port = overflow.locator("a, button")
+    await expect(port).toBeEnabled()
+    if (await port.evaluate((el) => el.matches("a"))) {
+      await page.keyboard.press("Tab")
+      // The binding is in the count's popover. A delayed hover card used to
+      // open on top of it, consuming Escape after a pause on the link.
+      await expect(overflow.getByText("This server only", { exact: true })).toBeVisible()
+      await expect(overflow.getByText(/Bound to 127\.0\.0\.1:5678/)).toBeVisible()
+      await expect(port).not.toHaveAttribute("data-slot", "hover-card-trigger")
+    }
+    await expect(port).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(more).toBeFocused()
+    await expect(page).toHaveURL(new RegExp(`/docker/containers/${POSTGRES}\\?tab=overview$`))
+  })
+}
 
 test("the overview says how it is reached in words and tables, not a picture", async ({ page }) => {
   await mockContainerPage(page)
@@ -509,7 +563,7 @@ test("a container that goes away sends the page back to the list; a bad address 
   )
   await page.goto(`/docker/containers/${missing}`)
   await expect(
-    page.getByRole("alert").filter({ hasText: "It may have been removed or renamed" }),
+    page.getByRole("status").filter({ hasText: "It may have been removed or renamed" }),
   ).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${missing}$`))
   await expect(page.locator("[data-page-views=focus]")).toHaveCount(0)

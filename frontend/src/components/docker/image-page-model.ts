@@ -177,7 +177,7 @@ export type SourceReading = {
   /** Where the image comes from, in its operator's words. */
   origin: "registry" | "here" | "nameless"
   /** The answer to say beside "Checked", or why there is none. */
-  answer?: { words: string; tone?: "warning" | "success"; reason?: string }
+  answer?: { words: string; tone?: "success"; reason?: string }
   /** When the registry was last asked, for an answer that came from one. */
   checkedAt?: string
   /** Whether Check can ask the registry: a named image with a registry copy. */
@@ -185,7 +185,8 @@ export type SourceReading = {
 }
 
 const ANSWER: Record<Freshness, SourceReading["answer"]> = {
-  outdated: { words: "Update available", tone: "warning" },
+  // The header already calls out the update. Source keeps the check time.
+  outdated: undefined,
   current: { words: "Current", tone: "success" },
   pinned: { words: "Pinned by digest" },
   local: { words: "Built here" },

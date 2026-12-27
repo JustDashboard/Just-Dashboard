@@ -762,6 +762,7 @@ test("a running Docker Caddy ingress is tested and reloaded inside its container
     caddyVersion: "v2.8.4",
     certbot: false,
     ingressContainer: "edge",
+    ingressId: "a11c4ddd",
     ingressState: "running",
   })
   const kinds: string[] = []
@@ -797,6 +798,11 @@ test("a running Docker Caddy ingress is tested and reloaded inside its container
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("ingress")).toBeVisible()
   await expect(identity.getByText("edge", { exact: true })).toBeVisible()
+  await expect(await inMenu(page, "Container logs")).toHaveAttribute(
+    "href",
+    "/docker/containers/a11c4ddd?tab=logs",
+  )
+  await page.keyboard.press("Escape")
   // The host's Caddyfile path is not the ingress's.
   await expect(identity.getByText("/etc/caddy/Caddyfile")).toHaveCount(0)
 
@@ -835,8 +841,10 @@ test("an ingress the first deployment would start is not offered controls", asyn
   await page.goto("/proxy")
 
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(identity.getByText("nothing found on this host")).toBeVisible()
-  await expect(identity.getByText("a Caddy ingress starts with the first deployment")).toBeVisible()
+  await expect(identity.getByText("No reverse proxy", { exact: true })).toBeVisible()
+  await expect(identity.getByText("Caddy starts with the first deployment")).toBeInViewport({
+    ratio: 1,
+  })
   await expect(identity.getByText("ingress", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0)
   await expect(await inMenu(page, "Test config")).toHaveCount(0)
@@ -916,6 +924,8 @@ test("the routes lead with what needs attention and say how many there are", asy
   await page.setViewportSize({ width: 390, height: 900 })
   await expect(sites.getByText("8 of 10", { exact: true })).toBeVisible()
   await expect(page.getByText(/^Updated (just now|\d+s ago)$/)).toBeVisible()
+  await expect(await inMenu(page, /^Refresh/)).toContainText(/updated (just now|\d+s ago)/)
+  await page.keyboard.press("Escape")
   const overflow = await page
     .locator("[data-slot='page']")
     .evaluate((element) => element.scrollWidth > element.clientWidth + 1)
@@ -996,9 +1006,15 @@ test("a reader's file view shows its read in flight and why it failed, never an 
 
   // A file removed since the list was read says so, and nothing else is drawn.
   release()
-  const failure = sheet.getByRole("alert")
+  const failure = sheet.getByRole("status")
+  await expect(failure).toHaveAttribute("data-kind", "missing")
   await expect(failure).toContainText("That file is not on disk.")
   await expect(failure).toContainText("removed or renamed since this page last loaded")
+  await expect(
+    failure.getByText("It may have been removed or renamed.", { exact: true }),
+  ).toHaveCount(0)
+  await failure.getByText("What the server said").click()
+  await expect(failure.locator("pre")).toContainText("no such file or directory")
   await expect(sheet.locator(".monaco-editor")).toHaveCount(0)
   await expect(sheet.locator("[data-slot='pane']")).toHaveCount(0)
   const overflow = await sheet.evaluate((element) => element.scrollWidth > element.clientWidth + 1)
@@ -1026,7 +1042,9 @@ test("the config editor offers nothing to save over a file it could not read", a
   await page.getByRole("menuitem", { name: "Raw config" }).click()
 
   const sheet = page.getByRole("dialog")
-  await expect(sheet.getByRole("alert")).toContainText("That file is not on disk.")
+  const missing = sheet.getByRole("status")
+  await expect(missing).toHaveAttribute("data-kind", "missing")
+  await expect(missing).toContainText("That file is not on disk.")
   // An empty buffer was one keystroke from Save and reload over the real file.
   for (const name of ["Test config", "Discard", "Save only", "Save and reload"]) {
     await expect(sheet.getByRole("button", { name, exact: true })).toHaveCount(0)
@@ -1182,6 +1200,7 @@ test("a source that never answers a refresh is named, and Refresh asks it again"
   hang = false
   const again = await inMenu(page, /^Refresh/)
   await expect(again).toBeEnabled()
+  await expect(again).toContainText("No answer from sites")
   await again.click()
   await expect.poll(() => siteReads).toBe(before + 2)
   await expect(header.getByText(/^Updated (just now|[5-9]s ago)$/)).toBeVisible()
@@ -1195,7 +1214,7 @@ test("a certificate's row leads to its certificate", async ({ page }) => {
 
   await page
     .getByRole("region", { name: "Certificates" })
-    .locator("[data-slot='row']")
+    .locator("[data-slot='choice-row']")
     .filter({ hasText: "old.example.com" })
     .click()
   // The certificate's own page, not the list with the sheet's old `?cert=`.
@@ -1429,7 +1448,7 @@ const unfinished = (message: string) =>
     retryable: true,
   })
 
-test("a test that does not finish says so rather than Fails, and Try again runs it", async ({
+test("a test that does not finish gives no verdict and keeps one Test again action", async ({
   page,
 }) => {
   await mockProxy(page, { included: true })
@@ -1454,7 +1473,8 @@ test("a test that does not finish says so rather than Fails, and Try again runs 
   await expect(panel.getByRole("button", { name: "Copy output" })).toBeDisabled()
   await expect(page.getByText("nginx's configuration fails its test")).toHaveCount(0)
   fail = false
-  await alert.getByRole("button", { name: "Try again" }).click()
+  await expect(alert.getByRole("button", { name: "Try again" })).toHaveCount(0)
+  await panel.getByRole("button", { name: "Test again" }).click()
   await expect(panel.getByText("Valid", { exact: true })).toBeVisible()
   await expect(panel.getByRole("alert")).toHaveCount(0)
   expect(runs).toEqual(["POST", "POST"])
@@ -1810,7 +1830,7 @@ test("a reader sees the files read-only, with no test and nothing of what nginx 
   await expect(page.locator('[data-slot="page-view-controls"]')).toHaveCount(0)
   // A view named in the address is an administrator's; a reader stays on the files.
   await page.goto("/proxy/config?tab=settings")
-  await expect(page.getByRole("list", { name: "What nginx reads" })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Filter by folder" })).toBeVisible()
   await expect(page.getByRole("form", { name: "nginx settings" })).toHaveCount(0)
   await page.getByRole("button", { name: "View nginx.conf" }).click()
   const editor = page.getByRole("dialog", { name: "nginx.conf" })
@@ -2337,7 +2357,7 @@ test("a quiet host's header drops its zeros, and the certificates say there are 
   await expect(identity.getByText(/^0 streams/)).toHaveCount(0)
   // The section says it once, in one line with the way to a certificate.
   const certificates = page.getByRole("region", { name: "Certificates" })
-  await expect(certificates.locator("[data-slot='row']")).toHaveCount(0)
+  await expect(certificates.locator("[data-slot='choice-row']")).toHaveCount(0)
   await expect(certificates.getByRole("link", { name: "All certificates" })).toHaveCount(0)
   await expect(certificates.getByRole("link")).toHaveCount(1)
   // The one site is on plain HTTP in front of an application, which its card says.

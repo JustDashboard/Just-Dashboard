@@ -270,6 +270,13 @@ function SiteCard({
   const destination = siteDestination(vhost)
   const answering = cardAnswering(backend, { kind, destination })
   const line = [kind, answering, destination].filter(Boolean).join(" · ")
+  // Keep exposure beside health whenever the TLS column no longer fits.
+  const risk =
+    encryption.word === "Plain HTTP"
+      ? encryption.word
+      : encryption.tone && encryption.detail
+        ? `TLS · ${encryption.detail}`
+        : undefined
   return (
     <ChoiceRow
       href={target.href}
@@ -284,9 +291,20 @@ function SiteCard({
           <span className="@xl:hidden">
             <span className={TEXT_TONE[standing.dot]}>{standing.word}</span>
             {" · "}
-            {kind}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 @max-xl:hidden" title={line}>
+          {risk && (
+            <span className={cn("@3xl:hidden", encryption.tone && READING_TONE[encryption.tone])}>
+              {risk}
+            </span>
+          )}
+          {!risk && <span className="@xl:hidden">{kind}</span>}
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-1.5",
+              risk ? "@max-3xl:hidden" : "@max-xl:hidden",
+            )}
+            title={line}
+          >
             <span className="shrink-0">{answering ? `${kind} · ${answering}` : kind}</span>
             {destination && (
               <>

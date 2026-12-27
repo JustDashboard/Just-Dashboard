@@ -216,7 +216,7 @@ export function FleetProtection({
   return (
     <div
       data-slot="fleet-protection"
-      className="min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
+      className="@container min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
     >
       <BackupsLine
         cover={backups}
@@ -305,9 +305,8 @@ const DOT: Record<LineTone, DotTone> = { good: "running", warning: "warning", un
 /**
  * One line of the block: a dot in the line's tone, the subject, what is
  * true in words, what it is about in the muted ink, and the press that
- * answers it straight after the words. One height in every state, and one
- * line on every width: on a phone the subject and the names give way to the
- * reading and the press, which are what the line is for.
+ * answers it straight after the words. When enlarged text leaves too little
+ * room, reserve space for the press below the reading even while it loads.
  *
  * With `href` and no press the line is a way to the page that has the rest,
  * and `label` is where it goes.
@@ -336,7 +335,7 @@ function CheckLine({
       <span data-slot="check-words" className="flex min-w-0 shrink items-baseline gap-2.5">
         <span
           className={cn(
-            "min-w-0 shrink truncate text-body",
+            "min-w-0 shrink truncate text-body @max-3xs:wrap-anywhere @max-3xs:whitespace-normal",
             tone === "warning" && "text-warning",
             tone === "unknown" && "text-muted-foreground",
           )}
@@ -349,10 +348,13 @@ function CheckLine({
           </span>
         )}
       </span>
-      {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
+      {action && (
+        <span className="ml-auto flex shrink-0 items-center @max-3xs:col-start-2">{action}</span>
+      )}
     </>
   )
-  const shape = "flex h-12 min-w-0 items-center gap-3 px-4"
+  const shape =
+    "flex h-12 min-w-0 items-center gap-3 px-4 @max-3xs:grid @max-3xs:h-auto @max-3xs:min-h-28 @max-3xs:grid-cols-start-main @max-3xs:gap-1 @max-3xs:px-2 @max-3xs:py-1.5"
   if (href && !action)
     return (
       <Link
@@ -381,7 +383,7 @@ export function FleetProtectionLoading() {
   return (
     <div
       data-slot="fleet-protection"
-      className="min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
+      className="@container min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
     >
       <CheckLine name="Backups" tone="unknown">
         Reading the backup jobs…

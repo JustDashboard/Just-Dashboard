@@ -60,20 +60,26 @@ export function PendingChanges({
         goingLive ? (
           <Link
             href={`${base}/runs/${activeRun.id}`}
-            className="flex rounded-sm focus-ring hover:underline"
+            className="flex max-w-full rounded-sm focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             <Status
               tone="running"
+              className="whitespace-normal"
               label={
                 <TextShimmer>{`Going live in deployment #${activeRun.runNumber}`}</TextShimmer>
               }
             />
           </Link>
         ) : firstRelease ? (
-          <Status tone="notice" label="Not deployed yet — the first deployment takes all of this" />
+          <Status
+            tone="notice"
+            className="whitespace-normal"
+            label="Not deployed yet — the first deployment takes all of this"
+          />
         ) : (
           <Status
             tone="warning"
+            className="whitespace-normal"
             label={`${count} saved change${count === 1 ? "" : "s"} not live`}
           />
         )

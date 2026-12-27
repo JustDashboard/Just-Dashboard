@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
 import { openPageViews } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -97,6 +98,9 @@ test("the gateway reads its forwards and both lists, with no picture", async ({ 
   ]) {
     await expect(page.getByRole("link", { name })).toHaveAttribute("href", href)
   }
+  const handoffs = page.locator("[data-slot=choice-card] a")
+  await expect(handoffs).toHaveCount(3)
+  await expect(page.locator("[data-slot=choice-card] a + svg")).toHaveCount(0)
 })
 
 test("a forward made by hand sends exactly what the form says", async ({ page }) => {
@@ -232,6 +236,35 @@ test("a firewall that will not let the gateway write says why and turns the comm
   await expect(page.getByText("ct mark 0x4a000000/0xff000000 accept")).toBeVisible()
   await expect(page.getByRole("button", { name: "Forward a port" })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Share a network" })).toBeDisabled()
+})
+
+test.describe("NAT on touch", () => {
+  test.use({ hasTouch: true })
+
+  for (const width of [320, 360]) {
+    test(`counter help clears the lower edge of Share a network at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 })
+      await open(page, "/network/gateway")
+      await loaded(page)
+      const header = page.locator("[data-slot=panel-header]").filter({
+        has: page.getByRole("heading", { name: "NAT", exact: true }),
+      })
+      await header.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      const share = header.getByRole("button", { name: "Share a network" })
+      const help = header.getByRole("button", { name: "About these counters" })
+      await expectPressBox(share)
+      await expectPressBox(help)
+      // At 360px the touch boxes overlapped only near the button's left edge.
+      const button = (await share.boundingBox())!
+      const note = (await help.boundingBox())!
+      const bottom = button.y + button.height / 2 + 22
+      expect(note.y).toBeGreaterThanOrEqual(bottom)
+      await page.touchscreen.tap(Math.ceil(button.x) + 10, bottom - 1)
+      await expect(page.getByRole("dialog", { name: "Share a network out" })).toBeVisible()
+    })
+  }
 })
 
 test("a NAT entry the VPN page made is read-only here and leads there", async ({ page }) => {
@@ -535,7 +568,9 @@ test.describe("installed, measured and previewed", () => {
   test("a forward's row says what is installed and what was measured", async ({ page }) => {
     await open(page, "/network/gateway")
     // Verified from outside is said on the row; a drifted decision is tagged.
-    await expect(page.getByText("reached from an external source")).toBeVisible()
+    const website = page.getByRole("listitem").filter({ hasText: "Website" })
+    await expect(website.getByText("Verified from outside")).toBeVisible()
+    await expect(website).not.toContainText("reached from an external source")
     const minecraft = page.getByRole("listitem").filter({ hasText: "Minecraft" })
     await expect(minecraft.getByText("auto decision drifted")).toBeVisible()
     // A forward whose admission rule is missing says so in its title.
@@ -549,6 +584,28 @@ test.describe("installed, measured and previewed", () => {
     await page.keyboard.press("Escape")
     // The one-to-one mapping reads as one, in its row.
     await expect(page.getByText("Mail host · one-to-one with 203.0.113.25/32")).toBeVisible()
+  })
+
+  test("phone rows keep exposure and warnings visible and put traffic in details", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/network/gateway")
+    const website = page.getByRole("listitem").filter({ hasText: "Website" })
+    await expect(website).toContainText("TCP · anyone · any device")
+    await expect(website).not.toContainText("packets")
+    const game = page.getByRole("listitem").filter({ hasText: "Game server" })
+    await expect(game).toContainText("UDP · 3 sources · on ens3")
+    for (const label of ["Admission missing", "drifted", "Verified from outside"]) {
+      const text = page.locator("[data-slot=choice-row]").getByText(label, { exact: true })
+      await expect(text).toBeVisible()
+      expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await website.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
+    const detail = page.getByRole("region", { name: "Readiness and evidence" })
+    await expect(detail).toContainText("Since load")
+    await expect(detail).toContainText(/184[\d.]*k packets/)
+    await expect(detail).toContainText(/packets since .+ across \d+ reload/)
   })
 
   test("the editor checks the target, shows external evidence and re-decides", async ({ page }) => {

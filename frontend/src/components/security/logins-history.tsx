@@ -40,13 +40,7 @@ import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ListToolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { InitialsMark } from "@/components/user-avatar"
 import { useFilterHistory } from "@/components/workspace/history"
 
@@ -139,18 +133,16 @@ export function HistoryView({
               <Select
                 value={filters.account || ANY}
                 onValueChange={(value) => set({ account: value === ANY ? "" : value })}
+                size="sm"
+                className="w-40"
+                aria-label="Account"
               >
-                <SelectTrigger size="sm" className="w-40" aria-label="Account">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY}>Every account</SelectItem>
-                  {accounts.map((account) => (
-                    <SelectItem key={account} value={account} className="font-mono">
-                      {account}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                <SelectItem value={ANY}>Every account</SelectItem>
+                {accounts.map((account) => (
+                  <SelectItem key={account} value={account} className="font-mono">
+                    {account}
+                  </SelectItem>
+                ))}
               </Select>
             )
           }

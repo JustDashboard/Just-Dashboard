@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test"
-import { exact, overlaps, ownerProduct, parsePrefix, poolOwners } from "./reading"
+import {
+  exact,
+  overlaps,
+  ownerProduct,
+  parsePrefix,
+  poolOwners,
+  poolCoverageUnknown,
+} from "./reading"
 
 test("a prefix is its first and last address, in either family", () => {
   expect(parsePrefix("10.240.7.0/24")).toEqual({
@@ -67,4 +74,16 @@ test("a pool's owners are its held plans and what was seen inside it, products f
 
 test("an exact count keeps every digit past what a float can count", () => {
   expect(exact("18446744073709551615")).toBe("18,446,744,073,709,551,615")
+})
+
+test("an estimate is qualified if the pool or any source lacks coverage", () => {
+  const plan = (pool, ...sources) => ({
+    utilization: [{ poolId: "p", coverage: pool }],
+    inventory: { coverage: sources.map((state) => ({ state })) },
+  })
+  expect(poolCoverageUnknown(plan("observed", "observed"), "p")).toBe(false)
+  expect(poolCoverageUnknown(plan("unknown", "observed"), "p")).toBe(true)
+  expect(poolCoverageUnknown(plan("observed", "observed", "unreadable"), "p")).toBe(true)
+  expect(poolCoverageUnknown(plan("observed"), "p")).toBe(true)
+  expect(poolCoverageUnknown(plan("observed", "observed"), "absent")).toBe(true)
 })

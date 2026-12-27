@@ -11,6 +11,7 @@ import {
 import { iso, mockIntrusion, sshd, viewer, type Mutation } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
+import { expectPressBox } from "./press-box"
 import { rowHeights } from "./row-heights"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -199,14 +200,14 @@ test("the page opens on sshd's line and its Overview, with no picture", async ({
 
   await expect(page.locator("[data-slot=setting-picture]")).toHaveCount(0)
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
-  // The day's counts are the Overview's one run of figures, and they stand
-  // ahead of the tables: the important things larger and higher (13 Dec 2026).
-  await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(1)
+  // The first list opens the log. The table below explains the ways in.
+  await expect(page.locator("[data-slot=stat-grid], [data-slot=stat-tile]")).toHaveCount(0)
+  await expect(page.locator("[data-slot=day-counts] [data-slot=day-filters]")).toHaveCount(1)
   const counts = (await page.getByRole("group", { name: "Last 24 hours" }).boundingBox())!
   expect(counts.y).toBeLessThan((await ways(page).boundingBox())!.y)
 
   await expect(line(page)).toContainText("sshd")
-  await expect(line(page)).toContainText("port 22")
+  await expect(line(page).locator("[data-slot=identity-facts]")).toContainText("port 22")
   // How a login gets in is the line's state: the fixture accepts passwords.
   await expect(line(page)).toContainText("Passwords accepted")
   // The socket holding the listener is not the expected answer, so it is said.
@@ -369,35 +370,23 @@ test("a day's count is a press into the Log view, narrowed to what it counts", a
   await expect(reading(page, "Accepted logins").locator("[data-slot=day-count-figure]")).toHaveText(
     "2",
   )
-  // Each count's trend is drawn: the readings land before it.
-  await expect(counts.locator("svg[role=img]").first()).toBeVisible()
   await risen(page)
-  // A tile per count, the figure large over its trend in the same tile: as
-  // lines two across the trend stood half a sheet from its figure, and as a
-  // table the figure was body text, the size of its name.
-  let trends = 0
-  for (const tile of await counts.locator("[data-slot=day-count]").all()) {
-    const box = (await tile.boundingBox())!
-    const figure = tile.locator("[data-slot=day-count-figure]")
+  await expect(counts.locator("svg")).toHaveCount(0)
+  const buttons = counts.getByRole("button")
+  await expect(buttons).toHaveCount(4)
+  const sizes = await boxes(buttons)
+  expect(new Set(sizes.map((b) => Math.round(b.y))).size).toBe(1)
+  for (const press of await buttons.all()) {
+    const hit = (await press.boundingBox())!
+    expect(hit.height).toBeGreaterThanOrEqual(36)
+    expect(hit.height).toBeLessThanOrEqual(44)
+    const figure = press.locator("[data-slot=day-count-figure]")
     const at = (await figure.boundingBox())!
-    expect(at.x).toBeGreaterThanOrEqual(box.x)
-    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width)
-    const size = (node: Element) => parseFloat(getComputedStyle(node).fontSize)
-    const name = tile.locator("[data-slot=stat-tile] > p").first()
-    expect(await figure.evaluate(size)).toBeGreaterThan(await name.evaluate(size))
-    // The trend, not the press's funnel: the line is an image with a name.
-    const trend = tile.locator("svg[role=img]")
-    const value = Number((await figure.textContent())?.replace(/\D/g, "") || 0)
-    if (value === 0) continue
-    // The distinct count of attackers has no series of its own to draw.
-    if ((await trend.count()) === 0) continue
-    trends++
-    const line = (await trend.boundingBox())!
-    expect(line.x).toBeGreaterThanOrEqual(box.x)
-    expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width + 0.5)
-    expect(at.y + at.height).toBeLessThanOrEqual(line.y + 0.5)
+    const label = (await press.locator("span").first().boundingBox())!
+    expect(at.x).toBeGreaterThanOrEqual(label.x + label.width)
+    expect(at.x + at.width).toBeLessThanOrEqual(hit.x + hit.width)
+    expect(Math.abs(label.y + label.height / 2 - at.y - at.height / 2)).toBeLessThan(2)
   }
-  expect(trends).toBeGreaterThan(0)
 
   await reading(page, "Failed attempts").getByRole("button").click()
   await expect(page).toHaveURL(/tab=log/)
@@ -421,11 +410,11 @@ test("a pressed count pressed again lets its narrowing go, and so does a filter 
   await failed().click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
   await overview()
-  // The press is the log's narrowing, and the tile says what pressing it again does.
+  // The row offers to undo the filter selected in the log.
   await expect(failed()).toHaveAttribute("aria-pressed", "true")
-  await expect(failed()).toHaveAccessibleName(
-    /^Failed attempts \d+ Bad passwords, users, show every line again$/,
-  )
+  // A visible tick identifies the selection even on a hovered row.
+  await expect(failed().locator('svg[aria-hidden="true"]')).toHaveCount(1)
+  await expect(failed()).toHaveAccessibleName(/^Failed attempts \d+, show every line again$/)
   const asked = logs.sockets.length
   await failed().click()
   await expect(page).toHaveURL(/tab=log/)
@@ -436,9 +425,7 @@ test("a pressed count pressed again lets its narrowing go, and so does a filter 
   await expect(failed()).toHaveAttribute("aria-pressed", "false")
   await expect(failed()).toHaveAccessibleName(/, show only its lines$/)
 
-  // Narrowed by the tile, then changed in the Log: the tile is not pressed
-  // any more, the tile whose lines the Log now shows is, and the Log opened
-  // again is the reader's, not the tile's.
+  // Changing the filter in the Log selects the corresponding row on Overview.
   await failed().click()
   await expect.poll(() => logs.sockets.at(-1)?.getAll("f")).toEqual(FAILED)
   await page.getByRole("button", { name: /^Accepted\b/ }).click()
@@ -455,7 +442,7 @@ test("a pressed count pressed again lets its narrowing go, and so does a filter 
   expect(logs.sockets.at(-1)?.getAll("f")).toEqual(["event:ssh_accepted"])
 
   // The narrowing is the Log's, kept for the tab: the page opened again
-  // draws the tile it matches as pressed.
+  // draws the row it matches as pressed.
   await page.reload()
   await loaded(page)
   await overview()
@@ -1040,6 +1027,129 @@ test.describe("with scrollbars that take room", () => {
   })
 })
 
+test.describe("A narrow phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 900 } })
+
+  test("signed-in accounts keep their whole source and time at 200% text", async ({ page }) => {
+    await mock(page, [], { overrides: { "/ssh-sessions": withV6 } })
+    await page.goto("/security/ssh")
+    await loaded(page)
+    const table = page.getByRole("table", { name: "Signed in over SSH" })
+    const sources = table.locator("[data-slot=session-from] .font-mono")
+    await expect(sources).toHaveText(withV6.map((session) => session.from))
+    for (const [width, size] of [
+      [320, "100%"],
+      [320, "200%"],
+      [390, "200%"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, size)
+      await stillFrame(page)
+      const clipped = await sources.evaluateAll((nodes) =>
+        nodes
+          .filter(
+            (node) =>
+              node.clientWidth === 0 ||
+              node.scrollWidth > node.clientWidth + 1 ||
+              node.scrollHeight > node.clientHeight + 1,
+          )
+          .map((node) => node.textContent),
+      )
+      expect(clipped).toEqual([])
+      const times = table.locator("tbody td:nth-child(3):visible")
+      await expect(times).toHaveCount(withV6.length)
+      expect(
+        await table.evaluate((node) => {
+          const box = node.parentElement!
+          return box.scrollWidth - box.clientWidth
+        }),
+      ).toBeLessThanOrEqual(1)
+    }
+  })
+
+  test("a finding shares its line with Change and keeps the whole title when enlarged", async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto("/security/ssh")
+    await loaded(page)
+    await stillFrame(page)
+    const finding = page.locator("[data-finding=passwords]")
+    const title = finding.getByText("Passwords are accepted", { exact: true })
+    const remedy = finding.getByRole("button", { name: "Change" })
+    await expectPressBox(remedy)
+    await expect(remedy.locator("svg")).toHaveCount(0)
+    const text = (await title.boundingBox())!
+    const action = (await remedy.boundingBox())!
+    expect(text.x + text.width).toBeLessThan(action.x)
+    expect(Math.abs(text.y + text.height / 2 - action.y - action.height / 2)).toBeLessThan(2)
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%"
+    })
+    await stillFrame(page)
+    for (const item of [title, remedy]) {
+      const fits = await item.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        return (
+          box.x >= 0 &&
+          box.right <= innerWidth &&
+          node.scrollWidth <= node.clientWidth + 1 &&
+          node.scrollHeight <= node.clientHeight + 1
+        )
+      })
+      expect(fits).toBe(true)
+    }
+    await remedy.scrollIntoViewIfNeeded()
+    await expectPressBox(remedy)
+    await remedy.tap()
+    await expect(page).toHaveURL(/tab=settings/)
+  })
+
+  test("the day filters keep their label and count at double text size and open the log on tap", async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto("/security/ssh")
+    await loaded(page)
+    const list = page.getByRole("group", { name: "Last 24 hours" })
+    const rows = list.getByRole("button")
+    await expect(rows).toHaveCount(4)
+    await expect(
+      reading(page, "Accepted logins").locator("[data-slot=day-count-figure]"),
+    ).toHaveText("2")
+    await risen(page)
+    for (const scale of ["100%", "200%"]) {
+      await page.evaluate((fontSize) => {
+        document.documentElement.style.fontSize = fontSize
+      }, scale)
+      await page.evaluate(() => document.fonts.ready)
+      await expect(list.locator("svg:visible")).toHaveCount(0)
+      for (const row of await rows.all()) {
+        const bounds = (await row.boundingBox())!
+        expect(bounds.height).toBeGreaterThanOrEqual(44)
+        expect(bounds.x).toBeGreaterThanOrEqual(0)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(320)
+        expect(
+          await row
+            .locator("span:visible")
+            .evaluateAll((nodes) =>
+              nodes.every(
+                (node) =>
+                  node.scrollWidth <= node.clientWidth + 1 &&
+                  node.scrollHeight <= node.clientHeight + 1,
+              ),
+            ),
+        ).toBe(true)
+      }
+    }
+    await reading(page, "Failed attempts").getByRole("button").tap()
+    await expect(page).toHaveURL(/tab=log/)
+  })
+})
+
 for (const width of [640, 820]) {
   test(`the login methods and daily figures fit their panels at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1180 })
@@ -1063,8 +1173,10 @@ for (const width of [640, 820]) {
       for (const cell of cells)
         expect(cell.x + cell.width, slot).toBeLessThanOrEqual(panel.x + panel.width + 0.5)
     }
-    const tiles = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
-    expect(new Set(tiles.map((tile) => Math.round(tile.y))).size).toBe(2)
+    const rows = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
+    expect(new Set(rows.map((row) => Math.round(row.y))).size).toBe(
+      (await page.locator("[data-slot=day-filters]").boundingBox())!.width >= 672 ? 1 : 2,
+    )
   })
 }
 
@@ -1590,6 +1702,32 @@ test("a directive brought into view by focus stands clear of the save bar", asyn
 
 test.describe("the save bar on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("directive names and the running value fit beside touch controls", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    const row = page
+      .locator("[data-slot=ssh-setting]")
+      .filter({ hasText: "Attempts per connection" })
+    const field = row.getByRole("textbox")
+    await field.fill("3")
+    await expect(row).toContainText("sshd runs 6")
+    await risen(page)
+    const box = (await field.boundingBox())!
+    const live = (await row.locator("p").boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.y + box.height).toBeLessThanOrEqual(live.y)
+    const clipped = await page
+      .locator("[data-slot=ssh-setting] label")
+      .evaluateAll((labels) =>
+        labels
+          .filter((label) => label.scrollWidth > label.clientWidth + 1)
+          .map((label) => label.textContent),
+      )
+    expect(clipped).toEqual([])
+  })
 
   test("stands on the screen with its Save in reach", async ({ page }) => {
     await mock(page)

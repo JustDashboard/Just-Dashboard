@@ -121,14 +121,13 @@ refuses the configuration", "gh did not answer": the `COMMANDS` list beside `sen
 that are only ever a command) and a command line ("wget --spider …"). No full stop goes after a path,
 an address or a quoted value. A page does not reword an API message itself.
 
-`ErrorState` draws four kinds (`data-kind`), and only one of them is red:
+`ErrorState` hands known absences to `MissingScreen`. It draws three other kinds (`data-kind`). Only a failed read or action is red.
 
 | Kind | When | Drawn as |
 | --- | --- | --- |
-| `failed` | anything else | the danger wash and rule, the message as the headline |
-| `unavailable` | this host has no Docker, nginx, terminal | neutral: "Not available on this host" |
-| `missing` | 404 | neutral: the message, then "It may have been removed or renamed since this link was made." An old link to something deleted is a normal event |
-| `throttled` | 429 | neutral: the message, "The server asked for a pause", **Try again** whenever `onRetry` is given, and `onRetry` called by itself once the answer's `Retry-After` (ten seconds without one) and a short grace have passed |
+| `failed` | anything else | Name what failed beside a crossed circle. Give the reason once. |
+| `missing` | 404 | Name the missing item. Use the server’s reason if available. Otherwise add “It may have been removed or renamed.” |
+| `throttled` | 429 | Name the pause once. For reads, show “Retrying in …” and **Try again**. Keep `Retry-After` (ten seconds by default) plus the grace period. For writes, say how long to wait and leave the next attempt to the user. |
 
 Pass `onRetry` wherever the read can be repeated: it is what makes a throttled page come back without
 a press on a read that does not poll.

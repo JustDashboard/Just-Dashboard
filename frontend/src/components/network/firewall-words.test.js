@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { firewallProduct, limitedKeys, ruleWords } from "./firewall-words"
+import { firewallProduct, limitedKeys, ruleDirection, ruleWords } from "./firewall-words"
 
 test("a firewall is drawn as the packet filter it drives", () => {
   for (const backend of ["ufw", "firewalld", "iptables", "nftables"])
@@ -17,6 +17,15 @@ const rule = (fields) => ({
   protocol: "tcp",
   raw: "",
   ...fields,
+})
+
+test("the compact rule distinguishes both directions, forwarding and custom chains", () => {
+  expect(ruleDirection(rule({}))).toBe("Inbound")
+  expect(ruleDirection(rule({ direction: "INPUT" }))).toBe("Inbound")
+  expect(ruleDirection(rule({ direction: "OUT" }))).toBe("Outbound")
+  expect(ruleDirection(rule({ direction: "OUTPUT" }))).toBe("Outbound")
+  expect(ruleDirection(rule({ direction: "FWD" }))).toBe("Forwarded")
+  expect(ruleDirection(rule({ direction: "custom" }))).toBe("custom")
 })
 
 test("the limited ports are the inbound LIMIT rules, once each, without their IPv6 twins", () => {

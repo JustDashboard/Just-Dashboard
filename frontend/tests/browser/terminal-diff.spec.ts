@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Page } from "@playwright/test"
+import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockWorkbench } from "./workbench-fixture"
 
 /**
@@ -61,6 +62,24 @@ test("the Files and Git tabs split the column's strip between them", async ({ pa
   expect(strip && left && right).toBeTruthy()
   expect(Math.abs(left!.width - right!.width)).toBeLessThanOrEqual(1)
   expect(left!.width + right!.width).toBeGreaterThanOrEqual(strip!.width - 2)
+})
+
+test("the terminal file tree links to its root and returns focus on Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkbench(page, "files")
+  await page.goto("/terminal")
+  const trigger = page.getByRole("button", { name: "More for this folder" })
+  await trigger.press("ArrowDown")
+  await expect(page.getByRole("menuitemcheckbox", { name: "Show hidden files" })).toBeFocused()
+  await page.keyboard.press("End")
+  const link = page.getByRole("menuitem", { name: "Open in Files" })
+  await expect(link).toBeFocused()
+  await expect(link).toHaveAttribute(
+    "href",
+    `/files?path=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
+  )
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
 })
 
 test("window tabs that do not fit scroll behind chevrons and edge fades, with no scrollbar", async ({
@@ -180,6 +199,14 @@ test("an open pull request is checked out from the Git tab to try it", async ({ 
   await expect(page.getByText("Checked out #144")).toBeVisible()
 })
 
+function occupied(page: Page) {
+  return page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--bottom-occupied"),
+    ),
+  )
+}
+
 test("an open file offers Save only once it has been changed, floating at its foot", async ({
   page,
 }) => {
@@ -206,6 +233,9 @@ test("an open file offers Save only once it has been changed, floating at its fo
   const body = await editor.boundingBox()
   // At the foot of the text, not in the header above it.
   expect(bar!.y).toBeGreaterThan(body!.y + body!.height / 2)
+  const actions = page.locator("[data-slot=terminal-file-actions]")
+  // The dock clears the actual buttons, including the sheet's own bottom gutter.
+  await expect.poll(() => occupied(page)).toBeCloseTo(900 - (await actions.boundingBox())!.y, 0)
   await toolsEvidence(page, "terminal-file-floating-save.png")
 
   await save.click()
@@ -216,6 +246,270 @@ test("an open file offers Save only once it has been changed, floating at its fo
     )
     .toContain("Edited from the terminal.")
   await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0)
+  await expect.poll(() => occupied(page)).toBe(0)
+})
+
+test("Terminal actions links the focused working folder and returns the keyboard", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkbench(page, "files")
+  await page.goto("/terminal")
+  const trigger = page.getByRole("button", { name: "Terminal actions", exact: true })
+  await expect(trigger).toBeEnabled()
+  await trigger.press("ArrowDown")
+  const menu = page.getByRole("menu")
+  await expect(menu.getByText("Terminal actions", { exact: true })).toBeVisible()
+  await expect(menu.getByRole("separator")).toHaveCount(1)
+  const items = menu.getByRole("menuitem")
+  await expect(items).toHaveText([
+    "Copy selection",
+    "Save scrollback",
+    "Open working folder",
+    "Keyboard shortcuts",
+    "Clear screen",
+  ])
+  await expect(items.first()).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(items.nth(1)).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  const folder = menu.getByRole("menuitem", { name: "Open working folder" })
+  await expect(folder).toBeFocused()
+  await expect(folder).toHaveAttribute(
+    "href",
+    `/files?path=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
+  )
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("landscape leaves the prompt and control keys above a short keyboard", async ({ page }) => {
+    await mockWorkbench(page, "files")
+    await page.goto("/terminal")
+    const screen = page.locator(".xterm-screen:visible")
+    const panes = page.getByRole("navigation", { name: "Terminal" })
+    const header = page.locator("[data-slot=terminal-pane] > [data-slot=pane-header]")
+    const keys = page.locator("[data-slot=control-keys]:visible")
+    await expect(screen).toBeVisible()
+    for (const viewport of [
+      { width: 667, height: 375 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect(panes).toBeVisible()
+      await expect(header).toHaveCSS("height", "48px")
+    }
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 200 },
+        offsetTop: { configurable: true, value: 40 },
+      })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect(panes).toBeHidden()
+    await expect(header).toHaveCSS("height", "48px")
+    await expect(keys.getByRole("button", { name: "Esc", exact: true })).toBeInViewport({
+      ratio: 1,
+    })
+    const row = (await keys.boundingBox())!
+    expect(row.y + row.height).toBeLessThanOrEqual(240)
+    await expect
+      .poll(async () => {
+        const grid = await screen.boundingBox()
+        return grid && grid.y + grid.height <= row.y ? grid.height : 0
+      })
+      .toBeGreaterThan(48)
+    await page.getByRole("button", { name: "Show the sessions rail" }).tap()
+    await expect(page.getByLabel("Terminal sessions")).toBeVisible()
+    await panes.getByRole("button", { name: "Terminal" }).tap()
+    await expect(screen).toBeVisible()
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Reflect.deleteProperty(viewport, "height")
+      Reflect.deleteProperty(viewport, "offsetTop")
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect(panes).toBeVisible()
+  })
+
+  test("standalone terminal tools and search targets do not overlap", async ({ page }) => {
+    await mockContainerPage(page)
+    await page.goto(`/docker/containers/${N8N}?tab=shell`)
+    await page.getByRole("button", { name: "Focus", exact: true }).tap()
+    const shell = page.locator("[data-slot=shell-workbench]")
+    const button = (name: string | RegExp) => shell.getByRole("button", { name, exact: true })
+    const checkTargets = async (names: (string | RegExp)[]) => {
+      const centres: { x: number; y: number }[] = []
+      for (const name of names) {
+        const control = button(name)
+        await expect(control).toBeInViewport({ ratio: 1 })
+        const box = (await control.boundingBox())!
+        const x = box.x + box.width / 2
+        const y = box.y + box.height / 2
+        for (const other of centres) {
+          expect(
+            Math.max(Math.abs(x - other.x), Math.abs(y - other.y)),
+            String(name),
+          ).toBeGreaterThanOrEqual(44)
+        }
+        centres.push({ x, y })
+      }
+    }
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 667, height: 375 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await checkTargets([
+        /^Search scrollback/,
+        "Send a saved command",
+        "Terminal settings",
+        "Terminal actions",
+        "Fullscreen",
+      ])
+      await button("Terminal actions").tap()
+      const menu = page.getByRole("menu")
+      await expect(menu.getByRole("menuitem")).toHaveText([
+        "Copy selection",
+        "Save scrollback",
+        "Keyboard shortcuts",
+        "Clear screen",
+      ])
+      await expect(menu.getByRole("menuitem", { name: "Clear screen" })).toBeInViewport({
+        ratio: 1,
+      })
+      await page.keyboard.press("Escape")
+      await expect(menu).toBeHidden()
+      await button(/^Search scrollback/).tap()
+      await checkTargets([
+        "Match case",
+        "Whole word",
+        "Regular expression",
+        "Previous match",
+        "Next match",
+        "Close search",
+      ])
+      await button("Match case").tap()
+      await expect(button("Match case")).toHaveAttribute("aria-pressed", "true")
+      await button("Match case").tap()
+      await button("Close search").tap()
+    }
+  })
+
+  test("a file draft clears the editor and pane bar and releases its space when hidden", async ({
+    page,
+  }) => {
+    await mockWorkbench(page, "files")
+    await page.goto("/terminal")
+    const panes = page.getByRole("navigation", { name: "Terminal" })
+    const files = panes.getByRole("button", { name: "Files" })
+    await files.tap()
+    await page
+      .getByRole("button", { name: /README\.md/ })
+      .first()
+      .tap()
+    const editor = page.locator(".monaco-editor").last()
+    await expect(editor).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole("separator", { name: "Files and git panel width" })).toBeHidden()
+    await editor.click()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("Draft")
+    const actions = page.locator("[data-slot=terminal-file-actions]")
+    await expect(actions).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 375 })
+    const foot = (await panes.boundingBox())!
+    const strip = (await actions.boundingBox())!
+    expect(strip.y + strip.height).toBeLessThan(foot.y)
+    await expect
+      .poll(() => editor.evaluate((el) => el.getBoundingClientRect().bottom))
+      .toBeLessThanOrEqual(strip.y)
+    await expect.poll(() => occupied(page)).toBeCloseTo(375 - strip.y, 0)
+    // Only the visible part of the window shrinks. The bar keeps its size.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { configurable: true, value: 330 })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect.poll(() => occupied(page)).toBeCloseTo(375 - strip.y + 45, 0)
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Reflect.deleteProperty(viewport, "height")
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect.poll(() => occupied(page)).toBeCloseTo(375 - strip.y, 0)
+    await panes.getByRole("button", { name: "Terminal" }).tap()
+    await expect(actions).toBeHidden()
+    await expect.poll(() => occupied(page)).toBeCloseTo(foot.height, 0)
+    await files.tap()
+    await expect(actions).toBeVisible()
+    await expect.poll(() => occupied(page)).toBeCloseTo(375 - strip.y, 0)
+    await actions.getByRole("button", { name: "Discard" }).tap()
+    await expect(actions).toHaveCount(0)
+    await expect.poll(() => occupied(page)).toBeCloseTo(foot.height, 0)
+  })
+
+  test("fullscreen clears the phone edges and the keys follow a panned keyboard", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "the inset is emulated through Chromium's protocol")
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { top: 20, left: 12, right: 24, bottom: 34 },
+    })
+    // Exercise the fixed workspace used when native fullscreen is unavailable.
+    await page.addInitScript(() => {
+      Object.defineProperty(Element.prototype, "requestFullscreen", { value: undefined })
+    })
+    await mockWorkbench(page, "files")
+    await page.goto("/terminal")
+    const panes = page.getByRole("navigation", { name: "Terminal" })
+    const keys = page.locator("[data-slot=control-keys]:visible")
+    const header = page.locator("[data-slot=terminal-pane] > [data-slot=pane-header]")
+    const edges = async () => {
+      const head = (await header.boundingBox())!
+      const foot = (await keys.boundingBox())!
+      return [head.x, head.y, head.x + head.width, foot.y + foot.height].map(Math.round)
+    }
+    await expect(keys).toBeVisible()
+    await expect(panes).toHaveCSS("padding-bottom", "34px")
+    await page.getByRole("button", { name: "Fullscreen", exact: true }).tap()
+    await expect(panes).toBeHidden()
+    await expect.poll(edges).toEqual([12, 20, 366, 810])
+
+    // The layout still has all 844px. Only part of it is visible, and it
+    // moves again as the browser scrolls the focused input into view.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: 375 },
+        offsetTop: { configurable: true, value: 48 },
+      })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect.poll(edges).toEqual([12, 48, 366, 423])
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "offsetTop", { configurable: true, value: 96 })
+      viewport.dispatchEvent(new Event("scroll"))
+    })
+    await expect.poll(edges).toEqual([12, 96, 366, 471])
+    await page.getByRole("button", { name: /^Leave fullscreen/ }).tap()
+    await expect(panes).toBeVisible()
+    const bottom = () => panes.evaluate((el) => el.getBoundingClientRect().bottom)
+    await expect.poll(bottom).toBeCloseTo(471, 0)
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Reflect.deleteProperty(viewport, "height")
+      Reflect.deleteProperty(viewport, "offsetTop")
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect.poll(bottom).toBeCloseTo(844, 0)
+  })
 })
 
 async function toolsEvidence(page: Page, name: string) {

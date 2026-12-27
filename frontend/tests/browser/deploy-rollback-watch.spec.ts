@@ -172,7 +172,7 @@ test.describe("metric-gated rollback", () => {
         expect(first.width).toBe(second.width)
         expect(first.height).toBe(second.height)
       } else {
-        // A phone keeps the words; the strip is the line's end, as a trend is.
+        // A phone keeps the words and hides both strips.
         await expect(strips.first()).toBeHidden()
       }
       expect(

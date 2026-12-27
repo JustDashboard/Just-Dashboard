@@ -41,7 +41,7 @@ import { LoneView, Tabs } from "@/components/ui/tabs"
 //
 // The face sits 4px in from every side of the tab: a transparent 4px border
 // with the fill clipped inside it. The tab keeps its strip's height (40px, 36
-// in a pane) as its press box, so no strip moved, and the inset ring lands in
+// in a pane, 44 under a finger) as its press box, and the inset ring lands in
 // that border, 2px clear of the face. That is the Hub's ring, and a scroller
 // cannot clip it. The face takes the control's corner, so the box's corner is
 // that plus the border. Forced colours would paint the transparent border in
@@ -106,6 +106,11 @@ const TRIGGER = cn(
 )
 
 const HEIGHT = { md: "h-10", sm: "h-9", lg: "h-11" } as const
+
+// A horizontal scroller would clip a hit-area outside the button. Let these
+// strips grow, while standalone controls still fit their own toolbars.
+// Honour a pane with a fixed height rather than scroll its tabs vertically.
+const STRIP_TARGET = "pointer-coarse:h-11 pointer-coarse:max-h-full pointer-coarse:min-w-11"
 
 /** One view in the strip. */
 export type TabView<T extends string> = {
@@ -405,6 +410,11 @@ function PageViewControls<T extends string>({
         compact
           ? "h-11 min-w-0 items-center"
           : "sticky top-0 z-raised max-h-[min(100%,calc(100svh-10rem))] w-44 flex-col self-start xl:in-[[data-detail-scroll]]:max-h-[100cqh]",
+        // At large text sizes give the name the prefix's space, even when
+        // this is the only picker. A companion picker can take another row.
+        compact && !workbench && "@container/view-controls",
+        compact && !workbench && !trailing && "max-h-[56px]",
+        compact && !workbench && trailing && "h-auto min-h-11 flex-wrap",
         workbench && "h-10",
         workbench && className,
       )}
@@ -419,10 +429,12 @@ function PageViewControls<T extends string>({
               data-slot="page-view-picker"
               className={cn(
                 "h-11 min-w-0 shrink justify-start px-3 [--count-ink:currentColor]",
+                !workbench &&
+                  "max-h-[56px] @max-2xs/view-controls:gap-1 @max-2xs/view-controls:px-1.5! @max-2xs/view-controls:py-1",
                 workbench && "hit-area h-9 px-2",
               )}
             >
-              <span className="text-muted-foreground">View:</span>
+              <span className="text-muted-foreground @max-3xs/view-controls:sr-only">View:</span>
               <span className="truncate">{current?.label ?? label}</span>
               <ViewCount count={current?.count} room={current?.countRoom} />
               {current?.dot && (
@@ -438,7 +450,7 @@ function PageViewControls<T extends string>({
             data-slot="page-view-menu"
             align="start"
             aria-label={label}
-            className="flex max-h-(--radix-popover-content-available-height) w-64 flex-col p-1"
+            className="flex w-64 flex-col p-1"
             onOpenAutoFocus={(event) => {
               const active = list.current?.querySelector<HTMLElement>(CURRENT_VIEW)
               if (active) {
@@ -472,11 +484,16 @@ function PageViewControls<T extends string>({
           size="sm"
           variant="ghost"
           aria-pressed={focused}
-          className={cn("text-muted-foreground", compact ? "ml-auto" : "mt-2 justify-start px-3")}
+          className={cn(
+            "text-muted-foreground",
+            compact
+              ? "ml-auto @max-2xs/view-controls:size-[48px] @max-2xs/view-controls:gap-0 @max-2xs/view-controls:px-0!"
+              : "mt-2 justify-start px-3",
+          )}
           onClick={() => setFocused(!focused)}
         >
           {focused ? <FullscreenClose aria-hidden /> : <Fullscreen aria-hidden />}
-          {focused ? "Exit focus" : "Focus"}
+          <span className="@max-2xs/view-controls:sr-only">{focused ? "Exit focus" : "Focus"}</span>
         </Button>
       )}
     </div>
@@ -571,7 +588,7 @@ function HorizontalViews<T extends string>({
             key={view.key}
             value={view.key}
             disabled={view.disabled}
-            className={cn(TRIGGER, HEIGHT[size], mono && "font-mono")}
+            className={cn(TRIGGER, HEIGHT[size], STRIP_TARGET, mono && "font-mono")}
           >
             {view.label}
             <ViewCount count={view.count} room={view.countRoom} />
@@ -638,13 +655,18 @@ function ModeStrip<T extends string>({
       role={mode === "buttons" ? "group" : undefined}
       aria-label={label}
       className={cn(
-        "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
+        "flex min-w-0 [scrollbar-width:none] overflow-x-auto pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden",
         edge.className,
         className,
       )}
     >
       {views.map((view) => (
-        <ViewControl key={view.key} selected={value === view.key} size={size}>
+        <ViewControl
+          key={view.key}
+          selected={value === view.key}
+          size={size}
+          className={STRIP_TARGET}
+        >
           <button
             type="button"
             disabled={view.disabled}

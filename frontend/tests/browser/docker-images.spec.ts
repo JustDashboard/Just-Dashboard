@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
 import { risen } from "./risen"
+import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
 /**
  * /docker/images drawn as /docker/containers is: the engine's identity line,
@@ -22,6 +23,18 @@ const settled = async (page: Page) => {
   await risen(page)
   await page.evaluate(() => document.fonts.ready)
 }
+
+test.describe("narrow image inventory", () => {
+  test.use({ viewport: { width: 320, height: 760 }, hasTouch: true })
+  test("the facts use the whole row and both filters are within reach", async ({ page }) => {
+    await mockImages(page)
+    await page.goto("/docker/images")
+    const items = page.locator("[data-slot=image-list] [data-workspace-item]")
+    await expect(items).toHaveCount(IMAGES.length)
+    await expectInventoryFacts(items)
+    await expectInventoryFilters(items, "All images", "Registry: every answer", "Untagged", 2)
+  })
+})
 
 test("the page opens on the engine, and the list is the page", async ({ page }) => {
   await mockImages(page)
@@ -236,6 +249,11 @@ test("a heading sorts the list, and a second press turns it round", async ({ pag
   // The order is remembered, and the rail beside an image says it.
   await page.reload()
   await expect(rows(page).first()).toHaveAttribute("data-workspace-name", "prom/prometheus:latest")
+  const size = page.getByRole("columnheader", { name: "Size", exact: true })
+  await size.getByRole("button").click()
+  await expect(size).toHaveAttribute("aria-sort", "descending")
+  await size.getByRole("button").click()
+  await expect(size).toHaveAttribute("aria-sort", "ascending")
 })
 
 test("a row's name is the way to the image's page, and the way back finds the list", async ({
@@ -303,38 +321,40 @@ for (const width of [1440, 1280, 820, 390]) {
   })
 }
 
-test("the list waits in rows of its own height, and the toolbar holds still as it lands", async ({
-  page,
-}) => {
-  await mockImages(page)
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  const hold = async (route: Route) => {
-    await held
-    return route.fallback()
-  }
-  await page.route("**/api/v1/docker/images/", hold)
-  await page.route("**/api/v1/docker/cleanup/preview", hold)
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.goto("/docker/images")
+for (const width of [1440, 390]) {
+  test(`the list waits in rows of its own height, and the toolbar holds still as it lands at ${width}px`, async ({
+    page,
+  }) => {
+    await mockImages(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const hold = async (route: Route) => {
+      await held
+      return route.fallback()
+    }
+    await page.route("**/api/v1/docker/images/", hold)
+    await page.route("**/api/v1/docker/cleanup/preview", hold)
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto("/docker/images")
 
-  const ghosts = page.locator("[data-slot=image-ghosts] > *")
-  await expect(ghosts.first()).toBeVisible()
-  await expect(reclaim(page)).toBeDisabled()
-  await settled(page)
-  const toolbar = page.locator("[data-slot=list-toolbar]")
-  const before = await toolbar.boundingBox()
-  const ghost = await ghosts.first().boundingBox()
+    const ghosts = page.locator("[data-slot=image-ghosts] > *")
+    await expect(ghosts.first()).toBeVisible()
+    await expect(reclaim(page)).toBeDisabled()
+    await settled(page)
+    const toolbar = page.locator("[data-slot=list-toolbar]")
+    const before = await toolbar.boundingBox()
+    const ghost = await ghosts.first().boundingBox()
 
-  release()
-  await expect(rows(page)).toHaveCount(IMAGES.length)
-  await expect(reclaim(page)).toHaveText(/Reclaim 3\.2 GB/)
-  await settled(page)
-  expect(await toolbar.boundingBox()).toEqual(before)
-  const first = await rows(page).first().boundingBox()
-  expect(Math.abs(first!.height - ghost!.height)).toBeLessThan(0.5)
-  expect(Math.abs(first!.y - ghost!.y)).toBeLessThan(0.5)
-})
+    release()
+    await expect(rows(page)).toHaveCount(IMAGES.length)
+    await expect(reclaim(page)).toHaveText(/Reclaim 3\.2 GB/)
+    await settled(page)
+    expect(await toolbar.boundingBox()).toEqual(before)
+    const first = await rows(page).first().boundingBox()
+    expect(Math.abs(first!.height - ghost!.height)).toBeLessThan(0.5)
+    expect(Math.abs(first!.y - ghost!.y)).toBeLessThan(0.5)
+  })
+}
 
 test("a pull draws its layers and does not start again once it ends", async ({ page }) => {
   const mocks = await mockImages(page, { pull: "finish" })
@@ -459,13 +479,14 @@ test("Reclaim says what a choice takes with it, read from what is there now", as
 
 for (const width of [1440, 820, 390]) {
   test(`Reclaim names each kind whole at ${width}px`, async ({ page }) => {
-    await mockImages(page)
+    const mocks = await mockImages(page)
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/docker/images")
     await reclaim(page).click()
     const dialog = page.getByRole("dialog", { name: "Reclaim space" })
     const names = dialog.locator("label[for^='cleanup-'] > span:first-child")
     await expect(names).toHaveCount(4)
+    expect(mocks.calls.some((call) => call.startsWith("POST /docker/cleanup"))).toBe(false)
     // A name is cut only when it cannot fit, never by the words beside it or by a count a
     // phone needs least: "Untagged images" stays whole beside "with the unused".
     const cut = await names.evaluateAll((all) =>

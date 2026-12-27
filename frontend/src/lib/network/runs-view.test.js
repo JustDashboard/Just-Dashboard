@@ -32,7 +32,7 @@ describe("a saved run in words", () => {
     )
   })
   test("says the request on one line", () => {
-    expect(runRequestLine(run())).toBe("example.test · AAAA")
+    expect(runRequestLine(run())).toBe("AAAA · example.test")
     expect(
       runRequestLine(run({ request: { tool: "port", target: "2001:db8::9", port: 8443 } })),
     ).toBe("2001:db8::9:8443")
@@ -75,6 +75,12 @@ describe("the runs list's chips", () => {
     })
     expect(runChips(counts, "all")).toEqual(["all", "running", "completed", "failed"])
     expect(runChips(counts, "interrupted")).toContain("interrupted")
+  })
+  test("omit redundant completed filters until there is another state", () => {
+    const completed = runCounts([run(), run()])
+    expect(runChips(completed, "all")).toEqual([])
+    expect(runChips(completed, "failed")).toEqual([])
+    expect(runChips(runCounts([run(), runs[2]]), "all")).toEqual(["all", "completed", "failed"])
   })
   test("narrow by scope and by every word of the search", () => {
     expect(runs.filter((r) => runMatches(r, "running", "")).map((r) => r.id)).toEqual(["1", "2"])

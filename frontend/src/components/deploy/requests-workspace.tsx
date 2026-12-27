@@ -56,7 +56,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Field } from "@/components/form"
 import { TimeWindow } from "@/components/logs/time-window"
 import { Segments } from "@/components/segments"
-import { useBelow } from "@/lib/breakpoints"
+import { useBelow, useShortTouch } from "@/lib/breakpoints"
 import { useRequestBlocks } from "@/components/deploy/use-request-blocks"
 import { RequestChart, type ChartMarker } from "@/components/deploy/request-chart"
 import { RequestConsole } from "@/components/deploy/request-console"
@@ -330,17 +330,20 @@ export function RequestsWorkspace({
   }
 
   const bar = (
-    <RequestFilterBar
-      query={query}
-      onQueryChange={onQueryChange}
-      methods={data?.summary.methods.map((facet) => facet.value) ?? []}
-      latencyKnown={data?.latency ?? false}
-      live={live}
-      liveState={tail.state}
-      onLiveChange={merged ? undefined : setLive}
-      exportHref={exportHref}
-      exportable={!merged}
-    />
+    <div className="@container/requests shrink-0">
+      <RequestFilterBar
+        query={query}
+        groupOnPhone={inspect}
+        onQueryChange={onQueryChange}
+        methods={data?.summary.methods.map((facet) => facet.value) ?? []}
+        latencyKnown={data?.latency ?? false}
+        live={live}
+        liveState={tail.state}
+        onLiveChange={merged ? undefined : setLive}
+        exportHref={exportHref}
+        exportable={!merged}
+      />
+    </div>
   )
 
   // The shape that is coming — the chart's band and the rows under it — so
@@ -789,13 +792,12 @@ function ClassChips({
  * group), the narrowings in force as chips with their marks, the methods, and
  * the window, Live and Export.
  *
- * On a phone it is three deliberate rows — the field, the chips (scrolling
- * sideways), the window with Live and Export — where it used to wrap into
- * three accidental ones with Export alone at the left of the last. From `lg`
- * it is one row, the controls at the right end.
+ * A deployment's phone view groups the audience and HTTP methods beside
+ * the path. The response codes and the first request stay in view.
  */
 function RequestFilterBar({
   query,
+  groupOnPhone,
   onQueryChange,
   methods,
   latencyKnown,
@@ -806,6 +808,7 @@ function RequestFilterBar({
   exportable = true,
 }: {
   query: RequestQuery
+  groupOnPhone?: boolean
   onQueryChange: (next: RequestQuery) => void
   methods: string[]
   /** The record carries durations, so a band of them can be asked for. */
@@ -819,6 +822,8 @@ function RequestFilterBar({
   /** False for a record that cannot be exported: Export is then not drawn. */
   exportable?: boolean
 }) {
+  const shortTouch = useShortTouch()
+  const grouped = (useBelow("sm") && groupOnPhone) || shortTouch
   const network = query.client ? networkOf(query.client) : undefined
   const Place = network ? NETWORK_GLYPH[network.kind] : undefined
   const agent = query.agent ? agentProduct(query.agent) : undefined
@@ -943,12 +948,13 @@ function RequestFilterBar({
   const methodList = [...new Set([...query.methods, ...methods])]
   const methodChips =
     methodList.length > 1 || query.methods.length > 0
-      ? methodList.slice(0, 5).map((method) => {
+      ? (grouped ? methodList : methodList.slice(0, 5)).map((method) => {
           const on = query.methods.includes(method)
           return (
             <FilterChip
               key={method}
               selected={on}
+              className={grouped ? "h-11 max-w-full" : undefined}
               onClick={() =>
                 onQueryChange({
                   ...query,
@@ -958,16 +964,42 @@ function RequestFilterBar({
                 })
               }
             >
-              <span className="font-mono text-hint">{method}</span>
+              <span className="truncate font-mono text-hint">{method}</span>
             </FilterChip>
           )
         })
       : []
 
+  const audience = (
+    <Segments
+      label="Who sent them"
+      value={query.who || "all"}
+      options={WHO_OPTIONS}
+      onChange={(who) => onQueryChange({ ...query, who: who === "all" ? "" : who })}
+      className="shrink-0"
+      fill={grouped}
+      size={grouped ? "field" : "sm"}
+    />
+  )
+  const inlineMethods = grouped ? [] : methodChips
+
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-hairline px-3 py-2">
-      <InputGroup className="h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0">
-        <InputGroupAddon className="border-r-0 pr-0">
+    <div
+      className={cn(
+        "scroll-affordance flex shrink-0 items-center gap-2 border-b border-hairline px-3 @max-2xs/requests:compact-toolbar @max-2xs/requests:flex-nowrap @max-2xs/requests:overflow-x-auto",
+        shortTouch ? "min-w-0 [scrollbar-width:none] overflow-x-auto py-1" : "flex-wrap py-2",
+      )}
+    >
+      <InputGroup
+        className={
+          shortTouch
+            ? "min-w-52 flex-1"
+            : grouped
+              ? "flex-1 @max-2xs/requests:min-w-full"
+              : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0 @max-2xs/requests:min-w-full"
+        }
+      >
+        <InputGroupAddon className="border-r-0 pr-0 @max-2xs/requests:hidden">
           <MagnifyingGlass />
         </InputGroupAddon>
         <InputGroupInput
@@ -975,7 +1007,7 @@ function RequestFilterBar({
           onChange={(event) => onQueryChange({ ...query, path: event.target.value })}
           placeholder="Filter by path"
           aria-label="Filter requests by path"
-          className="font-mono placeholder:font-sans sm:text-body"
+          className="font-mono placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
         />
         {/* Page views: the number a person means by "visits". Off by default,
             because the honest record is everything the proxy answered. */}
@@ -990,37 +1022,42 @@ function RequestFilterBar({
         </InputGroupAddon>
       </InputGroup>
 
-      {/* Who sent them and the narrowings in force. At a desk both stand in
-          the bar's one row; on a phone they share one row of their own, the
-          chips scrolling sideways beside the segments, where they were two
-          rows and the rows of requests started half a screen down. */}
-      <div className="flex min-w-0 items-center gap-2 max-sm:basis-full sm:contents">
-        {/* Who sent them, as the server tells: a person's browser, or a
-            program — a crawler, a monitor, a script, a scanner. The record is
-            every request the proxy answered; this is the one press between it
-            and the people. */}
-        <Segments
-          label="Who sent them"
-          value={query.who || "all"}
-          options={WHO_OPTIONS}
-          onChange={(who) => onQueryChange({ ...query, who: who === "all" ? "" : who })}
-          className="shrink-0"
+      {grouped && (
+        <PhoneRequestFilters
+          query={query}
+          audience={audience}
+          methods={methodChips}
+          chips={shortTouch ? chips : []}
         />
+      )}
+      {(!grouped || (!shortTouch && chips.length > 0)) && (
+        <div className="flex min-w-0 items-center gap-2 max-sm:basis-full sm:contents @max-2xs/requests:flex-none">
+          {!grouped && audience}
 
-        {/* One line from `sm` up, scrolling sideways under its own edge: three
+          {/* One line from `sm` up, scrolling sideways under its own edge: three
             narrowings wrapped the strip into a ragged block in the middle of
             the bar, with the field and the window centred against it. Beside
             the field it takes two shares to the field's one — the field is
             usable at its floor, and the chips are what the reader is reading. */}
-        {chips.length + methodChips.length > 0 && (
-          <ChipStrip bleed={false} oneLine className="scroll-affordance flex-2 max-sm:flex-1">
-            {chips}
-            {methodChips}
-          </ChipStrip>
-        )}
-      </div>
+          {chips.length + inlineMethods.length > 0 && (
+            <ChipStrip
+              bleed={false}
+              oneLine
+              className="scroll-affordance flex-2 max-sm:flex-1 @max-2xs/requests:flex-none"
+            >
+              {chips}
+              {inlineMethods}
+            </ChipStrip>
+          )}
+        </div>
+      )}
 
-      <div className="ml-auto flex items-center gap-1.5 max-sm:basis-full">
+      <div
+        className={cn(
+          "ml-auto flex items-center gap-1.5 @max-2xs/requests:flex-none",
+          shortTouch ? "shrink-0" : "max-sm:basis-full",
+        )}
+      >
         <TimeWindow
           presets={[...REQUEST_RANGES]}
           value={query.range}
@@ -1042,7 +1079,7 @@ function RequestFilterBar({
               until: to.toISOString(),
             })
           }
-          className="max-sm:flex-1"
+          className="max-sm:flex-1 @max-2xs/requests:flex-none"
         />
 
         {/* The dot is a claim about the socket (§11): it breathes only once the
@@ -1099,6 +1136,67 @@ function RequestFilterBar({
         )}
       </div>
     </div>
+  )
+}
+
+function PhoneRequestFilters({
+  query,
+  audience,
+  methods,
+  chips,
+}: {
+  query: RequestQuery
+  audience: React.ReactNode
+  methods: React.ReactNode[]
+  chips: React.ReactNode[]
+}) {
+  const [open, setOpen] = useState(false)
+  const who = WHO_OPTIONS.find((option) => option.value === query.who)?.label
+  const active = [...query.methods, who, chips.length > 0 && `+${chips.length}`]
+    .filter(Boolean)
+    .join(" · ")
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          size="sm"
+          variant="outline"
+          className={cn(
+            "h-11 max-w-1/2 shrink-0 gap-1.5 px-2.5 font-normal",
+            active && "border-border-strong bg-accent",
+          )}
+        >
+          Filters
+          {active && <span className="truncate font-medium">{active}</span>}
+          <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label="Request filters"
+        collisionPadding={12}
+        className="w-80 space-y-3"
+      >
+        <Field label="Audience" group>
+          {audience}
+        </Field>
+        {chips.length > 0 && (
+          <Field label="Active filters" group>
+            <div className="flex flex-wrap gap-x-2 gap-y-4 py-2">{chips}</div>
+          </Field>
+        )}
+        {methods.length > 0 && (
+          <Field label="HTTP method" group>
+            <div className="flex flex-wrap gap-2">{methods}</div>
+          </Field>
+        )}
+        <div className="flex justify-end">
+          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+            Done
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -1285,7 +1383,11 @@ function WindowNotes({
   const spread = data.summary.latency
   if (percentiles && spread) {
     notes.push(
-      <FactLine key="p" nowrap className="numeric whitespace-nowrap max-sm:basis-full">
+      <FactLine
+        key="p"
+        nowrap
+        className="numeric whitespace-nowrap max-sm:basis-full @max-3xs:[&>span]:flex-wrap"
+      >
         {(["p50", "p95", "p99"] as const).map((name, i) => (
           <Fact key={name} title={latencyTerm(name)}>
             {i === 0 ? "Half inside" : LATENCY_SHARE[name]}{" "}

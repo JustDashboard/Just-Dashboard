@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 import { showcaseFleet } from "./deploy-fixture"
 
@@ -11,8 +12,8 @@ import { showcaseFleet } from "./deploy-fixture"
  * are covered by a backup job, one of those by a paused one.
  */
 
-const now = Date.now()
-const ago = (hours: number) => new Date(now - hours * 3600_000).toISOString()
+export const volumesAt = Date.now()
+const ago = (hours: number) => new Date(volumesAt - hours * 3600_000).toISOString()
 const KB = 1024
 const MB = 1024 * KB
 const GB = 1024 * MB
@@ -674,7 +675,7 @@ export async function mockVolumes(
       case "/auth/session":
         return json(route, session)
       case "/dashboard/update":
-        return json(route, { current: "0.7.1", latest: "0.7.1" })
+        return json(route, currentDashboard("0.7.1"))
       case "/docker/ping":
         return json(route, { available: true, serverVersion: "29.8.0" })
       case "/docker/containers/":

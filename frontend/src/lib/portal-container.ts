@@ -37,3 +37,60 @@ function snapshot(): HTMLElement | null {
   const el = document.fullscreenElement
   return el instanceof HTMLElement ? el : null
 }
+
+type Edges = Record<"top" | "right" | "bottom" | "left", number>
+
+const zero: Edges = { top: 0, right: 0, bottom: 0, left: 0 }
+let insets = zero
+const listeners = new Set<() => void>()
+
+// Portals are positioned against the viewport, outside the body's safe
+// padding. Read the device edges once for all menus, including a rotation
+// with a menu open, instead of measuring on every row's render.
+function readEdges() {
+  const root = getComputedStyle(document.documentElement)
+  const edge = (side: keyof Edges) => parseFloat(root.getPropertyValue(`--safe-${side}`)) || 0
+  const top = edge("top")
+  const bottom = edge("bottom")
+  const left = edge("left")
+  const right = edge("right")
+  if (
+    insets.top === top &&
+    insets.bottom === bottom &&
+    insets.left === left &&
+    insets.right === right
+  )
+    return
+  insets = top || right || bottom || left ? { top, right, bottom, left } : zero
+  listeners.forEach((notify) => notify())
+}
+
+function subscribeEdges(notify: () => void) {
+  if (!listeners.size) {
+    readEdges()
+    window.addEventListener("resize", readEdges)
+    window.visualViewport?.addEventListener("resize", readEdges)
+    document.addEventListener("fullscreenchange", readEdges)
+  }
+  listeners.add(notify)
+  return () => {
+    listeners.delete(notify)
+    if (listeners.size) return
+    window.removeEventListener("resize", readEdges)
+    window.visualViewport?.removeEventListener("resize", readEdges)
+    document.removeEventListener("fullscreenchange", readEdges)
+    insets = zero
+  }
+}
+
+export function useCollisionPadding(gap: number | Partial<Edges> = 8) {
+  const edges = useSyncExternalStore(
+    subscribeEdges,
+    () => insets,
+    () => zero,
+  )
+  if (edges === zero) return gap
+  const pad = (side: keyof Edges) =>
+    edges[side] + (typeof gap === "number" ? gap : (gap[side] ?? 0))
+  return { top: pad("top"), right: pad("right"), bottom: pad("bottom"), left: pad("left") }
+}

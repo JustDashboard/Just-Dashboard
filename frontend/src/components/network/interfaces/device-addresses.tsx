@@ -102,10 +102,10 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
               <li
                 key={a.cidr}
                 data-slot="address-row"
-                className="flex h-14 min-w-0 items-center gap-3"
+                className="flex min-h-14 min-w-0 items-center gap-3 py-2"
               >
                 <span className="min-w-0 flex-1">
-                  <Cidr cidr={a.cidr} className="block truncate text-body" />
+                  <Cidr cidr={a.cidr} className="block text-body break-all" />
                   <span className="block truncate text-hint text-muted-foreground">
                     {a.family === "inet" ? "IPv4" : "IPv6"} · {a.scope} · {addressProvenance(a)}
                     {a.public ? " · public" : ""}
@@ -155,9 +155,9 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
           </form>
         )}
         {admin && link.guard && (
-          <FormNote className="mt-4 flex items-start gap-1.5">
-            <LockClosed aria-hidden className="mt-0.5 size-3 shrink-0" />
-            <span>{link.guard}</span>
+          <FormNote className="mt-4 wrap-anywhere">
+            <LockClosed aria-hidden className="message-mark" />
+            {link.guard}
           </FormNote>
         )}
       </PanelBody>

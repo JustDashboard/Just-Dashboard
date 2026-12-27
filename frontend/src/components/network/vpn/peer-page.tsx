@@ -18,6 +18,8 @@ import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { InOut } from "@/components/in-out"
 import { Detail, DetailList } from "@/components/detail-list"
+import { TRANSFER_TOTALS } from "@/components/network/reading-layout"
+import { MonoValue } from "@/components/wire/mono-value"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
@@ -192,8 +194,9 @@ function PeerIdentity({
       confirmLabel: "Remove",
       description: (
         <p>
-          Its key stops working now: the device or site is cut off from {tunnel.name} until it is
+          Its key stops working now. The device or site is cut off from {tunnel.name} until it is
           added again with a new one.
+          {peer.hasConfig && " To delete only the saved configuration, forget the saved copy."}
         </p>
       ),
       action: async () => {
@@ -369,7 +372,7 @@ function PeerOverview({
       },
     })
   return (
-    <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
+    <div className="@container/totals mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
       {findings.length > 0 && (
         <Notice tone="warning" title={findings.length === 1 ? "Needs a look" : "Need a look"}>
           <ul className="space-y-1" aria-label={`${name} findings`}>
@@ -379,7 +382,7 @@ function PeerOverview({
           </ul>
         </Notice>
       )}
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
         <Detail label="Address">
           <span className="font-mono">{peer.address}</span>
@@ -399,11 +402,11 @@ function PeerOverview({
         </Detail>
         {peer.endpoint && (
           <Detail label="Connects from">
-            <span className="font-mono">{peer.endpoint}</span>
+            <MonoValue value={peer.endpoint} />
           </Detail>
         )}
         <Detail label="Moved">
-          <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />
+          <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
         </Detail>
         <Detail label="Public key">
           <span className="font-mono break-all">{peer.publicKey}</span>
@@ -411,7 +414,7 @@ function PeerOverview({
       </DetailList>
 
       <section aria-label="Configuration" className="flex min-w-0 flex-col gap-2">
-        <p className="text-title font-medium">Configuration</p>
+        <h2 className="text-title font-medium">Configuration</h2>
         {peer.id === 0 ? (
           <p className="text-hint text-muted-foreground">
             This peer is in the tunnel&rsquo;s own file; its configuration was never kept here.
@@ -426,23 +429,35 @@ function PeerOverview({
                 itself.
               </p>
             )}
+            {destructive && (
+              <p className="text-hint text-muted-foreground">
+                Forgetting deletes only the saved copy. Removing {name} revokes its key and
+                disconnects it.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {!hub && (
-                <Button size="sm" onClick={() => void show()} pending={loading} disabled={loading}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void show()}
+                  pending={loading}
+                  disabled={loading}
+                >
                   Show QR code
                 </Button>
               )}
               {destructive && (
-                <Button size="sm" variant="outline" onClick={forget}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
+                  onClick={forget}
+                >
                   Forget the saved copy
                 </Button>
               )}
             </div>
-            {destructive && (
-              <p className="text-hint text-muted-foreground">
-                Forgetting keeps {peer.name} connected; removing it revokes its key.
-              </p>
-            )}
           </div>
         ) : (
           <p className="text-hint text-muted-foreground">

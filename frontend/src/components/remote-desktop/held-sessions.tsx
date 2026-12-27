@@ -1,17 +1,14 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { createContext, useCallback, useContext, useMemo, useState } from "react"
-import { ArrowRight, Cross } from "@/components/icons"
-import { Dock } from "@/components/dock"
-import { IconAction } from "@/components/icon-action"
+import { Dock, DockRow } from "@/components/dock"
+import { DesktopDevice } from "@/components/icons"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
 import { LoadingPanel } from "@/components/loading"
 import { StatusDot } from "@/components/status-dot"
-import { Button } from "@/components/ui/button"
 import { sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 
 // The Guacamole client draws into the page's own DOM and reads the window's
@@ -170,58 +167,51 @@ function HeldSessionsDock({
   onRelease: (id: string) => void
 }) {
   return (
-    <Dock open={open} label="Remote sessions" slot="held-sessions-dock" order={0}>
+    <Dock
+      open={open}
+      label="Remote sessions"
+      icon={<DesktopDevice className="size-4" />}
+      slot="held-sessions-dock"
+      order={0}
+    >
       {held.map((session) => {
         const name = session.name ?? "Remote session"
-        const href = heldHref(session)
         return (
-          <div
+          <DockRow
             key={session.id}
-            data-slot="held-session-row"
-            className="group flex min-w-0 items-center gap-3 rounded-xl p-2 transition-colors hover:bg-row-hover"
-          >
-            <Link
-              href={href}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-ring"
-            >
-              {session.os ? (
+            href={heldHref(session)}
+            name={name}
+            label={`Open ${name}`}
+            mark={
+              session.os ? (
                 <ComputerMark os={session.os} size="sm" />
               ) : (
-                <span className="size-9 shrink-0 rounded-xl bg-control" />
-              )}
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-body font-semibold">{name}</span>
-                <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-                  <StatusDot
-                    tone={session.live ? "running" : "stopped"}
-                    live={session.live}
-                    className="size-1.5"
-                  />
-                  {session.mode === "stream" && <ProductGlyph id="sunshine" />}
-                  <span className="truncate">
-                    {session.live
-                      ? [
-                          session.mode === "stream" ? "Streaming" : (session.drawn ?? "Connected"),
-                          session.latency,
-                          session.path,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : "Not connected"}
-                  </span>
+                <span className="size-9 rounded-xl bg-control" />
+              )
+            }
+            status={
+              <span className="flex min-w-0 items-center gap-1.5">
+                <StatusDot
+                  tone={session.live ? "running" : "stopped"}
+                  live={session.live}
+                  className="size-1.5"
+                />
+                {session.mode === "stream" && <ProductGlyph id="sunshine" />}
+                <span className="line-clamp-2 wrap-anywhere">
+                  {session.live
+                    ? [
+                        session.mode === "stream" ? "Streaming" : (session.drawn ?? "Connected"),
+                        session.latency,
+                        session.path,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "Not connected"}
                 </span>
               </span>
-            </Link>
-            <Button size="sm" variant="outline" asChild>
-              <Link href={href} aria-label={`Open ${name}`}>
-                Open
-                <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-            <IconAction label={`Disconnect ${name}`} onClick={() => onRelease(session.id)}>
-              <Cross />
-            </IconAction>
-          </div>
+            }
+            close={{ label: `Disconnect ${name}`, run: () => onRelease(session.id) }}
+          />
         )
       })}
     </Dock>

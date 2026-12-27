@@ -13,6 +13,7 @@ import { useMemoryState } from "@/lib/view-state"
 import type { ComposeValidation, StackDetail } from "@/lib/types"
 import { CodeEditor, type EditorCommands } from "@/components/code-editor"
 import { Explain } from "@/components/explain"
+import { MessageMark } from "@/components/message-mark"
 import { Pane, PaneFooter } from "@/components/panel"
 import { PaneBar, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
@@ -449,9 +450,10 @@ function FileLine({
     "flex min-h-9 shrink-0 items-center gap-2 border-b border-hairline px-3 text-hint pointer-coarse:min-h-11"
   if (file.conflict) {
     return (
-      <div role="alert" className={cn(line, "bg-wash-warning")}>
+      <div role="alert" className={line}>
         <span className="min-w-0 flex-1 py-1">
-          <span className="font-medium text-warning">Changed on disk.</span>{" "}
+          <MessageMark tone="warning" />
+          <span className="font-medium">Changed on disk.</span>{" "}
           <span className="text-muted-foreground @max-md/tool:sr-only">Your draft is kept.</span>
         </span>
         <Button
@@ -472,7 +474,7 @@ function FileLine({
   if (validation && !validation.valid) {
     const bad = errorLine(validation.error)
     return (
-      <div role="alert" className={cn(line, "bg-wash-danger")}>
+      <div role="alert" className={line}>
         <Explain
           face="term"
           side="bottom"
@@ -481,6 +483,7 @@ function FileLine({
           contentClassName="max-h-64 overflow-y-auto font-mono whitespace-pre-wrap wrap-anywhere"
           className="min-w-0 flex-1 truncate text-left font-mono text-destructive"
         >
+          <MessageMark tone="danger" />
           {validation.error ?? "Compose rejects this file"}
         </Explain>
         {bad && (

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Cpu, Cross, Pause, Play, SettingsSliders } from "@/components/icons"
+import { Cpu, Cross, ListOrdered, Pause, Play, SettingsSliders } from "@/components/icons"
 import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -52,8 +52,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { get } from "@/lib/api"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural, rate, relativeTime } from "@/lib/format"
 import type { HostInfo, ProcessList, ProcessRow, Snapshot } from "@/lib/types"
+import { PROCESS_NAME, PROCESS_ROW, PROCESS_SUBJECT } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { processHref } from "@/components/procs/process-facts"
@@ -327,7 +329,7 @@ export function LiveProcesses() {
   const known = !!(host && snapshot?.cpu && snapshot.memory)
   const chosenGroup = data?.groups?.find((g) => g.key === group)
   const controls = (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex items-center gap-3 sm:gap-1">
       <ProcessTableSettings
         limit={limit}
         setLimit={setLimit}
@@ -388,10 +390,13 @@ export function LiveProcesses() {
         {/* Held open before the metrics socket lands, so the picture under it
             does not move when it does. */}
         <IdentityHeader
+          loading={!known}
           mark={host && platformProduct(host.platform)}
+          fallback={ListOrdered}
           title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
-          facts={known ? hostFacts(host, snapshot, data) : <span>&nbsp;</span>}
-          aside={controls}
+          facts={known ? hostFacts(host, snapshot, data) : undefined}
+          command={controls}
+          oneLine
         />
 
         <ActivityPicture
@@ -422,27 +427,16 @@ export function LiveProcesses() {
         ) : (
           /* Framed, because it is a table: the grid owns a scroll region and
              the edge is what says so (§2). Everything above it stays plain. */
-          <Panel>
-            <PanelHeader
-              actions={!known && controls}
-              title={
-                <>
-                  Processes
-                  {data && (
-                    <span className="numeric ml-2 text-body leading-none font-normal text-muted-foreground">
-                      {data.available}
-                    </span>
-                  )}
-                </>
-              }
-            >
+          <Panel framed>
+            <PanelHeader title="Processes">
               {data && <StateChips data={data} value={state} onChange={setState} />}
             </PanelHeader>
             <PanelToolbar>
               <SearchInput
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Name, command, PID, user or owner"
+                aria-label="Search processes"
+                placeholder="Name, command, PID, user, owner"
                 containerClassName="sm:w-64"
               />
               <ChipStrip aria-label="Owner">
@@ -631,7 +625,7 @@ function StateChips({
   onChange: (value: string) => void
 }) {
   return (
-    <ChipStrip aria-label="State" className="mr-auto">
+    <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
       {STATES.map(({ value: option, label, tone }) => {
         const count = data.states.find((f) => f.value === option)?.count ?? 0
         if (count === 0 && value !== option && option !== "running") return null
@@ -707,6 +701,11 @@ type RowsProps = {
   onOpenPid: (pid: number) => void
 }
 
+// The heading and both forms of a row must reveal the same columns.
+// Keep the ranked reading first, then the other readings, then the start time.
+const EXTRA_COLUMN = "hidden @6xl/processes:table-cell"
+const STARTED_COLUMN = "hidden @7xl/processes:table-cell"
+
 /**
  * The rows, wide and narrow. Below `xl` the same rows are drawn down the row
  * instead of across it: a ten-column table keeps three on a phone, and what
@@ -729,32 +728,31 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
   const wide = useBreakpoint("xl")
   return wide ? (
     <div className="min-w-0">
-      <Table className="table-fixed" containerClassName="max-h-rail">
+      <Table className="table-fixed" containerClassName="@container/processes max-h-rail">
         <TableHeader className={stickyTableHeader}>
           <TableRow>
             <TableHead className="w-24">PID</TableHead>
             <TableHead>Process</TableHead>
-            <TableHead className="w-40">Owner</TableHead>
-            <TableHead className="hidden w-28 2xl:table-cell">User</TableHead>
+            {/* When Network joins the other readings, let the text columns
+                share the space so the process keeps room for its mark and name. */}
+            <TableHead className={cn("w-40", rest.network && "@6xl/processes:w-1/10")}>
+              Owner
+            </TableHead>
+            <TableHead className={cn("w-1/12", EXTRA_COLUMN)}>User</TableHead>
             <TableHead className="w-28">State</TableHead>
             <TableHead className="w-32 text-right">CPU</TableHead>
             <TableHead className="w-36 text-right">Memory</TableHead>
-            <TableHead
-              className={cn("w-28 text-right", rest.resource !== "disk" && "hidden 2xl:table-cell")}
-            >
+            <TableHead className={cn("w-28 text-right", rest.resource !== "disk" && EXTRA_COLUMN)}>
               Disk I/O
             </TableHead>
             {rest.network && (
               <TableHead
-                className={cn(
-                  "w-28 text-right",
-                  rest.resource !== "network" && "hidden 2xl:table-cell",
-                )}
+                className={cn("w-28 text-right", rest.resource !== "network" && EXTRA_COLUMN)}
               >
                 Network
               </TableHead>
             )}
-            <TableHead className="hidden w-32 min-[1700px]:table-cell">Started</TableHead>
+            <TableHead className={cn("w-1/12", STARTED_COLUMN)}>Started</TableHead>
             <TableHead className="w-16">
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -776,7 +774,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
       </Table>
     </div>
   ) : (
-    <ul className="divide-y divide-hairline px-4">
+    <ul className="@container/processes divide-y divide-hairline px-4">
       {initial.map((process) => (
         <ProcessNarrowRow
           key={processKey(process)}
@@ -873,7 +871,7 @@ function ProcessTableRow({
           <TableCell className="py-2">
             <Owner process={process} />
           </TableCell>
-          <TableCell className="hidden truncate py-2 2xl:table-cell">
+          <TableCell className={cn("truncate py-2", EXTRA_COLUMN)}>
             {process.username || "—"}
           </TableCell>
           <TableCell className="py-2">
@@ -888,9 +886,7 @@ function ProcessTableRow({
           <TableCell
             className={cn(
               "numeric py-2 text-right font-mono",
-              resource === "disk"
-                ? "text-foreground"
-                : "hidden text-muted-foreground 2xl:table-cell",
+              resource === "disk" ? "text-foreground" : cn("text-muted-foreground", EXTRA_COLUMN),
             )}
           >
             {!ratesReady ? "—" : io > 0 ? `${bytes(io)}/s` : "—"}
@@ -901,14 +897,14 @@ function ProcessTableRow({
                 "numeric py-2 text-right font-mono",
                 resource === "network"
                   ? "text-foreground"
-                  : "hidden text-muted-foreground 2xl:table-cell",
+                  : cn("text-muted-foreground", EXTRA_COLUMN),
               )}
               title={net.title}
             >
               {net.text}
             </TableCell>
           )}
-          <TableCell className="hidden truncate py-2 text-muted-foreground min-[1700px]:table-cell">
+          <TableCell className={cn("truncate py-2 text-muted-foreground", STARTED_COLUMN)}>
             {relativeTime(process.createTime)}
           </TableCell>
           <TableCell className="py-2">
@@ -925,19 +921,17 @@ function ProcessTableRow({
       ) : (
         <>
           <td className="truncate">{ownerName(process) || managerName(process.manager)}</td>
-          <td className="hidden truncate 2xl:table-cell">{process.username}</td>
+          <td className={cn("truncate", EXTRA_COLUMN)}>{process.username}</td>
           <td>{process.state}</td>
           <td>{process.cpuReady !== false && percent(process.cpuPercent)}</td>
           <td>{bytes(process.rss)}</td>
-          <td className={resource !== "disk" ? "hidden 2xl:table-cell" : undefined}>
+          <td className={resource !== "disk" ? EXTRA_COLUMN : undefined}>
             {ratesReady && rate(io)}
           </td>
           {network && (
-            <td className={resource !== "network" ? "hidden 2xl:table-cell" : undefined}>
-              {net.text}
-            </td>
+            <td className={resource !== "network" ? EXTRA_COLUMN : undefined}>{net.text}</td>
           )}
-          <td className="hidden min-[1700px]:table-cell">{relativeTime(process.createTime)}</td>
+          <td className={STARTED_COLUMN}>{relativeTime(process.createTime)}</td>
           <td />
         </>
       )}
@@ -972,17 +966,15 @@ function ProcessNarrowRow({
       data-workspace-name={process.name}
       className={cn(
         "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
+        PROCESS_ROW,
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
-        onOpen(process)
-      }}
+      onClick={(event) => surfacePress(event, () => onOpen(process))}
     >
       <ProcessMark process={process} />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
+      <div className={PROCESS_SUBJECT}>
+        <div className={PROCESS_NAME}>
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
@@ -1200,7 +1192,7 @@ function UserChips({
           <DropdownMenuTrigger asChild>
             <FilterChip aria-label={`${rest.length} more users`}>+{rest.length}</FilterChip>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 w-52 overflow-y-auto">
+          <DropdownMenuContent align="start" className="w-52 [--menu-limit:--spacing(80)]">
             <DropdownMenuLabel>User</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={value}
@@ -1238,7 +1230,12 @@ function ProcessTableSettings({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="text-muted-foreground">
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={`Refresh settings · Every ${refreshSeconds}s · ${limit} rows`}
+          className="text-muted-foreground"
+        >
           <SettingsSliders className="size-3.5" />
           Every {refreshSeconds}s · {limit} rows
         </Button>

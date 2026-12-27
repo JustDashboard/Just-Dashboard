@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { carrying, mockCarrying } from "./fixtures/proxy/stream-traffic"
 import {
   dropInPath,
@@ -1043,6 +1045,84 @@ test("the TCP+UDP form fits a phone, errors and all", async ({ page }) => {
   await expect(sheet.getByRole("radio", { name: "UDP", exact: true })).toBeFocused()
 })
 
+test.describe("Stream access by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  for (const width of [320, 390]) {
+    test(`the list shows public access beside a failed listener at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 770 })
+      await mockProxy(page, { included: true })
+      const limited = heldStream({
+        name: "except-db",
+        listen: 5431,
+        protocol: "tcp",
+        upstream: "10.0.0.5:5432",
+        rules: [{ action: "deny", source: "10.0.0.21" }],
+      })
+      await listing(page, { streams: [...carrying, limited] })
+      await page.goto("/proxy/streams")
+      const cards = page.getByRole("list", { name: "Streams" }).locator("[data-slot=choice-row]")
+      for (const size of ["100%", "200%"]) {
+        await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+        for (const [name, scope] of [
+          ["minecraft", "Open to anyone"],
+          ["except-db", "Open with exceptions"],
+        ]) {
+          const card = cards.filter({ hasText: name })
+          await card.evaluate((row) => row.scrollIntoView({ block: "center" }))
+          await expectTextFits(card.getByText(name, { exact: true }))
+          await expectTextFits(card.getByText(scope, { exact: true }))
+          await expectTextFits(card.getByText("not listening", { exact: true }))
+          await expectPressBoxes(card.getByRole("button", { name: `More actions for ${name}` }))
+        }
+      }
+    })
+  }
+
+  for (const kind of ["New stream", "Settings"]) {
+    test(`${kind} keeps the source readable when reordering access rules`, async ({ page }) => {
+      await mockProxy(page, { included: true })
+      if (kind === "Settings") {
+        await listing(page, { streams: [bastion] })
+        await openSettings(page, "bastion")
+      } else {
+        await page.goto("/proxy/streams")
+        await page.getByRole("button", { name: "New stream" }).tap()
+      }
+      const access = page.getByRole("group", { name: "Who may connect" })
+      await access.getByRole("button", { name: "Tailnet" }).tap()
+      const first = access.getByRole("listitem").first()
+      const source = first.getByRole("textbox", { name: "Rule 1 source" })
+      const address = "2001:db8:abcd:1234::/64"
+      await source.fill(address)
+      await first.evaluate((row) => row.scrollIntoView({ block: "center" }))
+      await risen(page)
+      // The page can fit while the source itself has room for only one digit.
+      expect(
+        await source.evaluate((input) => input.scrollWidth - input.clientWidth),
+      ).toBeLessThanOrEqual(1)
+      await expectPressBoxes(first.locator("button:enabled, input"))
+      await first.getByRole("radio", { name: "Deny" }).tap()
+      await first.getByRole("button", { name: "Move down" }).tap()
+      const second = access.getByRole("listitem").nth(1)
+      await expect(second.getByRole("textbox", { name: "Rule 2 source" })).toHaveValue(address)
+      await expect(second.getByRole("radio", { name: "Deny" })).toBeChecked()
+      await expect(first.getByRole("radio", { name: "Allow" })).toBeChecked()
+
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await expect
+        .poll(() =>
+          first.evaluate((row) => {
+            const source = row.querySelector("input")!.getBoundingClientRect()
+            const choice = row.querySelector("button")!.getBoundingClientRect()
+            return Math.abs(source.y + source.height / 2 - choice.y - choice.height / 2)
+          }),
+        )
+        .toBeLessThan(1)
+    })
+  }
+})
+
 /** A running job as POST /packages/install answers it. */
 const installJob = {
   id: "job-1",
@@ -2074,6 +2154,49 @@ for (const width of [1280, 390]) {
     // On a phone too: the loading line keeps a place for the state and the
     // verbs the loaded line has, so the views under it do not jump.
     expect(Math.abs(loaded!.height - loading!.height)).toBeLessThan(1)
+
+    const heading = page.getByRole("heading", { name: "Session activity", level: 2 })
+    const period = page.getByRole("radiogroup", { name: "Window" })
+    await expect(heading).toBeInViewport()
+    await expect(period).toBeInViewport()
+    const title = (await heading.boundingBox())!
+    const choice = (await period.boundingBox())!
+    expect(choice.x).toBeGreaterThan(title.x + title.width)
+    expect(Math.abs(title.y + title.height / 2 - (choice.y + choice.height / 2))).toBeLessThan(2)
+  })
+}
+
+for (const width of [390, 1440]) {
+  test(`a database stream's exposure is visible at ${width} before opening it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    const db = { listen: 5432, protocol: "tcp" as const, upstream: "10.0.0.5:5432" }
+    await listing(page, {
+      streams: [
+        streamEntry({ ...db, name: "open-db" }),
+        streamEntry({ ...db, name: "internal-db", listen: 5433, allowFrom: ["10.0.0.0/8"] }),
+      ],
+    })
+    await page.goto("/proxy/streams")
+    const cards = page.getByRole("list", { name: "Streams" }).locator("[data-slot=choice-row]")
+    const exposed = cards.filter({ hasText: "open-db" })
+    const restricted = cards.filter({ hasText: "internal-db" })
+    const scope = exposed.getByText(width === 390 ? "Open to anyone" : "PostgreSQL to anyone", {
+      exact: true,
+    })
+    await expect(scope).toBeVisible()
+    await expect(scope).toHaveClass(/text-destructive/)
+    await expect(
+      restricted.getByText(width === 390 ? "Restricted" : "10.0.0.0/8", { exact: true }),
+    ).toBeVisible()
+    await expect(restricted.getByText("Open to anyone")).toHaveCount(0)
+    if (width === 390) {
+      // The route can be long, but never take the risk's place or clip it.
+      await expect(scope).toBeInViewport({ ratio: 1 })
+      await expect(exposed).toContainText("Open to anyone · 5432 → 10.0.0.5:5432")
+    }
   })
 }
 
@@ -2116,6 +2239,28 @@ test("an old ?stream= link lands on the stream's page, on Settings where it coul
   await page.route("**/api/v1/auth/session", (route) => json(route, viewer))
   await page.goto("/proxy/streams?stream=postgres-replica")
   await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica$/)
+})
+
+test("the listening port and public access warning fit at enlarged text sizes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProxy(page, { included: true })
+  await mockCarrying(page)
+  await page.goto("/proxy/streams/postgres-replica")
+  const identity = page.getByRole("region", { name: "About postgres-replica" })
+  await expect(identity).toBeVisible()
+  for (const size of ["100%", "150%", "200%"]) {
+    await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+    await expectTextFits(identity.getByText("5432", { exact: true }))
+    await expectTextFits(identity.getByText("PostgreSQL to anyone"))
+  }
+
+  // Restricted streams put the allowed network after the upstream on wider screens.
+  await page.goto("/proxy/streams/private-redis")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const restricted = page.getByRole("region", { name: "About private-redis" })
+  await expectTextFits(restricted.getByText("from 10.0.0.0/8", { exact: true }))
 })
 
 test("a stream's page reads what it carried in words, with no tiles and no p-numbers", async ({
@@ -2167,7 +2312,10 @@ test("a stream's page reads what it carried in words, with no tiles and no p-num
   // The Clients line is a way to the ranked clients, the view in the address.
   await lines.filter({ hasText: /^Clients/ }).click()
   await expect(page).toHaveURL(/\?tab=clients$/)
-  await expect(page.locator("[data-slot='rank-row']")).toHaveCount(3)
+  const clients = page.getByRole("region", { name: "Busiest clients" })
+  await expect(clients.getByRole("heading", { name: "Busiest clients", level: 2 })).toBeVisible()
+  await expect(clients.getByRole("radio", { name: "Day" })).toBeChecked()
+  await expect(clients.locator("[data-slot='rank-row']")).toHaveCount(3)
   await page.getByRole("tab", { name: "Connected now" }).click()
   await expect(page).toHaveURL(/\?tab=connections$/)
   await expect(page.getByText("2 TCP connections open")).toBeVisible()

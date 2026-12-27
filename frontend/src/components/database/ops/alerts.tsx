@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { PaperAirplane, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { del, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -301,12 +301,9 @@ export function Alerts() {
                   isBackupKind(rule.kind) ? (
                     <>
                       No backup job dumps {conn.name} yet.{" "}
-                      <Link
-                        href={`/backups/new?database=${id}`}
-                        className="rounded-sm text-foreground underline underline-offset-2 focus-ring"
-                      >
+                      <TextLink href={`/backups/new?database=${id}`} className="text-foreground">
                         Schedule one
-                      </Link>
+                      </TextLink>
                     </>
                   ) : (
                     `${conn.name} is read on the next pass, within ${data.everySeconds} seconds.`
@@ -339,9 +336,7 @@ export function Alerts() {
           {channels.error && !channels.data && (
             <p className="pt-3 text-hint text-muted-foreground">
               The notification channels could not be read.{" "}
-              <Link href="/deploy/notifications" className="underline underline-offset-2">
-                Open Notification channels
-              </Link>
+              <TextLink href="/deploy/notifications">Open Notification channels</TextLink>
             </p>
           )}
         </Panel>
@@ -352,7 +347,7 @@ export function Alerts() {
         onOpenChange={(open) => !open && closeForm()}
         title={editing?.rule ? "Edit alert" : "Add alert"}
         description="A rule over this database's readings and the backups of it, told to your notification channels once when it crosses its line and once when it comes back."
-        width="md"
+        size="md"
       >
         {editing && (
           <AlertForm

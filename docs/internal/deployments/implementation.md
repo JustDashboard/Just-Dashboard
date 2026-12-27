@@ -162,6 +162,8 @@ only renderer/executor/validation authority for their feature.
   where it has one, restarting unless stopped). A deployment runs its own copy: a stack that fixes
   `container_name` or host ports collides with the copy already running until that one is stopped.
   A standalone database follows Engine → Settings → Create → Ready and opens in Databases.
+  Once a container exists, a failed connection stays on Create. Retry uses that container,
+  even after switching sources. A failed start before a container exists returns to Settings.
   For a deployment, choosing a source creates a draft, saves the intent and source, and runs
   detection in one action. When detection finds more than one candidate they are offered ranked,
   each saying why it ranks where it
@@ -2662,8 +2664,11 @@ only renderer/executor/validation authority for their feature.
   untouched; a `public_route` check, which goes through the route and would read the maintenance page,
   is not run while the switch is on and records `maintenance` as its code, so a release can be deployed
   during a migration window. The Domains settings show the switch as its own **Maintenance** form,
-  which the save bar applies immediately (the destructive capability), and **Maintenance page and error
-  pages** under it for the plan fields and the page editor (`settings/route-pages.ts`).
+  which the save bar applies immediately (the destructive capability). Under **Maintenance page**,
+  **Add my address** adds the IP the dashboard sees to **Bypass maintenance**. The app may see
+  another address. Zero or blank in **Retry after (seconds)** omits the header. Edits to a page
+  apply on the next matching request. Page selection, bypass addresses and `Retry-After` change on
+  the next deployment (`settings/route-pages.ts`).
 - The [GitHub App](github-app.md): one App per dashboard through the manifest flow, installation tokens
   for private clones through a `github_app` credential per installation, triggers on `delivery: "app"`
   fed by the App's single webhook (`POST /api/v1/hooks/github-app`, routed by repository through the
@@ -2942,8 +2947,9 @@ every project page, so the page's own content starts directly under it: the proj
 itself, its address with the certificate's state in the lock's colour, then its state — deploying,
 ready, failed, unhealthy, stopped, not deployed, derived from the summary and the runtime
 observation — and the diagnosis verdict or stage in flight on that same line, with the command at
-the far end. One line of facts runs under the address: source, tracked branch, runtime (the
-framework, else the language and version), the live release's age and automatic-deployment status.
+the far end. The line under the address shows the source, tracked branch, runtime, age of the
+live release and automatic-deployment status. A recipe identifies its framework or language
+and version. A Railpack build shows its provider when explicitly configured.
 Exact commits, authors and trigger details remain in the deployment history and run pages; the
 Overview's wiring also names the live commit. The header has no back link and no Visit button —
 the rail's panel leads back to Deployments and the address is the link to the site. Below `sm` the
@@ -2952,8 +2958,9 @@ the one command (`projectCommand`: View deployment while a run
 is active, else Start, Deploy, Deploy changes or Redeploy) and a verbs menu grouped Running,
 Building and Project — Restart and Stop; Redeploy live release, Retry, Rebuild without cache and
 Deploy a specific version; Duplicate project and Open in Docker — with Archive and Delete
-permanently under the danger rule. Starting a run goes through `useProjectStart`, the fleet card's
-own.
+permanently under the danger rule. On Media sources the project command stays in the menu so
+**Add** is the source form's only primary action. Starting a run goes through `useProjectStart`,
+the fleet card's own.
 
 **The project's pages are on the sidebar, not in a strip above them.** `ProjectShell` publishes them
 through `useNavScope` (`components/shell/nav-scope.tsx`) and the rail draws a third level inside Deployments:
@@ -2971,31 +2978,39 @@ ordinary project makes no request that is refused; the run page asks the same wa
 run is watched from there and the row is the way on to the page. That page
 (`components/deploy/stack/stack-page.tsx`, words and reads in `stack-model.ts`) leads with the server's
 sentence and state and says installed, healthy, connected, able to fetch and able to play each on its
-own, then what only the person can do (blocking first), each failed step's whole error, the apps
+own, then each failed step's error, what only the person can do (blocking first), the apps
 as rows of one height (each with its address and Open, an app with none saying so and offering no
 button that would open nothing, its container behind the row's menu), the one login every app signs
-in with, revealed through the audited route where its mask was, and the setup by stage as a
-checklist, each step's record behind its line in a popover and every skipped step folded into one
-line by reason ([`smart-stacks.md`](smart-stacks.md#the-stacks-tab-and-the-stack-page)). It polls every
-two seconds while the state is `waiting` or `configuring` and every fifteen otherwise; Retry or Repair
-is one button, and a `stack_busy` or `stack_waiting` refusal is answered in words on the page. Stop and Restart need the destructive capability, as the Docker container
+in with, revealed through the audited route where its mask was, and setup by stage. **Details**
+includes completed steps. Each step's record opens in a popover and skipped steps share one line
+by reason ([`smart-stacks.md`](smart-stacks.md#the-stacks-tab-and-the-stack-page)). It polls every
+two seconds while the state is `waiting` or `configuring` and every fifteen otherwise. **Repair**
+runs setup again. A `stack_busy` or `stack_waiting` refusal is answered in words on the page.
+Stop and Restart need the destructive capability, as the Docker container
 verbs do, and each asks first, since either is one press from a fleet card's menu; the menu hides
 them otherwise. Legacy `?tab=` links
 redirect to these routes. Operation failures are titled by the operation and re-read the project at
 once so the header and the Danger zone never disagree about a stopped service.
 
-The Overview is, in order: the run in flight, as the runs list's own row with its stage and a light
-round its edge (and confetti, once, if the reader watched it go live); the production block — the
-site preview, the website laid out at desktop width (or a phone's, from a switch in its strip) and
-shrunk into one tile that is a link to it, beside the way a request reaches the project (source
-with automatic deployments, the live release with who deployed it, the runtime's containers and
-health, domains with their certificates), each drawn as its product, over four readings (requests
-a minute, the failing share, processor and memory, each carrying its last hour and each a way to
-the page that has the rest); first sign-in, for a template that declares one; the delivery
-figures; the recent deployments; then release history, whose columns share the split of the lists
-above and whose single failure cause is a count instead of a full-width bar. The Overview keeps the
-delivery figures compact; the Deployments page leads with the same sentence over one line of facts
-and retains the release-time trend. From `2xl`, recent
+The Overview opens with the run in flight. It uses the runs list's row with its stage and a light
+round its edge (and confetti, once, if the reader watched it go live). On a phone with enlarged
+text, a card narrower than 16rem lets the commit subject take up to three lines and lets the
+revision, author and stage wrap. The whole row remains a single link.
+
+Next, the production block pairs a linked site preview with the project's source and automatic
+deployments, the release and who deployed it, container health, domains and certificates.
+The preview switches between desktop and phone widths. Below it, **Traffic** and **Errors** show
+the last hour's request rate, page views and 5xx share from `GET /deploy/traffic` and link to Logs.
+**CPU** and **Memory** link to Runtime and use the running container's stats feed.
+Only while a running container has no stats frame, `UsageReadings` in `live-readings.tsx` polls
+`GET /docker/containers/{id}/stats/history` once a minute and labels the latest recorded point
+“Last minute, not live”. The poll stops as soon as `feed.stats` is available. Templates that
+declare a first sign-in show it here.
+
+Delivery figures and recent deployments precede release history. Its columns align with the
+lists above it. A single failure cause appears as a count. The Overview keeps the
+delivery figures compact. Below the run history on Deployments, **Delivery** uses the same sentence
+over one line of facts and shows **Release time per day** when there are timings. From `2xl`, recent
 deployments sit beside the preview environments. For a project deploying a github.com repository, that
 **Pull requests** panel (`GET /deploy/{id}/pull-requests`, polled once a
 minute; hidden when the read fails, since the panel is a window onto GitHub rather than a fact about the
@@ -3038,25 +3053,30 @@ anywhere else is refused, not followed. It reads at most 512 KB of page and 1 MB
 seconds, accepts only a response that is an image, and remembers each project's answer for an hour
 (an absence for ten minutes). The icon is served with `nosniff`, a sandboxing CSP and private
 caching, so an SVG opened directly is a picture and not a document; `404 favicon_unavailable` means
-`ProjectMark` draws the product the project is instead (`projectProduct`: its template, its image's
-product, Compose, its framework, its recipe's language, Docker or nginx), and only a project no
-product names keeps its workload glyph.
+`ProjectMark` falls back to a bundled product logo. `projectProduct` uses the template, image,
+Compose stack, detected framework or build information such as the recipe's language or Railpack
+provider. A Dockerfile can fall back to Docker. The dashboard's static method uses nginx.
+A Railpack Staticfile identifies no server. A project without a known product keeps its
+workload glyph.
 
-Deployments carries delivery insights as two charts over the same days: success rate and weekly
-frequency over releases per day, and median release time and recovery time over release time per
-day — a bar for each day a release succeeded, the window's median as a dashed rule and the slowest
-day naming the scale's top. It is not drawn for a window in which nothing succeeded. Every day of
-both charts, empty ones included, answers with a tooltip naming the date and what it holds: under the
-pointer, on a tap, and with the arrow keys from the chart's one tab stop. These replace
-the history page's four tiles; the Overview keeps its delivery tiles. Why releases failed runs under
-both charts, counting the failed releases and when the last one was; each cause's bar is its share
-of every failed release, and a single cause is a line with its count and no bar. A failure reason
-narrows the list to the failed runs. The runs sit under a strip of the last twenty outcomes and the environment picker,
-grouped under In progress and then by day, narrowed by counted, underlined status filters. Zero-count
-filters remain selectable and show the empty state with Clear filters. Switching status or environment
-reserves the results' current height, including pagination, for this page visit so a shorter list
-cannot clamp the shell's scroll position and move the controls. History rows appear without replaying
-the arrival stagger when a filter changes. A run is one shared row
+Deployments groups runs under **In progress** and then by day. Its header shows the last twenty
+outcomes from `sm` and an environment picker when there is a choice. Status filters show counts.
+**All** and the selected status stay available even at zero, with **Clear filters** when nothing
+matches. Switching status or environment reserves up to one screen of height across the page
+to steady the controls while keeping the charts close to a short list. History rows appear without
+replaying the arrival stagger when a filter changes.
+
+**Delivery** follows the runs. The opening sentence counts successful releases in the selected
+window. The facts cover weekly frequency, median and p95 duration, recovery and any current
+failure streak. **Releases per day** is followed by **Why releases failed** when there are failures,
+with the count and most recent failure. Each cause's bar is its share of all failed releases.
+A single cause shows only its count. Choosing a cause returns to the list filtered to failed runs.
+**Release time per day** appears when there are timings, with a bar for each day's median, the
+window's median as a dashed rule and the slowest day naming the scale's top. Both charts give the
+date and figures for every day, including empty ones, on hover, tap or arrow keys from the chart's
+one tab stop.
+
+A run is one shared row
 (`run-row.tsx`): who started it as a face or a product, `#N Deploy` and the commit subject, then
 branch (or the requested tag or commit) · sha · author · trigger, and its state, duration and time in
 fixed columns, the duration in amber past twice the median of at least five
@@ -3084,16 +3104,17 @@ and the recorded charts, each block saying in its header when its owner could no
 Console keep their contracts ([request observability](request-observability.md) has the Logs page);
 Logs offers the activation window of the live run when the run's log handoff names one.
 
-Settings are nine pages — General, Build, Runtime, Environment variables, Domains, Storage, Databases
+Settings are nine pages — General, Build, Runtime, Variables, Domains, Storage, Databases
 & backups, Automation, Danger zone — drawn in one frame (`components/settings/setting-card.tsx`): what is saved
 but not live yet at the top, as a strip that names each change and links to its page but carries no
 command (the header's is the one), then, on the page that holds it, the newest failed deployment's
 fix while that failure is still the news (`settings/last-failure.tsx`), then the page's readings,
-then its forms, each head over its fields in one centred 48rem column. Each form saves the whole
-configuration with the revision it read, keeps its draft keyed on a digest of its own saved value
-(`useSettingDraft`) so a save of the form beside it no longer throws the draft away, and ends in a
-foot with when the change applies, Discard and Save; a refusal that names a field lands on that
-control (a refused row is marked in place), and one that names none lands on the form. General holds
+then its forms, each head over its fields in one centred 48rem column. General and Build each
+have one save bar across their forms, with separate writes. Each form keeps its draft keyed on
+a digest of its own saved value (`useSettingDraft`) so a save of the form beside it does not
+throw the draft away. Configuration writes carry the revision read. The bar says when a change
+applies and offers Discard and Save. A refusal that names a field lands on that control (a refused
+row is marked in place), and one that names none lands on the form. General holds
 the name, the Source (a repository, branch, root directory, credential — read through the App's
 installation for a connected GitHub repository — submodule and LFS choice, or an image reference and
 platform, changed in place through
@@ -3108,20 +3129,22 @@ each with its last run, as another; choosing a builder that is not a recipe clea
 versions, secrets and package manager, which the plan would otherwise refuse; the Build and Image
 heads name what the live release's own Build step prepared. Runtime is the runtime, where it
 listens, resources (each limit against the live release's last-hour peak), the release strategy —
-naming a blue/green plan the executor would refuse, before it is deployed — and container access as
-one form, and the health checks, grouped by phase, as another. Environment variables is the list, its counts on
-filter chips, each variable drawn as the service its name names and a reference as its database, with
-Reveal, Copy value (the audited reveal route; the value is never drawn), Rotate and Remove, and a
-removed name still live as a struck-through row; the editor is a sheet, and editing an existing
+naming why a selected Blue / green or Canary strategy is unavailable — and container access as
+one form, and the health checks, grouped by phase, as another. **Variables** lists environment
+variables with counts on the filter chips. Each row shows the service or referenced database.
+Actions include Reveal, Copy (the audited reveal route without displaying the value), Rotate and
+Remove. A removed name still live appears struck through. The editor is a sheet. Editing an existing
 variable asks for its value again (an administrator can reveal the current one into it) so a scope
-change can never blank a secret; the `.env` import is a sheet that previews every name through the
-dry run before anything is written, and cannot import while any name is refused. Domains warns in
+change can never blank a secret. On supported phones, Back keeps the draft in tab memory and
+masks the secret when the same editor reopens. Cancel discards the draft. The `.env` import
+also keeps its draft in memory only. It previews every name through the dry run before anything
+is written and cannot import while any name is refused. Domains warns in
 its section when the environment binds a public address, and checks a new hostname in its Add
 domain sheet through `GET /deploy/hostname`, showing the A record to create and, for an
 administrator, whether it already resolves here. The ownership selector shared with mounts and
 volume dependencies shows only the chosen word in its button and plain option names in its menu.
-The selected removal consequence stays beside it and is connected as its accessible description;
-managed, linked and observed semantics are unchanged. Storage draws each host path as the Files page's
+The shared select owns the trigger. Its accessible description gives the removal consequence,
+shown beside the selector or in a tooltip on compact rows. Storage draws each host path as the Files page's
 folder in its colour, in the mount editor and the live release's mounts as cards, each volume with
 its size from Docker where that read is allowed, with a card to back up any volume nothing copies. Databases & backups links databases
 through the same sheet the creation flow uses — in a section of its own, since linking is its own write
@@ -3132,21 +3155,29 @@ managed network the application reaches them over (a picture of it until 14 Dec 
 reached by address, rather than missing from a page that said nothing was linked. Because runtime activation attaches a database by reading the variable that
 holds its address rather than the dependency row, removing a link offers to delete the variables that
 reference it, and says so plainly when it is bound by a value it cannot name. The backup job a release
-gates on is drawn as the Backups page draws it — its products, last run, destination, last fourteen
-runs, next run and stored size — with the live release's observation folded onto the same card, runs
-on demand, and warns when it takes no native dump of a linked database — which the gate would
-otherwise refuse mid-deployment — with one press to add the dump; Automation opens on one line saying
+gates on uses the Backups page's card with its products, last run, destination, last fourteen
+outcomes and next run or schedule state. The job page has the full schedule and stored size.
+The card says **Observed** when the live release saw the job, adding the observed result if it
+differs from the job's latest one. It distinguishes a missing job from one never observed. The job
+can run on demand. A warning offers to add a missing native dump of a linked database before the
+gate refuses it mid-deployment. Automation opens on one line saying
 what deploys the project by itself (the branch it watches, or that only Deploy does; it was a
 picture until 14 Dec 2026, issue #721), and holds webhooks (each with its deliveries in a sheet,
 the hook URL shown absolute, and a signed hook's secret shown once when it is made and when it is
 rotated), schedules (a builder in the schedule's own time zone, the server's check before saving,
 and each schedule's past firings and next five runs), previews (approve with a fork warning, reject,
-variables, deploy; a preview's row carries the address the engine published for it — a `tailnet` tag and
-the `https://<node>.<tailnet>.ts.net:<port>` link once it answers, the bare host until then — and a
-`production variables` tag while production's variables are copied into it) and traffic alerts (the rule form in a sheet it shares with the Logs page,
-removal confirmed), every block reading one set of polls (`useAutomation`); Danger zone holds Stop
-or Start, Archive or Restore, managed-resource removal — whose plan loads as soon as the project is
-archived — and permanent deletion, which asks for the project's name.
+variables, deploy) and traffic alerts (the rule form in a sheet it shares with the Logs page,
+removal confirmed), every block reading one set of polls (`useAutomation`). A preview row shows
+the address the engine published for it, a bare host until it answers and then a link. Above the
+preview's runs, the details show a `tailnet` tag for a `https://<node>.<tailnet>.ts.net:<port>`
+address and a `production variables` tag when production's variables were copied into it.
+
+Danger zone holds Stop or Start and Archive or Restore. **Archive the deployment first** groups
+the two actions that require an archive. **Remove managed resources** loads its plan on archive.
+Removing selected containers, volumes or routes can cause data loss. Linked and observed
+resources stay. **Delete permanently** asks for the project's name and deletes the saved
+configuration, variables, history and logs. **Remove its routes too** is checked by default in
+the dialog. Running containers, images, files and persistent data stay on the server.
 
 The deployment page (`/deploy/[id]/runs/[run]`) keeps the sequence-based stream, resync and the
 5,000-event cap. It opens on the header every page of its project opens on, saying what the run is
@@ -3154,11 +3185,12 @@ The deployment page (`/deploy/[id]/runs/[run]`) keeps the sequence-based stream,
 and how long it has taken, the verbs that act on it at the far end (Cancel, Retry, Redeploy, Visit and
 the release's menu), and one line of provenance — the run's number, branch and commit with their forge,
 the commit's author, what the run did and who or what started it, the environment, when, and how long it
-queued. Then the release path (a stage the run did not include drawn dashed), and how the run ended: a
-failure (`run-outcome.tsx`) drawn on the tile of the step it stopped at, in words with the engine's
-code beside it, where in the run it stopped, the engine's reason, the last four lines the step wrote and
-what to do — the fix, Show in build logs (Show the line when the cause names one) and Step details —
-the live address, or which release is live now. A failure is titled from the cause
+queued. The release path shows omitted stages dashed. `run-outcome.tsx` puts the outcome symbol
+beside the headline. A successful run shows whether the release is serving, stopped or superseded,
+with the live address when available. A failure shows the engine's code when available, where the
+run stopped, why, and up to six lines of output selected by `failureExcerpt`. Actions include the
+fix, **Show in build logs** (**Show the line** for a specific line) and **Step details**.
+A failure is titled from the cause
 the failed step recorded (`failure-cause.ts` reads a build's or release task's `cause` and a health
 gate's `diagnostics.cause`), lists the identifiers it named, and offers its fix — to an administrator —
 as a button that opens the field it targets: the Build section for a package manager or version, the
@@ -3181,7 +3213,17 @@ run, with secret values masked; an administrator whose assistant is off sets it 
 assistant's settings sheet. The answer is the likely cause, the transcript lines it quoted (each a line
 the run wrote, opening the build logs at it), what to try, who asked and when, and *What was sent* folded
 under it with the exact text; *Ask again* replaces it. An account without `service.control` sees an answer
-somebody asked for, and nothing else. Under that the run is two parts with no strip between them. The build console paints
+somebody asked for, and nothing else.
+
+Below `lg`, `run-panes.tsx` opens on **Logs** while the run is active and **Steps** once it has
+finished. **Step details** opens the selected attempt. Choosing a step moves focus to its heading.
+On touch screens under 30rem tall, **Summary** holds the full identity and release path. Back
+returns from Summary to the previous pane and from Step details to the chosen row. Making the
+screen taller puts the identity above the panes again and dismisses Summary. The build console
+stays mounted across pane changes and rotation, preserving its search, stage and follow state
+(`tests/browser/deploy-run.spec.ts`).
+
+On a wider screen the run has two parts with no strip between them. The build console paints
 its lines through the painter the dashboard's own transcripts use (`components/transcript-line.tsx`),
 numbers them, strips terminal escapes, groups each step's lines under a sticky rule, filters by stage
 and errors (with a count), shows the time since the run began, wraps, follows, copies and downloads

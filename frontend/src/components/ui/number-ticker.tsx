@@ -8,9 +8,8 @@ import { cn } from "@/lib/utils"
 
 /**
  * A figure that counts up to its value when it arrives. Magic UI's
- * `number-ticker`, from the shadcn registry, with its own colours and tracking
- * removed so it inherits the tile it sits in — it is a figure, and the tile
- * already says how a figure is set.
+ * `number-ticker`, from the shadcn registry, inherits the surrounding
+ * colour and tracking so the count matches the rest of the reading.
  *
  * The spring is critically damped, the quickest that does not overshoot, so a
  * count of two never shows three on the way. It settles in under a second. It

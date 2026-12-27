@@ -2,6 +2,8 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -664,6 +666,16 @@ async function mockWork(page: Page, options: WorkMock = {}) {
 }
 
 const editor = (page: Page) => page.locator("[data-slot=sql-editor] .monaco-editor").first()
+
+// Monaco picks its shortcuts from the emulated browser. Playwright resolves
+// ControlOrMeta on the host, which can be Linux even for Desktop Safari.
+function editorKey(key: "Enter" | "Shift+Enter" | "Home" | "End" | "Shift+End" | "S" | "Z") {
+  const mac = test.info().project.use.userAgent?.includes("Macintosh")
+  if (key === "Home") return mac ? "Meta+ArrowUp" : "Control+Home"
+  if (key === "End") return mac ? "Meta+ArrowDown" : "Control+End"
+  if (key === "Shift+End") return mac ? "Meta+Shift+ArrowRight" : "Shift+End"
+  return `${mac ? "Meta" : "Control"}+${key}`
+}
 const commands = (page: Page) => page.locator("[data-slot=query-commands]")
 const results = (page: Page) => page.locator("[data-slot=query-results]")
 const runButton = (page: Page) => commands(page).getByRole("button", { name: "Run", exact: true })
@@ -721,7 +733,7 @@ test("Ctrl+Enter runs the statement under the cursor as one statement", async ({
   await openEditor(page)
   await write(page, "select 1;\nselect * from customers;")
   // The cursor rests after the last semicolon: on the statement it closed.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   await expect(results(page).getByRole("grid", { name: "Query result" })).toBeVisible()
   expect(sent.query).toHaveLength(1)
@@ -745,7 +757,7 @@ test("a selection is what runs, and several statements go as one script with a r
     page,
     "select count(*) from orders;\nselect * from customers;\nselect * from nope;\nselect 2;",
   )
-  await page.keyboard.press("ControlOrMeta+Shift+Enter")
+  await page.keyboard.press(editorKey("Shift+Enter"))
 
   const chips = results(page).getByRole("group", { name: "Statements of this run" })
   await expect(chips.getByRole("button")).toHaveCount(4)
@@ -778,9 +790,9 @@ test("a selection is what runs, and several statements go as one script with a r
 
   // A selection is what runs.
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+Home")
-  await page.keyboard.press("Shift+End")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Home"))
+  await page.keyboard.press(editorKey("Shift+End"))
+  await page.keyboard.press(editorKey("Enter"))
   await expect.poll(() => sent.query.length).toBe(1)
   expect(sent.query[0].query).toBe("select count(*) from orders;")
 })
@@ -796,7 +808,7 @@ test("a statement that destroys is classified as it is run, and asked about with
   await expect(commands(page).getByText("reads", { exact: true })).toBeVisible()
   // The text changes and Run is pressed at once: before any advice about the new text.
   await write(page, "drop table customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const dialog = page.getByRole("dialog")
   await expect(dialog).toBeVisible()
@@ -823,7 +835,7 @@ test("a classification that does not come back is a run that does not happen", a
   const { sent } = await mockWork(page, { classifyFails: true })
   await openEditor(page)
   await write(page, "delete from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const refusal = results(page).locator("[data-slot=query-refusal]")
   await expect(refusal).toContainText("Not run")
@@ -845,7 +857,7 @@ test("a role without the destructive capability is told why Run is refused, and 
   await expect(why).toContainText("drops a database object")
   await expect(runButton(page)).toBeDisabled()
   // The key is refused the same way, in place.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText("Not run")
   expect(sent.query).toHaveLength(0)
 
@@ -867,12 +879,12 @@ test("a protected connection runs what reads and says why it refuses the rest", 
     "This connection is protected, so only statements that read are run. This one inserts rows.",
   )
   await expect(runButton(page)).toBeDisabled()
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText("protected")
   expect(sent.query).toHaveLength(0)
 
   await write(page, "select * from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).getByRole("grid", { name: "Query result" })).toBeVisible()
 })
 
@@ -892,7 +904,7 @@ test("a role that may not run statements has no Run, and can still read a plan",
   )
   await expect(commands(page).getByRole("button", { name: /^Save/ })).toHaveCount(0)
   await expect(commands(page).getByRole("button", { name: "More ways to explain" })).toHaveCount(0)
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText(
     "may not run statements",
   )
@@ -923,7 +935,7 @@ test("a result the server cut says so, fetches more on request and exports every
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "select many from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const notice = results(page).locator("[data-slot=result-truncated]")
   await expect(notice).toContainText("These are the first 500 rows. The statement returns more.")
@@ -959,7 +971,7 @@ test("Cancel pressed while the result export's ending is still being asked saves
   page.on("download", (download) => downloads.push(download.suggestedFilename()))
   await openEditor(page)
   await write(page, "select many from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   await results(page).getByRole("button", { name: "Export" }).click()
   await page.getByRole("menuitem", { name: /CSV/ }).click()
@@ -991,7 +1003,7 @@ test("a statement that changes data is not run again to fetch more of what it re
   )
   await openEditor(page)
   await write(page, "insert into t select many returning *")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   const notice = results(page).locator("[data-slot=result-truncated]")
   await expect(notice).toContainText("It changes data, so it is not run again for them.")
   await expect(notice.getByRole("button")).toHaveCount(0)
@@ -1069,7 +1081,7 @@ test("completion offers this connection's schema, and another connection's after
   const suggestions = page.locator(".suggest-widget .monaco-list-row")
 
   await write(page, "select * from ")
-  await page.keyboard.press("ControlOrMeta+Space")
+  await page.keyboard.press("Control+Space")
   await expect(suggestions.first()).toBeVisible()
   const first = await suggestions.allInnerTexts()
   expect(first.some((row) => row.startsWith("customers"))).toBe(true)
@@ -1082,10 +1094,12 @@ test("completion offers this connection's schema, and another connection's after
   await expect.poll(() => editorText(page)).toBe('select * from "Mixed Case Table"')
 
   // After an alias and a dot: that table's columns.
-  await write(page, "select o. from orders o")
-  await page.keyboard.press("ControlOrMeta+Home")
-  for (let i = 0; i < "select o.".length; i++) await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ControlOrMeta+Space")
+  // write leaves the cursor at the end. Move back over the suffix because
+  // Monaco in WebKit can ignore Control+Home and stay on the final alias.
+  const suffix = " from orders o"
+  await write(page, "select o." + suffix)
+  for (let i = 0; i < suffix.length; i++) await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("Control+Space")
   await expect(suggestions.first()).toBeVisible()
   const columns = (await suggestions.allInnerTexts()).map((row) => row.split("\n")[0])
   expect(columns.slice(0, 4).sort()).toEqual(["customer_id", "id", "status", "total_cents"])
@@ -1094,7 +1108,7 @@ test("completion offers this connection's schema, and another connection's after
   // Another connection: its tables, and none of the last one's.
   await openEditor(page, "/databases/7/query")
   await write(page, "select * from ")
-  await page.keyboard.press("ControlOrMeta+Space")
+  await page.keyboard.press("Control+Space")
   await expect(suggestions.first()).toBeVisible()
   const second = await suggestions.allInnerTexts()
   expect(second.some((row) => row.startsWith("notes"))).toBe(true)
@@ -1110,7 +1124,7 @@ test("Cancel takes Run's place while a statement is out, and stops it by its nam
   const { sent } = await mockWork(page, { slowHeld: slow.until })
   await openEditor(page)
   await write(page, "select slow from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const cancel = commands(page).getByRole("button", { name: "Stop", exact: true })
   await expect(cancel).toBeVisible()
@@ -1197,10 +1211,10 @@ test("a statement is saved under a name, saved again, renamed and deleted", asyn
 
   // An edit is a change not yet kept; Ctrl+S keeps it.
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+End")
+  await page.keyboard.press(editorKey("End"))
   await page.keyboard.insertText(" limit 5")
   await expect(openTabs(page).first()).toContainText("changed since it was saved")
-  await page.keyboard.press("ControlOrMeta+S")
+  await page.keyboard.press(editorKey("S"))
   await expect.poll(() => sent.saves.length).toBe(2)
   expect(sent.saves[1]).toMatchObject({
     method: "PUT",
@@ -1261,7 +1275,9 @@ test("the history, the schema and the snippets lead into the editor without repl
   // The schema writes a name at the cursor.
   await rail.getByRole("button", { name: "Write Mixed Case Table at the cursor" }).click()
   await expect.poll(() => editorText(page)).toBe('select "Mixed Case Table"')
-  await rail.getByRole("button", { name: "Show the columns of customers" }).click()
+  const toggle = rail.getByRole("button", { name: "Show the columns of customers" })
+  await expectPressBox(toggle, 24)
+  await toggle.click()
   await expect(
     rail.getByRole("list", { name: "Columns of customers" }).getByRole("listitem"),
   ).toHaveCount(3)
@@ -1376,13 +1392,18 @@ test("a search is asked once, drawn by table with the value marked, and each row
     { column: "tier", op: "icontains", value: "pro" },
   ])
   expect(every.searchParams.get("match")).toBe("any")
-  // What the search could not say for sure is the tail of the same sentence,
-  // not a notice over the results, and each table's way to all of its rows is a small verb.
+  // Keep the warning and the unread count in the summary. The exact limits are in help.
   await expect(page.getByText("There may be more than this")).toHaveCount(0)
-  await expect(page.locator("[data-slot=search-limit]")).toHaveText(
-    "It stops at 60 tables, 5 rows from each and 200 in all: open one for every match, or narrow it.",
-  )
-  await expect(page.getByRole("status").filter({ hasText: "is in" })).toContainText("1 not read")
+  const summary = page.getByRole("status").filter({ hasText: "is in" })
+  await expect(summary.locator("[data-slot=search-limit]")).toHaveText("Partial results.")
+  await expect(summary.locator("[data-slot=search-limit]")).toHaveClass(/text-warning/)
+  await expect(summary).toContainText("1 not read")
+  await expect(summary).not.toContainText("60 tables")
+  await page.getByRole("button", { name: "Search limits" }).click()
+  const limits = page.getByRole("dialog", { name: "Search limits" })
+  await expect(limits).toContainText("60 tables and 40 columns per table")
+  await expect(limits).toContainText("5 matching rows from each and 200 in all")
+  await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "The tables not read" }).hover()
   await expect(page.getByRole("tooltip")).toContainText("secrets")
   await page.mouse.move(0, 0)
@@ -1420,6 +1441,53 @@ test("a search is asked once, drawn by table with the value marked, and each row
   expect(sent.search[1].searchParams.get("schema")).toBeNull()
 })
 
+for (const hasTouch of [true, false]) {
+  test.describe(`value search with a ${hasTouch ? "finger" : "mouse"}`, () => {
+    test.use({ hasTouch, viewport: { width: hasTouch ? 320 : 1280, height: 860 } })
+
+    test("editing the end of a long value leaves Clear and Search separate", async ({ page }) => {
+      const { sent } = await mockWork(page)
+      await page.goto("/databases/1/search?q=pro")
+      await expect(page.locator("[data-slot=search-table]")).toHaveCount(2)
+      const form = page.getByRole("search")
+      const input = form.getByLabel("The value to find")
+      const clear = form.getByRole("button", { name: "Clear", exact: true })
+      const query = "warehouse-customer-orders-pending-delivery-0123456789@example.com"
+      // Editing the draft leaves the submitted question in place until a deliberate clear.
+      await input.fill("")
+      await input.fill(query)
+      for (const scale of [100, 200]) {
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size + "%"
+        }, scale)
+        await input.press("End")
+        await input.evaluate((field) => field.scrollIntoView({ block: "center" }))
+        await stillFrame(page)
+        const last = await input.evaluate((field) => {
+          const box = field.getBoundingClientRect()
+          const style = getComputedStyle(field)
+          const end =
+            box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+          return { x: end - 3, y: box.top + box.height / 2 }
+        })
+        await expect(form.getByRole("button", { name: "Search" })).toBeInViewport({ ratio: 1 })
+        if (hasTouch) await page.touchscreen.tap(last.x, last.y)
+        else await page.mouse.click(last.x, last.y)
+        await expect(input).toHaveValue(query)
+        await expect(input).toBeFocused()
+      }
+      expect(new URL(page.url()).searchParams.get("q")).toBe("pro")
+      if (hasTouch) await clear.tap()
+      else await input.press("Escape")
+      await expect(input).toHaveValue("")
+      await expect(input).toBeFocused()
+      await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(false)
+      await expect(page.locator("[data-slot=search-table]")).toHaveCount(0)
+      expect(sent.search).toHaveLength(1)
+    })
+  })
+}
+
 test("one scan at a time: Enter while it is out starts no second one, and Stop drops it", async ({
   page,
 }) => {
@@ -1451,6 +1519,91 @@ test("one scan at a time: Enter while it is out starts no second one, and Stop d
 })
 
 /* ------------------------------------------------------------- generate */
+
+test.describe("touch table selection", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  test("enlarged search results keep each table name beside its count", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockWork(page)
+    await page.goto("/databases/1/search?q=pro")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    for (const name of ["customers", "audit_log"]) {
+      const table = page.locator("[data-slot=search-table]").filter({
+        has: page.getByRole("heading", { name, exact: true }),
+      })
+      const heading = table.getByRole("heading", { name, exact: true })
+      await heading.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectTextFits(heading)
+      const every = table.getByRole("link", { name: `Every row of ${name} that matches` })
+      await expectPressBox(every)
+      expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  })
+
+  test("the tables not read and the result filters have separate targets", async ({ page }) => {
+    await mockWork(page)
+    await page.goto("/databases/1/search?q=pro")
+    const help = page.getByRole("button", { name: "The tables not read" })
+    await expectPressBox(help)
+    await expectPressBox(
+      page
+        .getByRole("group", { name: "Narrow to one table" })
+        .getByRole("button", { name: /audit_log/ }),
+    )
+    await help.tap({ position: { x: 22, y: 43 } })
+    await expect(page.getByRole("dialog", { name: "The tables not read" })).toContainText("secrets")
+  })
+
+  test("the schema, table picker and each table have separate targets", async ({ page }) => {
+    await mockWork(page)
+    await page.goto("/databases/1/generate")
+    const tables = page.getByRole("button", { name: /Every table/ })
+    await expect(tables).toBeEnabled()
+    const schema = page.getByRole("button", { name: /^public 4/ })
+    await expectPressBox(schema)
+    await expectPressBox(tables)
+    await tables.tap({ position: { x: 30, y: 1 } })
+    const list = page.getByRole("list", { name: "The tables written" })
+    await expect(list.getByRole("listitem")).toHaveCount(3)
+    for (const row of await list.locator("label").all()) await expectPressBox(row)
+  })
+
+  test("the last checked table stays selected until another is chosen", async ({ page }) => {
+    await mockWork(page)
+    await page.goto("/databases/1/generate")
+    await page.getByRole("button", { name: /Every table/ }).tap()
+    const list = page.getByRole("list", { name: "The tables written" })
+    const customers = list.getByRole("checkbox", { name: "customers" })
+    const orders = list.getByRole("checkbox", { name: "orders" })
+    const find = page.getByLabel("Find a table", { exact: true })
+    await find.fill("customers")
+    // Filtering alone does not change which tables are selected.
+    await expect(customers).toBeEnabled()
+    await page.getByRole("button", { name: "Only this one" }).tap()
+    await expect(customers).toBeDisabled()
+    await find.fill("")
+    // The checkbox is disabled, so press the label as a finger would.
+    const label = await list.getByText("customers", { exact: true }).boundingBox()
+    if (!label) throw new Error("The selected table should still be listed")
+    await page.touchscreen.tap(label.x + label.width / 2, label.y + label.height / 2)
+    await expect(customers).toBeChecked()
+    await expect(orders).not.toBeChecked()
+    await orders.tap()
+    await expect(customers).toBeEnabled()
+    await customers.tap()
+    await expect(orders).toBeDisabled()
+    await page.getByRole("button", { name: "Every one" }).tap()
+    await expect(customers).toBeChecked()
+    await expect(orders).toBeEnabled()
+
+    // The implicit "every table" selection can itself contain only one.
+    await page.goto("/databases/2/generate")
+    await page.getByRole("button", { name: /Every table/ }).tap()
+    await expect(orders).toBeChecked()
+    await expect(orders).toBeDisabled()
+  })
+})
 
 test("every generator the server lists is reachable, and the request carries what was chosen", async ({
   page,
@@ -1583,9 +1736,9 @@ test("the run key pressed twice before the statement has been classified sends i
   await openEditor(page)
   await write(page, "insert into audit_log (actor) values ('twice')")
   // A remote server's round trip is long enough for a second press, and a third.
-  await page.keyboard.press("ControlOrMeta+Enter")
-  await page.keyboard.press("ControlOrMeta+Enter")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
+  await page.keyboard.press(editorKey("Enter"))
+  await page.keyboard.press(editorKey("Enter"))
   // The button says the statement is being checked, and takes no press meanwhile.
   await expect(runButton(page)).toBeDisabled()
   classify.release()
@@ -1596,7 +1749,7 @@ test("the run key pressed twice before the statement has been classified sends i
   expect(sent.query).toHaveLength(1)
   expect(sent.script).toHaveLength(0)
   // Once it has come back the tab runs again.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect.poll(() => sent.query.length).toBe(2)
 })
 
@@ -1606,12 +1759,12 @@ test("a confirmation the reader declines leaves the tab free to run, with the ke
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "drop table customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
   await expect(page.getByRole("dialog")).toBeHidden()
   await expect.poll(() => focusIsInEditor(page)).toBe(true)
   // The key works at once: nothing has to be clicked first.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await page.getByRole("dialog").getByRole("button", { name: "Run statement" }).click()
   await expect.poll(() => sent.query.length).toBe(1)
   await expect.poll(() => focusIsInEditor(page)).toBe(true)
@@ -1623,7 +1776,7 @@ test("fetching more of one statement of a script keeps the other statements' res
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "select count(*) from orders;\nselect many from customers;\nselect 3;")
-  await page.keyboard.press("ControlOrMeta+Shift+Enter")
+  await page.keyboard.press(editorKey("Shift+Enter"))
 
   const chips = results(page)
     .getByRole("group", { name: "Statements of this run" })
@@ -1750,7 +1903,7 @@ test("a tab keeps its undo while another is looked at, and closing one hands the
   await openTabs(page).nth(1).click()
   await expect.poll(() => editorText(page)).toBe("select 2 -- typed")
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+Z")
+  await page.keyboard.press(editorKey("Z"))
   await expect.poll(() => editorText(page)).not.toBe("select 2 -- typed")
   expect(await editorText(page)).toContain("select 2")
 
@@ -1873,12 +2026,12 @@ test("a table made from the editor is known to the tree and the completion witho
   await openEditor(page)
   await expect.poll(() => sent.outline.length).toBeGreaterThan(0)
   await write(page, "select * from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).getByRole("grid", { name: "Query result" })).toBeVisible()
   // A statement that reads changes nothing the schema holds.
   const before = sent.outline.length
   await write(page, "create table a4_new (id int)")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page)).toContainText("rows changed")
   await expect.poll(() => sent.outline.length).toBeGreaterThan(before)
 })
@@ -1889,7 +2042,7 @@ test("a failed statement is marked at the word the engine names, where it names 
   await mockWork(page)
   await openEditor(page)
   await write(page, "select id, email from nope where id = 1")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText(
     'relation "nope" does not exist',
   )
@@ -1929,7 +2082,7 @@ test("series of different magnitudes are not drawn on one axis; each measure is 
   )
   await openEditor(page)
   await write(page, "select day, count(*) as orders, sum(total) as revenue from orders group by 1")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await results(page).getByRole("tab", { name: "Chart" }).click()
 
   const measures = results(page).getByRole("group", { name: "Measures drawn" })
@@ -1979,7 +2132,9 @@ test("on a narrow pane a cut result keeps its rows: one control for find and col
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "select count(*) from orders;\nselect many from customers;")
-  await page.keyboard.press("ControlOrMeta+Shift+Enter")
+  // Exercise the phone command even on a browser with no hardware keyboard.
+  await commands(page).getByRole("button", { name: "More ways to run" }).click()
+  await page.getByRole("menuitem", { name: /Run everything/ }).click()
   const notice = results(page).locator("[data-slot=result-truncated]")
   await expect(notice).toBeVisible()
 
@@ -2053,11 +2208,14 @@ test("a search of ticked tables reads those tables and no others, and says which
       ) ?? "[]",
     ),
   ).toEqual([{ column: "id", op: "eq", value: "12" }])
-  // A table showing its first rows is not a warning: the limit is said, quietly.
-  await expect(page.locator("[data-slot=search-limit]")).toHaveText(
-    "At most 5 are shown from each: open one for every match.",
-  )
+  // Ticked tables are read in full. Only the number of rows shown is capped.
+  await expect(page.locator("[data-slot=search-limit]")).toHaveText("More matches available.")
   await expect(page.locator("[data-slot=search-limit]")).not.toHaveClass(/text-warning/)
+  await page.getByRole("button", { name: "Search limits" }).click()
+  const limits = page.getByRole("dialog", { name: "Search limits" })
+  await expect(limits).toContainText("5 matching rows from each")
+  await expect(limits).not.toContainText("60 tables")
+  await page.keyboard.press("Escape")
 
   // Every schema has no one list of tables to tick.
   await page
@@ -2215,7 +2373,7 @@ for (const [label, viewport] of [
       page,
       "select count(*) from orders;\nselect many from customers;\nselect * from nope;",
     )
-    await page.keyboard.press("ControlOrMeta+Shift+Enter")
+    await page.keyboard.press(editorKey("Shift+Enter"))
     await expect(results(page).locator("[data-slot=query-refusal]")).toBeVisible()
     await keepsTheRules(page, "a failed statement")
     await results(page)
@@ -2249,6 +2407,18 @@ for (const [label, viewport] of [
 
     await page.goto("/databases/1/search?q=pro")
     await expect(page.locator("[data-slot=search-table]").first()).toBeVisible()
+    const summary = page.getByRole("status").filter({ hasText: "is in" })
+    await expect(summary).toContainText("3 rows are shown")
+    await expect(summary).toContainText("Partial results. 1 not read")
+    await expect(page.getByRole("link", { name: /^Every row of/ }).first()).toHaveText(
+      "Every match",
+    )
+    await page.getByRole("button", { name: "The tables not read" }).click()
+    await expect(page.getByRole("dialog", { name: "The tables not read" })).toContainText("secrets")
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Search limits" }).click()
+    await expect(page.getByRole("dialog", { name: "Search limits" })).toContainText("60 tables")
+    await page.keyboard.press("Escape")
     await keepsTheRules(page, "search results")
     await page.getByRole("button", { name: /^Every table/ }).click()
     await expect(page.getByRole("list", { name: "The tables read" })).toBeVisible()
@@ -2286,7 +2456,7 @@ test("an expired streamed export rechecks once and returns to sign-in", async ({
   await mockWork(page)
   await openEditor(page)
   await write(page, "select * from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page)).toContainText("3 rows")
   await page.route("**/api/v1/auth/session", async (route) => {
     if (!expired) return route.fallback()
@@ -3016,7 +3186,7 @@ test("Run is the page's one command: the row limit is in its menu, Format and Sa
   // that loses the editor's focus to the button, and Ctrl+Enter opens the menu.
   await expect(page.getByRole("menu")).toHaveCount(0)
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect.poll(() => sent.query.at(-1)?.maxRows).toBe(1000)
 
   // What is done to the statement besides running it, and the rail, are
@@ -3051,13 +3221,14 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
   // The statement has the frame; the bar is at the very foot of the screen.
   await selected("Editor")
+  await expect(commands(page).getByRole("button", { name: "Explain", exact: true })).toBeVisible()
   await expect(results(page)).toBeHidden()
   const foot = (await paneBar(page).boundingBox())!
   expect(Math.round(foot.y + foot.height)).toBe(844)
 
   // Running shows what it returned, with the commands still over it.
   await write(page, "select count(*) from orders")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await selected("Results")
   await expect(results(page).getByRole("gridcell").first()).toBeVisible()
   await expect(editor(page)).toBeHidden()
@@ -3065,16 +3236,67 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
   await showPane(page, "Editor")
   await expect(editor(page)).toBeVisible()
+  await expect.poll(() => editorText(page)).toBe("select count(*) from orders")
   await expect(results(page)).toBeHidden()
 
   // The saved queries are a stop of their own, put away by opening one.
+  await write(page, "select 2 -- unsaved")
   await showPane(page, "Saved")
   const rail = page.locator("[data-slot=query-rail]")
   await expect(rail.getByRole("tab", { name: /^Saved/ })).toHaveAttribute("aria-selected", "true")
+  await showPane(page, "Editor")
+  await expect.poll(() => editorText(page)).toBe("select 2 -- unsaved")
+  await showPane(page, "Saved")
   await rail.getByText("Pro customers").click()
   await expect(rail).toHaveCount(0)
   await selected("Editor")
   await expect(openTabs(page).last()).toHaveText("Pro customers")
+})
+
+test.describe("SQL results on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("enlarged text keeps Export, the last result tab and the first rows reachable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockWork(page)
+    await openEditor(page)
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await write(page, "select * from customers")
+    await runButton(page).tap()
+
+    const panel = results(page)
+    const menu = panel.getByRole("button", { name: "id column options" })
+    await expectPressBox(menu)
+    const first = panel.getByRole("gridcell").first()
+    await expect(first).toBeInViewport({ ratio: 1 })
+    const { y, height } = (await menu.boundingBox())!
+    expect(y + height).toBeLessThanOrEqual((await first.boundingBox())!.y)
+    await expect(panel.locator('[data-row="1"] [data-col="0"]')).toBeInViewport({ ratio: 1 })
+    await expectPressBox(panel.getByRole("button", { name: "Export", exact: true }))
+    const chart = panel.getByRole("tab", { name: "Chart" })
+    await panel.getByRole("tablist").evaluate((el) => el.scrollTo(el.scrollWidth, 0))
+    await expectPressBox(chart)
+  })
+
+  test("the result tabs fit their strip through rotation", async ({ page }) => {
+    await mockWork(page)
+    await openEditor(page)
+    await showPane(page, "Results")
+    const strip = results(page).getByRole("tablist", { name: "What the statement returned" })
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect(strip.getByRole("tab", { name: "Results", exact: true })).toHaveCSS(
+        "height",
+        "44px",
+      )
+      expect(await strip.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    }
+  })
 })
 
 test("the query page, state by state @shots", async ({ page }) => {
@@ -3100,7 +3322,7 @@ test("the query page, state by state @shots", async ({ page }) => {
     await shot("run-menu")
     await page.keyboard.press("Escape")
     await editor(page).click()
-    await page.keyboard.press("ControlOrMeta+Shift+Enter")
+    await page.keyboard.press(editorKey("Shift+Enter"))
     await results(page)
       .getByRole("group", { name: "Statements of this run" })
       .getByRole("button")
@@ -3123,4 +3345,203 @@ test("the query page, state by state @shots", async ({ page }) => {
     await openEditor(page)
     await shot("readonly")
   }
+})
+
+test.describe("Query with one pane at a time", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("opening or inserting SQL from Results reveals the editor and keeps prior rows", async ({
+    page,
+  }) => {
+    const { sent } = await mockWork(page, {
+      saved: [{ id: 3, name: "Customers", sql: "select * from customers" }],
+    })
+    await openEditor(page)
+    await write(page, "select 1 as total_")
+    await runButton(page).tap()
+    const first = results(page).getByRole("gridcell").first()
+    await expect(first).toBeVisible()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(runButton(page)).toBeHidden()
+
+    const rail = page.locator("[data-slot=query-rail]")
+    await showPane(page, "Saved")
+    await rail.getByRole("tab", { name: /^Schema/ }).tap()
+    await rail.getByRole("button", { name: "Write orders at the cursor" }).tap()
+    await expect(editor(page)).toBeVisible()
+    await expect.poll(() => editorText(page)).toBe("select 1 as total_orders")
+    await showPane(page, "Results")
+    await expect(first).toBeVisible()
+
+    await showPane(page, "Saved")
+    await rail.getByRole("button", { name: "Open Customers", exact: true }).tap()
+    await expect(editor(page)).toBeVisible()
+    await expect.poll(() => editorText(page)).toBe("select * from customers")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await showPane(page, "Results")
+    await openTabs(page).first().tap()
+    await expect(editor(page)).toBeVisible()
+    await showPane(page, "Results")
+    await expect(first).toBeVisible()
+    await page.getByRole("button", { name: "New tab" }).tap()
+    await expect(editor(page)).toBeVisible()
+    await expect(openTabs(page)).toHaveCount(3)
+    expect(sent.query).toHaveLength(1)
+  })
+
+  test("turning the phone keeps the statement and leaves room for the returned rows", async ({
+    page,
+  }) => {
+    const { sent } = await mockWork(page, { capabilities: ["read", "service.control"] })
+    await openEditor(page)
+    await write(page, "select * from customers")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(paneBar(page)).toBeInViewport({ ratio: 1 })
+    await runButton(page).tap()
+    const first = results(page).getByRole("gridcell").first()
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 780, height: 360 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect(first).toBeInViewport({ ratio: 1 })
+      await expect(runButton(page)).toBeHidden()
+    }
+    expect(sent.query.map((request) => request.query)).toEqual(["select * from customers"])
+    await paneBar(page).getByRole("button", { name: "Editor", exact: true }).tap()
+    await expect.poll(() => editorText(page)).toBe("select * from customers")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(editor(page)).toBeVisible()
+  })
+
+  test("a wide saved rail gives way to the pane switcher in a short tablet window", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.addInitScript(() => {
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "databases.query.rail": 520 }))
+    })
+    await mockWork(page)
+    await openEditor(page)
+    const rail = page.locator("[data-slot=query-rail]")
+    await expect(rail).toBeVisible()
+    await expect(paneBar(page)).toBeHidden()
+    await page.setViewportSize({ width: 1024, height: 430 })
+    await expect(paneBar(page)).toBeVisible()
+    await paneBar(page).getByRole("button", { name: "Saved", exact: true }).tap()
+    await expect(rail).toBeVisible()
+    await showPane(page, "Editor")
+    await expect(rail).toBeHidden()
+    await expect(editor(page)).toBeVisible()
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await expect(rail).toBeVisible()
+    await expect(paneBar(page)).toBeHidden()
+  })
+})
+
+test.describe("SQL editor touch targets", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("table, column and saved query actions have room on a tablet", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockWork(page, { saved: [{ id: 3, name: "Customers", sql: "select * from customers" }] })
+    await openEditor(page)
+    const rail = page.locator("[data-slot=query-rail]")
+    const button = (name: string) => rail.getByRole("button", { name, exact: true })
+    await rail.getByRole("tab", { name: /^Schema/ }).tap()
+    const toggle = button("Show the columns of customers")
+    await expectPressBox(toggle)
+    await expectPressBox(button("Write customers at the cursor"))
+    await expectPressBox(button("Open the first rows of customers in a tab"))
+    await toggle.tap()
+    const columns = rail.getByRole("list", { name: "Columns of customers" })
+    await expectPressBox(columns.getByRole("button").first())
+    await rail.getByRole("tab", { name: /^Saved/ }).tap()
+    await expectPressBox(button("Open Customers"))
+    await expectPressBox(button("Actions for Customers"))
+  })
+
+  test("a tap at a shared edge reaches only the intended tab or command", async ({ page }) => {
+    const { sent } = await mockWork(page)
+    await openEditor(page)
+    const query = "select * from customers"
+    await write(page, query)
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    const run = runButton(page)
+    const moreRun = button("More ways to run")
+    const explain = commands(page).getByRole("button", { name: "Explain", exact: true })
+    const moreExplain = button("More ways to explain")
+    const add = button("New tab")
+    const resize = page.getByRole("separator", { name: "Height of the results" })
+    await expect(run).toBeEnabled()
+
+    // The compact faces extend vertically. Check what receives the press,
+    // including the scroller's edges, rather than the size of the face alone.
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1024, height: 768 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      const split = viewport.width === 1024
+      if (split) await expect(resize).toBeVisible()
+      else await expect(resize).toBeHidden()
+      for (const control of [
+        openTabs(page).first(),
+        button("Close Query 1"),
+        add,
+        run,
+        moreRun,
+        explain,
+        moreExplain,
+        ...(split ? [resize] : []),
+      ]) {
+        await expect(control).toBeInViewport({ ratio: 1 })
+        await expectPressBox(control)
+      }
+      if (split) {
+        const before = await resize.getAttribute("aria-valuenow")
+        await resize.press("ArrowUp")
+        await expect(resize).not.toHaveAttribute("aria-valuenow", before!)
+        await resize.press("Home")
+        await expect(resize).toHaveAttribute("aria-valuenow", before!)
+      }
+    }
+
+    const tapEdge = async (control: ReturnType<typeof button>, edge: "left" | "right") => {
+      await expect(control).toBeEnabled()
+      const box = (await control.boundingBox())!
+      const x = edge === "left" ? box.x + 2 : box.x + box.width - 2
+      await page.touchscreen.tap(x, box.y + box.height / 2)
+    }
+    await tapEdge(add, "left")
+    await expect(openTabs(page)).toHaveCount(2)
+    await tapEdge(button("Close Query 2"), "right")
+    await expect(openTabs(page)).toHaveCount(1)
+    await expect.poll(() => editorText(page)).toBe(query)
+
+    for (const [trigger, item] of [
+      [moreRun, /Run everything/],
+      [moreExplain, /Explain and measure/],
+    ] as const) {
+      await tapEdge(trigger, "left")
+      await expect(page.getByRole("menuitem", { name: item })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("menu")).toHaveCount(0)
+    }
+    expect(sent.query).toHaveLength(0)
+    expect(sent.explain).toHaveLength(0)
+
+    await tapEdge(explain, "right")
+    await expect(results(page).locator("[data-slot=plan-tree]")).toBeVisible()
+    expect(sent.explain).toEqual([{ query, format: "json" }])
+    expect(sent.query).toHaveLength(0)
+    await showPane(page, "Editor")
+    await tapEdge(run, "right")
+    await expect(results(page).getByRole("gridcell").first()).toBeVisible()
+    expect(sent.query.map((request) => request.query)).toEqual([query])
+    expect(sent.explain).toHaveLength(1)
+    expect(sent.script).toHaveLength(0)
+  })
 })

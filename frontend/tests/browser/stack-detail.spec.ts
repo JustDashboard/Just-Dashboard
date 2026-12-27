@@ -71,6 +71,7 @@ test("the services are a table of live readings, under chips for the states they
   await expect(row("api").getByText(/^up 26m/)).toBeVisible()
   await expect(row("cache").getByText(/no health check/)).toBeVisible()
   await expect(row("search").getByText("Not created")).toBeVisible()
+  await expect(row("search").getByText("Compose only")).toBeVisible()
   await expect(row("search").getByRole("button", { name: "Create", exact: true })).toBeVisible()
 
   // Memory against its limit, amber near it; the ports each once, by the port on the server.
@@ -404,6 +405,7 @@ test("a row opens its container", async ({ page }) => {
 })
 
 test("on a phone each service is drawn down the row, with nothing dropped", async ({ page }) => {
+  await page.clock.setFixedTime(fixtureTime)
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/docker/stacks/shop")
@@ -414,6 +416,13 @@ test("on a phone each service is drawn down the row, with nothing dropped", asyn
   await expect(db.getByText(/^4\d\d\.\d MB$/)).toBeVisible()
   await expect(db.getByText(/^up 3d 4h · healthy$/)).toBeVisible()
   await expect(page.locator("li[data-workspace-item='web']").getByText("443")).toBeVisible()
+  const missing = page.locator("li[data-workspace-item='search']")
+  await expect(missing.getByText("Not created")).toBeVisible()
+  await expect(missing.getByText("Compose only")).toBeVisible()
+  await expect(missing.getByRole("button", { name: "Create", exact: true })).toBeEnabled()
+  await expect(
+    page.locator("li[data-workspace-item='worker']").getByText(/· exit 1$/),
+  ).toBeVisible()
   await expect(page.locator("tr[data-workspace-item]")).toHaveCount(0)
   // The ways in are still tables, held to the window.
   await expect(page.getByRole("region", { name: "Ports" }).locator("tbody tr")).toHaveCount(3)

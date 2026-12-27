@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
+import { TextLink } from "@/components/inline-link"
 import { CodeEditor } from "@/components/code-editor"
 import { Segments } from "@/components/segments"
 import { Field, FieldCheck, FieldChecks, FormFact, FormFacts } from "@/components/form"
@@ -475,16 +476,16 @@ function CheckResult({
                 </pre>
               )}
               {doc.id && (
-                <Link
+                <TextLink
                   href={href("data", {
                     db: database,
                     collection,
                     filter: `{ "_id": ${doc.id} }`,
                   })}
-                  className="mt-1 inline-block rounded-sm text-hint text-muted-foreground underline underline-offset-2 focus-ring hover:text-foreground"
+                  className="mt-1 inline-block text-hint text-muted-foreground hover:text-foreground"
                 >
                   Open {idLabel(doc.id)} in Documents
-                </Link>
+                </TextLink>
               )}
             </li>
           ))}

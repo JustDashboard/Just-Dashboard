@@ -100,6 +100,7 @@ const SESSION_STOPS: PaneStop<SessionPane>[] = [
 /** Guacamole.Client.State, which the typings leave as an enum the bundle does not export. */
 const CONNECTED = 3
 const DISCONNECTED = 5
+const SCREEN_PANE = "@container/remote flex min-h-0 min-w-0 flex-1 flex-col"
 
 /**
  * A computer opened without a mode named opens in its own: Stream for a Mac
@@ -641,11 +642,10 @@ export function RemoteSession({
 
           <div
             data-slot="remote-screen-pane"
-            className={cn("flex min-h-0 min-w-0 flex-1 flex-col", paneShown(shown === "screen"))}
+            className={cn(SCREEN_PANE, paneShown(shown === "screen"))}
           >
-            {/* One row at every width: the name gives way first, then the words
-              beside it and the figures, so the commands never fold under. */}
-            <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5">
+            {/* Only enlarged type in a narrow pane moves the commands under the name. */}
+            <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
               {!immersive && (
                 <IconAction
                   label={rail ? "Hide the computers" : "Show the computers"}
@@ -655,21 +655,20 @@ export function RemoteSession({
                   {rail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
                 </IconAction>
               )}
-              <Link
-                href={REMOTE_DESKTOP_HREF}
-                aria-label="Back to the computers"
-                className={cn(
-                  "flex size-8 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:bg-accent hover:text-foreground",
-                  rail && "lg:hidden",
-                )}
+              <IconAction
+                asChild
+                label="Back to the computers"
+                className={cn("text-muted-foreground hover:text-foreground", rail && "lg:hidden")}
               >
-                <ArrowLeft className="size-4" />
-              </Link>
+                <Link href={REMOTE_DESKTOP_HREF}>
+                  <ArrowLeft className="size-4" />
+                </Link>
+              </IconAction>
               {/* On a phone the name stands over the state, and the system's
                   mark is left to the other panes: beside each other they
                   left the name a letter wide. From `lg` the group is not a
                   box at all, and its two parts sit in the strip's row. */}
-              <span className="flex min-w-0 flex-1 flex-col justify-center lg:contents">
+              <span className="flex min-w-0 flex-1 flex-col justify-center lg:contents @max-2xs:basis-3/4">
                 {computer && (
                   <span className="flex min-w-0 items-center gap-2.5 px-1 lg:flex-1">
                     <ComputerMark os={computer.os} size="sm" className="scale-75 max-lg:hidden" />
@@ -837,7 +836,7 @@ export function RemoteSession({
                       ) : phase.kind === "connecting" ? (
                         <>
                           <TextShimmer className="text-title font-semibold">{`Connecting to ${computer.name}…`}</TextShimmer>
-                          <p className="text-hint text-muted-foreground">
+                          <p className="text-hint text-muted-foreground max-lg:hidden">
                             Through guacd on this server, to {computer.host}:{computer.port}
                           </p>
                         </>
@@ -895,7 +894,7 @@ export function RemoteSession({
                   toolsTrigger.current?.focus({ preventScroll: true })
                 }}
                 title="Session tools"
-                width="sm"
+                size="sm"
                 bodyClassName="p-0"
               >
                 {sessionPanel}
@@ -930,10 +929,10 @@ function Rail({
         className,
       )}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline pr-1.5 pl-3">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline pr-1.5 pl-3 pointer-coarse:h-12">
         <Link
           href={REMOTE_DESKTOP_HREF}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-body font-medium focus-ring"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-2 rounded-sm text-body font-medium focus-ring pointer-coarse:min-h-11"
         >
           <ArrowLeft aria-hidden className="size-3.5 text-muted-foreground" />
           Computers
@@ -954,7 +953,7 @@ function Rail({
                 href={sessionHref(computer.id)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-w-0 items-center gap-2.5 rounded-md py-2 pr-2.5 pl-3 text-body focus-ring-inset transition-colors hover:bg-row-hover",
+                  "flex min-w-0 items-center gap-2.5 rounded-md py-2 pr-2.5 pl-3 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
                   active && "bg-accent font-medium hover:bg-accent",
                 )}
               >

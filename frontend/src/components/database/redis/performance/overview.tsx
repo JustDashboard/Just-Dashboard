@@ -1,9 +1,9 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
 import { bytes, duration, rate, relativeTime } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
+import { TextLink } from "@/components/inline-link"
 import { ChartPanel } from "@/components/chart-panel"
 import { ChartReadings, SeriesReading } from "@/components/metrics/chart-reading"
 import type { Series } from "@/components/metrics/metric-chart"
@@ -323,10 +323,7 @@ export function OverviewView({
                   {!latency.data.enabled && latency.data.supported && (
                     <>
                       Set <span className="font-mono text-xs">latency-monitor-threshold</span> under{" "}
-                      <Link href={href("settings")} className="underline underline-offset-2">
-                        Settings
-                      </Link>{" "}
-                      to record them.
+                      <TextLink href={href("settings")}>Settings</TextLink> to record them.
                     </>
                   )}
                 </EmptyNote>

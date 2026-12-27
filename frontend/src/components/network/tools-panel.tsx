@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { ListUnordered, Wrench } from "@/components/icons"
@@ -13,13 +13,13 @@ import { ChoiceCard } from "@/components/choice-card"
 import { WireHost } from "@/components/wire/wire"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
+import { useViewTab } from "@/hooks/use-view-tab"
 import { PATH_HINT, PathTool } from "./tools/path-tool"
 import { SUBNET_HINT, SubnetTool } from "./tools/subnet-panel"
 import { TOOL_GROUPS } from "./tools/tool-defs"
-import { PATH_TOOL } from "./tools/tool-links"
+import { hasToolInputs, PATH_TOOL, selectToolHref } from "./tools/tool-links"
 import { GROUP_HUE, ToolMark } from "./tools/tool-marks"
 import { ToolPanel } from "./tools/tool-panel"
-import type { ToolPrefill } from "./tools/use-tool-run"
 
 const probes = TOOL_GROUPS.flatMap((group) => group.tools)
 
@@ -60,24 +60,20 @@ const TOOLS_STOPS: PaneStop<ToolsPane>[] = [
 export function ToolsPanel() {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const params = useSearchParams()
-  const arrival = useMemo(() => {
-    const tool = params.get("tool")
-    if (!tool || !KNOWN.has(tool)) return null
-    return {
-      tool,
-      prefill: {
-        target: params.get("target") ?? undefined,
-        record: params.get("record") ?? undefined,
-      } satisfies ToolPrefill,
-    }
-  }, [params])
-  const [choice, setChoice] = useState<{ arrival: typeof arrival; key: string } | null>(null)
-  const active = admin
-    ? choice?.arrival === arrival
-      ? choice.key
-      : (arrival?.tool ?? "dns")
-    : "subnet"
+  // Search can open a tool from inside the catalogue, even the current
+  // tool. Only the catalogue carries a tab, so Back can return to it.
+  const [pane, setPane] = useViewTab(TOOLS_STOPS)
+  const params = new URLSearchParams(useSearchParams())
+  // Connection path seeds its draft from the query. Opening the catalogue
+  // must leave a destination the reader has since edited alone.
+  params.delete("tab")
+  const requested = params.get("tool")
+  const active = !admin ? "subnet" : requested && KNOWN.has(requested) ? requested : "dns"
+  const arrival = requested === active && hasToolInputs(params, active) ? params : undefined
+  const prefill = arrival && {
+    target: arrival.get("target") ?? undefined,
+    record: arrival.get("record") ?? undefined,
+  }
   const [query, setQuery] = useState("")
   const needle = query.trim().toLowerCase()
   const groups = RAIL.map((group) => ({
@@ -87,13 +83,12 @@ export function ToolsPanel() {
     ),
   }))
   const subnetShown = `subnet calculator ${SUBNET_HINT}`.toLowerCase().includes(needle)
-  // On a phone the catalogue and the tool are one pane at a time, and the
-  // page opens on the tool: the one a link asked for, or the first.
-  const [pane, setPane] = useState<ToolsPane>("tool")
   const choose = (key: string) => {
-    setChoice({ arrival, key })
-    // Choosing a tool is asking to use it.
-    setPane("tool")
+    // A tool is a view of this workbench. Back still returns to the page
+    // that sent the reader here, without walking every tool they opened.
+    const url = new URL(window.location.href)
+    url.searchParams.delete("tab")
+    window.history.replaceState(null, "", selectToolHref(url, key))
   }
 
   return (
@@ -104,16 +99,16 @@ export function ToolsPanel() {
           it shows one pane at a time with a bar at the foot. */}
       <div
         data-slot="security-tools"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        className="@container/tools flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
-        <PaneHeader className="h-auto min-h-12 gap-3 px-3 py-1.5">
-          <WireHost size="sm" />
-          <div className="min-w-0 flex-1">
+        <PaneHeader className="h-auto min-h-12 gap-3 px-3 py-1.5 @max-3xs/tools:grid @max-3xs/tools:compact-toolbar @max-3xs/tools:grid-cols-start-main-end @max-3xs/tools:gap-x-2 @max-3xs/tools:gap-y-0">
+          <WireHost size="sm" className="@max-3xs/tools:[&>span]:size-9" />
+          <div className="min-w-0 flex-1 @max-3xs/tools:contents">
             <p className="truncate text-body font-semibold">Tools</p>
             {/* Where every probe is sent from is what its answer can and
                 cannot say: an open port seen from here is not one the
                 internet can reach. */}
-            <p className="truncate text-micro text-muted-foreground">
+            <p className="truncate text-micro text-muted-foreground @max-3xs/tools:col-span-full @max-3xs/tools:row-start-2 @max-3xs/tools:text-balance @max-3xs/tools:whitespace-normal">
               {active === "subnet"
                 ? "calculated in this browser"
                 : `sent from this server · ${DIAGNOSTICS} diagnostics`}
@@ -149,11 +144,13 @@ export function ToolsPanel() {
             </span>
           </p>
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+        {/* At md the catalogue already leaves the phone bar. Keep it beside
+            the tool there too, or it takes the entire pane after rotation. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col md:grid md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
           <Pane
             flush
             className={cn(
-              "border-hairline max-md:flex-1 md:max-h-64 md:shrink-0 md:border-b lg:max-h-none lg:border-r lg:border-b-0",
+              "border-hairline max-md:flex-1 md:border-r",
               paneShown(pane === "catalogue", "md"),
             )}
           >
@@ -209,18 +206,15 @@ export function ToolsPanel() {
               )}
             </nav>
           </Pane>
-          <Pane
-            flush
-            className={cn("min-h-0 flex-1 max-md:flex-1", paneShown(pane === "tool", "md"))}
-          >
-            <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          <Pane flush className={cn("min-h-0 flex-1", paneShown(pane === "tool", "md"))}>
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6 @max-3xs/tools:p-2.5">
               {admin &&
                 probes.map((tool) => (
                   <div key={tool.key} data-tool={tool.key} hidden={active !== tool.key}>
                     <ToolPanel
                       def={tool}
                       hue={RAIL.find((g) => g.tools.some((t) => t.key === tool.key))?.hue}
-                      prefill={arrival?.tool === tool.key ? arrival.prefill : undefined}
+                      prefill={active === tool.key ? prefill : undefined}
                       active={active === tool.key}
                     />
                   </div>
@@ -228,7 +222,7 @@ export function ToolsPanel() {
               {admin && (
                 <div data-tool={PATH_TOOL} hidden={active !== PATH_TOOL}>
                   <PathTool
-                    arrival={arrival?.tool === PATH_TOOL ? params : undefined}
+                    arrival={active === PATH_TOOL ? arrival : undefined}
                     active={active === PATH_TOOL}
                     hue={RAIL[0].hue}
                   />
@@ -264,7 +258,7 @@ function RailRow({
     <ChoiceCard
       selected={selected}
       onClick={onChoose}
-      className="min-h-0 flex-row items-center gap-2.5 px-2 py-1.5"
+      className="min-h-0 flex-row items-center gap-2.5 px-2 py-1.5 pointer-coarse:min-h-11"
     >
       <ToolMark tool={tool} hue={hue} />
       <span className="truncate text-body font-medium">{label}</span>

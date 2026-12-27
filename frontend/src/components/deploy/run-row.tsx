@@ -71,6 +71,7 @@ export function RunRow({
   index,
   tags,
   actions,
+  wrapTitle,
   slow,
   live,
 }: {
@@ -82,6 +83,8 @@ export function RunRow({
   index?: number
   tags?: React.ReactNode
   actions?: React.ReactNode
+  /** The Overview's one run can use the whole card when the text is enlarged. */
+  wrapTitle?: React.ComponentProps<typeof ChoiceRow>["wrapTitle"]
   /** It took far longer than most of the runs listed with it. */
   slow?: boolean
   /** The release this run made is the live one. */
@@ -103,7 +106,7 @@ export function RunRow({
       <RunStatus state={run.state} operation={run.operation} />
     )
   const stage = active && run.currentStep && (
-    <span className="flex items-center gap-2">
+    <span className="flex items-center gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1 @max-3xs/choice:wrap-anywhere">
       <MiniReleasePath currentStep={run.currentStep.key} currentStatus={run.currentStep.state} />
       <TextShimmer className="text-hint">{run.currentStep.label}</TextShimmer>
     </span>
@@ -121,13 +124,16 @@ export function RunRow({
       verb={`Open ${runTitle(run)}`}
       href={`/deploy/${run.projectId}/runs/${run.id}`}
       busy={active}
+      wrapTitle={!wide && wrapTitle}
       index={index}
       leading={<RunActorMark run={run} remote={deployment.sourceRemote} />}
       title={
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="shrink-0">{runTitle(run)}</span>
+        <span className="flex min-w-0 items-baseline gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-0">
+          <span className="shrink-0 @max-3xs/choice:max-w-full">{runTitle(run)}</span>
           {subject && (
-            <span className="min-w-0 truncate font-normal text-muted-foreground">{subject}</span>
+            <span className="min-w-0 truncate font-normal text-muted-foreground @max-3xs/choice:line-clamp-3 @max-3xs/choice:whitespace-normal">
+              {subject}
+            </span>
           )}
         </span>
       }
@@ -181,7 +187,7 @@ export function RunRow({
               line: in one fact with the age, it took the age down with it. */}
           {stage && (
             <Fact>
-              <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 align-top">
+              <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 align-top @max-3xs/choice:max-w-full">
                 {stage}
                 {tags}
               </span>
@@ -221,17 +227,19 @@ function Provenance({
       : undefined
   const reference = deployment.sourceRepository || deployment.sourceRef || ""
   const revision = shortRevision(runRevision(run, release))
-  const trigger = <span className="truncate">{runTriggerLine(run)}</span>
+  const trigger = (
+    <span className="truncate @max-3xs/choice:whitespace-normal">{runTriggerLine(run)}</span>
+  )
   switch (deployment.sourceKind) {
     case "git":
     case "local":
       return (
-        <FactLine nowrap>
+        <FactLine nowrap className="@max-3xs/choice:*:flex-wrap">
           <Fact>
-            <span className="inline-flex max-w-full min-w-0 items-center gap-x-1.5 align-top">
+            <span className="inline-flex max-w-full min-w-0 items-center gap-x-1.5 align-top @max-3xs/choice:flex-wrap @max-3xs/choice:gap-0.5">
               <BranchChip
                 branch={runRef(run, deployment.sourceRef)}
-                className="max-w-28 shrink-0 sm:max-w-40"
+                className="max-w-28 shrink-0 sm:max-w-40 @max-3xs/choice:max-w-full"
               />
               <ShortSha sha={shortRevision(runRevision(run, release))} />
             </span>
@@ -253,7 +261,7 @@ function Provenance({
     case "compose":
     case "blueprint":
       return (
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 items-center gap-1.5 @max-3xs/choice:flex-wrap">
           <ProductGlyph
             id={
               deployment.sourceKind === "image"

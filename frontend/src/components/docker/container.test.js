@@ -4,18 +4,17 @@ import {
   containerVerdict,
   envKind,
   killedForMemory,
-  peak,
   networkRows,
   portAccess,
   portRows,
   reachWords,
+  recordedPeak,
   restartWords,
   sinceWords,
   builtByProject,
   imageWords,
   shortImage,
   splitImage,
-  trendOf,
   upWords,
 } from "./container"
 import { crashed, exitWords } from "./words"
@@ -290,13 +289,13 @@ describe("networkRows", () => {
   })
 })
 
-describe("trendOf", () => {
-  test("leaves out a bucket with no reading rather than drawing a fall to zero", () => {
-    const points = [{ cpu: null }, { cpu: 12 }, { cpu: 30 }]
-    expect(trendOf(points, (point) => point.cpu)).toEqual([12, 30])
-    expect(trendOf(undefined, (point) => point.cpu)).toEqual([])
-    expect(peak([12, 30, 4])).toBe(30)
-    expect(peak([])).toBeUndefined()
+describe("recordedPeak", () => {
+  test("keeps a stopped container's busiest reading and distinguishes zero from a gap", () => {
+    const cpu = (point) => point.cpu
+    expect(recordedPeak([{ cpu: null }, { cpu: 30 }, { cpu: 12 }], cpu)).toBe(30)
+    expect(recordedPeak([{ cpu: 0 }, { cpu: null }], cpu)).toBe(0)
+    expect(recordedPeak([{ cpu: null }, { cpu: NaN }], cpu)).toBeUndefined()
+    expect(recordedPeak(undefined, cpu)).toBeUndefined()
   })
 })
 

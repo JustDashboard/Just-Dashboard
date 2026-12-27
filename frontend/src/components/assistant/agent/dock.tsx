@@ -1,14 +1,11 @@
 "use client"
 
-import Link from "next/link"
 import { useEffect } from "react"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
 import { useReducedMotion } from "@/components/shell/motion-pause"
-import { ArrowLeft, Cross } from "@/components/icons"
-import { Dock } from "@/components/dock"
-import { IconAction } from "@/components/icon-action"
-import { Button } from "@/components/ui/button"
+import { Dock, DockRow } from "@/components/dock"
+import { Sparkles } from "@/components/icons"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useAuth } from "@/hooks/use-auth"
 import { cn } from "@/lib/utils"
@@ -60,7 +57,13 @@ export function AgentDock() {
   useEffect(() => endAgentSessions, [])
   const product = assistantProduct(settings.data)
   return (
-    <Dock open={shown.length > 0} label="Assistant conversations" slot="agent-dock" order={1}>
+    <Dock
+      open={shown.length > 0}
+      label="Assistant conversations"
+      icon={<Sparkles className="size-4" />}
+      slot="agent-dock"
+      order={1}
+    >
       <AnimatePresence initial={false}>
         {shown.map((session) => {
           const status = agentStatus(session.transcript)
@@ -78,13 +81,15 @@ export function AgentDock() {
               data-tone={status.tone}
               className="overflow-hidden"
             >
-              <div className="flex min-w-0 items-center gap-3 rounded-lg p-1.5">
-                <AssistantMark product={product} working={agentWorking(session)} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-body font-medium">{session.scope.name}</p>
-                  <p
+              <DockRow
+                href={agentHref(session)}
+                name={session.scope.name}
+                label={`Back to chat about ${session.scope.name}`}
+                mark={<AssistantMark product={product} working={agentWorking(session)} size="sm" />}
+                status={
+                  <span
                     className={cn(
-                      "truncate text-hint transition-colors duration-300",
+                      "line-clamp-2 transition-colors duration-300",
                       status.tone === "asking"
                         ? "text-warning"
                         : status.tone === "failed"
@@ -102,27 +107,17 @@ export function AgentDock() {
                       status.text
                     )}
                     {changes > 0 && status.tone === "working" && ` · ${changes} changed`}
-                  </p>
-                </div>
-                <Button
-                  asChild
-                  size="xs"
-                  variant={status.tone === "asking" ? "default" : "outline"}
-                >
-                  <Link href={agentHref(session)}>
-                    <ArrowLeft />
-                    Back to chat
-                  </Link>
-                </Button>
-                {!busy && (
-                  <IconAction
-                    label={`Hide the conversation about ${session.scope.name}`}
-                    onClick={() => dismissAgent(session)}
-                  >
-                    <Cross />
-                  </IconAction>
-                )}
-              </div>
+                  </span>
+                }
+                close={
+                  busy
+                    ? undefined
+                    : {
+                        label: `Hide the conversation about ${session.scope.name}`,
+                        run: () => dismissAgent(session),
+                      }
+                }
+              />
             </motion.div>
           )
         })}

@@ -284,6 +284,7 @@ type Call = { method: string; path: string; body?: unknown; csrf?: string }
 async function mock(page: Page, initial: Status, auth = admin) {
   const world = {
     hub: initial,
+    updateAvailable: false,
     calls: [] as Call[],
     reads: [] as string[],
     // Connect's refusal, and the state it leaves behind (the terminal connected first).
@@ -338,8 +339,8 @@ async function mock(page: Page, initial: Status, auth = admin) {
     if (path === "/dashboard/update") {
       return respond(route, {
         version: "0.8.5",
-        latest: "0.8.5",
-        available: false,
+        latest: world.updateAvailable ? "0.8.6" : "0.8.5",
+        available: world.updateAvailable,
         releases: [],
         history: [],
         breaking: false,
@@ -1052,6 +1053,7 @@ test("linked: the switcher lists the fleet as the hub's, this one first, and ano
 
   await expect(page).toHaveTitle("Profile · vps-07749119-vps-ovh-net · Just Dashboard")
   await expect(switcher(page)).toContainText("vps-07749119-vps-ovh-net")
+  await expect(switcher(page)).toHaveCSS("height", "32px")
   await switcher(page).click()
   const menu = servers(page)
   await expect(menu).toBeVisible()
@@ -1069,6 +1071,7 @@ test("linked: the switcher lists the fleet as the hub's, this one first, and ano
   ])
   await expect(items.nth(0)).toHaveAttribute("href", "/")
   await expect(items.nth(0)).toHaveAttribute("aria-current", "page")
+  await expect(items.nth(0)).toHaveCSS("height", "32px")
   await expect(items.nth(1)).toHaveAttribute("aria-disabled", "true")
   // The state that is news is in words beside the name on a row with no address too.
   await expect(items.nth(1).getByText(/^, Offline$/)).toBeVisible()
@@ -1226,7 +1229,9 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
 
   await card.getByRole("button", { name: "Dismiss Update ready on 1 server" }).click()
   await expect(card).toContainText("atlas is offline")
-  await expect(card).toHaveClass(/border-rule-danger/)
+  await expect(card).toHaveAttribute("data-tone", "danger")
+  await expect(card).not.toHaveClass(/border-rule-|bg-wash-/)
+  await expect(card.locator(".text-destructive svg").first()).toBeVisible()
   // A critical notice says so with its glyph, which is drawn and never read, so a screen reader
   // hears the level in words, after who says it (§8.10) and before the hub's title.
   await expect(card.locator("svg").first()).not.toHaveAttribute("viewBox", J)
@@ -1940,8 +1945,16 @@ test("a reader sees which hub and what it says, and none of the controls", async
 test("linking switched off explains the switch and offers nothing", async ({ page }) => {
   await mock(page, { enabled: false, state: "unlinked" })
   await page.goto("/dashboard/hub")
-  await expect(page.getByText("Connecting to a hub is turned off")).toBeVisible()
-  await expect(page.getByText("JD_HUB_LINK=false")).toBeVisible()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    const line = page.locator("[data-slot=host-identity]")
+    await expect(line.getByText("Turned off", { exact: true })).toBeVisible()
+    const notice = page.locator("[data-slot=page] [data-slot=notice]")
+    await expect(notice).toHaveCount(1)
+    await expect(notice).toContainText("Any stored link stays idle.")
+    await expect(notice.getByText("JD_HUB_LINK=false")).toBeVisible()
+    await expect(notice).toContainText("restart the dashboard")
+  }
   await expect(page.getByLabel("Hub address")).toHaveCount(0)
   await expect(page.locator("[data-slot=page] button, [data-slot=page] a")).toHaveCount(0)
 })
@@ -1972,22 +1985,118 @@ test("a test origin is said out loud", async ({ page }) => {
   )
 })
 
-test("on a phone the strip names the server and opens the same menu", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await mock(page, linked("maintain", { notices: notices() }))
-  await page.goto("/dashboard/hub")
+test.describe("the linked phone shell", () => {
+  test.use({ hasTouch: true, isMobile: true })
 
-  const strip = switcher(page)
-  await expect(strip).toHaveCount(1)
-  await expect(strip).toContainText("vps-07749119-vps-ovh-net")
-  await strip.click()
-  const menu = servers(page)
-  await expect(menu.getByRole("menuitem")).toHaveCount(4)
-  const box = await menu.boundingBox()
-  expect(box!.x).toBeGreaterThanOrEqual(0)
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390)
-  await page.keyboard.press("Escape")
-  expect(await scrollsSideways(page)).toBe(false)
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [820, 1000],
+  ]) {
+    test(`the strip and drawer open the same touch-sized server menu at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mock(page, linked("maintain", { notices: notices() }))
+      await page.goto("/dashboard/hub")
+      const strip = switcher(page)
+      await expect(strip).toHaveCount(1)
+      await expect(strip).toContainText(HOSTNAME)
+      await expect(strip).toHaveCSS("height", "44px")
+      await strip.tap()
+      const menu = servers(page)
+      const items = menu.getByRole("menuitem")
+      await expect(items).toHaveCount(4)
+      const heights = await items.evaluateAll((rows) => rows.map((row) => row.clientHeight))
+      for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
+      await expect(menu).toBeInViewport({ ratio: 1 })
+      const box = (await menu.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      await page.keyboard.press("Escape")
+      await expect(menu).toHaveCount(0)
+      expect(await scrollsSideways(page)).toBe(false)
+
+      await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
+      const trigger = rail(page).locator("[data-slot=server-switcher]")
+      await expect(trigger).toHaveCSS("height", "44px")
+      await trigger.tap()
+      await expect(items).toHaveCount(4)
+      await menu.locator("[data-self]").tap()
+      await expect(page).toHaveURL(/\/$/)
+      await expect(rail(page)).toHaveCount(0)
+    })
+  }
+
+  test("choosing this server while already on Overview dismisses the drawer", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mock(page, linked("maintain"))
+    await page.goto("/")
+    const toggle = page.locator("header [data-slot=sidebar-trigger]")
+    await toggle.tap()
+    await rail(page).locator("[data-slot=server-switcher]").tap()
+    await servers(page)
+      .getByRole("menuitem", { name: /this server/ })
+      .tap()
+    await expect(servers(page)).toHaveCount(0)
+    await expect(rail(page)).toHaveCount(0)
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(page).toHaveURL(/\/$/)
+  })
+
+  test("opening more notices on the current Hub page dismisses the drawer", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mock(page, linked("maintain", { notices: notices() }))
+    await page.goto("/dashboard/hub")
+    await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
+    const more = rail(page).getByRole("link", { name: "1 more from Just Hub" })
+    await expect(more).toHaveCSS("min-height", "44px")
+    await more.tap()
+    await expect(page).toHaveURL(/\/dashboard\/hub#notices$/)
+    await expect(rail(page)).toHaveCount(0)
+    await expect(page.locator("#notices")).toContainText("atlas is offline")
+  })
+
+  test("the short drawer clears the notch and lets both notices and the account scroll into view", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "the inset is emulated through Chromium's protocol")
+    await page.setViewportSize({ width: 844, height: 390 })
+    const insets = { top: 24, left: 44, bottom: 34 }
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets })
+    const world = await mock(page, linked("maintain", { notices: notices() }))
+    world.updateAvailable = true
+    await page.goto("/account")
+    await expect(page.getByRole("banner")).toHaveCSS("height", `${48 + insets.top}px`)
+    const toggle = page.getByRole("button", { name: "Toggle the sidebar" })
+    const strip = (await toggle.boundingBox())!
+    expect(strip.x).toBeGreaterThanOrEqual(insets.left)
+    expect(strip.y).toBeGreaterThanOrEqual(insets.top)
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+      390,
+    )
+    await toggle.tap()
+    const sidebar = rail(page)
+    const update = sidebar.getByRole("region", { name: "Dashboard update" })
+    const notice = sidebar.getByRole("region", { name: "From Just Hub" })
+    const account = sidebar.getByRole("button", { name: /account menu/ })
+    await expect(update.getByRole("button", { name: "Update now" })).toBeVisible()
+    await expect(notice).toContainText("Update ready on 1 server")
+    await expect(sidebar.getByRole("link", { name: "Profile" })).toBeInViewport({ ratio: 1 })
+    for (const item of [sidebar.locator("[data-slot=server-switcher]"), update, notice, account]) {
+      await item.scrollIntoViewIfNeeded()
+      await expect(item).toBeInViewport({ ratio: 1 })
+      const box = (await item.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(insets.left)
+      expect(box.y).toBeGreaterThanOrEqual(insets.top)
+      expect(box.y + box.height).toBeLessThanOrEqual(390 - insets.bottom)
+    }
+    await account.tap()
+    await expect(page.getByRole("menu", { name: "Account", exact: true })).toBeVisible()
+    expect(await scrollsSideways(page)).toBe(false)
+  })
 })
 
 // Every state of the page at three widths, with a picture of each. They were

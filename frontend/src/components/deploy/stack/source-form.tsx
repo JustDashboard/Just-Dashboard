@@ -29,13 +29,7 @@ import { SecretField } from "@/components/secret-field"
 import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   PRIVACY_WORD,
   addedWords,
@@ -180,28 +174,25 @@ export function SourceForm({
                 void add()
               }}
             >
-              <fieldset disabled={busy || !canAdd} className="min-w-0 space-y-4">
-                {basic.length === 0 && (
-                  <p className="text-body text-muted-foreground">
-                    Nothing to fill in: Prowlarr knows how to reach it.
-                  </p>
-                )}
-                <SourceFields fields={basic} values={held} onChange={set} />
-                {advanced.length > 0 && (
-                  <Disclosure
-                    quiet
-                    summary="More settings"
-                    open={showAdvanced}
-                    onOpenChange={setShowAdvanced}
-                  >
-                    {showAdvanced && (
-                      <div className="space-y-4">
-                        <SourceFields fields={advanced} values={held} onChange={set} />
-                      </div>
-                    )}
-                  </Disclosure>
-                )}
-              </fieldset>
+              {source.fields.length > 0 && (
+                <fieldset disabled={busy || !canAdd} className="min-w-0 space-y-4">
+                  <SourceFields fields={basic} values={held} onChange={set} />
+                  {advanced.length > 0 && (
+                    <Disclosure
+                      quiet
+                      summary="More settings"
+                      open={showAdvanced}
+                      onOpenChange={setShowAdvanced}
+                    >
+                      {showAdvanced && (
+                        <div className="space-y-4">
+                          <SourceFields fields={advanced} values={held} onChange={set} />
+                        </div>
+                      )}
+                    </Disclosure>
+                  )}
+                </fieldset>
+              )}
               {added && (
                 <Notice data-slot="source-outcome" tone="success" title={added.title} live="status">
                   <p>{added.body}</p>
@@ -229,9 +220,7 @@ export function SourceForm({
                   </p>
                 </Notice>
               )}
-              {outcome?.kind === "error" && (
-                <ErrorState error={outcome.error} onRetry={() => void add()} what={name} />
-              )}
+              {outcome?.kind === "error" && <ErrorState error={outcome.error} />}
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" pending={busy} disabled={!canAdd || added !== undefined}>
                   Add
@@ -285,17 +274,15 @@ function SourceFields({
               <Select
                 value={value === undefined || value === "" ? undefined : String(value)}
                 onValueChange={(next) => onChange(field.name, next)}
+                id={id}
+                className="w-full"
+                placeholder="Choose"
               >
-                <SelectTrigger id={id} className="w-full">
-                  <SelectValue placeholder="Choose" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(field.options ?? []).map((option) => (
-                    <SelectItem key={String(option.value)} value={String(option.value)}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {(field.options ?? []).map((option) => (
+                  <SelectItem key={String(option.value)} value={String(option.value)}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           )

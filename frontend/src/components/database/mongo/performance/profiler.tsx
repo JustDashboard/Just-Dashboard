@@ -17,13 +17,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -107,22 +101,22 @@ export function ProfilerView({
   const names = databases.data?.map((entry) => entry.name) ?? []
   const listed = database && !names.includes(database) ? [database, ...names] : names
   const chooser = (
-    <Select value={database} onValueChange={(db) => select({ db })}>
-      <SelectTrigger
-        size="sm"
-        aria-label="Database whose profiler is shown"
-        className="h-8 max-w-56 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
-      >
-        <SelectValue placeholder="Choose a database" />
-      </SelectTrigger>
-      <SelectContent position="popper" align="end" className="max-h-72">
-        {listed.map((name) => (
-          <SelectItem key={name} value={name} className="font-mono text-xs">
-            <NameMark name={name} />
-            {name}
-          </SelectItem>
-        ))}
-      </SelectContent>
+    <Select
+      value={database}
+      onValueChange={(db) => select({ db })}
+      size="sm"
+      aria-label="Database whose profiler is shown"
+      className="h-8 max-w-56 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
+      placeholder="Choose a database"
+      align="end"
+      contentClassName="[--menu-limit:--spacing(72)]"
+    >
+      {listed.map((name) => (
+        <SelectItem key={name} value={name} className="font-mono text-xs">
+          <NameMark name={name} />
+          {name}
+        </SelectItem>
+      ))}
     </Select>
   )
   const picker = (

@@ -21,7 +21,7 @@ import { DecisionMap, DecisionMapWaiting } from "@/components/network/routing/de
 import { RoutesTable, RulesTable, TableWaiting } from "@/components/network/routing/route-tables"
 import { AddRoute, AddRule, EditRoute } from "@/components/network/routing/add-route"
 import { RouteHistoryPanel } from "@/components/network/routing/route-history"
-import { decisionRules, decisionTables } from "@/components/network/routing/decision-reading"
+import { addressFamily, type RouteFamily } from "@/components/network/routing/decision-reading"
 import { parseTarget, targetMatches } from "@/components/network/routing/route-reading"
 import { useRouteLookup, type RouteQuestion } from "@/components/network/routing/route-lookup"
 import { ForwardingSettings } from "@/components/network/routing/forwarding"
@@ -36,25 +36,17 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]["key"]
 
 /** What the page drew last time, so its first paint is the size of its next one. */
-type Shape = { rules: number; tables: number; routes: number; allRules: number }
-const FIRST_SHAPE: Shape = { rules: 4, tables: 4, routes: 8, allRules: 5 }
+type Shape = { routes: number; allRules: number }
+const FIRST_SHAPE: Shape = { routes: 8, allRules: 5 }
 
 /**
  * Where a packet goes, and why.
  *
  * The page opens on what it is about — the default way out, how much there
  * is to read, whether the server routes for others — with Add route as its
- * command. Its first view is the decision the kernel makes for every packet
- * it sends: the policy rules in the order they are asked, each with the
- * table it looks in, the one this browser's replies take said at its end,
- * because "why does it leave through that device" is the question routing
- * pages are opened with. The list's head takes an address to ask the same of
- * any packet: the rule that leads to the kernel's table says so, the routes
- * under it narrow to those covering the address, and the history narrows to
- * the changes touching it. (The rules were wired to their tables in a
- * picture until 0.9.22, #721.)
- * Then every route in one table and the rules in another, the dashboard's
- * own editable from their rows.
+ * command. The browser's reply path sits above the routes. Asking about a
+ * destination narrows the routes and history, and marks the answering rule
+ * in the ordered policy table where the dashboard's own rules can be changed.
  *
  * What is looked at less is a view each, named in the address (`?tab=`):
  * what the route observer saw change, BGP where FRR runs, and forwarding,
@@ -82,9 +74,9 @@ const OVERVIEW = "flex min-w-0 flex-col gap-6 md:gap-8"
 function OverviewWaiting({ shape }: { shape: Shape }) {
   return (
     <>
-      <DecisionMapWaiting rules={shape.rules} />
-      <TableWaiting title="Routes" rows={shape.routes} wideFrom="1100px" chips />
-      <TableWaiting title="Policy rules" rows={shape.allRules} wideFrom="768px" />
+      <DecisionMapWaiting />
+      <TableWaiting kind="routes" rows={shape.routes} />
+      <TableWaiting kind="rules" rows={shape.allRules} />
     </>
   )
 }
@@ -153,6 +145,12 @@ function Routing() {
   const asked = question.target.trim()
   const parsedTarget = useMemo(() => parseTarget(asked), [asked])
   const data = routing.data
+  // A family chosen by hand holds until the question changes.
+  const [picked, setPicked] = useState<{ family: RouteFamily; asked: string }>()
+  const family =
+    picked?.asked === asked
+      ? picked.family
+      : (parsedTarget?.family ?? addressFamily(data?.clientPath.address ?? ""))
   const matches = useMemo(
     () => (data && parsedTarget ? targetMatches(data.tables, parsedTarget) : undefined),
     [data, parsedTarget],
@@ -166,23 +164,11 @@ function Routing() {
   const [shape, remember] = useViewState<Shape>("network.routing.shape", FIRST_SHAPE)
   useEffect(() => {
     if (!data) return
-    const family = data.clientPath.address.includes(":") ? "inet6" : "inet"
-    const rules = decisionRules(data, family)
     const next: Shape = {
-      rules: rules.length,
-      tables:
-        decisionTables(data, rules, family).length +
-        (rules.some((r) => r.action !== "lookup" && r.action !== "goto") ? 1 : 0),
       routes: data.tables.reduce((n, table) => n + table.routes.length, 0),
       allRules: data.rules.length,
     }
-    if (
-      next.rules !== shape.rules ||
-      next.tables !== shape.tables ||
-      next.routes !== shape.routes ||
-      next.allRules !== shape.allRules
-    )
-      remember(next)
+    if (next.routes !== shape.routes || next.allRules !== shape.allRules) remember(next)
   }, [data, shape, remember])
 
   const failed = !data && routing.error
@@ -218,6 +204,8 @@ function Routing() {
               <>
                 <DecisionMap
                   routing={data}
+                  family={family}
+                  onFamily={(family) => setPicked({ family, asked })}
                   question={question}
                   onQuestion={setQuestion}
                   lookup={lookup}
@@ -230,7 +218,14 @@ function Routing() {
                   onEdit={(route, tableId) => setEditing({ route, tableId })}
                 />
                 <RulesTable
-                  rules={data.rules}
+                  routing={data}
+                  family={family}
+                  asked={asked}
+                  answered={
+                    lookup.state === "answer" && lookup.result.family === family
+                      ? lookup.result.table
+                      : undefined
+                  }
                   onChanged={routing.refresh}
                   onAdd={admin ? () => setAdding("rule") : undefined}
                 />
@@ -258,7 +253,7 @@ function Routing() {
             forceMount
             className="min-w-0 data-[state=inactive]:hidden"
           >
-            <div className="settings-column pb-20">
+            <div className="settings-column pb-(--form-foot)">
               {failed ? (
                 view === "forwarding" && (
                   <ErrorState error={routing.error!} onRetry={routing.refresh} retryable />

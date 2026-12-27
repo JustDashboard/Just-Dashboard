@@ -192,7 +192,9 @@ test("networks name their owners, and unread membership never reads as unused", 
   await expect(table.getByText("standalone", { exact: true })).toBeVisible()
   // The deployment's networks are the dashboard's work, so they share its chip.
   await expect(page.getByRole("button", { name: /^Just Dashboard\s*3$/ })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Remove unused", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "More actions for networks" }).click()
+  await expect(page.getByRole("menuitem", { name: "Remove unused", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
 
   // The container listing failed: the networks are listed, their members are not.
   await setup(
@@ -210,7 +212,7 @@ test("networks name their owners, and unread membership never reads as unused", 
   await expect(identity.getByText("Who is on them is unread")).toBeVisible()
   await expect(identity.getByText(/unused|Every network in use/)).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Unused/ })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Remove unused", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "More actions for networks" })).toHaveCount(0)
   // Remove is drawn, disabled, with the reason as its name.
   await expect(table.getByRole("button", { name: /^Remove / })).toHaveCount(0)
   await expect(
@@ -549,7 +551,8 @@ test("the reviewed prune removes only what nothing names and says why the rest i
     })
   })
   await page.goto("/docker/networks")
-  await page.getByRole("button", { name: "Remove unused", exact: true }).click()
+  await page.getByRole("button", { name: "More actions for networks" }).click()
+  await page.getByRole("menuitem", { name: "Remove unused", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Remove unused networks" })
   const removed = dialog.getByRole("list", { name: "Networks removed" })
   const kept = dialog.getByRole("list", { name: "Networks kept" })
@@ -696,7 +699,7 @@ test("readers see owners and previews' results but are offered no change", async
   })
   await page.goto("/docker/networks")
   await expect(page.getByText("compose · shop", { exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Remove unused", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "More actions for networks" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0)
   await networkLink(page, "lab").click()
   await page.getByRole("tab", { name: /^Members/ }).click()

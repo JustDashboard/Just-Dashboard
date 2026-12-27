@@ -120,7 +120,12 @@ export function groupDevices(
     .filter((g) => g.members.length > 0)
 }
 
-/** What a device is attached to, and who keeps it: the second half of its line. */
+/** Prefer a routable address, counting host and link-local ones in the full set. */
+export function primaryDeviceAddress(addresses: NetworkLink["addresses"]) {
+  return addresses.find((a) => a.scope !== "link" && a.scope !== "host") ?? addresses[0]
+}
+
+/** What a device is attached to, and who keeps it. */
 export function describeDevice(link: NetworkLink, ownerLabel: Record<string, string>) {
   if (link.dockerJoin === "unresolved")
     return `container not joined · on ${link.master ?? "no bridge"}`
@@ -321,17 +326,15 @@ export function deviceEnds(
       device: child.name,
     })
   }
-  const routable = link.addresses.filter((a) => a.scope !== "link")
-  const first = routable[0] ?? link.addresses[0]
+  const first = primaryDeviceAddress(link.addresses)
   if (first) {
-    const rest = link.addresses.length - 1
-    here.push({
+    // Keep the way to Addresses in the visible set even on a host with many VLANs.
+    here.unshift({
       id: "address",
       kind: "address",
       eyebrow: "Answers at",
-      title: first.cidr,
-      hint: rest > 0 ? `and ${rest} more` : first.public ? "public" : undefined,
-      mono: true,
+      title: plural(link.addresses.length, "address", "addresses"),
+      hint: first.public ? `${first.cidr} · public` : first.cidr,
       tab: "addresses",
     })
   }

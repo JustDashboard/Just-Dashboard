@@ -123,11 +123,16 @@ export function useBrowse(
     0,
     [id, identity],
   )
-  const [kept, setKept] = useState<BrowsePage>()
-  if (poll.data && poll.data !== kept) setKept(poll.data)
+  // The position belongs to the rows on screen. A pending or failed request
+  // must not give the last page the new filters, order or page size.
+  const [kept, setKept] = useState<{ page: BrowsePage; criteria: string }>()
+  if (poll.data && poll.data !== kept?.page) {
+    setKept({ page: poll.data, criteria: JSON.stringify({ ...query, offset: undefined }) })
+  }
   return {
     /** The page to draw: the one asked for, or the last one while it loads. */
-    page: poll.data ?? kept,
+    page: poll.data ?? kept?.page,
+    position: { offset: kept?.page.offset ?? 0, criteria: kept?.criteria ?? "" },
     /** The page drawn is the one asked for. */
     current: poll.data !== undefined,
     loading: poll.loading,

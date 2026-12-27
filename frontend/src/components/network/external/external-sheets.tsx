@@ -5,13 +5,7 @@ import { Field, FieldRow, FormNote, FormSection, OptionRow } from "@/components/
 import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Copy } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { calendarTime } from "@/components/network/external/time"
@@ -86,7 +80,7 @@ export function RunCheckSheet({
       onOpenChange={onOpenChange}
       title="Run a check"
       description="Ask a controlled source to measure one approved service."
-      width="md"
+      size="md"
       footer={
         <>
           {waiting && (
@@ -221,7 +215,7 @@ export function EnrollSheet({
       onOpenChange={onOpenChange}
       title={enrollment ? `${enrollment.vantage.name} can enroll` : "Enroll a source"}
       description="Create a ten-minute, one-use enrollment for a machine you control."
-      width="md"
+      size="md"
       footer={
         enrollment ? (
           <>
@@ -433,7 +427,7 @@ export function CompareSheet({
       onOpenChange={onOpenChange}
       title="Compare measurements"
       description="Read two retained measurements side by side."
-      width="md"
+      size="md"
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -492,17 +486,15 @@ function Picker({
         if (options.some((option) => option.value === next)) onChange(next)
       }}
       disabled={disabled}
+      id={id}
+      className="w-full"
+      placeholder="Select…"
     >
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue placeholder="Select…" />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+      {options.map((option) => (
+        <SelectItem key={option.value} value={option.value}>
+          {option.label}
+        </SelectItem>
+      ))}
     </Select>
   )
 }

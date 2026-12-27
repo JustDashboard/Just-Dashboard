@@ -16,13 +16,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { FilterChip } from "@/components/chips"
 import { DiffView } from "@/components/diff-view"
 import { Modal } from "@/components/modal"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Config = {
   configured: boolean
@@ -260,14 +254,9 @@ function ForgeSetup({
         }}
       >
         <Field label="Provider">
-          <Select value={kind} onValueChange={setKind}>
-            <SelectTrigger aria-label="Git provider">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="gitlab">GitLab</SelectItem>
-              <SelectItem value="gitea">Gitea</SelectItem>
-            </SelectContent>
+          <Select value={kind} onValueChange={setKind} aria-label="Git provider">
+            <SelectItem value="gitlab">GitLab</SelectItem>
+            <SelectItem value="gitea">Gitea</SelectItem>
           </Select>
         </Field>
         <Field label="Server URL">
@@ -574,31 +563,29 @@ function ForgeRequest({
           {ctx.canControl && ["open", "opened"].includes(r.state) && (
             <div className="space-y-3 border-t border-hairline p-3">
               <Field label="Request action">
-                <Select value={action} onValueChange={setAction}>
-                  <SelectTrigger aria-label="Provider request action">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="comment">Comment</SelectItem>
-                    <SelectItem value="approve">Approve</SelectItem>
-                    {config.kind === "gitea" && (
-                      <SelectItem value="request_changes">Request changes</SelectItem>
-                    )}
-                    <SelectItem value="merge">Merge</SelectItem>
-                  </SelectContent>
+                <Select
+                  value={action}
+                  onValueChange={setAction}
+                  aria-label="Provider request action"
+                >
+                  <SelectItem value="comment">Comment</SelectItem>
+                  <SelectItem value="approve">Approve</SelectItem>
+                  {config.kind === "gitea" && (
+                    <SelectItem value="request_changes">Request changes</SelectItem>
+                  )}
+                  <SelectItem value="merge">Merge</SelectItem>
                 </Select>
               </Field>
               {action === "merge" ? (
                 <Field label="Merge method">
-                  <Select value={method} onValueChange={setMethod}>
-                    <SelectTrigger aria-label="Provider merge method">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="merge">Merge</SelectItem>
-                      <SelectItem value="squash">Squash</SelectItem>
-                      {config.kind === "gitea" && <SelectItem value="rebase">Rebase</SelectItem>}
-                    </SelectContent>
+                  <Select
+                    value={method}
+                    onValueChange={setMethod}
+                    aria-label="Provider merge method"
+                  >
+                    <SelectItem value="merge">Merge</SelectItem>
+                    <SelectItem value="squash">Squash</SelectItem>
+                    {config.kind === "gitea" && <SelectItem value="rebase">Rebase</SelectItem>}
                   </Select>
                 </Field>
               ) : (

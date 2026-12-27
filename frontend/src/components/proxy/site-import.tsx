@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { CheckCircle, CloudUpload, Database, Warning } from "@/components/icons"
+import { CloudUpload, Database } from "@/components/icons"
 import { ApiError, errorMessage, post, postForm } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type {
@@ -260,7 +260,6 @@ function PreviewVerdict({ preview }: { preview: SitePlacement }) {
   return (
     <Notice
       tone={valid ? (preview.warnings.length > 0 ? "warning" : "success") : "danger"}
-      icon={valid ? CheckCircle : Warning}
       title={
         valid
           ? `nginx accepts it as ${preview.name}`

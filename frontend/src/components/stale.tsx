@@ -64,7 +64,7 @@ export function Stale({
         {subject ? `last reading of ${subject}` : "last reading"}
       </span>
       {onRetry && (
-        <Button size="xs" variant="ghost" className="shrink-0" onClick={onRetry}>
+        <Button type="button" size="xs" variant="ghost" className="shrink-0" onClick={onRetry}>
           Try again
         </Button>
       )}
@@ -87,9 +87,12 @@ export function agoFrom(then: number, now: number): string {
  */
 function Ago({ then }: { then: number }) {
   const now = useNow(15_000)
+  const timestamp = fullTime(then)
   return (
-    <time dateTime={new Date(then).toISOString()} title={fullTime(then)}>
-      {agoFrom(then, Math.max(now, then))}
+    <time dateTime={new Date(then).toISOString()} title={timestamp}>
+      {/* The alert needs to announce a failed read only once, even as its age advances. */}
+      <span className="sr-only">{timestamp}</span>
+      <span aria-hidden>{agoFrom(then, Math.max(now, then))}</span>
     </time>
   )
 }
@@ -139,7 +142,7 @@ export function StaleNotice({
         </p>
       )}
       <p className="wrap-anywhere">{asSentence(errorMessage(error))}</p>
-      <Button size="xs" variant="outline" className="mt-2" onClick={refresh}>
+      <Button type="button" size="xs" variant="outline" className="mt-2" onClick={refresh}>
         {verb}
       </Button>
     </Notice>

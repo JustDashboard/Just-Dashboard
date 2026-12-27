@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, memo, useContext } from "react"
-import type { Node, NodeProps } from "@xyflow/react"
+import { useStore, type Node, type NodeProps } from "@xyflow/react"
 import { ChevronDown, ChevronRight, Layers, Terminal } from "@/components/icons"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { Status } from "@/components/status-dot"
@@ -15,6 +15,7 @@ import {
 } from "@/lib/server-map"
 import { SYSTEM_LABEL, SYSTEM_LOOK, lookOf, type SystemKind } from "@/lib/server-systems"
 import type { MapItem } from "@/lib/types"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { ItemMark, TONE_DOT } from "@/components/map/marks"
 
@@ -97,7 +98,11 @@ export function SectionSwatch({
  * down; a kind with no colour of its own offers "None" for it. A colour's item
  * carries its swatch, being what the item is.
  */
-export function sectionVerbs(id: string, data: FrameData, act: SectionActions): VerbSpec[] {
+export function sectionVerbs(
+  id: string,
+  data: Pick<FrameData, "kind" | "look" | "carried">,
+  act: SectionActions,
+): VerbSpec[] {
   const look = data.look ?? {}
   const shown = lookOf(data.kind, look)
   const own = SYSTEM_LOOK[data.kind]
@@ -230,6 +235,25 @@ function WindowDots() {
   )
 }
 
+/**
+ * At the starting 50% zoom a 32px control was only 16px across. Reserve
+ * the press width in screen pixels while the glyphs scale with the map.
+ * Stop at half the header's width and keep clear of the top resize grip.
+ * Only this wrapper follows zoom, so a pan never redraws the menus.
+ */
+function FrameActions({ children }: { children: React.ReactNode }) {
+  const target = useMediaQuery("(pointer: coarse)") ? 44 : 24
+  const size = useStore(({ transform }) => Math.max(32, target, Math.ceil(target / transform[2])))
+  return (
+    <DimActions
+      className="-mr-2 max-w-1/2 [&>button]:size-(--frame-hit) [&>button]:max-h-12 [&>button]:shrink"
+      style={{ "--frame-hit": `${size}px` } as React.CSSProperties}
+    >
+      {children}
+    </DimActions>
+  )
+}
+
 /** The head: the system's mark, name, kind and state, and what can be done to its frame. */
 function Head({
   id,
@@ -304,7 +328,7 @@ function Head({
       {/* A column of their own, so always drawn and quiet until the pointer
           is on the frame (`DimActions`): hidden, they kept their width empty. */}
       {controls && (
-        <DimActions className="-mr-2">
+        <FrameActions>
           {/* The verb it does, as the menu's Fold says it. */}
           <IconAction
             label={folded ? `Unfold ${data.title}` : `Fold ${data.title}`}
@@ -316,7 +340,7 @@ function Head({
             {folded ? <ChevronRight /> : <ChevronDown />}
           </IconAction>
           <VerbMenu verbs={sectionVerbs(id, data, act)} label={`More actions for ${data.title}`} />
-        </DimActions>
+        </FrameActions>
       )}
     </div>
   )

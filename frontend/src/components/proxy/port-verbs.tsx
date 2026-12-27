@@ -2,8 +2,6 @@
 
 import { useRouter } from "next/navigation"
 import {
-  Box,
-  ChartActivity,
   Clipboard,
   Copy,
   GridMasonry,
@@ -20,6 +18,7 @@ import { copyText } from "@/lib/clipboard"
 import type { PortsFirewall } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { useConfirm } from "@/components/confirm-dialog"
+import { DockerGlyph, Pm2Glyph } from "@/components/product-logo"
 import type { Verb } from "@/components/verbs"
 import {
   ownerActions,
@@ -44,10 +43,10 @@ const OWNER_ACTION_ICON: Record<OwnerAction["key"], Verb["icon"]> = {
 }
 
 const OWNER_ICON: Record<OwnerLink["key"], Verb["icon"]> = {
-  container: Box,
+  container: DockerGlyph,
   deployment: GridMasonry,
   unit: Servers,
-  app: ChartActivity,
+  app: Pm2Glyph,
 }
 
 /**

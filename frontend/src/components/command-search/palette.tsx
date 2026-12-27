@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import { INLINE_LINK } from "@/components/inline-link"
 import {
   CheckCircle,
   Logout,
@@ -12,6 +13,7 @@ import {
 } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
+import { holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
@@ -44,7 +46,8 @@ import {
 } from "@/components/command-search/preview"
 import { Status } from "@/components/status-dot"
 import { Spinner, Sweep } from "@/components/loading"
-import { ViewControl } from "@/components/tabs"
+import { PaletteCancel } from "@/components/modal"
+import { useEdgeFade, ViewControl } from "@/components/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useShellHub } from "@/hooks/use-hub-link"
@@ -129,12 +132,11 @@ type PaletteProps = {
   currentHref: string
   recent: RecentDestination[]
   close: (restore?: boolean) => void
-  onNavigate: (destination: RecentDestination) => void
+  onNavigate: (destination: RecentDestination | null) => void
 }
 
-function usePaletteItems({ recent, currentHref }: PaletteProps) {
+function usePaletteItems({ recent, currentHref }: PaletteProps, navigate: (href: string) => void) {
   const { current: workspace } = useWorkspaceCommands()
-  const router = useRouter()
   const pathname = usePathname()
   const { can, logout } = useAuth()
   const { hidden } = useHiddenSections()
@@ -324,7 +326,7 @@ function usePaletteItems({ recent, currentHref }: PaletteProps) {
       hint: "Begins a chat about the whole server, told which page you are on.",
       keywords: ["assistant", "ai", "chat", "help", "explain"],
       explicit: true,
-      run: () => router.push(askAboutHref(currentHref, pageTitle(pathname))),
+      run: () => navigate(askAboutHref(currentHref, pageTitle(pathname))),
     })
   }
   commands.push({
@@ -403,11 +405,17 @@ function usePaletteItems({ recent, currentHref }: PaletteProps) {
 
 export default function Palette(props: PaletteProps) {
   const { query, setQuery, currentHref, close, onNavigate } = props
-  const { items, offered, linked, reads, retry } = usePaletteItems(props)
   const router = useRouter()
+  const navigate = (href: string, destination?: Destination) => {
+    if (!localDestination(href)) return
+    const held = holdNavigation(href)
+    onNavigate(held ? null : (destination ?? null))
+    if (!held) router.push(href)
+  }
+  const { items, offered, linked, reads, retry } = usePaletteItems(props, navigate)
   const [selected, setSelected] = useState({ query: "", id: "" })
   const input = useRef<HTMLInputElement>(null)
-  const scopes = useRef<HTMLDivElement>(null)
+  const { ref: scopes, className: shade, onScroll, onFocus } = useEdgeFade<HTMLDivElement>()
   // The modal may have focused the temporary field before this chunk arrived.
   useLayoutEffect(() => {
     input.current?.focus({ preventScroll: true })
@@ -452,13 +460,12 @@ export default function Palette(props: PaletteProps) {
     scopes.current
       ?.querySelector("[aria-pressed=true]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [parsed.scope])
+  }, [parsed.scope, scopes])
 
   const open = (destination: Destination) => {
     if (!localDestination(destination.href)) return
-    onNavigate(destination)
     close(false)
-    router.push(destination.href)
+    navigate(destination.href, destination)
   }
   const choose = (item: PaletteItem) => {
     if (item.href && localDestination(item.href)) {
@@ -513,7 +520,7 @@ export default function Palette(props: PaletteProps) {
       vimBindings={false}
       value={active?.id ?? ""}
       onValueChange={(id) => setSelected({ query, id })}
-      className="min-h-0 **:data-[slot=command-input-wrapper]:h-14 **:data-[slot=command-input-wrapper]:gap-3 **:data-[slot=command-input-wrapper]:border-hairline **:data-[slot=command-input-wrapper]:px-4 [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-brand [&_[data-slot=command-input-wrapper]>svg]:opacity-100"
+      className="@container/palette min-h-0 **:data-[slot=command-input-wrapper]:h-14 **:data-[slot=command-input-wrapper]:min-w-0 **:data-[slot=command-input-wrapper]:flex-1 **:data-[slot=command-input-wrapper]:gap-3 **:data-[slot=command-input-wrapper]:border-0 **:data-[slot=command-input-wrapper]:px-4 @max-3xs/palette:**:data-[slot=command-input-wrapper]:px-1 pointer-coarse:scroll-pt-14 pointer-coarse:overflow-y-auto [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-brand [&_[data-slot=command-input-wrapper]>svg]:opacity-100 @max-3xs/palette:[&_[data-slot=command-input-wrapper]>svg]:hidden"
       onKeyDown={(event) => {
         if (event.key === "Escape" && query) {
           event.preventDefault()
@@ -523,15 +530,16 @@ export default function Palette(props: PaletteProps) {
         }
       }}
     >
-      <div className="relative">
+      <div className="relative flex shrink-0 items-center border-b border-hairline pointer-coarse:sticky pointer-coarse:top-0 pointer-coarse:z-raised pointer-coarse:bg-popover">
         <CommandInput
           ref={input}
           value={query}
           onValueChange={changeQuery}
-          placeholder="Search pages, domains, containers…"
+          placeholder="Search dashboard…"
           aria-label="Search dashboard"
-          className="h-14 text-title"
+          className="h-14 min-w-0 text-title max-sm:text-base pointer-coarse:text-base"
         />
+        <PaletteCancel />
         {/* Ten inventories arrive one by one over a second or two. A sweep
             along the input's own edge says the list is still growing without
             a spinner competing with the results for the eye. */}
@@ -547,13 +555,23 @@ export default function Palette(props: PaletteProps) {
         role="group"
         aria-label="Search scope"
         onKeyDown={roveScopes}
-        className="flex shrink-0 [scrollbar-width:none] items-stretch overflow-x-auto border-b border-hairline [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] pr-8 pl-2 [&::-webkit-scrollbar]:hidden"
+        onScroll={onScroll}
+        onFocus={onFocus}
+        className={cn(
+          "flex shrink-0 scroll-px-8 [scrollbar-width:none] items-stretch overflow-x-auto border-b border-hairline px-2 [&::-webkit-scrollbar]:hidden",
+          shade,
+        )}
       >
         {offered.map(([scope, label]) => {
           const current = scope === parsed.scope
           const count = counts[scope]
           return (
-            <ViewControl selected={current} size="md" key={scope}>
+            <ViewControl
+              selected={current}
+              size="md"
+              key={scope}
+              className="pointer-coarse:h-11 pointer-coarse:min-w-11"
+            >
               <button
                 type="button"
                 aria-pressed={current}
@@ -582,7 +600,9 @@ export default function Palette(props: PaletteProps) {
           under the reader's eye as the results grow and shrink. */}
       <div
         className={cn(
-          "grid min-h-0 sm:h-[min(56svh,28rem)]",
+          // Above a landscape keyboard, keep a group label and one result
+          // together. The scopes and footer can scroll past the search field.
+          "grid min-h-0 sm:h-[min(56svh,28rem)] pointer-coarse:min-h-24",
           active && "lg:grid-cols-[minmax(0,1fr)_19rem]",
         )}
       >
@@ -609,7 +629,10 @@ export default function Palette(props: PaletteProps) {
                   type="button"
                   onClick={() => chooseScope("all")}
                   onKeyDown={controlKeys}
-                  className="min-h-11 rounded-sm text-body text-foreground underline underline-offset-4 focus-ring sm:min-h-8"
+                  className={cn(
+                    INLINE_LINK,
+                    "min-h-11 text-body text-foreground sm:pointer-fine:min-h-8",
+                  )}
                 >
                   Search everything for “{parsed.text}”
                 </button>
@@ -625,7 +648,9 @@ export default function Palette(props: PaletteProps) {
                   {kind === "command" && entries.every((item) => !item.explicit)
                     ? "This page"
                     : GROUPS[kind]}
-                  {parsed.text && <span className="numeric">{entries.length}</span>}
+                  {parsed.text && (
+                    <span className="numeric pointer-coarse:hidden">{entries.length}</span>
+                  )}
                 </>
               }
             >
@@ -640,7 +665,7 @@ export default function Palette(props: PaletteProps) {
                   // this" look like "this is picked" in the one list where
                   // nothing is.
                   className={cn(
-                    "group/result min-h-11 gap-3 rounded-md px-2.5 py-1 text-body sm:min-h-9",
+                    "group/result min-h-11 gap-3 rounded-md px-2.5 py-1 text-body sm:pointer-fine:min-h-9",
                     arrived.has(item.id) && "animate-rise",
                   )}
                 >
@@ -716,10 +741,14 @@ export default function Palette(props: PaletteProps) {
         )}
       </div>
       <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-hairline px-4 py-2.5 text-hint text-muted-foreground"
+        className={cn(
+          "flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-hairline px-4 py-2.5 text-hint text-muted-foreground",
+          // The scopes already give the counts. Keep the announcement and any actionable warning.
+          !loading.length && !failed.length && result.total <= 60 && "pointer-coarse:sr-only",
+        )}
         onKeyDown={controlKeys}
       >
-        <span className="hidden items-center gap-3 sm:flex">
+        <span className="hidden items-center gap-3 sm:pointer-fine:flex">
           <span className="inline-flex items-center gap-1.5">
             <kbd className={KEYCAP}>↑</kbd>
             <kbd className={KEYCAP}>↓</kbd>
@@ -754,7 +783,10 @@ export default function Palette(props: PaletteProps) {
             <button
               type="button"
               onClick={retry}
-              className="min-h-11 shrink-0 rounded-sm text-body text-foreground underline underline-offset-4 focus-ring sm:min-h-8"
+              className={cn(
+                INLINE_LINK,
+                "min-h-11 shrink-0 text-body text-foreground sm:pointer-fine:min-h-8",
+              )}
             >
               Retry unavailable sources
             </button>

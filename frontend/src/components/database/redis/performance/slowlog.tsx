@@ -132,6 +132,7 @@ export function SlowlogView({ redis }: { redis: Redis }) {
         <PanelBody flush className="group-data-[plain]/panel:-mx-4">
           {data.entries.length === 0 ? (
             <EmptyState
+              mark={<EngineMark engine={engine} />}
               className="mx-4 mt-4"
               title={off ? "The slow log is off" : "Nothing slow has been logged"}
               description={

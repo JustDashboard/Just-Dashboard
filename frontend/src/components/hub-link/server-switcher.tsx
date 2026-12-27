@@ -52,7 +52,7 @@ import { useSidebar } from "@/components/ui/sidebar"
  * so which server a phone is on is never a swipe away.
  */
 export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boolean }) {
-  const { state, isMobile } = useSidebar()
+  const { state, isMobile, setOpenMobile } = useSidebar()
   const collapsed = !strip && !isMobile && state === "collapsed"
   const name = useHostName()
   const servers = orderFleet(hub.fleet)
@@ -72,12 +72,12 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
           type="button"
           data-slot="server-switcher"
           className={cn(
-            "group/switcher flex h-8 min-w-0 items-center gap-2 rounded-lg px-1.5 text-left focus-ring transition-[color,background-color] hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
+            "group/switcher flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-left focus-ring transition-[color,background-color] hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
             strip
               ? "max-w-[min(18rem,100%)] flex-1"
               : // In the rail, 8px in from the head's edge, as the wordmark it stands
                 // for is: the glass of the mark on the rows' glyph line.
-                "flex-1 px-2 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0",
+                "flex-1 px-2 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 md:pointer-fine:h-8",
           )}
         >
           <LogoGlyph className="h-5 w-auto shrink-0 text-brand" />
@@ -110,11 +110,11 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         align="start"
         sideOffset={6}
         aria-label="Servers"
-        // Radix names the menu after its trigger, whose words are this server's name.
-        aria-labelledby={undefined}
         className={cn(
           "max-w-[calc(100vw-1rem)] rounded-lg p-1",
-          strip || collapsed ? "w-72" : "w-(--radix-dropdown-menu-trigger-width) min-w-60",
+          strip || collapsed
+            ? "w-72"
+            : "w-(--radix-dropdown-menu-trigger-width) [--menu-min:--spacing(60)]",
         )}
       >
         <div className="flex min-w-0 items-center justify-between gap-3 px-2 pt-2 pb-1.5">
@@ -160,7 +160,12 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
                 asChild
                 className="gap-2.5 bg-chosen font-medium text-foreground"
               >
-                <Link href="/" data-self aria-current="page">
+                <Link
+                  href="/"
+                  data-self
+                  aria-current="page"
+                  onNavigate={() => setOpenMobile(false)}
+                >
                   {dot}
                   {label}
                   {/* The wordmark carried the installed version; its row here does now. */}

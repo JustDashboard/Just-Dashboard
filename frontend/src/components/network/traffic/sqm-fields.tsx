@@ -2,13 +2,7 @@
 
 import { Field, FieldRow, FormSection, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import type { SQMDraft } from "./sqm-profile"
 
 export function SQMFields({
@@ -135,17 +129,12 @@ export function ProfileChoice({
 }) {
   return (
     <Field label={label} htmlFor={id} hint={hint}>
-      <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {choices.map(([key, title]) => (
-            <SelectItem key={key} value={key}>
-              {title}
-            </SelectItem>
-          ))}
-        </SelectContent>
+      <Select value={value} onValueChange={onChange} disabled={disabled} id={id} className="w-full">
+        {choices.map(([key, title]) => (
+          <SelectItem key={key} value={key}>
+            {title}
+          </SelectItem>
+        ))}
       </Select>
     </Field>
   )

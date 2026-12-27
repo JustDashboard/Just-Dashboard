@@ -44,7 +44,13 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ListToolbar } from "@/components/toolbar"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { ProductLogo, ProductLogos, hasProductLogo, portProduct } from "@/components/product-logo"
+import {
+  ProductLogo,
+  ProductLogos,
+  hasProductLogo,
+  portProduct,
+  productsByFrequency,
+} from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -259,14 +265,13 @@ export function StreamsPage() {
 
   // The forwards as the services they reach, the commonest first; nginx
   // where none of their ports names one.
-  const products = useMemo(() => {
-    const seen = new Map<string, number>()
-    for (const stream of listed) {
-      const id = portProduct(stream.listen)
-      if (hasProductLogo(id)) seen.set(id, (seen.get(id) ?? 0) + 1)
-    }
-    return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
-  }, [listed])
+  const products = useMemo(
+    () =>
+      productsByFrequency(
+        listed.map((stream) => portProduct(stream.listen)).filter(hasProductLogo),
+      ),
+    [listed],
+  )
   const open = (data?.streams ?? []).filter((s) => s.open && !s.error).length
   const paused = data?.paused?.length ?? 0
   const hour = summaries
@@ -531,8 +536,8 @@ export function StreamsPage() {
 }
 
 /**
- * A stream as one line, the same height whatever it holds: the port as the
- * service its number is, the name over where it listens and where that goes,
+ * Each row shows the service behind the port, the stream name above
+ * its route,
  * then in aligned columns the protocol, who may connect, its last hour (or a
  * test's outcome, which takes that place until the next one), and its state.
  * The row is a way to the stream's own page; everything else it can do is in
@@ -553,6 +558,19 @@ function StreamRow({
   verbs: Verb[]
 }) {
   const who = restrictionWords(stream)
+  const scope = stream.open
+    ? stream.rules?.some((rule) => rule.action === "deny")
+      ? "Open with exceptions"
+      : "Open to anyone"
+    : who.mono
+      ? "Restricted"
+      : who.label
+  const scopeTone =
+    who.tone === "danger"
+      ? "font-medium text-destructive"
+      : who.tone === "warning"
+        ? "text-warning"
+        : "text-muted-foreground"
   const state = stateStatus(stream)
   return (
     <ChoiceRow
@@ -560,13 +578,29 @@ function StreamRow({
       verb={`Open ${stream.name}`}
       index={index}
       busy={tests === "running"}
-      className={cn(stream.paused && "opacity-80")}
+      className={cn(
+        // Between the stacked layout and a full row, a long state like
+        // “not listening” still needs to leave room for the access warning.
+        "@3xs/choice:@max-xs/choice:gap-x-1.5 @3xs/choice:@max-xs/choice:px-2",
+        stream.paused && "opacity-80",
+      )}
       leading={<ProductLogo id={portProduct(stream.listen)} size="sm" fallback={Connection} />}
       title={stream.name}
       description={
-        <span className={cn(!stream.error && "font-mono")} title={stream.error && stream.path}>
-          {stream.error ?? routeLine(stream)}
-        </span>
+        stream.error ? (
+          <span title={stream.path}>{stream.error}</span>
+        ) : (
+          <>
+            <span className={cn("inline-block max-w-full whitespace-normal lg:hidden", scopeTone)}>
+              {scope}
+            </span>
+            <span aria-hidden className="lg:hidden">
+              {" "}
+              ·{" "}
+            </span>
+            <span className="font-mono">{routeLine(stream)}</span>
+          </>
+        )
       }
       trailing={
         <>
@@ -578,11 +612,7 @@ function StreamRow({
             className={cn(
               "w-40 truncate text-hint max-lg:hidden",
               who.mono && "font-mono",
-              who.tone === "danger"
-                ? "font-medium text-destructive"
-                : who.tone === "warning"
-                  ? "text-warning"
-                  : "text-muted-foreground",
+              scopeTone,
             )}
           >
             {who.label}

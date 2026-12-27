@@ -61,15 +61,7 @@ export function CaptureReadings({
       <ReadingLine
         mark={<ReadingMark glyph={Filter} hue="var(--chart-2)" />}
         name="Filter"
-        hint={
-          narrowed ? (
-            <span className="font-mono">
-              from {filter.from} to {filter.to}
-            </span>
-          ) : (
-            "any address"
-          )
-        }
+        hint={narrowed ? undefined : "any address"}
       >
         {filter.title}
       </ReadingLine>

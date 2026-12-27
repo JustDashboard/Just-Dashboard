@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { CONTAINER_ID, json, mockCommandSearch, searchSites, user } from "./command-search-fixture"
 import { mockDatabases } from "./database-fixture"
 
@@ -344,6 +344,97 @@ test("the global shortcut opens from the SQL editor and restores the editor's fo
   await page.keyboard.press("Control+k")
   await expect(palette(page)).toHaveCount(0)
   await expect(editor).toBeFocused()
+})
+
+test.describe("search on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  const drawer = (page: Page) => page.getByRole("dialog", { name: "Sidebar", exact: true })
+  const toggle = (page: Page) =>
+    page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+  const search = { name: "Search", exact: true }
+
+  // A tap on a button does not focus it in every browser.
+  async function tapWithoutFocus(button: Locator) {
+    await button.evaluate((element) => {
+      element.addEventListener("mousedown", (event) => event.preventDefault(), { once: true })
+    })
+    await button.tap()
+  }
+
+  test("Search keeps room to type beside Cancel at double text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 860 })
+    await mockCommandSearch(page)
+    await page.goto("/network/tools")
+    await page.getByRole("button", search).tap()
+    await expect(input(page)).toBeFocused()
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await input(page).fill("connection path")
+    expect(await input(page).evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(96)
+    await palette(page).getByRole("button", { name: "Cancel" }).tap()
+    await expect(palette(page)).toBeHidden()
+  })
+
+  test("Cancel returns to either launcher and choosing a tool on the same page closes the drawer", async ({
+    page,
+  }) => {
+    await mockCommandSearch(page)
+    await page.goto("/network/tools")
+    const strip = page.getByRole("button", search)
+    const inside = drawer(page).getByRole("button", search)
+    const cancel = palette(page).getByRole("button", { name: "Cancel", exact: true })
+    await tapWithoutFocus(strip)
+    await expect(input(page)).toBeFocused()
+    await cancel.tap()
+    await expect(strip).toBeFocused()
+
+    await toggle(page).tap()
+    await tapWithoutFocus(inside)
+    await expect(input(page)).toBeFocused()
+    await cancel.tap()
+    await expect(inside).toBeFocused()
+
+    await inside.tap()
+    await input(page).fill("connection path")
+    await expect(selected(page)).toContainText("Connection path")
+    await selected(page).tap()
+    await expect(page).toHaveURL(/\/network\/tools\?tool=path$/)
+    await expect(palette(page)).toHaveCount(0)
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false")
+    await expect(page.locator('[data-tool="path"]')).toBeVisible()
+  })
+
+  test("Back returns to the drawer's Search button before closing the drawer", async ({ page }) => {
+    test.skip(!(await page.evaluate(() => "navigation" in window)), "requires the Navigation API")
+    await mockCommandSearch(page)
+    await page.goto("/network/tools")
+    await toggle(page).tap()
+    await expect(drawer(page)).toBeVisible()
+    await page.keyboard.press("Control+k")
+    await input(page).fill("connection path")
+    await expect(selected(page)).toContainText("Connection path")
+    await input(page).press("Enter")
+    await expect(page).toHaveURL(/\/network\/tools\?tool=path$/)
+    await expect(palette(page)).toHaveCount(0)
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false")
+
+    await toggle(page).tap()
+    const inside = drawer(page).getByRole("button", search)
+    await tapWithoutFocus(inside)
+    await expect(input(page)).toBeFocused()
+    await page.evaluate(() => history.back())
+    await expect(palette(page)).toHaveCount(0)
+    await expect(inside).toBeFocused()
+    await expect(page).toHaveURL(/\/network\/tools\?tool=path$/)
+    await page.evaluate(() => history.back())
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(toggle(page)).toBeFocused()
+    await expect(page).toHaveURL(/\/network\/tools\?tool=path$/)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/network\/tools$/)
+  })
 })
 
 test("mobile results and controls fit inside the viewport", async ({ page }) => {

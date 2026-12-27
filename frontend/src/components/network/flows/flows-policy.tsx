@@ -37,7 +37,7 @@ export function FlowPolicySheet({
       onOpenChange={onOpenChange}
       title="Sample interval and retention"
       description="How often sockets are sampled and how long the record is kept."
-      width="md"
+      size="md"
       initialFocus="body"
       footer={
         <>

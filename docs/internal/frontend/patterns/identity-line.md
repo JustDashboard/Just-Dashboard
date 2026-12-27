@@ -10,16 +10,21 @@ under it.
    engine, an account. A section's landing page opens on the section's own line. A workbench opens
    on its strip (`WorkbenchHeader`) and a flow on its question (`FlowHeader`) instead.
 2. **The mark is the thing drawn as itself**: the product's logo, a project's own icon, an
-   account's picture ([`drawn-as-itself.md`](drawn-as-itself.md)). Never a decorative glyph on a
-   tinted plate.
+   account's picture ([`drawn-as-itself.md`](drawn-as-itself.md)). A concept uses a clear,
+   unframed symbol in the same space. A title never borrows an unrelated product's logo.
+   Use the same shape in navigation when it represents the same destination.
 3. **The state is a dot and a word** beside the name, and the facts are live data: the source, the
    branch, the release, counts. Not a description of the page.
 4. **One brand-faced command, the rest behind `⋯`** (`IdentityVerbs`). No destructive verb takes
    the brand face: Terminate, Kill, Delete and Drop go behind the `⋯` in the destructive ink, and a
    page whose only verbs are destructive draws no command.
-5. **On a phone it is one row and one line of facts.** The command is its icon, with a tooltip and
-   its words as its name. The line clips, so danger and warning facts come first. Never add a row
-   to fix a truncated name.
+5. **On a phone it is one row and one line of facts.** The command shows just its icon or product logo, with a tooltip and
+   its words as its name. The line drops whole facts that cannot fit. Order danger and warning
+   facts first. Below 16rem let a long status wrap before the supporting facts. If the first fact is a
+   link or button, give it a line below the status so it stays readable and tappable. Keep
+   the command with the title. If losing a detail could change a decision about access, mark
+   that one `Fact` as `priority`. It gets its own line below the state instead of competing with
+   secondary details on headers narrower than 16rem.
 6. **`?` ends the identity line.** It has a row of its own only where it shares that row with a
    back link.
 7. **A section page names the one thing it is about when there is one** (ufw, systemd-resolved),
@@ -47,9 +52,9 @@ with nothing between. Nothing is drawn outside a landmark: the sidebar's wordmar
 are the page's `banner`. A scrolling table with nothing in it to focus is itself a keyboard stop
 (`Table` makes its container a named, focusable region only then, so a table of links keeps the tab
 order it had). A mark that is a link says what it opens in words when its title is drawn rather than
-written (a topology node's `name`), a status dot that carries a label is `role="img"`, and a
-`Sparkline` without a label is hidden rather than an unnamed image. `design-system.spec.ts` holds the
-first three and `network-topology-interfaces.spec.ts` the table and the node's name.
+written (a topology node's `name`). A status dot that carries a label is `role="img"`.
+`design-system.spec.ts` holds the first three and `network-topology-interfaces.spec.ts`
+the table and the node's name.
 
 Every `PanelHeader`, `Modal`, `SidePanel` and `Section` used to open with a 28px brand-tinted plot
 and a glyph inside it. On a page of six panels that is six brand marks down the left edge, each one
@@ -58,27 +63,22 @@ anything the word beside them did not. `Servers` in front of "Filesystems", `Cpu
 "Processor", `ShieldOff` in front of "Health": a glyph is a guess at a word the header has already
 spelled out. Where the picture and the title disagreed, the title was the one that was right.
 
-The prop is gone from all four components, so this one is enforced by the type checker rather than by
-judgement: there is no `icon` to pass. `ChartPanel` forwarded one too, and does not any more. Nor does
-`StatTile`: the 12px glyph it drew before its eyebrow was the same guess at a smaller size — `Cpu` in
-front of "CPU" is the label twice — and twenty-eight tiles across the product carried one.
+The type checker enforces this for all four components. They have no `icon` prop. `ChartPanel`
+no longer forwards one either. A reading named “CPU” needs no second glyph to repeat its name.
 
-`Notice` kept the last one, and it is gone too. A notice's glyph is allowed — a severity is a thing a
-shape can say, which is the exception below — but the 28px tinted square around it never was. On a
-toned banner it was the fourth tinted object in a box that needed one: a wash, a rule, a plate, and
-the glyph on the plate, all the same hue, to say that a certificate was fine. The glyph now stands on
-the banner's own ground at the size of the title's line, and the banner is `rounded-lg` — §9's fence
-step, beside `Group`, which is what it is — rather than the block step beside `Panel`, which it is
-not. **And a `Notice` is for what the reader has to act on.** `/deploy/new`'s public address drew
+Keep the mark in a `Notice` on its first line. A triangle warns, a crossed circle marks a
+failure and a check confirms a result. Use the surrounding surface. Give every continuation
+line, reason and action the full width under the mark.
+
+**Keep a notice for what the reader has to act on.** `/deploy/new`'s public address drew
 three: one saying HTTPS was ready, which repeated the field's own hint word for word; one saying a
 certificate would be issued, which nobody has to do anything about; and one saying automatic HTTPS
 needed attention, which is the only one of the three that asks for a decision. The restart record on
 `/dashboard/configuration` had four more — amber "do not reload" while it ran, green "the dashboard
 has moved", amber "worth knowing", red "what went wrong" — and none asked for a decision either: the
 state is now the mark beside the headline, the guidance one line of hint, and the error the line of
-the transcript that failed, washed where it sits. A state is a `Status`
-beside the thing it is a state of; what will happen by itself is a line of hint; a tinted box is for
-the third case.
+the transcript that failed, washed where it sits. Put a `Status` beside the thing it describes.
+Use a hint for what happens automatically and a `Notice` when the reader must decide.
 
 A panel header uses `text-title` (§8) and spacing to set the title apart. When the reader needs
 to know its state, put a `Status` in the actions.

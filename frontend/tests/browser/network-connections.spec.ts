@@ -71,6 +71,17 @@ for (const width of [1280, 390]) {
       const heights = await cardHeights(page)
       expect(heights.length).toBe(7)
       expect(new Set(heights).size, `card heights ${heights.join(", ")}`).toBe(1)
+      const addresses = page.getByRole("list", { name: "Live addresses" })
+      const callers = page.getByRole("region", { name: "Where the callers are" })
+      if (width === 390) {
+        await expect(page.getByRole("textbox", { name: "Filter connections" })).toBeInViewport()
+        await expect(page.getByRole("button", { name: /^From the internet/ })).toBeInViewport()
+        await expect(addresses.getByRole("listitem").nth(1)).toBeInViewport({ ratio: 1 })
+        const list = (await addresses.boundingBox())!
+        expect((await callers.boundingBox())!.y).toBeGreaterThan(list.y + list.height)
+      } else {
+        expect((await callers.boundingBox())!.y).toBeLessThan((await addresses.boundingBox())!.y)
+      }
       // The card after a blocked one, with a second program and without a
       // service, sits where the same card would sit without any of them.
       await expect(card(page, "203.0.113.77")).toContainText("blocked")
@@ -153,6 +164,32 @@ for (const width of [1280, 390]) {
       expect((await section.boundingBox())?.y).toBe(waited?.y)
     })
 
+    test(`the internet and program readings narrow the list at ${width}`, async ({ page }) => {
+      await openMaturity(page, [])
+      await visit(page, "/network/connections")
+      await page.getByRole("button", { name: "Show only the addresses from the internet" }).click()
+      // The two chips are one named choice.
+      const scope = page.getByRole("group", { name: "Which peers to show" })
+      await expect(scope.getByRole("button")).toHaveText([/^Everything/, /^From the internet/])
+      await expect(scope.getByRole("button", { name: /From the internet/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(4)
+      await page.getByRole("button", { name: "Show every address" }).click()
+      await page.getByRole("button", { name: "Show the addresses connected to postgres" }).click()
+      await expect(page.getByRole("textbox", { name: "Filter connections" })).toHaveValue(
+        "postgres",
+      )
+      if (width === 390) {
+        await expect(page.getByRole("region", { name: "Remote addresses" })).toBeFocused()
+        await expect(page.getByRole("list", { name: "Live addresses" })).toBeInViewport({
+          ratio: 1,
+        })
+      }
+      await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(2)
+    })
+
     test(`an address is a page of its own, at ${width}`, async ({ page }) => {
       await openMaturity(page, [])
       await visit(page, "/network/connections")
@@ -164,6 +201,13 @@ for (const width of [1280, 390]) {
       await expect(identity).toContainText("connected")
       const tuples = page.getByLabel("Connections with 198.51.100.23", { exact: true })
       await expect(tuples).toContainText("203.0.113.10:443")
+      const closed = page.getByLabel("Closed connections with 198.51.100.23")
+      const range = closed.getByText(/closed between .+ and .+/)
+      await expect(range).toBeVisible()
+      expect(await range.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+      await expect(
+        page.getByText("Reads were 10.2 s apart. Short connections can be missed."),
+      ).toBeVisible()
       await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -305,10 +349,11 @@ test("the address page holds what the sheet held, and its views are in the addre
   await expect(reached).toContainText("TCP/UDP")
   await expect(reached).toContainText("from 51022, 51023, 51024 +15")
   await expect(reached).toContainText("14 established, 3 time-wait, 1 connected")
-  await expect(reached.getByRole("link", { name: "What listens on port 443" })).toHaveAttribute(
-    "href",
-    "/proxy/ports?q=:443",
-  )
+  const listener = reached.getByRole("link", {
+    name: "What listens on port 443 on this server",
+    exact: true,
+  })
+  await expect(listener).toHaveAttribute("href", "/proxy/ports?q=:443")
   const tuples = page.getByLabel("Connections with 198.51.100.23", { exact: true })
   await expect(tuples).toContainText("51022")
   await expect(tuples).toContainText(/≥ 1h \d+m/)
@@ -339,9 +384,12 @@ test("the address page holds what the sheet held, and its views are in the addre
     "href",
     "/network/flows",
   )
-  await expect(page.getByLabel("What this read cannot see")).toContainText(
-    "connections that opened and closed between two reads are not in it",
-  )
+  await expect(page.getByText(/Unconnected UDP sockets have no peer/)).toHaveCount(0)
+  await page.getByRole("button", { name: "About socket sampling" }).click()
+  const sampling = page.getByRole("dialog", { name: "About socket sampling" })
+  for (const limit of connectionsWithQuality.quality.limits)
+    await expect(sampling).toContainText(limit)
+  await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Actions for 198.51.100.23" }).click()
   for (const verb of [
     "Who owns this address",
@@ -487,26 +535,6 @@ test("the old ways in still land: ?peer= opens the address, ?q= and ?when= keep 
 
   await page.goto("/network/connections/not-an-address")
   await expect(page.getByText("That is not an address")).toBeVisible()
-})
-
-test("the readings narrow the list: the internet to its chip, a program to its callers", async ({
-  page,
-}) => {
-  await openMaturity(page, [])
-  await visit(page, "/network/connections")
-  await page.getByRole("button", { name: "Show only the addresses from the internet" }).click()
-  // The two chips are one named choice.
-  const scope = page.getByRole("group", { name: "Which peers to show" })
-  await expect(scope.getByRole("button")).toHaveText([/^Everything/, /^From the internet/])
-  await expect(scope.getByRole("button", { name: /From the internet/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(4)
-  await page.getByRole("button", { name: "Show every address" }).click()
-  await page.getByRole("button", { name: "Show the addresses connected to postgres" }).click()
-  await expect(page.getByRole("textbox", { name: "Filter connections" })).toHaveValue("postgres")
-  await expect(page.locator("[data-slot=choice-list] > [data-slot=choice-row]")).toHaveCount(2)
 })
 
 test("an empty server keeps its readings and says nobody is connected", async ({ page }) => {

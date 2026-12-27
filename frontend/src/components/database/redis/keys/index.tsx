@@ -137,6 +137,7 @@ export function RedisKeys() {
           bar={
             !wide && (
               <PaneBar<"keys" | "key">
+                until="measured"
                 label="Keys"
                 active={railVisible ? "keys" : "key"}
                 onPick={(pane) => setRailOver(pane === "keys")}

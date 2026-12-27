@@ -2,11 +2,10 @@
 
 import { useImperativeHandle, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
 import { ArrowUp, Cross, Image as ImageGlyph } from "@/components/icons"
 import { Spinner } from "@/components/loading"
 import { BorderBeam } from "@/components/ui/border-beam"
-import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
   MAX_IMAGES,
@@ -203,7 +202,7 @@ export function PromptInput({
                   key={image.id}
                   layout
                   data-slot="prompt-image"
-                  className="relative"
+                  className="flex items-center gap-1"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
@@ -224,14 +223,20 @@ export function PromptInput({
                       className="block size-14 object-cover transition-[filter] duration-150 hover:brightness-90"
                     />
                   </button>
-                  <button
+                  <IconAction
                     type="button"
-                    aria-label={`Remove image ${at + 1}`}
-                    className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm focus-ring transition-colors hover:text-foreground"
-                    onClick={() => setImages((held) => held.filter((one) => one.id !== image.id))}
+                    size="icon-xs"
+                    label={`Remove image ${at + 1}`}
+                    className="text-muted-foreground pointer-coarse:size-11"
+                    onClick={(event) => {
+                      setImages((held) => held.filter((one) => one.id !== image.id))
+                      // The focused control is leaving. Return keyboard users to the
+                      // draft without summoning a phone keyboard on a tap.
+                      if (event.detail === 0) box.current?.focus({ preventScroll: true })
+                    }}
                   >
-                    <Cross aria-hidden className="size-3" />
-                  </button>
+                    <Cross />
+                  </IconAction>
                 </motion.li>
               ))}
               {Array.from({ length: reading }, (_, at) => (
@@ -282,23 +287,23 @@ export function PromptInput({
             }
           }}
         />
-        <div className="flex min-w-0 items-center gap-1.5 px-2 pb-2">
-          <div className="mr-auto flex min-w-0 items-center gap-1">
+        {/* The four tools need four 44px touch targets. If the column cannot
+            fit the two send controls as well, keep those together at the end. */}
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 px-2 pb-2 pointer-coarse:gap-1 pointer-coarse:px-1.5 pointer-coarse:py-1">
+          <div className="@container/prompt-tools flex min-w-0 flex-1 items-center gap-1 pointer-coarse:min-w-44">
             {acceptImages && (
               <>
-                <Button
+                <IconAction
                   type="button"
-                  size="xs"
-                  variant="ghost"
-                  aria-label="Add an image"
-                  title="Add an image, or paste one"
+                  label="Add an image"
+                  tooltip="Add an image, or paste one"
                   data-slot="prompt-add-image"
                   disabled={images.length + reading >= MAX_IMAGES}
                   className="text-muted-foreground"
                   onClick={() => picker.current?.click()}
                 >
                   <ImageGlyph aria-hidden />
-                </Button>
+                </IconAction>
                 <input
                   ref={picker}
                   type="file"
@@ -316,19 +321,21 @@ export function PromptInput({
             {toolbar}
           </div>
           {/* Sent while it answers, a question waits its turn; Stop stays where it is. */}
-          {busy && ready && (
-            <IconAction
-              type="submit"
-              size="icon-sm"
-              variant="default"
-              data-slot="prompt-queue"
-              label="Ask when it finishes"
-              className="shrink-0 animate-rise rounded-full"
-            >
-              <ArrowUp aria-hidden className="size-4 [&_path]:stroke-[2.5]" />
-            </IconAction>
-          )}
-          <AskButton busy={busy} ready={ready} onStop={onStop} />
+          <PlainActions className="gap-1.5">
+            {busy && ready && (
+              <IconAction
+                type="submit"
+                size="icon-sm"
+                variant="default"
+                data-slot="prompt-queue"
+                label="Ask when it finishes"
+                className="shrink-0 animate-rise rounded-full"
+              >
+                <ArrowUp aria-hidden className="size-4 [&_path]:stroke-[2.5]" />
+              </IconAction>
+            )}
+            <AskButton busy={busy} ready={ready} onStop={onStop} />
+          </PlainActions>
         </div>
       </div>
       {acceptImages && (
@@ -366,7 +373,7 @@ function AskButton({ busy, ready, onStop }: { busy: boolean; ready: boolean; onS
       data-state={busy ? "stop" : "ask"}
       label={busy ? "Stop" : "Ask"}
       className={cn(
-        "relative shrink-0 overflow-hidden rounded-full transition-[background-color,color,opacity] duration-200 disabled:opacity-40",
+        "relative shrink-0 rounded-full transition-[background-color,color,opacity] duration-200 disabled:opacity-40",
         busy && "bg-foreground text-background hover:bg-foreground/85",
       )}
       disabled={!busy && !ready}

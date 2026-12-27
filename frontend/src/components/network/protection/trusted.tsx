@@ -17,15 +17,9 @@ import { Status } from "@/components/status-dot"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Cidr } from "@/components/address"
-import { ROW_HEIGHT } from "@/components/network/protection/exceptions"
+import { ADDRESS_ROW } from "@/components/network/protection/exceptions"
 import {
   EXPIRY_CHOICES,
   KEEP_EXPIRY,
@@ -143,23 +137,28 @@ export function TrustedList({
           {stale === 1 ? "it" : "them"} in thirty days.
         </Notice>
       )}
-      <RowList>
+      <RowList className="@container/rows">
         {view.trusted.map((entry) => {
           const note = entry.removable ? trustedNoteWord(entry, relativeTime) : undefined
           const state = trustedState(entry)
           return (
             <Row
               key={entry.address}
-              className={ROW_HEIGHT}
+              className={ADDRESS_ROW}
               // A block, so the title's line is the mono face's own 20px: as a
               // span in the body face's line it made the row a pixel taller
               // than the waiting row (`ROW_HEIGHT`).
-              title={<Cidr className="block truncate" cidr={entry.address} />}
+              title={
+                <Cidr
+                  className="block truncate @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
+                  cidr={entry.address}
+                />
+              }
               subtitle={note || undefined}
               trailing={
                 <>
                   {state && <Status tone={state.tone} label={state.label} />}
-                  <span className="w-24 text-right text-hint text-muted-foreground">
+                  <span className="w-24 text-right text-hint text-muted-foreground @max-3xs/rows:w-auto">
                     {ORIGIN_WORD[entry.origin]}
                   </span>
                   {admin &&
@@ -272,22 +271,17 @@ function TrustedNoteModal({
             htmlFor="trusted-expiry"
             hint="After it, a list or a limit may refuse it"
           >
-            <Select value={expiry} onValueChange={setExpiry}>
-              <SelectTrigger id="trusted-expiry" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {entry.expiresAt && !entry.expired && (
-                  <SelectItem value={KEEP_EXPIRY}>
-                    As it is: {relativeTime(entry.expiresAt)}
-                  </SelectItem>
-                )}
-                {EXPIRY_CHOICES.map((c) => (
-                  <SelectItem key={c.value || "never"} value={c.value || "never"}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select value={expiry} onValueChange={setExpiry} id="trusted-expiry" className="w-full">
+              {entry.expiresAt && !entry.expired && (
+                <SelectItem value={KEEP_EXPIRY}>
+                  As it is: {relativeTime(entry.expiresAt)}
+                </SelectItem>
+              )}
+              {EXPIRY_CHOICES.map((c) => (
+                <SelectItem key={c.value || "never"} value={c.value || "never"}>
+                  {c.label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>

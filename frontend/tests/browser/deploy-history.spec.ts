@@ -42,13 +42,13 @@ for (const width of [390, 1280, 1720]) {
       has: page.getByRole("heading", { name: "Delivery", exact: true }),
     })
     await expect(delivery.locator('[data-slot="stat-tile"]')).toHaveCount(0)
-    // The Overview's sentence leads, and the four figures are a line of
+    // The Overview's sentence leads, and the other figures are a line of
     // facts under it, each with its basis as its title.
     await expect(
       delivery.getByText("9 of 12 releases succeeded in the last 30 days", { exact: true }),
     ).toBeVisible()
     const facts = delivery.locator('[data-slot="delivery-facts"]')
-    await expect(facts.getByTitle("9 of 12 decided releases")).toHaveText("75% succeeded")
+    await expect(facts).not.toContainText("% succeeded")
     await expect(facts.getByTitle("9 successful over 30 days")).toHaveText("2.1 a week")
     await expect(facts.getByTitle("The median release, from claim to finish")).toContainText(
       "1m 35s usually, 19 in 20 inside",
@@ -61,12 +61,15 @@ for (const width of [390, 1280, 1720]) {
     ).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`history-${width}.png`) })
 
-    // Put the controls near the top, where narrowing a long list used to
-    // clamp the shell's scroll and move the controls away from the pointer.
-    await scroller.evaluate((element) => {
-      const filters = element.querySelector('[data-slot="panel-toolbar"]')!
-      element.scrollTop += filters.getBoundingClientRect().top - 180
-    })
+    // Keep the first filter in reach as well as the status chips below it.
+    // Starting on the chips would put Environment behind the shell header
+    // and the browser would have to scroll just to press it.
+    const environment = history.getByRole("combobox", { name: "Environment", exact: true })
+    const top = (await environment.boundingBox())!.y
+    await scroller.evaluate((element, y) => {
+      element.scrollTop += y - element.getBoundingClientRect().top - 8
+    }, top)
+    await expect(environment).toBeInViewport({ ratio: 1 })
     const before = await all.boundingBox()
     const scrollTop = await scroller.evaluate((element) => element.scrollTop)
     expect(scrollTop).toBeGreaterThan(0)
@@ -113,7 +116,7 @@ for (const width of [390, 1280, 1720]) {
 
     // The chosen chip stays when an environment leaves nothing in it, and the
     // list says nothing matches, with the way back.
-    await history.getByRole("combobox", { name: "Environment", exact: true }).click()
+    await environment.click()
     await page.getByRole("option", { name: "Environment 13", exact: true }).click()
     await expect(failed).toHaveAttribute("aria-pressed", "true")
     await expect(history.getByText("No deployments match", { exact: true })).toBeVisible()
@@ -128,7 +131,7 @@ for (const width of [390, 1280, 1720]) {
     await expect
       .poll(() => scroller.evaluate((element) => element.scrollTop))
       .toBeCloseTo(scrollTop, 0)
-    await history.getByRole("combobox", { name: "Environment", exact: true }).click()
+    await environment.click()
     await page.getByRole("option", { name: "Production", exact: true }).click()
     await expect(history.getByRole("listitem")).toHaveCount(24)
   })

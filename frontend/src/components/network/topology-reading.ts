@@ -1,9 +1,5 @@
-import type {
-  NetworkEgressIdentity,
-  NetworkFlowEdge,
-  NetworkLink,
-  NetworkLivePoint,
-} from "@/lib/types"
+import { rate } from "@/lib/format"
+import type { NetworkEgressIdentity, NetworkLink, NetworkLivePoint } from "@/lib/types"
 
 /** What a family's identity establishes, in a few words for the identity line. */
 export function identityVerdict(identity: NetworkEgressIdentity): string {
@@ -61,27 +57,12 @@ export function ageWords(seconds: number): string {
   return `${Math.floor(seconds / 3600)} h`
 }
 
-/**
- * Which nodes each node exchanges traffic with, from the flow edges, both
- * ways. The host is in it too, so pointing at a node lights the server's
- * wires to every node it trades with through it.
- */
-export function flowNeighbours(edges: NetworkFlowEdge[]): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>()
-  const link = (a: string, b: string) => {
-    if (!out.has(a)) out.set(a, new Set())
-    out.get(a)!.add(b)
-  }
-  for (const e of edges) {
-    link(e.from, e.to)
-    link(e.to, e.from)
-  }
-  return out
-}
-
-/** Every flow a node takes part in, either end. */
-export function nodeFlows(edges: NetworkFlowEdge[], node: string): number {
-  return edges.reduce((n, e) => (e.from === node || e.to === node ? n + e.flows : n), 0)
+/** A missing or down link has no reading. A quiet link has two zero rates. */
+export function linkRates(devices: NetworkLink[]) {
+  if (!devices.length) return undefined
+  const rx = devices.reduce((n, d) => n + d.rxRate, 0)
+  const tx = devices.reduce((n, d) => n + d.txRate, 0)
+  return `↓ ${rate(rx)} ↑ ${rate(tx)}`
 }
 
 export type WindowShare = { name: string; role: NetworkLink["role"]; bytes: number }

@@ -4,7 +4,8 @@ A thing you open: a bordered, rounded row with a logo tile, a name over a mono l
 columns, and no arrow (D5).
 
 **Members:** `ChoiceList`, `ChoiceRow`, `ChoiceListSkeleton`, `GroupRule`, `useChoicePress`,
-`choicePress`, `CONTROL`, `CHOICE_ROW_BOX` (`components/choice-row.tsx`); `OpenCard`
+`CHOICE_ROW_BOX` (`components/choice-row.tsx`), `surfacePress`, `choicePress`, `CONTROL`
+(`lib/choice-press.ts`) and `OpenCard`
 (`components/open-card.tsx`).
 
 ## Purpose
@@ -15,7 +16,9 @@ rule — that you open or take. It is a card because it is a destination: the li
 `ChoiceRow` by the deploy standard; a reading in a list is a `Row` ([`list-row.md`](list-row.md)).
 
 `OpenCard` is the same job at the size of a shelf card: a repository with its languages and its
-pull requests, a drawing with its preview.
+pull requests, a drawing with its preview. A shelf with a mark and trailing actions can use
+`@container/open-card` so the name gets its own line below 16rem. Check that both the
+title link and the separate menu remain usable at enlarged text sizes.
 
 ## Anatomy
 
@@ -35,18 +38,26 @@ pull requests, a drawing with its preview.
   "Requests" does not. Axe cannot read a name against words it is laid over, so
   `axe-gate.spec.ts` checks the first run of words under every press laid over its words itself. A word that says more about the thing (its kind as a `Tag`, its port) may
   stay out of the verb.
+  Below 16rem, a title under the actions gets at least 44px of its own on touch screens.
+  This keeps a tap near the name from activating the command above it.
 - `description`: one line under the title; `columns` sets them side by side for a list read down its
   columns.
-- `trailing`: readings and inline controls (a `Status`, a meter, a `Switch`), then the arrow where
-  a caller asks for one, then `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). An inline
-  control stands before the menu, and the menu is last. `OpenCard` draws the same order.
-- `children`: a second band at the card's full width. Avoid it: a row with children is taller than
-  its neighbours.
+- `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by
+  `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). The menu comes last.
+- `children`: a second band at the card's full width. Use it for status, ownership or controls
+  that need their own line on narrow cards.
 
-The box is `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) inside its 1px edge, so every row is
-58px with a second line or without. A 40px mark makes it 62px.
+`CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) sits inside a 1px edge. At the default text
+size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text can wrap.
 
 ## Props worth knowing
+
+Use `wrapTitle` on a narrow account or key row so the name has a second line. Give the title
+and menu the first line of the card. Put status, owner and last activity below at full width.
+Place any inline role or sign-in control in a separate row inside the same card.
+Every card narrower than 16rem gives the name and description the full width below
+the mark and actions. There the name wraps onto as many lines as it needs.
+A trailing reading sits below the action on the right, as on a deployment's clock below Cancel.
 
 | Prop | Does |
 | --- | --- |
@@ -54,37 +65,47 @@ The box is `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) inside its 1px edge,
 | `disabled` | Something with nowhere to go yet: keeps its card and actions, loses the pointer and the control. Never fade a row with an opacity |
 | `busy` | A light runs round its edge while the thing works (§11 *live*) |
 | `index` | The arrival stagger; leave it out for a list under a poll |
-| `arrow` | Draws an arrow at the row's end. Off by default and passed by no caller: a card's edge and hover say it opens (*No arrow on a card* in the [standard](../standard.md), product-wide since 14 Dec 2026) |
 | `workspaceItem` | The workspace's item id and name on the title control |
 
 ## The press
 
 `useChoicePress({ href, onSelect, disabled })` is the one press of a card's surface, used by
 `ChoiceRow`, `ChoiceCard` and `OpenCard`. It returns `onClick` for the surface and `go` for the title
-control. The rule (`choicePress`, unit-tested) ignores a press:
+control. A row with an existing callback, including `TableRow`, a setting switch and the phone
+lists, calls `surfacePress(event, onOpen, { disabled })` from `lib/choice-press.ts`.
+Both paths use the same rule. Ignore a press
 
-- on a control of the card's own (`CONTROL`: links, buttons, inputs, labels, menu items, switches);
-- carried up by React from a portal that is not on the surface (an open menu's group label);
-- that ends a text selection, so selecting a path to copy it does not open it;
+- on a nested control, including fields, labels, switches, checkboxes and menu items
+- already handled with `preventDefault()`
+- carried up by React from a portal outside the surface, such as a menu's group label
+- that ends a text selection, so selecting a path to copy it does not open it
 - on a disabled card.
 
 With Cmd, Ctrl or Shift held, a card with `href` opens it in a new tab. The surface is never a second
 tab stop: the title is the keyboard's way in.
 
+Docker inventories handle a whole group through `pressInventoryRow` in
+`components/docker/shared.tsx`. The primary link supplies the destination for modified
+clicks. A button that opens a detail pane keeps its own callback.
+
 ## OpenCard
 
-`OpenCard({ index, onOpen, href, title, titleHint, mark, aside, subtitle, media, menu, foot, arrow, children })`:
-`BlurFade`, the lit edge, the surface press, the title button and the menu, in that order.
+`OpenCard` puts the control on the visible `title` and gives the rest of the card the same
+press through `useChoicePress`. Use `index` for the arrival stagger, `mark` before the title,
+`titleHint` for a full path and `primary` to mark the workspace item's main control.
 
+- A destination takes `href`. Its name is a link. Set `verb` when the accessible name needs
+  context, as in `github/home/repo-card.tsx`, where it includes the repository's owner.
+- An action takes `onOpen`. Its name is a button. Here an optional `href` gives a modified
+  press on the surrounding card an address to open in a new tab.
 - `media`: a preview across the card's top (a drawing).
 - `aside`: a reading at the end of the name's line (how far a branch has drifted).
 - `subtitle`: the lines under the name.
 - `children`: the body; `foot`: the card's floor, pushed down so a run of cards lines its feet up.
-- `href` is what a modified press opens in a new tab; `onOpen` is the plain press.
-- `arrow` draws an arrow after the name. Off by default and passed by no caller (*No arrow on a
-  card* in the standard); the menu, when there is one, ends the line.
+- `menu` ends the line. The name, edge and hover show that the card opens.
 
-`RepoCard` (Git), `DrawingCard` (Excalidraw), the Overview's workspace card and Intrusion's engine
+`RepoCard` (Local Git), GitHub's repository cards, `DrawingCard` (Excalidraw), the Overview's
+workspace card and Intrusion's engine
 cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing, is a plain
 card on the same ground instead) use it. The deploy
 and database fleet cards still carry the shell by hand.
@@ -94,12 +115,9 @@ and database fleet cards still carry the shell by hand.
 - **Loading.** `ChoiceListSkeleton({ rows, mark = "sm", lines = 1, aside = true, band })` draws
   ghost cards at `CHOICE_ROW_BOX` inside the same edge: a mark's place (`sm` 32px, `md` 40px,
   `false` none), a bone where the name goes, a second under it with `lines={2}`, and a trailing
-  bone hidden on a phone. Pass `lines={2}` whenever the rows carry a `description`: a card with
-  one is 59px, a pixel over the box. `band={1 | 2}` is for rows that draw `children` on a phone
-  only: below `sm` each ghost holds that many lines of hint under its line, so a phone's list
-  waits as tall as it lands. Every piece keeps `data-slot="skeleton"`. `rows={0}` draws nothing. It replaced
-  `LoadingRows` forced into a card with `[&>*]:h-14`; the Network area's `GhostRows` and
-  `CardRowsSkeleton` are the hand copies still to move onto it.
+  bone hidden on a phone. Pass `lines={2}` whenever the rows carry a `description`.
+  For cards with `children` on a phone, use `band={1 | 2}` to reserve one or two lines
+  of hint text below `sm` while the list loads. Every piece keeps `data-slot="skeleton"`. `rows={0}` draws nothing. Use the same component in Network lists.
 - **Empty.** `EmptyState` with the products the list is for as its `mark`.
 - **Disabled, busy.** Above.
 - **Never grows.** A failure, a sample, a detail goes in the trailing state with a popover, or a
@@ -107,17 +125,17 @@ and database fleet cards still carry the shell by hand.
 
 ## The phone
 
-The card keeps one height; trailing readings that do not fit go (`wide &&`), or a short word replaces
-a long one. A description may wrap on a phone where the sentence *is* the thing (an alert rule).
+Keep the name and the reading needed to make a decision. Move related readings to a
+full-width band below the name when space runs out. Shorten labels if they stay clear.
+A description can wrap when the sentence itself matters, as on an alert rule.
 
 ## Accessibility
 
-The title control carries the verb. It is an empty link or button laid over the title
+The `ChoiceRow` title control carries the verb. It is an empty link or button laid over the title
 (`data-slot="choice-press"`), not a wrapper round it, so a title with more words than the verb says
 (a `Tag`, a port) does not break label in name; the title's words are hidden from a screen reader
-only where the verb says every one of them (`nameSays`). An arrow, where one is drawn, is
-`aria-hidden`; the actions are their own controls and their presses never reach the card. A
-`ChoiceList` takes an `aria-label` when the page has more than one.
+only where the verb says every one of them (`nameSays`). The actions are separate controls and
+pressing them never opens the card. A `ChoiceList` takes an `aria-label` when the page has more than one.
 
 ## Example
 

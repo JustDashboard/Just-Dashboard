@@ -4,6 +4,7 @@ import { useState } from "react"
 import { get, patch, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { WGInterface, WGPeer, WGPeerEdited, WGSiteVerification } from "@/lib/types"
+import { Explain } from "@/components/explain"
 import { Modal } from "@/components/modal"
 import { Field, FieldRow } from "@/components/form"
 import { Row, RowList } from "@/components/row-list"
@@ -381,16 +382,26 @@ export function KillSwitchFile({ tunnel, peer }: { tunnel: WGInterface; peer: WG
   }
   return (
     <div className="space-y-2">
-      <Button size="sm" variant="outline" onClick={() => void save()} pending={busy}>
-        <Download aria-hidden />
-        Save Linux kill-switch file
-      </Button>
       <p className="text-hint text-muted-foreground">
-        For wg-quick on Linux: nothing leaves outside the tunnel, local routes included, and a lost
-        interface keeps the device offline until it is reconnected. Windows has its own switch for
-        this configuration; on a phone, turn on the system&rsquo;s &ldquo;block connections without
-        VPN&rdquo;.
+        On Linux, wg-quick blocks all traffic outside the tunnel, including local routes. If the
+        interface drops, the device stays offline until it reconnects.
       </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
+          onClick={() => void save()}
+          pending={busy}
+        >
+          <Download aria-hidden />
+          Save Linux kill-switch file
+        </Button>
+        <Explain label="Kill switches on Windows and phones" layout="control">
+          Windows has its own kill switch for this configuration. On a phone, turn on the
+          system&rsquo;s &ldquo;Block connections without VPN&rdquo; setting.
+        </Explain>
+      </div>
     </div>
   )
 }

@@ -119,6 +119,8 @@ test("a domain's menu opens its DNS record, which is created in its zone and the
   await expect(records.getByText("AAAA  api.example.test  →  2001:db8::7")).toBeVisible()
   await expect(records.getByText("To create")).toHaveCount(2)
   await expect(records.getByText("Nothing at the name yet")).toHaveCount(2)
+  await expect(sheet.getByText(/credentials saved under Certificates/)).toHaveCount(1)
+  await expect(sheet).not.toContainText("Create A api.example.test")
   await expect(
     sheet.getByText(
       "Zone example.test at Cloudflare, with the credentials saved under Certificates",
@@ -183,6 +185,7 @@ test("a record not written here is replaced only by saying so, and a finding's o
   await expect(sheet.getByText("Names another server", { exact: true })).toBeVisible()
   await expect(sheet.getByText("Now 198.51.100.9")).toBeVisible()
   await expect(sheet.getByText("To replace")).toBeVisible()
+  await expect(sheet.getByText("This replaces a record the dashboard did not write.")).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("dns-record-replace.png") })
   await sheet.getByRole("button", { name: "Replace the record" }).click()
   await expect(sheet.getByText("Points here", { exact: true })).toBeVisible()
@@ -247,7 +250,17 @@ test("each record keeps its address and a missing name gives the way back to Dom
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/deploy/7/settings/domains/record/api.example.test")
   await expect(page.getByRole("navigation", { name: "Domains" })).toBeHidden()
-  await expect(page.getByRole("region", { name: "DNS record for api.example.test" })).toBeVisible()
+  const sheet = page.getByRole("region", { name: "DNS record for api.example.test" })
+  const records = sheet.getByRole("list", { name: "Records" })
+  const create = sheet.getByRole("button", { name: "Create the record" })
+  await expect(records.getByText("TTL 5 min").filter({ visible: true })).toHaveCount(2)
+  await expect(records.getByText("A  api.example.test  →  203.0.113.7")).toBeVisible()
+  await expect(records.getByText("AAAA  api.example.test  →  2001:db8::7")).toBeVisible()
+  await expect(create).toBeVisible()
+  expect(await records.evaluate((list) => list.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await create.evaluate((button) => button.getBoundingClientRect().top),
+  )
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await expect(page.getByRole("button", { name: /^(Previous|Next) domain$/ })).toHaveCount(0)
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL(/\/record\/api\.example\.test$/)

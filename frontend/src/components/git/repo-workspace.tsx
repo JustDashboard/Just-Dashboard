@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { TextLink } from "@/components/inline-link"
 import { IconAction } from "@/components/icon-action"
 import { Workspace } from "@/components/workspace/workspace"
 import {
@@ -82,6 +82,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { VerbMenu, type Verb } from "@/components/verbs"
 
 type Tab = "changes" | "history" | "branches" | "github"
+
+// The remote sits 10px below the middle of the first row. Grow its touch
+// box over the checkout name, away from the branch button in the next row.
+const REMOTE_LINK =
+  "pointer-coarse:-mt-6 pointer-coarse:-mb-1.25 pointer-coarse:pt-6 pointer-coarse:pb-1.25"
+
+// A draft opens its own file. Keep that button beside the two lines covered
+// by the remote instead of letting it wrap between them.
+const DRAFT_HEADER =
+  "pointer-coarse:[&_[data-slot=workbench-name]]:grid pointer-coarse:[&_[data-slot=workbench-name]]:grid-cols-main-end pointer-coarse:[&_[data-slot=workbench-name]]:gap-x-2 pointer-coarse:[&_[data-slot=workbench-name]>:first-child]:contents pointer-coarse:[&_[data-slot=workbench-state]]:row-span-2"
+
+// The group's border clips the usual hit-area, so each button needs its own width.
+const SYNC_BUTTON = "h-full rounded-none px-2.5 @max-3xs:grow pointer-coarse:min-w-11"
 
 /**
  * One repository, as a place to work rather than a report to read.
@@ -550,12 +563,12 @@ export function RepoWorkspace({
                   </Button>
                 )}
                 {can("terminal") && (
-                  <Link
+                  <TextLink
                     href={`/terminal?cwd=${encodeURIComponent(repo.path)}`}
-                    className="text-foreground underline underline-offset-4"
+                    className="text-foreground"
                   >
                     Open a shell here
-                  </Link>
+                  </TextLink>
                 )}
               </div>
             </Notice>
@@ -572,23 +585,16 @@ export function RepoWorkspace({
             }
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
           >
-            {/* The strip, left to right in the order it is read: which
-            repository, then where HEAD is, then the three verbs pressed every
-            hour as one group, then the menu of everything else in the same
-            face, and — across a rule — who those verbs act as. The menu and
-            the account were ghosts between outlined buttons, and with nothing
-            lifting any more they read as loose labels in the middle of the
-            strip; every control here now shares one height and one face.
-
-            Narrower than one row holds — a phone, a laptop beside a sidebar —
-            it folds on purpose rather than wrapping wherever the next control
-            ran out of room, which stacked it four rows deep on a phone with
-            half of each row empty. The fold is two full rows: who, with the
-            menu and the account at its end, then where HEAD is stretched
-            beside the sync verbs. The path goes when there is a remote to
-            name instead; it stays on the title's tooltip. */}
+            {/* The folded header gives the checkout, account and menu the
+            first row, HEAD and the sync controls the second. The 6px the
+            sync group gains on touch comes from the header padding. Give
+            sync its own line if the branch would narrow to just its mark. */}
             <WorkbenchHeader
-              className={cn(single && reading && "hidden")}
+              className={cn(
+                "pointer-coarse:py-0.75 @max-3xs:[&_[data-slot=workbench-tools]]:flex-wrap",
+                Object.keys(fileDrafts).length > 0 && DRAFT_HEADER,
+                single && reading && "hidden",
+              )}
               back={{
                 label: "Back to repositories",
                 hint: "Back to Local Git",
@@ -628,7 +634,10 @@ export function RepoWorkspace({
                           href={forge.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="max-w-[14rem] truncate text-muted-foreground hover:text-foreground hover:underline"
+                          className={cn(
+                            "max-w-[14rem] truncate text-muted-foreground hover:text-foreground hover:underline",
+                            REMOTE_LINK,
+                          )}
                         >
                           {forge.slug}
                         </a>
@@ -644,7 +653,10 @@ export function RepoWorkspace({
                     <button
                       type="button"
                       onClick={() => router.push(`/git?repo=${encodeURIComponent(repo.main!)}`)}
-                      className="truncate font-mono hover:text-foreground hover:underline"
+                      className={cn(
+                        "truncate font-mono hover:text-foreground hover:underline",
+                        REMOTE_LINK,
+                      )}
                       title={`Open the main checkout at ${repo.main}`}
                     >
                       worktree of {repo.main}
@@ -671,7 +683,7 @@ export function RepoWorkspace({
                         variant="outline"
                         onClick={() => pick("branches")}
                         className={cn(
-                          "min-w-0 flex-1 justify-start gap-1.5 px-2.5 @4xl:max-w-[18rem] @4xl:flex-none",
+                          "min-w-0 flex-1 justify-start gap-1.5 px-2.5 @max-3xs:basis-40 @4xl:max-w-[18rem] @4xl:flex-none",
                           head.detached && "text-destructive",
                         )}
                       >
@@ -738,14 +750,14 @@ export function RepoWorkspace({
                   <div
                     role="group"
                     aria-label="Sync with the remote"
-                    className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-input bg-control"
+                    className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-input bg-control @max-3xs:grow pointer-coarse:h-11.5"
                   >
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-full rounded-none px-2.5"
+                          className={SYNC_BUTTON}
                           disabled={!!busy}
                           pending={busy === "Fetched"}
                           onClick={() =>
@@ -757,7 +769,7 @@ export function RepoWorkspace({
                           }
                         >
                           <RefreshClockwise className="size-4" />
-                          <span className="hidden @lg:inline">Fetch</span>
+                          <span className="sr-only @lg:not-sr-only">Fetch</span>
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
@@ -772,7 +784,7 @@ export function RepoWorkspace({
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-full rounded-none px-2.5"
+                              className={SYNC_BUTTON}
                               disabled={!!busy}
                               pending={busy === "Pulled"}
                               onClick={() =>
@@ -782,7 +794,7 @@ export function RepoWorkspace({
                               }
                             >
                               <ChevronDoubleDown className="size-4" />
-                              <span className="hidden @lg:inline">Pull</span>
+                              <span className="sr-only @lg:not-sr-only">Pull</span>
                               {head.behind > 0 && <ChipCount>{head.behind}</ChipCount>}
                             </Button>
                           </TooltipTrigger>
@@ -795,7 +807,7 @@ export function RepoWorkspace({
                           <TooltipTrigger asChild>
                             <Button
                               size="sm"
-                              className="h-full rounded-none px-2.5"
+                              className={SYNC_BUTTON}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
                               onClick={() =>
@@ -805,7 +817,7 @@ export function RepoWorkspace({
                               }
                             >
                               <ChevronDoubleUp className="size-4" />
-                              <span className="hidden @lg:inline">Push</span>
+                              <span className="sr-only @lg:not-sr-only">Push</span>
                               {head.ahead > 0 && <ChipCount>{head.ahead}</ChipCount>}
                             </Button>
                           </TooltipTrigger>
@@ -861,7 +873,7 @@ export function RepoWorkspace({
                   onOpenFile={(path) => setPreview({ kind: "file", path })}
                   onConfirm={treeConfirm}
                   onChanged={() => status.refresh()}
-                  onOpenInFiles={(path) => router.push(`/files?path=${encodeURIComponent(path)}`)}
+                  openInFiles="link"
                 />
                 <ResizeHandle
                   side="left"

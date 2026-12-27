@@ -2,6 +2,7 @@
 
 import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { Warning } from "@/components/icons"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { Section } from "@/components/section"
 import { Definition } from "@/components/docker/explain"
 import { ContainerReadings, useContainerFrames } from "@/components/docker/container-readings"
@@ -40,12 +41,13 @@ export function ContainerOverview({
   onEvents: () => void
 }) {
   const frames = useContainerFrames(detail.id, active && running)
+  const [column, width] = useColumnWidth()
   return (
-    <div className="@container/overview flex min-w-0 flex-col gap-10">
+    <div ref={column} className="@container/overview flex min-w-0 flex-col gap-10">
       <ContainerReadings detail={detail} frames={frames} onUsage={onUsage} />
       <ContainerRecent detail={detail} onEvents={onEvents} />
       <Reach detail={detail} routes={routes} />
-      <ContainerCompany container={detail} tab="overview" />
+      <ContainerCompany container={detail} tab="overview" width={width} />
     </div>
   )
 }
@@ -60,8 +62,8 @@ function Reach({ detail, routes }: { detail: ContainerDetail; routes?: PortRoute
   if (detail.networkMode === "host") {
     return (
       <Section title={<Definition name="networkMode">Network</Definition>}>
-        <p className="flex items-center gap-2 text-body text-warning">
-          <Warning aria-hidden className="size-4 shrink-0" />
+        <p className="text-body text-warning">
+          <Warning aria-hidden className="message-mark" />
           The server&rsquo;s own network: every port it opens is open on the server.
         </p>
       </Section>

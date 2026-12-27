@@ -210,26 +210,26 @@ test("a peer opens its page and shows its QR code again", async ({ page }) => {
     },
   })
   await page.goto("/network/vpn")
-  await page.getByRole("button", { name: "Open Ana's phone" }).click()
+  await page.getByRole("link", { name: "Open Ana's phone" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/1$/)
   await page.getByRole("button", { name: "Show QR code" }).click()
   await expect(page.getByRole("img", { name: /QR code for Ana's phone/ })).toBeVisible()
 })
 
-test("every control in the forms has a name", async ({ page }) => {
-  await mockNetwork(page)
-  const opened = [
-    { path: "/network/interfaces", button: "New device" },
-    { path: "/network/interfaces", button: "New namespace" },
-    { path: "/network/routing", button: "Add route" },
-    { path: "/network/routing", button: "Add rule" },
-    { path: "/network/vpn", button: "Add a device" },
-  ]
-  for (const { path, button } of opened) {
+for (const { path, button } of [
+  { path: "/network/interfaces", button: "New device" },
+  { path: "/network/interfaces", button: "New namespace" },
+  { path: "/network/routing", button: "Add route" },
+  { path: "/network/routing", button: "Add rule" },
+  { path: "/network/vpn", button: "Add a device" },
+]) {
+  test(`every control in ${button} has a name`, async ({ page }) => {
+    await mockNetwork(page)
     await page.goto(path)
     await page.getByRole("button", { name: button, exact: true }).first().click()
     await expect(page.getByRole("dialog")).toBeVisible()
     expect(await unnamedControls(page), `unnamed controls in ${button}`).toEqual([])
     await page.keyboard.press("Escape")
-  }
-})
+    await expect(page.getByRole("dialog")).toBeHidden()
+  })
+}

@@ -9,6 +9,8 @@ import {
   stamp,
   udpRow,
 } from "./network-evidence-fixture"
+import { expectPressBoxes } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { risen } from "./risen"
 import type { FlowReport, FlowRow } from "../../src/lib/network/flows"
 
@@ -86,16 +88,36 @@ test("full tuple and container proof keep UDP bytes and loss unknown", async ({ 
     retainedRows: 2,
     retainedFrom: row.hour,
     truncated: true,
+    coverageTruncated: true,
   })
   await page.goto("/network/flows")
   await loaded(page)
   const table = page.getByRole("region", { name: "Socket hours" })
   const tcp = table.getByRole("row").filter({ hasText: "worker" })
-  await expect(tcp).toContainText("192.0.2.1:443")
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Hour (UTC)",
+    "Owner",
+    "Socket",
+    "Local → observed peer",
+    "Measured by",
+    "Sent",
+    "Received",
+  ])
+  await expectTextFits(tcp.getByText("192.0.2.1:443", { exact: true }))
   await expect(tcp.getByText("128.0 KiB", { exact: true })).toBeVisible()
   const udp = table.getByRole("row").filter({ hasText: "resolved · PID 412" })
-  await expect(udp.getByText("Unavailable for UDP", { exact: true })).toHaveCount(2)
+  await expect(udp).toContainText("Native UDP")
+  await expectTextFits(udp.getByText("UNCONN", { exact: true }))
+  await expectTextFits(udp.getByText("172.18.0.2:1234", { exact: true }))
+  await expectTextFits(udp.getByText("192.0.2.53:53", { exact: true }))
+  const unavailable = udp.getByText("Unavailable", { exact: true })
+  await expect(unavailable).toHaveCount(2)
+  await expectTextFits(unavailable.first())
+  await expectTextFits(unavailable.last())
   await expect(table.getByText("Displayed rows are capped", { exact: false })).toBeVisible()
+  await expect(table).toContainText("At least 0 of 24 hours")
+  await expect(table).toContainText("Coverage capped · gaps unknown")
+  await expect(table).not.toContainText("24 unrecorded")
   // What the rows shown add up to: UDP adds no bytes, and nothing measured a retransmit.
   const total = (name: string) =>
     table.locator('[data-slot="flow-total"]').filter({ hasText: name })
@@ -106,7 +128,14 @@ test("full tuple and container proof keep UDP bytes and loss unknown", async ({ 
   await expect(fact(reading(page), "How its owner is known")).toContainText(containerId)
   await expect(fact(reading(page), "Most counted lost at once")).toContainText("Unknown")
   await expect(fact(reading(page), "Retransmits")).toContainText("Unknown")
-  await udp.getByRole("button", { name: "resolved · PID 412" }).click()
+  const lastSeen = fact(reading(page), "Seen, UTC").locator("time").last()
+  await expect(lastSeen).toHaveText("12:00:30")
+  await expect(lastSeen).toHaveAttribute("datetime", row.lastSeen)
+  // One keyboard stop per row. The owner selects the same evidence as the row.
+  await tcp.getByRole("button").focus()
+  await page.keyboard.press("Tab")
+  await expect(udp.getByRole("button", { name: "resolved · PID 412" })).toBeFocused()
+  await page.keyboard.press("Enter")
   await expect(fact(reading(page), "Sent")).toContainText("Unavailable for UDP")
   await expect(fact(reading(page), "Received")).toContainText("Unavailable for UDP")
   await expect(fact(reading(page), "Most counted lost at once")).toContainText("Unknown")
@@ -139,24 +168,38 @@ test("period filters send UTC boundaries and full container identity", async ({ 
   await page.goto("/network/flows")
   await loaded(page)
   await page.getByLabel("Day (UTC)").fill("2026-10-07")
+  await page.getByRole("button", { name: "Filters", exact: true }).click()
   await page.getByLabel("Observed peer IP").fill("2001:db8::1")
   await page.getByLabel("Container identity").fill(containerId)
-  await page.getByRole("button", { name: "Read period" }).click()
+  await page.getByRole("button", { name: "Apply filters" }).click()
+  await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible()
   await expect.poll(() => requests.at(-1)?.searchParams.get("containerId")).toBe(containerId)
   expect(requests.at(-1)?.searchParams.get("from")).toBe("2026-10-07T00:00:00.000Z")
   expect(requests.at(-1)?.searchParams.get("to")).toBe("2026-10-08T00:00:00.000Z")
   expect(requests.at(-1)?.searchParams.get("address")).toBe("2001:db8::1")
-  await expect(page.getByRole("region", { name: "Recorded hours" })).toContainText("7 Oct 2026")
+  await expect(page.getByRole("region", { name: "Socket hours" }).getByRole("heading")).toHaveText(
+    "7 Oct 2026 UTC",
+  )
+  const hours = page.getByRole("region", { name: "Recorded hours" })
+  await expect(hours.getByRole("list", { name: "Hours of 7 Oct 2026, UTC" })).toBeVisible()
+  await expect(hours).not.toContainText("7 Oct 2026")
 })
 
 test("the period is exported from the table that shows it", async ({ page }) => {
   await install(page, [], recordingReport)
   await page.goto("/network/flows")
   await loaded(page)
+  const table = page.getByRole("region", { name: "Socket hours" })
+  const applied = table.getByRole("heading")
+  await expect(applied).toHaveText(/ UTC$/)
+  const day = await applied.innerText()
+  // A date being edited has not been read and is not the period exported.
+  await table.getByLabel("Day (UTC)").fill("2020-03-14")
+  await expect(applied).toHaveText(day)
   const [request, download] = await Promise.all([
     page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/network/flows/export")),
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export bounded JSON" }).click(),
+    table.getByRole("button", { name: "Export bounded JSON" }).click(),
   ])
   expect(Date.parse(new URL(request.url()).searchParams.get("from")!)).toBe(
     Date.parse(recordingReport.from),
@@ -234,14 +277,27 @@ test("the page is three views in the address, and a line of what is kept opens i
   await expect(page.getByRole("region", { name: "Latest native sample" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Measurement boundaries" })).toBeVisible()
 
-  // What is kept is the same in every view, and its lines are the way between them.
+  // The selected view leads with its evidence. The other readings still reach
+  // their views without adding a step to browser history.
   const kept = page.locator('[data-slot="flows-kept"]')
+  await expect(kept).toContainText("2 rows")
+  expect(
+    (await top(page, page.getByRole("region", { name: "Latest native sample" }))).y,
+  ).toBeLessThan((await top(page, kept)).y)
   await kept.getByRole("button", { name: "Go to the recorded hours" }).click()
   await expect(page).toHaveURL(/\/network\/flows$/)
   await expect(page.getByRole("region", { name: "Recorded hours" })).toBeInViewport()
-  await kept.getByRole("button", { name: "Go to the kernel observer" }).click()
+  const identity = page.getByRole("region", { name: "About socket history" })
+  const observer = identity.getByRole("button", { name: "Go to the kernel observer" })
+  await expect(observer).toContainText("Observer off")
+  await observer.press("Enter")
   await expect(page).toHaveURL(/\/network\/flows\?tab=observer$/)
   await expect(page.getByRole("region", { name: "Kernel packet observer" })).toBeVisible()
+
+  await expect(kept).not.toContainText("Observer off")
+  await kept.getByRole("button", { name: "Go to the socket hours" }).click()
+  await expect(page).toHaveURL(/\/network\/flows$/)
+  await expect(page.getByRole("region", { name: "Socket hours" })).toBeInViewport()
 
   // The address opens on the view it names, and a name that is none opens the hours.
   await page.goto("/network/flows?tab=sample")
@@ -276,12 +332,150 @@ test("read-only role sees the privacy boundary without requesting flow metadata"
   expect(requests).toEqual([])
 })
 
+test.describe("recorded hours on touch screens", () => {
+  test.use({ hasTouch: true })
+
+  test("large text keeps the socket view and date control whole", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 920 })
+    await install(page, [], recordingReport)
+    await page.goto("/network/flows")
+    await loaded(page)
+    await risen(page)
+    const panel = page.getByRole("region", { name: "Socket hours" })
+    const picker = page.getByRole("button", { name: "View: Socket hours" })
+    const day = panel.getByLabel("Day (UTC)")
+    const read = panel.getByRole("button", { name: "Read period" })
+    const filters = panel.getByRole("button", { name: "Filters", exact: true })
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      const observer = page.getByRole("button", { name: "Go to the kernel observer" })
+      await observer.scrollIntoViewIfNeeded()
+      await expectTextFits(observer)
+      await expectPressBoxes(observer)
+      await picker.scrollIntoViewIfNeeded()
+      await expectTextFits(picker.getByText("Socket hours", { exact: true }))
+      await expectPressBoxes(picker)
+      await day.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBoxes(read.or(filters))
+      const field = (await day.boundingBox())!
+      const box = (await panel.boundingBox())!
+      expect(field.x).toBeGreaterThanOrEqual(box.x)
+      expect(field.x + field.width).toBeLessThanOrEqual(box.x + box.width)
+      expect((await read.boundingBox())!.y).toBeGreaterThanOrEqual(field.y + field.height)
+      expect(await day.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    }
+  })
+
+  test("the day, filters and both socket rows fit on a 320px phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await install(page, [], recordingReport)
+    await page.goto("/network/flows")
+    await loaded(page)
+    await risen(page)
+    const table = page.getByRole("region", { name: "Socket hours" })
+    const day = table.getByLabel("Day (UTC)")
+    const filters = table.getByRole("button", { name: "Filters", exact: true })
+    const rows = table.getByRole("listitem")
+    await expect(rows).toHaveCount(2)
+    await expect(rows.last()).toBeInViewport({ ratio: 1 })
+    await expectTextFits(table.getByRole("heading"))
+    await expectTextFits(rows.last().getByText("192.0.2.53:53", { exact: true }))
+    await expectTextFits(rows.last().getByText("UDP UNCONN", { exact: true }))
+    await expectTextFits(rows.last().getByText("Bytes unavailable", { exact: true }))
+    await expectTextFits(rows.last().locator("time"))
+    await expectPressBoxes(table.getByRole("button"))
+    const inline = async (filter: Locator) => {
+      const dateBox = await top(page, day)
+      const filterBox = await top(page, filter)
+      expect(filterBox.y + filterBox.height / 2).toBeCloseTo(dateBox.y + dateBox.height / 2, 0)
+    }
+    await inline(filters)
+    await filters.tap()
+    await page.getByLabel("Observed peer IP").fill("192.0.2.1")
+    await page.getByLabel("Container identity").fill(containerId)
+    await page.getByRole("button", { name: "Apply filters" }).tap()
+    const active = table.getByRole("button", { name: "Filters (2)" })
+    await expect(active).toBeVisible()
+    await inline(active)
+    await expect(rows.last()).toBeInViewport({ ratio: 1 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+  })
+
+  for (const [width, height] of [
+    [320, 640],
+    [1366, 1024],
+  ]) {
+    test(`each hour can be pressed independently at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await install(page, [], recordingReport)
+      await page.goto("/network/flows")
+      await loaded(page)
+      const strip = page.getByRole("region", { name: "Recorded hours" }).getByRole("list")
+      const hours = strip.getByRole("button")
+      await expect(hours).toHaveCount(24)
+      await strip.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBoxes(hours)
+      await hours.nth(3).tap()
+      await expect(hours.nth(3)).toHaveAttribute("aria-pressed", "true")
+    })
+  }
+})
+
+test("storage includes cycles and pruning even without retained socket rows", async ({ page }) => {
+  const data: FlowReport = {
+    ...recordingReport,
+    rows: [],
+    retainedRows: 0,
+    retainedFrom: null,
+    retainedBytes: 2048,
+  }
+  await install(page, [], data)
+  await page.goto("/network/flows")
+  await loaded(page)
+  const storage = page.locator('[data-slot="flow-storage"]')
+  const kept = page.locator('[data-slot="flows-kept"]')
+  await expect(storage).toHaveText("Retained across all days · 0 rows · 2.0 KiB")
+  await view(page, "Latest sample")
+  await expect(kept).toContainText("0 rows")
+  await expect(kept).toContainText("2.0 KiB")
+  await expect(kept.getByRole("button", { name: "Go to the socket hours" })).toHaveCount(0)
+
+  // The pruning count can outlast the last stored cycle.
+  data.coverageHours = []
+  data.retainedBytes = 0
+  data.prunedRows = 3
+  await recorderMenu(page, "Inspect again")
+  await expect(kept).toContainText("0 B · 3 pruned")
+  await view(page, "Socket hours")
+  await expect(storage).toHaveText("Retained across all days · 0 rows · 0 B · 3 pruned")
+  data.prunedRows = 0
+  await recorderMenu(page, "Inspect again")
+  await expect(storage).toHaveCount(0)
+  await view(page, "Latest sample")
+  await expect(kept).toContainText("Nothing kept yet")
+  await expect(kept).not.toContainText("0 B")
+})
+
 test("the day's recorded hours are a strip that reads one hour at a time", async ({ page }) => {
-  await install(page, [], recordingReport)
+  await install(page, [], {
+    ...recordingReport,
+    retainedRows: 57,
+    retainedBytes: 8192,
+    prunedRows: 3,
+  })
   await page.goto("/network/flows")
   await loaded(page)
   const hours = page.getByRole("region", { name: "Recorded hours" })
-  await expect(hours).toContainText("8 of 24")
+  const coverage = page.getByRole("button", { name: "Go to the recorded hours" })
+  await expect(coverage).toContainText("8 of 24 hours")
+  await expect(hours).not.toContainText("8 of 24")
+  await expect(hours).toContainText("Retained across all days · 57 rows · 8.0 KiB · 3 pruned")
+  await coverage.press("Enter")
+  await expect(hours).toBeInViewport()
   await expect(hours.getByRole("listitem")).toHaveCount(24)
   const line = hours.locator('[data-slot="flow-hour-reading"]')
   // It opens on the newest recorded hour.
@@ -326,13 +520,66 @@ test("the latest sample reads each source on a line", async ({ page }) => {
 
 test.describe("mobile socket evidence", () => {
   test.use({ viewport: { width: 390, height: 844 } })
+  test("coverage, the first sockets and unmeasured UDP bytes stay together", async ({ page }) => {
+    const earlier = {
+      ...udpRow,
+      hour: udpRow.hour.replace("T12:", "T11:"),
+      firstSeen: udpRow.firstSeen.replace("T12:", "T11:"),
+      lastSeen: udpRow.lastSeen.replace("T12:", "T11:"),
+    }
+    await install(page, [], { ...recordingReport, rows: [row, earlier] })
+    await page.goto("/network/flows")
+    await loaded(page)
+    await risen(page)
+    const table = page.getByRole("region", { name: "Socket hours" })
+    await expect(table).toContainText("8 of 24 hours")
+    await expect(table).toContainText("16 unrecorded · 2 incomplete")
+    await expect(table.getByText("2 rows", { exact: true })).toBeVisible()
+    await expect(page.locator('[data-slot="flows-kept"]')).toHaveCount(0)
+    const sockets = page.getByRole("list", { name: "Socket hours" }).getByRole("listitem")
+    await expect(sockets).toHaveCount(2)
+    await expect(sockets.first()).toBeInViewport({ ratio: 1 })
+    await expect(sockets.last()).toBeInViewport({ ratio: 1 })
+    await expect(sockets.first()).toContainText("Native · 12:00 UTC")
+    await expect(sockets.first()).toContainText("128.0 KiB sent · 4.0 KiB received")
+    await expect(sockets.last()).toContainText("Native · 11:00 UTC")
+    await expect(sockets.last()).toContainText("Bytes unavailable")
+    await expect(sockets.last()).not.toContainText("n/a")
+    const second = sockets.last().getByRole("button")
+    await sockets.first().getByRole("button").focus()
+    await page.keyboard.press("Tab")
+    await expect(second).toBeFocused()
+    await expect(second).toHaveCSS("outline-offset", /^-/)
+    await second.click()
+    await expect(reading(page)).toContainText("Native UDP samples")
+    await expect(fact(reading(page), "Sent")).toContainText("Unavailable for UDP")
+    const filters = page.getByRole("button", { name: "Filters", exact: true })
+    await filters.click()
+    await page.getByLabel("Observed peer IP").fill("203.0.113.4")
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await filters.click()
+    await expect(page.getByLabel("Observed peer IP")).toHaveValue("")
+  })
+
   test("long identities and the tuple stay inside the reading", async ({ page }) => {
-    await install(page, [], { ...report, recordingSince: stamp, rows: [row], retainedRows: 1 })
+    const remoteAddress = "2001:0db8:85a3:0000:0000:8a2e:0370:7334"
+    const remoteEndpoint = `[${remoteAddress}]:443`
+    const socket = { ...row.socket, remoteAddress, remoteEndpoint }
+    await install(page, [], {
+      ...report,
+      recordingSince: stamp,
+      rows: [{ ...row, socket }],
+      retainedRows: 1,
+    })
     await page.goto("/network/flows")
     await loaded(page)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
+    const tuple = fact(reading(page), "Socket").locator("dd")
+    await expect(tuple).toContainText(remoteEndpoint)
+    await tuple.scrollIntoViewIfNeeded()
+    await expectTextFits(tuple)
     await expect(fact(reading(page), "How its owner is known")).toContainText(containerId)
     await recorderMenu(page, "Sample interval and retention")
     const sheet = page.getByRole("dialog", { name: "Sample interval and retention" })
@@ -460,7 +707,6 @@ test("retained partial attachments survive a failed stop and offer a truthful re
   ).toBeVisible()
   await page.getByRole("button", { name: "Review observer stop" }).click()
   await page.getByRole("button", { name: "Stop observer", exact: true }).click()
-  // The kept lines over the views say the state too; this is the observer's own.
   await expect(
     page
       .getByLabel("Kernel packet observer", { exact: true })
@@ -535,6 +781,15 @@ test("kernel subtotals keep TCP channels separate, show UDP bytes and retain dat
   await expect(total("Kernel received")).toContainText("Unknown")
   await expect(total("Byte gaps")).toContainText("2 sent · 2 received")
   await expect(table.getByRole("cell", { name: "Kernel payload", exact: true })).toHaveCount(2)
+  // A single owner can have the same endpoints on different protocols or channels.
+  for (const channel of ["Native TCP", "Kernel TCP", "Kernel UDP"]) {
+    await expect(
+      table.getByRole("button", {
+        name: `worker · 12:00 UTC · ${channel} · 172.18.0.2:1234 to 192.0.2.1:443`,
+        exact: true,
+      }),
+    ).toHaveCount(1)
+  }
   const udp = table.getByRole("row").filter({ hasText: "UDP" })
   await expect(udp.getByText("257 B", { exact: true })).toBeVisible()
   await expect(udp.getByText("Unknown", { exact: true })).toBeVisible()
@@ -574,7 +829,6 @@ test("interrupted restart needs a new explicit opt-in and historical IDs do not 
   })
   await page.goto("/network/flows?tab=observer")
   await loaded(page)
-  // The kept lines over the views say the state too; this is the observer's own.
   await expect(
     page
       .getByLabel("Kernel packet observer", { exact: true })
@@ -611,7 +865,8 @@ for (const width of [390, 1280, 1720]) {
   })
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1366, 1280, 900, 390]) {
+  const phone = width === 390
   test(`socket hours keep one height whatever measured them at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     // A native TCP row, a UDP row with no bytes, and two kernel rows with their gaps.
@@ -624,11 +879,24 @@ for (const width of [1280, 390]) {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
     const table = page.getByRole("region", { name: "Socket hours" })
-    const lines =
-      width >= 1024
-        ? table.locator("tbody tr")
-        : table.getByRole("list", { name: "Socket hours" }).getByRole("listitem")
+    const lines = phone
+      ? table.getByRole("list", { name: "Socket hours" }).getByRole("listitem")
+      : table.locator("tbody tr")
     await expect(lines).toHaveCount(rows.length)
+    await expectTextFits(lines.nth(1).getByText("192.0.2.53:53", { exact: true }))
+    if (!phone) {
+      await expectTextFits(lines.nth(1).getByText("UNCONN", { exact: true }))
+      if (width === 900) {
+        // In the compact table the source moves under the socket state.
+        await expect(table.getByRole("columnheader")).toHaveCount(6)
+        await expect(table.getByRole("columnheader", { name: "Measured by" })).toHaveCount(0)
+        await expectTextFits(lines.nth(1).getByText("Native", { exact: true }))
+        await expectTextFits(lines.last().getByText("Kernel", { exact: true }))
+      }
+    } else {
+      await expect(lines.last()).toContainText("Kernel · 12:00 UTC")
+      await expect(lines.last()).toContainText("257 B sent · Unknown received")
+    }
     const boxes = await lines.evaluateAll((items) =>
       items.map((item) => item.getBoundingClientRect()).map((b) => ({ y: b.y, height: b.height })),
     )
@@ -651,23 +919,35 @@ for (const width of [1280, 390]) {
     })
     await page.goto("/network/flows")
     const identity = page.getByRole("region", { name: "About socket history" })
-    const kept = page.locator('[data-slot="flows-kept"]')
     const table = page.getByRole("region", { name: "Socket hours" })
-    await expect(kept).toHaveAttribute("data-loading", "true")
+    const coverage = table.locator('[data-slot="flow-coverage"]')
+    const first = table.locator(phone ? "li" : "tbody tr").first()
+    const stripHeader = page
+      .getByRole("region", { name: "Recorded hours" })
+      .locator('[data-slot="panel-header"]')
+    await expect(coverage).toHaveAttribute("data-loading", "true")
     const before = {
       identity: await top(page, identity),
-      kept: await top(page, kept),
+      coverage: await top(page, coverage),
+      first: await top(page, first),
       table: await top(page, table),
+      header: await top(page, stripHeader),
     }
     release()
     await loaded(page)
     const after = {
       identity: await top(page, identity),
-      kept: await top(page, kept),
+      coverage: await top(page, coverage),
+      first: await top(page, first),
       table: await top(page, table),
+      header: await top(page, stripHeader),
     }
     expect(after.identity).toEqual(before.identity)
-    expect(after.kept).toEqual(before.kept)
+    expect(after.coverage.y).toBe(before.coverage.y)
+    expect(after.coverage.height).toBe(before.coverage.height)
+    expect(after.first.y).toBe(before.first.y)
     expect(after.table.y).toBe(before.table.y)
+    expect(after.first.height).toBe(before.first.height)
+    expect(after.header.height).toBe(before.header.height)
   })
 }

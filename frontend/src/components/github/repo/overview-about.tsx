@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import Link from "next/link"
 import { Download } from "@/components/icons"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -22,15 +23,10 @@ import type { GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
- * The Overview's side column, from `lg` beside the main one and first below
- * it: what the repository is (About), whether it is on this server, and what
- * it is written in.
- *
- * Below `lg` it stands over the main column, so it is one height before its
- * reads land and after, whatever the repository holds: About is the
- * repository's own facts, the checkout is one row, and Languages is drawn
- * only where GitHub gave the repository a language, at one height in every
- * state.
+ * The Overview's side column follows Recent commits in a narrow pane.
+ * Its reads must not move the pull requests below it. About comes from the
+ * repository, the checkout takes one row, and Languages keeps one height
+ * whenever GitHub gave the repository a language.
  */
 export function RepoAbout({
   checkouts,
@@ -216,13 +212,14 @@ function OnThisServer({
   )
 }
 
-/** The languages' box in every state: the bar, a gap and the line of names. */
-const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between"
+// Reserve the loaded measure in every state. The bar and gap take five
+// steps, each language four, and the gaps between stacked rows one each.
+const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-19"
 
 /**
  * What it is written in: GitHub's bar in Linguist's colours, and under it
- * the largest few by their own logos and shares, on one line so the section
- * is one height whatever the repository holds (the rest on hover). Drawn
+ * the largest few by their own logos and shares. Below 16rem give each
+ * language a line and put the remaining count beside the first. Drawn
  * only for a repository GitHub gave a language (`RepoAbout`), which is one
  * it has measured; should the list come back empty all the same, the
  * language GitHub named stands alone in the same box. A read GitHub refused
@@ -236,12 +233,19 @@ function Languages() {
   useReadAgain(round, read.refresh)
   const shares = languageShares(read.data)
   return (
-    <Section title="Languages" className="animate-rise">
+    <Section title="Languages" className="@container/languages animate-rise">
       <div data-slot="github-languages" className={LANGUAGES_BOX}>
         {read.data && shares.length > 0 ? (
           <>
             <LanguageBar languages={shares} className="h-2" />
-            <LanguageList languages={shares} max={3} />
+            <LanguageList
+              languages={shares}
+              max={3}
+              className={cn(
+                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-3 @max-3xs/languages:gap-y-1",
+                "@max-3xs/languages:[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
+              )}
+            />
           </>
         ) : read.data ? (
           <span className="mt-auto text-xs">
@@ -298,7 +302,10 @@ export function OverviewFailed({
       <button
         type="button"
         onClick={onRetry}
-        className="shrink-0 rounded-sm font-medium text-foreground focus-ring hover:underline"
+        className={cn(
+          INLINE_LINK,
+          "min-h-6 shrink-0 font-medium text-foreground pointer-coarse:min-h-11",
+        )}
       >
         Try again
       </button>

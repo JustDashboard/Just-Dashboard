@@ -55,7 +55,7 @@ export function ActivityPanel({ events }: { events: MetricEvent[] }) {
         {newestFirst.length === 0 ? (
           <p className="text-body text-muted-foreground">Nothing in the last 24 hours.</p>
         ) : (
-          <RowList aria-label="Recent server activity" className="animate-rise">
+          <RowList reflow aria-label="Recent server activity" className="animate-rise">
             {newestFirst.map((event, i) => (
               <ActivityRow key={`${event.ts}-${i}`} event={event} />
             ))}
@@ -117,7 +117,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
         </span>
       }
       trailing={
-        <span className="flex flex-col items-end gap-1">
+        <span className="flex flex-col items-end gap-1 @max-3xs/rows:w-full @max-3xs/rows:flex-row @max-3xs/rows:flex-wrap @max-3xs/rows:items-center @max-3xs/rows:justify-between">
           <Status tone={status.tone} label={status.label} className="text-hint" />
           <time
             dateTime={event.ts}

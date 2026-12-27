@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 // is all these tests read.
 import { IdentityHeader, IdentityVerbs } from "./identity-header"
 import { Fact } from "./fact-line"
+import { ApiKey, SecureConnection, Traffic } from "./icons"
 
 const draw = (props) => renderToStaticMarkup(h(IdentityHeader, props))
 const noop = mock(() => {})
@@ -47,11 +48,12 @@ describe("IdentityHeader", () => {
     // The tile a step smaller, the verbs 32px squares with a 44px press box.
     expect(html).toContain("max-sm:[zoom:0.8]")
     expect(html).toContain("max-sm:[&amp;_[data-size]]:hit-area")
-    expect(html).toContain("max-sm:[&amp;_[data-size]]:[--control-h:2rem]")
+    expect(html).toContain("max-sm:[&amp;_[data-size]]:[--control-h:min(2rem,32px)]")
     // A command with an icon is drawn as the icon alone; its words stay its name.
-    expect(html).toContain("max-sm:[&amp;_[data-size]:has(svg)]:[font-size:0]")
-    // One line of facts that never wraps to a second.
-    expect(html).toContain("max-sm:h-4 max-sm:overflow-clip")
+    expect(html).toContain("max-sm:[&amp;_[data-size]:has(:is(svg,img))]:[font-size:0]")
+    // Hide whole facts without clipping vertical presses on those still shown.
+    expect(html).toContain("max-sm:h-4 max-sm:overflow-x-clip")
+    expect(html).toContain("[&amp;_[inert]]:invisible")
     // The command's tooltip box is no box from `sm`, so the wide line is laid out as before.
     expect(html).toContain("sm:contents")
   })
@@ -61,15 +63,15 @@ describe("IdentityHeader", () => {
     const none = draw({ title: "api", facts: "x", state: "ok" })
     expect(empty).not.toContain("max-sm:min-h-(--control-compact)")
     expect(empty).not.toContain("max-sm:mt-1")
-    // The row is a control's height on a phone with no verb in it yet, whatever the tile.
-    expect(empty).toContain("max-sm:min-h-8")
+    // Reserve the same space as the loaded icon even when the root text doubles.
+    expect(empty).toContain("max-sm:min-h-[32px]")
     expect(none).not.toContain("max-sm:mt-1")
     const footed = draw({ title: "api", facts: "x", state: "ok", menu: false, foot: true })
     // The foot's own row is a wide screen's beside a rail, never a phone's.
     expect(footed).toContain("sm:@max-2xl:order-last!")
     expect(footed).not.toMatch(/(^|[\s"])@max-2xl:order-last!/)
     const loading = draw({ loading: true, state: true, command: true })
-    expect(loading).toContain("h-(--control-compact) w-28 rounded-md max-sm:size-8")
+    expect(loading).toContain("h-(--control-compact) w-28 rounded-md max-sm:size-[32px]")
   })
 
   test("facts written as facts are drawn as a FactLine", () => {
@@ -77,9 +79,24 @@ describe("IdentityHeader", () => {
     expect(html).toContain('data-slot="fact-line"')
   })
 
-  test("a fallback glyph is drawn at a logo's size on the tile", () => {
-    const html = draw({ title: "a", facts: "x" })
-    expect(html).toContain("[&amp;&gt;svg]:size-6")
+  test("a product leads with its own logo ahead of the section symbol", () => {
+    for (const state of [undefined, true]) {
+      const html = draw({ title: "Traffic", mark: "docker", fallback: Traffic, state })
+      expect(html).toContain('src="/logos/docker.svg"')
+      expect(html).not.toContain('data-icon="traffic"')
+    }
+  })
+
+  test("section symbols are larger than the small mark on a row and remain decorative", () => {
+    const full = draw({ title: "API keys", fallback: ApiKey })
+    const compact = draw({ title: "Traffic", fallback: Traffic, state: true })
+    expect(full).toContain("[&amp;&gt;svg]:size-8")
+    expect(compact).toContain("[&amp;&gt;svg]:size-7")
+    const ssh = draw({ title: "sshd", fallback: SecureConnection })
+    expect(ssh).toContain('data-icon="secure-connection"')
+    for (const html of [full, compact, ssh]) {
+      expect(html).toMatch(/<svg[^>]*aria-hidden="true"[^>]*data-icon=/)
+    }
   })
 })
 

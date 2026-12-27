@@ -13,7 +13,7 @@ import {
 } from "@/components/flow"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
-import { ArrowRight, Check, Globe } from "@/components/icons"
+import { ArrowRight, Check } from "@/components/icons"
 import { Page } from "@/components/page"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
@@ -141,8 +141,12 @@ export function AddComputer({ peer: first }: { peer?: string }) {
 
   const choose = (peer: RdPeer) => {
     const os = peerOS(peer.os) ?? "windows"
-    const protocol = protocolFor(os, edition)
+    const sameComputer = draft.peerId === peer.id
+    if (!sameComputer) setEdition("pro")
+    const protocol = protocolFor(os, sameComputer ? edition : "pro")
+    // Returning to the list and picking another host starts a new sign-in.
     change({
+      ...(!sameComputer && blankDraft()),
       name: peerName(peer),
       os,
       host: peerName(peer),
@@ -212,7 +216,13 @@ export function AddComputer({ peer: first }: { peer?: string }) {
           manual={manual}
           draft={draft}
           onChoose={choose}
-          onManual={() => setManual(true)}
+          onManual={(open) => {
+            if (open && draft.peerId) {
+              setDraft(blankDraft())
+              setEdition("pro")
+            }
+            setManual(open)
+          }}
           onChange={change}
           onOS={setOS}
           onNext={() => setStep(1)}
@@ -274,7 +284,7 @@ function ChooseComputer({
   manual: boolean
   draft: ComputerDraft
   onChoose: (peer: RdPeer) => void
-  onManual: () => void
+  onManual: (open: boolean) => void
   onChange: (next: Partial<ComputerDraft>) => void
   onOS: (os: RdOS) => void
   onNext: () => void
@@ -282,7 +292,7 @@ function ChooseComputer({
   if (manual) {
     return (
       <FlowPanel>
-        <FlowPanelHeader title="Somewhere else" />
+        <FlowPanelHeader title="Enter address" />
         <FlowPanelBody className="flex flex-col gap-4">
           <Field label="System">
             <Segments label="System" value={draft.os} options={OS_OPTIONS} onChange={onOS} />
@@ -297,9 +307,16 @@ function ChooseComputer({
                 id="computer-address"
                 className="font-mono"
                 value={draft.host}
-                onChange={(event) =>
-                  onChange({ host: event.target.value, name: draft.name || event.target.value })
-                }
+                onChange={(event) => {
+                  const host = event.target.value
+                  onChange({
+                    host,
+                    name: !draft.name || draft.name === draft.host ? host : draft.name,
+                    username: "",
+                    domain: "",
+                    password: "",
+                  })
+                }}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -314,7 +331,13 @@ function ChooseComputer({
             </Field>
           </FieldRow>
         </FlowPanelBody>
-        <FlowActions>
+        <FlowActions
+          secondary={
+            <Button variant="ghost" onClick={() => onManual(false)}>
+              Back
+            </Button>
+          }
+        >
           <Button disabled={draft.host.trim() === ""} onClick={onNext}>
             <ArrowRight className="size-4" />
             Continue
@@ -395,13 +418,9 @@ function ChooseComputer({
             </ChoiceList>
           )}
         </div>
-        <FlowActions
-          className="px-0"
-          note="A computer this server reaches another way can be added by its address."
-        >
-          <Button variant="outline" onClick={onManual}>
-            <Globe className="size-4" />
-            Somewhere else
+        <FlowActions className="px-0">
+          <Button variant="outline" onClick={() => onManual(true)}>
+            Enter address
           </Button>
         </FlowActions>
       </section>

@@ -8,6 +8,7 @@ import {
   needProduct,
   nexthopProblem,
   parseTarget,
+  policyRows,
   replyHighlight,
   routeCovers,
   routeRows,
@@ -136,6 +137,47 @@ test("the reply highlight prefers the kernel's table and names the rule only whe
     rulePriority: 5270,
     table: 52,
   })
+})
+
+test("policy rows keep local and IPv6 priorities in order and qualify ambiguous answers", () => {
+  const target = "2001:db8::8"
+  const lookup = { action: "lookup", table: 254, family: "inet6" }
+  const routing = {
+    clientPath: { address: target, device: "eth0" },
+    tables: [
+      {
+        id: 254,
+        name: "main",
+        routes: [route("default", { family: "inet6", device: "eth0" }), route("default")],
+      },
+    ],
+    rules: [
+      { ...lookup, priority: 32766 },
+      { ...lookup, family: "inet", priority: 10 },
+      { ...lookup, priority: 0, table: 255 },
+      { ...lookup, priority: 25, fwmark: "0x1" },
+    ],
+  }
+  const rows = policyRows(routing, "inet6", "")
+  expect(rows.map(({ rule }) => rule.priority)).toEqual([0, 25, 32766, 10])
+  expect(rows[0].table).toBeUndefined()
+  expect(rows[2].table.routes.map((entry) => entry.family)).toEqual(["inet6"])
+  expect(rows.map(({ answer }) => answer)).toEqual([
+    undefined,
+    undefined,
+    "your replies (inferred)",
+    undefined,
+  ])
+  expect(policyRows(routing, "inet6", target, 254).map(({ answer }) => answer)).toEqual([
+    undefined,
+    `answers ${target} (kernel)`,
+    `answers ${target} (kernel)`,
+    undefined,
+  ])
+  expect(policyRows(routing, "inet", "192.0.2.9", 254)[0].answer).toBe(
+    "the one rule that looks there",
+  )
+  expect(policyRows(routing, "inet", "").some(({ answer }) => answer)).toBe(false)
 })
 
 test("a multipath draft is checked leg by leg", () => {

@@ -1,5 +1,7 @@
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { expectNetworkDetail } from "./network-detail"
+import { expectTextFits } from "./text-fit"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
@@ -390,6 +392,11 @@ test.describe("the list", () => {
       })
       await expect(cards(page)).toHaveCount(3)
       await risen(page)
+      const affected = cards(page).first()
+      await expect(affected.getByText("1 member down")).toBeInViewport({ ratio: 1 })
+      await expect(affected.getByText("Through provider-b")).toBeInViewport({ ratio: 1 })
+      await expect(cards(page).nth(1)).not.toContainText("member down")
+      await expect(cards(page).nth(2)).not.toContainText("member down")
       const boxes = await Promise.all([0, 1, 2].map((i) => box(cards(page).nth(i))))
       expect(boxes[1].height).toBe(boxes[0].height)
       expect(boxes[2].height).toBe(boxes[0].height)
@@ -610,11 +617,14 @@ test.describe("a group's page", () => {
     await expect(header(page)).toContainText("All traffic")
 
     const members = page.getByRole("table", { name: "Members of providers" })
+    await expect(members.getByRole("columnheader", { name: "Last probe" })).toBeVisible()
     const a = members.getByRole("row", { name: "Member provider-a" })
     await expect(a.getByText("Down", { exact: true })).toBeVisible()
+    await expect(a.getByText("Failed", { exact: true })).toBeVisible()
     await expect(a.getByText("no probe answered")).toBeVisible()
     const b = members.getByRole("row", { name: "Member provider-b" })
     await expect(b.getByText("Up", { exact: true })).toBeVisible()
+    await expect(b.getByText("Passed", { exact: true })).toBeVisible()
     await expect(b.getByText("carrying", { exact: true })).toBeVisible()
     await expect(b.getByText("19.8 ms")).toBeVisible()
     await expect(b.getByRole("img", { name: "12 of 12 recent samples good" })).toBeVisible()
@@ -623,10 +633,9 @@ test.describe("a group's page", () => {
     await expect(page.getByRole("list", { name: "What each member is bound to" })).toContainText(
       "via 198.51.100.1 on eth1 · tier 2 · mark 0x200/0x7f00 · table 7702 · from 198.51.100.20",
     )
-    // What only the form used to show.
-    const rules = page.locator('[data-slot="panel"]', { hasText: "How it decides" })
+    const rules = page.locator('[data-slot="panel"]', { hasText: "Probes and connections" })
     await expect(rules).toContainText("icmp 1.1.1.1, tcp 9.9.9.9:443")
-    await expect(rules).toContainText("after 3 bad samples")
+    await expect(rules).toContainText("Connections that move are flushed")
     await expect(rules).toContainText("100.110.34.9/32")
   })
 
@@ -968,6 +977,27 @@ test.describe("a group's page", () => {
   })
 
   for (const width of [1280, 390]) {
+    test(`a failed probe can coexist with Up and the thresholds are one press away at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await openGroup(page, "vpn clients")
+      const member = page.getByRole(width >= 768 ? "row" : "listitem", {
+        name: "Member provider-a",
+      })
+      await expect(member.getByText("Up", { exact: true })).toBeVisible()
+      if (width < 768) await expect(member.getByText("Last probe")).toBeVisible()
+      await expect(member.getByText("Failed", { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(member.getByText("no probe answered")).toBeVisible()
+      await expect(page.getByText(/3 consecutive bad samples/)).toHaveCount(0)
+      await page.getByRole("button", { name: "How failover works" }).click()
+      const help = page.getByRole("dialog", { name: "How failover works" })
+      await expect(help).toContainText("after 3 consecutive bad samples")
+      await expect(help).toContainText("loss exceeds 20% over the last 5 samples")
+      await expect(help).toContainText("after 5 consecutive good samples")
+      await expect(help).toContainText("hold between switches is 1 min")
+    })
+
     test(`the header stands where it will while loading at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await mockNetwork(page, [], { overrides: { "/network/egress": view } })
@@ -1018,6 +1048,50 @@ test.describe("a group's page", () => {
       await expect(page.getByRole("button", { name: `View: ${tab}` })).toBeFocused()
       expect(await sideways(page)).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+test.describe("the group on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("a down member leaves the group name readable at twice the text size", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await openList(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const card = cards(page).first()
+    const link = card.getByRole("link", { name: "Open providers" })
+    await expectTextFits(card.getByText("providers", { exact: true }))
+    await expectTextFits(card.getByText("1 member down"))
+    await expectPressBox(link)
+    await link.tap()
+    await expect(header(page)).toContainText("providers")
+  })
+
+  test("a failed probe stays readable and opens its reason at twice the text size", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await openGroup(page, "vpn clients")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const member = page.getByRole("listitem", { name: "Member provider-a" })
+    await member.evaluate((row) => row.scrollIntoView({ block: "center" }))
+    const reason = member.getByRole("button", { name: "no probe answered" })
+    await expect(member.getByText("100% loss")).toBeInViewport({ ratio: 1 })
+    await expect(reason).toBeInViewport({ ratio: 1 })
+    await expectPressBox(reason)
+    await reason.tap()
+    await expect(page.getByRole("dialog", { name: "Last probe for provider-a" })).toContainText(
+      "no probe answered",
+    )
+  })
+
+  test("failover help clears the members table in landscape", async ({ page }) => {
+    await openGroup(page, "providers")
+    const help = page.getByRole("button", { name: "How failover works" })
+    await help.evaluate((button) => button.scrollIntoView({ block: "center" }))
+    await expectPressBox(help)
+    await help.tap()
+    await expect(page.getByRole("dialog", { name: "How failover works" })).toBeVisible()
   })
 })
 

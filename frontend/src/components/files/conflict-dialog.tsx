@@ -4,6 +4,7 @@ import { useState } from "react"
 import { plural, truncateMiddle } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Modal } from "@/components/modal"
+import { joinPath } from "@/components/files/media"
 
 export type ConflictPolicy = "replace" | "keep" | "skip"
 
@@ -39,6 +40,7 @@ export function useConflicts() {
     setRequest(null)
   }
 
+  const restoring = request?.verb === "restored"
   const dialog = request ? (
     <Modal
       open
@@ -87,8 +89,8 @@ export function useConflicts() {
         )}
         <ul className="max-h-40 space-y-0.5 overflow-auto font-mono text-xs">
           {request.names.slice(0, 12).map((name) => (
-            <li key={name} className="truncate" title={name}>
-              {truncateMiddle(name, 60)}
+            <li key={name} className={restoring ? "wrap-anywhere" : "truncate"} title={name}>
+              {restoring ? joinPath(request.dir, name) : truncateMiddle(name, 60)}
             </li>
           ))}
           {request.names.length > 12 && (
@@ -102,8 +104,10 @@ export function useConflicts() {
               ? "overwrites what is there."
               : "puts what is there in the Trash."}{" "}
             <b className="font-medium text-foreground">Keep both</b> gives the new one a numbered
-            name. <b className="font-medium text-foreground">Skip</b> leaves those out and{" "}
-            {request.verb === "uploaded" ? "uploads" : "handles"} the rest.
+            name. <b className="font-medium text-foreground">Skip</b>{" "}
+            {restoring
+              ? "leaves the item in the Trash."
+              : `leaves those out and ${request.verb === "uploaded" ? "uploads" : "handles"} the rest.`}
           </p>
         )}
       </div>

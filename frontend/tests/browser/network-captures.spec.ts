@@ -106,7 +106,18 @@ for (const width of [390, 1440]) {
     // The address that selected a capture beside the list lands on its page.
     await page.goto(`/network/captures?capture=${id}`)
     await expect(page).toHaveURL(new RegExp(`/network/captures/${id}$`))
-    await expect(detail(page)).toContainText(run.request.source!)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    const addresses = detail(page).getByLabel("Filter addresses")
+    for (const [name, value] of [
+      ["source", run.request.source!],
+      ["destination", run.request.destination!],
+    ]) {
+      const address = addresses.getByText(value, { exact: true })
+      await expect(address).toBeVisible()
+      expect(await address.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+      await addresses.getByRole("button", { name: `Copy ${name} address` }).click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value)
+    }
     await expect(detail(page)).toContainText("kernel drops unknown")
     // What connects the two is the related run's tip, not a footer under it.
     await detail(page).getByRole("button", { name: "What connects them" }).focus()
@@ -131,6 +142,10 @@ for (const width of [390, 1440]) {
     else await expect(page.getByRole("tablist")).toHaveAttribute("aria-orientation", "vertical")
     await choosePageView(page, "Facts", true)
     await expect(page).toHaveURL(/\?tab=facts$/)
+    await expect(detail(page).getByRole("button", { name: "Copy source address" })).toBeVisible()
+    await expect(
+      detail(page).getByRole("button", { name: "Copy destination address" }),
+    ).toBeVisible()
     await expect(detail(page)).toContainText("Unknown")
     await expect(detail(page)).toContainText("Omitted from the artifact")
     await expect(detail(page)).toContainText("a".repeat(64))
@@ -284,6 +299,26 @@ for (const width of [390, 1280]) {
     const rows = page.getByRole("list", { name: "Packet captures" }).getByRole("listitem")
     await expect(rows).toHaveCount(2)
     await risen(page)
+    const captures = page.getByRole("region", { name: "Captures", exact: true })
+    const title = await captures.getByRole("heading", { name: "Captures" }).boundingBox()
+    const count = captures.locator("[data-slot=panel-count]")
+    await expect(count).toHaveText("2")
+    const box = (await count.boundingBox())!
+    expect(Math.abs(box.y + box.height / 2 - title!.y - title!.height / 2)).toBeLessThan(2)
+    expect(box.x - title!.x - title!.width).toBeLessThan(20)
+    if (width === 390) {
+      const search = await captures
+        .getByRole("textbox", { name: "Search the captures" })
+        .boundingBox()
+      expect(search!.y).toBeGreaterThan(box.y + box.height)
+      const first = rows.first()
+      const port = first.getByText("UDP 8443", { exact: true })
+      await expect(port).toBeVisible()
+      const actions = first.getByRole("button", { name: `Actions for ${run.name}` })
+      const portBox = (await port.boundingBox())!
+      expect(portBox.x + portBox.width).toBeLessThan((await actions.boundingBox())!.x)
+      await expect(first).toContainText("Completed · UDP 8443")
+    }
     const [a, b] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()]
     expect(a!.height).toBe(b!.height)
     // No row of figures opens the page any more.
@@ -354,4 +389,24 @@ test("the capture keeps the full width and reads only its own facts", async ({ p
   await expect(page).toHaveURL(/\/network\/captures$/)
   await page.goto(`/network/captures/${second.id}?tab=facts`)
   await expect(detail(page)).toContainText("docker0")
+})
+
+test("an empty capture list keeps one New capture action in the empty state", async ({ page }) => {
+  await setup(page)
+  await page.route("**/api/v1/network/captures/", (route) =>
+    json(route, { ...collection(run), runs: [] }),
+  )
+  await page.goto("/network/captures")
+  const identity = page.getByRole("region", { name: "About packet captures" })
+  const empty = page.locator("[data-slot=empty-state]")
+  await expect(empty.getByText("No packet captures", { exact: true })).toBeVisible()
+  await expect(identity.getByRole("button", { name: "New capture", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "New capture", exact: true })).toHaveCount(1)
+  const create = empty.getByRole("button", { name: "New capture", exact: true })
+  await expect(create).toBeVisible()
+  await expect(
+    empty.getByRole("link", { name: "Quick packet summary", exact: true }),
+  ).toHaveAttribute("href", "/network/tools?tool=capture")
+  await create.click()
+  await expect(page.getByRole("dialog")).toContainText("Original packet bytes will be retained")
 })

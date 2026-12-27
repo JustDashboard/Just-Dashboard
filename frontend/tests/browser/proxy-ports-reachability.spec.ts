@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { json, mockProxy } from "./proxy-fixtures"
 
 /**
@@ -158,6 +159,28 @@ async function mockReachability(page: Page) {
   )
   return checks
 }
+
+test.describe("a published port on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 780 } })
+
+  test("the container, port menu and external check stay within reach at double text", async ({
+    page,
+  }) => {
+    await mockReachability(page)
+    await page.goto("/proxy/ports/tcp-5432")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const menu = page.getByRole("button", { name: "More actions for tcp 0.0.0.0:5432" })
+    await expectPressBox(page.getByRole("button", { name: "Open container" }))
+    await expectPressBox(menu)
+    await menu.tap()
+    await expect(page.getByRole("menuitem", { name: "Copy endpoint" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    const check = page.getByRole("button", { name: "Check from Probe A (IPv4)" })
+    await check.scrollIntoViewIfNeeded()
+    await expect(check).toBeInViewport({ ratio: 1 })
+    await expectPressBox(check)
+  })
+})
 
 test("a published port's page says provider policy is unseen, shows the external proof and checks again", async ({
   page,

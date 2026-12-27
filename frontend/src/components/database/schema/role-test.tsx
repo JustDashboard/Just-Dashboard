@@ -11,13 +11,7 @@ import { EmptyNote } from "@/components/state"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { ResultGrid } from "@/components/database/query/result-grid"
@@ -102,18 +96,19 @@ export function RoleTester({
       <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
         <Field label="Role" htmlFor={`${ids}-role`}>
           {roles.length > 0 ? (
-            <Select value={role} onValueChange={setRole}>
-              <SelectTrigger id={`${ids}-role`} className="h-8 font-mono text-xs">
-                <SelectValue placeholder="Choose a role" />
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
-                    {name}
-                    {security.exempt.includes(name) ? " · not filtered" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={role}
+              onValueChange={setRole}
+              id={`${ids}-role`}
+              className="h-8 font-mono text-xs"
+              placeholder="Choose a role"
+            >
+              {roles.map((name) => (
+                <SelectItem key={name} value={name} className="font-mono text-xs">
+                  {name}
+                  {security.exempt.includes(name) ? " · not filtered" : ""}
+                </SelectItem>
+              ))}
             </Select>
           ) : (
             <Input

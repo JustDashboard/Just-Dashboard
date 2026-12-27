@@ -9,15 +9,7 @@ import { IconAction } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { previewPipeline, type MongoTarget } from "@/components/database/mongo/api"
 import {
@@ -196,46 +188,44 @@ export function StageCard({
         <span className="numeric w-5 shrink-0 text-center text-hint text-muted-foreground">
           {number}
         </span>
-        <Select value={stage.op} onValueChange={(op) => onChange(withOperator(stage, op))}>
-          <SelectTrigger
-            size="sm"
-            aria-label={`Operator of stage ${number}`}
-            className={cn(
-              "h-7 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7",
-              !stage.enabled && "opacity-60",
-            )}
-            style={{ color: stageColor(spec?.kind) }}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" align="start" className="max-h-80">
-            {foreign.length > 0 && (
-              <SelectGroup>
-                <SelectLabel>In this pipeline</SelectLabel>
-                {foreign.map((op) => (
-                  <SelectItem key={op} value={op} className="font-mono text-xs">
-                    {op}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            )}
-            {STAGE_KINDS.map(({ kind, label: word }) => (
-              <SelectGroup key={kind}>
-                <SelectLabel>{word}</SelectLabel>
-                {STAGES.filter((entry) => entry.kind === kind).map((entry) => (
-                  <SelectItem
-                    key={entry.op}
-                    value={entry.op}
-                    className="font-mono text-xs"
-                    style={{ color: stageColor(kind) }}
-                    hint={<span className="font-sans">{entry.hint}</span>}
-                  >
-                    {entry.op}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            ))}
-          </SelectContent>
+        <Select
+          value={stage.op}
+          onValueChange={(op) => onChange(withOperator(stage, op))}
+          size="sm"
+          aria-label={`Operator of stage ${number}`}
+          className={cn(
+            "h-7 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7",
+            !stage.enabled && "opacity-60",
+          )}
+          style={{ color: stageColor(spec?.kind) }}
+          contentClassName="[--menu-limit:--spacing(80)]"
+        >
+          {foreign.length > 0 && (
+            <SelectGroup>
+              <SelectLabel>In this pipeline</SelectLabel>
+              {foreign.map((op) => (
+                <SelectItem key={op} value={op} className="font-mono text-xs">
+                  {op}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          )}
+          {STAGE_KINDS.map(({ kind, label: word }) => (
+            <SelectGroup key={kind}>
+              <SelectLabel>{word}</SelectLabel>
+              {STAGES.filter((entry) => entry.kind === kind).map((entry) => (
+                <SelectItem
+                  key={entry.op}
+                  value={entry.op}
+                  className="font-mono text-xs"
+                  style={{ color: stageColor(kind) }}
+                  hint={<span className="font-sans">{entry.hint}</span>}
+                >
+                  {entry.op}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          ))}
         </Select>
         <span
           className={cn(

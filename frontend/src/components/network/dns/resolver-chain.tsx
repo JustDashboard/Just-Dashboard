@@ -9,9 +9,9 @@ import { WireHost, WireMark, WireNode } from "@/components/wire/wire"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import {
   MOST_UPSTREAMS,
+  groupUpstreams,
   identify,
   port53Of,
-  upstreamsOf,
   type DNSShape,
   type Upstream,
 } from "@/components/network/dns/reading"
@@ -57,14 +57,7 @@ export function EncryptionNote({
  * baseline and made that line two pixels taller than its neighbours, so no
  * two nodes were one height.
  */
-const LINE = "block truncate [&>*]:align-top"
-
-/** Where an upstream with no provider's name comes from, in place of repeating its address. */
-function origin(up: Upstream) {
-  if (up.scope === "resolv.conf") return "listed in resolv.conf"
-  if (up.scope === "global") return up.fallback ? "fallback server" : "global server"
-  return `handed out on ${up.scope}`
-}
+const LINE = "block truncate @max-3xs/readings:whitespace-normal [&>*]:align-top"
 
 /**
  * How a name gets resolved on this server, said as lines (#721; a wiring
@@ -89,15 +82,17 @@ export function ResolverChain({
   asking: boolean
   shape: DNSShape
 }) {
-  const upstreams = useMemo(() => (view ? upstreamsOf(view) : []), [view])
-  const shown = upstreams.slice(0, MOST_UPSTREAMS)
-  const hidden = upstreams.length - shown.length
+  const upstreams = useMemo(() => view && groupUpstreams(view), [view])
+  const global = upstreams?.global.map((group) => group.length) ?? shape.globalGroups ?? []
+  const total = upstreams?.total ?? shape.upstreams
+  const hidden = Math.max(0, total - MOST_UPSTREAMS)
+  const other = Math.min(total, MOST_UPSTREAMS) - global.reduce((sum, n) => sum + n, 0)
   const resolvConf = view?.resolvConf
   return (
     <div data-slot="dns-chain" data-loading={view ? undefined : ""} aria-busy={!view || undefined}>
-      <ReadingLines>
+      <ReadingLines reflow className="xl:grid-cols-1">
         <ReadingLine
-          mark={<WireHost size="sm" />}
+          mark={<WireHost size="md" />}
           name={
             <>
               Programs on this server
@@ -129,39 +124,77 @@ export function ResolverChain({
         </ReadingLine>
       </ReadingLines>
       <section aria-label="Upstream servers" className="mt-2 min-w-0">
-        {view && upstreams.length === 0 ? (
+        {view && total === 0 ? (
           <p className="px-0 py-3 text-body text-muted-foreground">
             No upstream is configured, so nothing here can answer a lookup.
           </p>
         ) : (
-          <ReadingLines role="list" className="grid-cols-1">
-            {!view
-              ? Array.from({ length: shape.upstreams }, (_, i) => (
-                  <div role="listitem" className="min-w-0" key={i}>
-                    <WaitingUpstream />
+          <>
+            {global.map((count, index) => {
+              const group = upstreams?.global[index]
+              const mode = group?.[0].encryption
+              return (
+                <div key={mode ?? index} role="group" aria-label="Global DNS servers">
+                  <div className="flex h-7 items-center gap-3 text-hint text-muted-foreground">
+                    <span className="font-medium text-foreground">Global</span>
+                    {mode ? <EncryptionNote encryption={mode} /> : <Bar className="w-32" />}
                   </div>
-                ))
-              : shown.map((up) => (
-                  <div role="listitem" className="min-w-0" key={up.id}>
-                    <UpstreamLine up={up} view={view} />
-                  </div>
-                ))}
+                  <UpstreamList view={view} servers={group} count={count} grouped />
+                </div>
+              )
+            })}
+            {other > 0 && <UpstreamList view={view} servers={upstreams?.other} count={other} />}
             {hidden > 0 && (
-              <p className="px-2 py-3 text-hint text-muted-foreground">
-                and {hidden} more upstreams
+              <p className="py-3 text-hint text-muted-foreground">
+                {view ? `and ${hidden} more upstreams` : <Bar className="w-32" />}
               </p>
             )}
-          </ReadingLines>
+          </>
         )}
       </section>
     </div>
   )
 }
 
-function UpstreamLine({ up, view }: { up: Upstream; view: DNSView }) {
+function UpstreamList({
+  view,
+  servers,
+  count,
+  grouped,
+}: {
+  view?: DNSView
+  servers?: Upstream[]
+  count: number
+  grouped?: boolean
+}) {
+  return (
+    <ReadingLines reflow role="list" className="grid-cols-1">
+      {Array.from({ length: count }, (_, i) => {
+        const up = servers?.[i]
+        return (
+          <div role="listitem" className="min-w-0" key={up?.id ?? i}>
+            {up && view ? (
+              <UpstreamLine up={up} view={view} grouped={grouped} />
+            ) : (
+              <WaitingUpstream />
+            )}
+          </div>
+        )
+      })}
+    </ReadingLines>
+  )
+}
+
+function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grouped?: boolean }) {
   const identity = identify(up, view)
   const { address, tlsName } = splitServer(up.server)
-  const scope = up.fallback ? "fallback" : up.scope
+  const scope = grouped
+    ? identity.bare
+      ? "Server"
+      : identity.name
+    : up.fallback
+      ? "fallback"
+      : up.scope
   const domains = up.domains.length > 0 ? ` · ${up.domains.slice(0, 2).join(" ")}` : ""
   const detail = identity.detail ? ` · ${identity.detail}` : ""
   return (
@@ -172,8 +205,8 @@ function UpstreamLine({ up, view }: { up: Upstream; view: DNSView }) {
         </WireMark>
       }
       name={
-        <span className={cn("flex min-w-0", up.current && "text-brand")}>
-          <span className="truncate">
+        <span className={cn("flex min-w-0 @max-3xs/readings:inline", up.current && "text-brand")}>
+          <span className="truncate @max-3xs/readings:whitespace-normal">
             {scope}
             {domains}
           </span>
@@ -181,22 +214,24 @@ function UpstreamLine({ up, view }: { up: Upstream; view: DNSView }) {
         </span>
       }
       hint={
-        <span className={LINE}>
-          {!identity.bare || tlsName ? (
-            <span className="font-mono">
-              {address}
-              {tlsName && <span className="text-faint">#{tlsName}</span>}
-            </span>
-          ) : (
-            origin(up)
-          )}
-          {" · "}
-          {identity.tunnel ? "inside the tailnet" : <EncryptionNote encryption={up.encryption} />}
-          {detail}
-        </span>
+        grouped ? (
+          <span className={LINE}>
+            {tlsName && <span className="font-mono">#{tlsName}</span>}
+            {tlsName && identity.detail && " · "}
+            {identity.detail}
+          </span>
+        ) : (
+          <span className={LINE}>
+            {!identity.bare && <span className="font-mono">{address}</span>}
+            {tlsName && <span className="font-mono text-faint">#{tlsName}</span>}
+            {(!identity.bare || tlsName) && " · "}
+            {identity.tunnel ? "inside the tailnet" : <EncryptionNote encryption={up.encryption} />}
+            {detail}
+          </span>
+        )
       }
     >
-      {identity.bare ? <span className="font-mono">{identity.name}</span> : identity.name}
+      {grouped || identity.bare ? <span className="font-mono">{address}</span> : identity.name}
     </ReadingLine>
   )
 }
@@ -270,7 +305,7 @@ export function Port53({ view, shape }: { view?: DNSView; shape: DNSShape }) {
               </WireMark>
             }
             eyebrow={
-              <span className="align-top font-mono normal-case">
+              <span className="align-top font-mono wrap-anywhere normal-case">
                 {node.address
                   ? `${node.address}:53 · ${node.protocols.join(" ")}`
                   : "not on port 53"}

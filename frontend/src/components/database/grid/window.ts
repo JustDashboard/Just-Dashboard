@@ -58,6 +58,13 @@ function indexAt(offsets: readonly number[], x: number): number {
   return Math.max(low, 0)
 }
 
+/** The nearest column edge, using the same widths as the visible grid, including the last edge. */
+export function dropIndex(offsets: readonly number[], x: number): number {
+  if (offsets.length < 2) return 0
+  const index = indexAt(offsets, x)
+  return x < (offsets[index] + offsets[index + 1]) / 2 ? index : index + 1
+}
+
 /**
  * The scrolling columns a viewport shows.
  *

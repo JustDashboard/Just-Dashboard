@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type WebSocketRoute } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
 import { PG, mockLensLogs, type LensMocks } from "./logs-lens-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -17,6 +18,335 @@ const pgLog = `/logs?source=${encodeURIComponent(PG)}`
 
 /** The questions about lines: the lens's readings ask for counts (`limit=1`) each minute. */
 const lineSearches = (mocks: LensMocks) => mocks.searches.filter((s) => s.get("limit") !== "1")
+
+test("EOF releases the held batch, retires Pause and reconnects only when asked", async ({
+  page,
+}) => {
+  const connections: WebSocketRoute[] = []
+  await mockLensLogs(page, (socket) => {
+    connections.push(socket)
+  })
+  await page.goto(pgLog)
+  const state = page.locator("[data-slot=status]").filter({ hasText: "Log stream:" })
+  const pulse = state.locator(".animate-breathe")
+  const lines = page.getByLabel("Log lines")
+  const pause = page.getByRole("button", { name: "Pause", exact: true })
+  const reconnect = page.getByRole("button", { name: "Reconnect", exact: true })
+  const send = (type: string, data?: unknown) =>
+    connections.at(-1)!.send(JSON.stringify({ type, data, ts: Date.now() }))
+  const first = { text: "first batch" }
+  const last = { text: "last batch" }
+
+  // A transport can be open before the source accepts the request.
+  await expect.poll(() => connections.length).toBe(1)
+  await expect(state).toContainText("Connecting")
+  await expect(pause).toHaveCount(0)
+  send("meta", { lens: "postgres" })
+  send("logs", [first])
+  await expect(lines).toContainText(first.text)
+  await expect(state).toContainText("Live")
+  await expect(pulse).toHaveCount(1)
+  await pause.click()
+  await expect(state).toContainText("Paused")
+  await expect(pulse).toHaveCount(0)
+  send("logs", [last])
+  send("eof")
+  await expect(state).toContainText("Stopped")
+  await expect(lines).toContainText(last.text)
+  await expect(pulse).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Pause|Resume|Live)$/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Time window:/ })).toHaveText("Latest lines")
+  await expect(reconnect).toBeInViewport()
+  expect(connections).toHaveLength(1)
+
+  await reconnect.click()
+  await expect.poll(() => connections.length).toBe(2)
+  await expect(state).toContainText("Connecting")
+  await expect(pause).toHaveCount(0)
+  send("meta", { lens: "postgres" })
+  send("logs", [first, last, { text: "new batch" }])
+  await expect(lines).toContainText("new batch")
+  await expect(lines.locator("[data-row-key]")).toHaveCount(3)
+  await expect(state).toContainText("Live")
+  await expect(pause).toBeVisible()
+  await expect(reconnect).toHaveCount(0)
+
+  // A transport drop, unlike EOF, is retried automatically.
+  await connections[1].close()
+  await expect.poll(() => connections.length).toBe(3)
+  await expect(state).toContainText("Connecting")
+  await expect(pause).toHaveCount(0)
+  send("meta", { lens: "postgres" })
+  await expect(state).toContainText("Live")
+})
+
+test.describe("the touch log workbench", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true })
+
+  test("tapping the left edge of Stream keeps the sources open", async ({ page }) => {
+    await mockLensLogs(page)
+    await page.goto(`${pgLog}&mode=search`)
+    const toggle = page.getByRole("button", { name: "Hide the sources" })
+    const stream = page.getByRole("button", { name: "Stream", exact: true })
+    await expect(stream).toHaveAttribute("aria-pressed", "false")
+    await expectPressBox(toggle)
+
+    // The toggle's press area used to cover the first four pixels of Stream.
+    const box = (await stream.boundingBox())!
+    await page.touchscreen.tap(Math.floor(box.x) + 2, Math.floor(box.y + box.height / 2))
+    await expect(stream).toHaveAttribute("aria-pressed", "true")
+    await expect(toggle).toBeVisible()
+  })
+
+  test("touch targets keep neighboring event filters separate in Logs Insights", async ({
+    page,
+  }) => {
+    const mocks = await mockLensLogs(page)
+    await page.goto(`${pgLog}&mode=insights`)
+    const events = page.getByRole("button", { name: /^Only lines where event is / })
+    await expect(events).toHaveCount(5)
+    await events
+      .nth(2)
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBoxes(events)
+
+    // A tap near the bottom of checkpoint used to pick the following event,
+    // authorized. Use a whole pixel so Chromium cannot round into the next row.
+    const checkpoint = page.getByRole("button", { name: "Only lines where event is checkpoint" })
+    const box = (await checkpoint.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, Math.floor(box.y + box.height / 2 + 21))
+    await expect
+      .poll(() => mocks.searches.find((s) => s.getAll("f").includes("event:checkpoint")))
+      .toBeTruthy()
+  })
+
+  test("touch targets keep the log match controls separate from clear and search", async ({
+    page,
+  }) => {
+    await mockLensLogs(page)
+    await page.goto(pgLog)
+    const regex = page.getByRole("button", { name: "Regular expression", exact: true })
+    const matchCase = page.getByRole("button", { name: "Match case", exact: true })
+    const group = page.locator("[data-slot=input-group]", { has: regex })
+    await expectPressBoxes(group.getByRole("button"))
+    await page.getByRole("textbox", { name: "Filter the stream" }).fill("checkpoint")
+    await regex.tap()
+    await expect(regex).toHaveAttribute("aria-pressed", "true")
+    await expect(matchCase).toHaveAttribute("aria-pressed", "false")
+    await matchCase.tap()
+    await expect(matchCase).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: "History", exact: true }).tap()
+    await expect(group.getByRole("button", { name: "Search", exact: true })).toBeEnabled()
+    await expect(group.getByRole("button", { name: "Clear the search" })).toBeVisible()
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 1366, height: 1024 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBoxes(group.getByRole("button"))
+    }
+  })
+
+  test("short touch Logs keeps the latest lines and the controls in reach", async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 })
+    await mockLensLogs(page, (socket) => {
+      socket.send(
+        JSON.stringify({
+          type: "logs",
+          data: Array.from({ length: 12 }, (_, i) => ({ text: `checkpoint ${i}`, level: "info" })),
+          ts: Date.now(),
+        }),
+      )
+    })
+    await page.goto(pgLog)
+    const lines = page.getByLabel("Log lines")
+    const latest = lines.locator("[data-row-key]").last()
+    const pane = page.getByRole("navigation", { name: "Logs", exact: true })
+    const controls = page.getByRole("button", {
+      name: /^(Source details for postgresql.*|Export|Time window: Latest lines|Filters|Pause|View)$/,
+    })
+    const mode = page.getByRole("combobox", { name: "Log mode" })
+    const search = page.getByRole("textbox", { name: "Filter the stream" })
+    await expect(latest).toContainText("checkpoint 11")
+    for (const viewport of [
+      { width: 568, height: 320 },
+      { width: 667, height: 375 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(() => lines.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(88)
+      await expectPressBox(latest)
+      await expect(controls).toHaveCount(6)
+      await expectPressBoxes(controls.or(mode).or(search))
+      await expectPressBoxes(pane.getByRole("button"))
+      expect(await lines.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+
+    await lines.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    const jump = page.getByRole("button", { name: "Jump to the end" })
+    await expectPressBox(jump)
+    // The tail follows a resize only if the reader was already following.
+    await page.setViewportSize({ width: 667, height: 375 })
+    await expectPressBox(jump)
+    await expect(lines.getByText("checkpoint 0", { exact: true })).toBeInViewport()
+    await jump.tap()
+    await expectPressBox(latest)
+
+    // The chart can be taller than the remaining pane, so it opens over the lines.
+    await page.setViewportSize({ width: 568, height: 320 })
+    const window = page.getByRole("button", { name: /^Time window:/ })
+    await window.tap()
+    await page.getByRole("button", { name: "6 hours", exact: true }).tap()
+    await expect(mode).toHaveText("History")
+    const timeline = page.getByRole("button", { name: "Timeline", exact: true })
+    await expectPressBox(timeline)
+    await timeline.tap()
+    await expect(page.getByRole("dialog", { name: "Timeline" })).toBeInViewport()
+    await page.keyboard.press("Escape")
+    await window.tap()
+    await page.getByRole("button", { name: "Latest lines", exact: true }).tap()
+    await expect(mode).toHaveText("Stream")
+    await expectPressBox(latest)
+    await latest.tap()
+    await expect(latest).toHaveAttribute("aria-current", "true")
+  })
+
+  test("short touch Logs keeps the source, filter and paused stream through pane changes", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    const mocks = await mockLensLogs(page)
+    await page.goto(pgLog)
+    const pause = page.getByRole("button", { name: "Pause", exact: true })
+    await expect(pause).toBeVisible()
+    const search = page.getByRole("textbox", { name: "Filter the stream" })
+    await search.fill("checkpoint")
+    await expect.poll(() => mocks.sockets.at(-1)?.get("q")).toBe("checkpoint")
+    await pause.tap()
+    const before = mocks.sockets.length
+    const pane = page.getByRole("navigation", { name: "Logs", exact: true })
+    await pane.getByRole("button", { name: "Sources" }).tap()
+    await expect(page.getByLabel("Log lines")).toBeHidden()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByLabel("Log sources")).toBeVisible()
+    await pane.getByRole("button", { name: "Log", exact: true }).tap()
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expect(search).toHaveValue("checkpoint")
+    await expectPressBox(page.getByRole("button", { name: "Resume", exact: true }))
+    expect(mocks.sockets).toHaveLength(before)
+    await page.getByRole("button", { name: /^Source details for postgresql/ }).tap()
+    await expect(page.getByRole("dialog", { name: "Source details" })).toContainText(PG.slice(5))
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Export", exact: true }).tap()
+    const download = page.getByRole("link", { name: "Download" })
+    await expect(download).toHaveAttribute("href", /\/logs\/download/)
+    const params = new URL((await download.getAttribute("href"))!, page.url()).searchParams
+    expect(params.get("source")).toBe(PG)
+    expect(params.get("q")).toBe("checkpoint")
+    await page.keyboard.press("Escape")
+    await pane.getByRole("button", { name: "Sources" }).tap()
+    await page.getByLabel("Log sources").getByRole("button").filter({ hasText: "syslog" }).tap()
+    await expect(page.getByRole("button", { name: "Source details for syslog" })).toBeInViewport()
+    await expect.poll(() => mocks.sockets.at(-1)?.get("source")).toBe("file:/var/log/syslog")
+  })
+})
+
+test.describe("the phone log workbench", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("at 200% text the filter, pane controls and stream remain usable", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockLensLogs(page)
+    await page.goto(pgLog)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const lines = page.getByLabel("Log lines")
+    const filter = page.getByLabel("Filter the stream")
+    await expect(lines).toBeVisible()
+    await risen(page)
+    expect((await lines.boundingBox())!.height).toBeGreaterThan(150)
+    await filter.fill("postgres")
+    const clear = page.getByRole("button", { name: "Clear the search" })
+    await expect(clear).toBeVisible()
+    expect((await filter.boundingBox())!.width).toBeGreaterThan(80)
+    await clear.tap()
+    await expect(filter).toHaveValue("")
+    await page.getByRole("button", { name: "View", exact: true }).tap()
+    await expect(page.getByRole("menuitem", { name: "Copy all lines" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(lines).toBeInViewport()
+  })
+
+  test("the log has first claim on the screen and every control is still reachable", async ({
+    page,
+  }) => {
+    const streams: WebSocketRoute[] = []
+    await mockLensLogs(page, (socket) => {
+      streams.push(socket)
+      socket.send(
+        JSON.stringify({
+          type: "logs",
+          data: [
+            { text: "first message", timestamp: "2026-09-27T10:00:00Z", level: "info" },
+            { text: "a".repeat(160), timestamp: "2026-09-27T10:00:01Z", level: "error" },
+          ],
+          ts: Date.now(),
+        }),
+      )
+    })
+    await page.goto(pgLog)
+    const lines = page.getByLabel("Log lines")
+    const message = lines.getByText("first message", { exact: true })
+    await expect(message).toBeInViewport()
+    await risen(page)
+    expect((await message.boundingBox())!.y).toBeLessThan(300)
+    expect((await lines.boundingBox())!.height).toBeGreaterThan(400)
+    expect(await lines.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    await expect(page.getByRole("button", { name: "Export", exact: true })).toBeInViewport()
+    const details = page.getByRole("button", { name: /^Source details for postgresql/ })
+    await details.tap()
+    const source = page.getByRole("dialog", { name: "Source details" })
+    await expect(source).toContainText("/var/log/postgresql/postgresql-16-main.log")
+    await expect(source).toContainText("3 rotated")
+    await page.keyboard.press("Escape")
+
+    const filters = page.getByRole("button", { name: /^Filters\b/ })
+    await filters.tap()
+    const sheet = page.getByRole("dialog", { name: "Filters" })
+    await expect(sheet.getByRole("group", { name: "Levels" })).toBeVisible()
+    await expect(sheet.getByRole("button", { name: /^Fields/ })).toBeVisible()
+    await sheet.getByRole("button", { name: /^Slow\b/ }).tap()
+    await sheet.getByRole("switch", { name: "Match case" }).tap()
+    await sheet.getByRole("button", { name: "Done" }).tap()
+    await expect(filters).toContainText("2")
+    await expect.poll(() => new URL(streams.at(-1)!.url()).searchParams.get("f")).toBe("event:slow")
+    await expect
+      .poll(() => new URL(streams.at(-1)!.url()).searchParams.get("ignoreCase"))
+      .toBe("false")
+
+    await page.getByRole("button", { name: "View", exact: true }).tap()
+    await expect(page.getByRole("menuitemcheckbox", { name: "Wrap" })).toBeChecked()
+    await expect(page.getByRole("menuitem", { name: "Copy all lines" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Clear lines" })).toBeVisible()
+    await expect(page.getByRole("menuitemradio", { name: "Local time" })).toBeChecked()
+    await page.keyboard.press("Escape")
+
+    const mode = page.getByRole("combobox", { name: "Log mode" })
+    await expect(mode).toHaveText("Stream")
+    await page.getByRole("button", { name: "Time window: Latest lines" }).tap()
+    await page.getByRole("button", { name: "6 hours", exact: true }).tap()
+    await expect(mode).toHaveText("History")
+    await expect(page.getByRole("button", { name: "Timeline" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    )
+    await mode.tap()
+    await page.getByRole("option", { name: "Stream", exact: true }).tap()
+    await expect(message).toBeInViewport()
+  })
+})
 
 test("native log export discloses its cap, scan limit and implicit journal window", async ({
   page,
@@ -211,7 +541,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
     .evaluateAll((tables) => tables.map((table) => table.querySelectorAll("tbody tr").length)))
     expect(rows).toBeGreaterThanOrEqual(3)
   await expect(page.locator("[data-slot=bar-list]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=split-bar]")).toHaveCount(3)
+  await expect(page.locator("[data-slot=split-bar]")).toHaveCount(2)
   await expect(page.getByRole("heading", { name: "Query shape" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Statement time" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Slow statements" })).toBeVisible()
@@ -224,6 +554,7 @@ test("Insights ranks the window's values and a press narrows it in place", async
   const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await expect(page.getByTestId("insights-readings").getByRole("img")).toHaveCount(0)
   await expect(tiles.filter({ hasText: "Errors" })).toContainText("2")
   await expect(tiles.filter({ hasText: "Warnings" })).toContainText("Nothing to look at")
   await expect(tiles.filter({ hasText: "Client" })).toContainText("busiest 172.18.0.5")
@@ -253,6 +584,45 @@ test("Insights ranks the window's values and a press narrows it in place", async
   await expect(page.getByRole("button", { name: "Clear the user filter" })).toBeVisible()
 })
 
+test("an Insights filter keeps its selection under the pointer and clears on Space", async ({
+  page,
+}) => {
+  const mocks = await mockLensLogs(page)
+  await page.goto(`${pgLog}&mode=insights`)
+  const readings = page.getByTestId("insights-readings")
+  const row = readings.locator("[data-slot=reading-line]", { hasText: "Errors" })
+  const errors = readings.getByRole("button", { name: "Show only the errors", exact: true })
+  const fill = () =>
+    row.evaluate(async (node) => {
+      await Promise.allSettled(node.getAnimations().map((animation) => animation.finished))
+      return getComputedStyle(node).backgroundColor
+    })
+  const levels = () =>
+    mocks.searches.findLast((params) => params.get("facets")?.includes("pattern"))?.get("levels")
+
+  await expect(errors).toHaveAttribute("aria-pressed", "false")
+  await expect(readings.getByRole("button")).toHaveCount(2)
+  await page.mouse.move(0, 0)
+  const idle = await fill()
+  await errors.hover()
+  const hover = await fill()
+  expect(hover).not.toBe(idle)
+  await errors.click()
+  await expect(errors).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(levels).toBe("critical,error")
+  await page.mouse.move(0, 0)
+  const selected = await fill()
+  expect(selected).not.toBe(idle)
+  expect(selected).not.toBe(hover)
+  await errors.hover()
+  expect(await fill()).toBe(selected)
+
+  await errors.press("Space")
+  await expect(errors).toHaveAttribute("aria-pressed", "false")
+  await expect.poll(levels).toBeNull()
+  expect(await fill()).toBe(hover)
+})
+
 test("a filter changes Insights' figures in place, and its readings are one height", async ({
   page,
 }) => {
@@ -271,8 +641,7 @@ test("a filter changes Insights' figures in place, and its readings are one heig
   const tiles = page.getByTestId("insights-readings").locator("[data-slot=reading-line]")
   await expect(tiles).toHaveCount(5)
   await risen(page)
-  // Every reading is one line's height, with its picture or without one, so
-  // a figure landing moves nothing under it.
+  // Every reading is one line's height, so a figure landing moves nothing under it.
   const heights = await tiles.evaluateAll((all) =>
     all.map((line) => line.getBoundingClientRect().height),
   )
@@ -412,8 +781,8 @@ test("the source is named over the workbench, and the strip is its views", async
   // The strip is the views alone, from its leading edge, as a deployment's is.
   const strip = page.getByRole("navigation", { name: "Log mode" })
   const toggle = await page.getByRole("button", { name: "Hide the sources" }).boundingBox()
-  const live = await strip.getByRole("button", { name: "Live", exact: true }).boundingBox()
-  expect(live!.x - (toggle!.x + toggle!.width)).toBeLessThan(16)
+  const stream = await strip.getByRole("button", { name: "Stream", exact: true }).boundingBox()
+  expect(stream!.x - (toggle!.x + toggle!.width)).toBeLessThan(16)
 
   // No tiles over the frame: the lens's readings are the counts on its row's
   // chips, at every width, and the lines keep the height.
@@ -520,11 +889,12 @@ test("the window is one control, and a preset picked on the stream opens History
   await page.goto(pgLog)
   await expect(page.getByLabel("Log lines").getByText("slow", { exact: true })).toBeVisible()
 
-  // On the stream the window says it is following, not a range it is not reading.
+  // The window names the selected range. Only the connection can say Live.
   const window = page.getByRole("button", { name: /^Time window: / })
-  await expect(window).toHaveText(/Live/)
+  await expect(window).toHaveText("Latest lines")
+  await expect(window.locator("[data-slot=status-dot]")).toHaveCount(0)
   await window.click()
-  await expect(page.getByRole("button", { name: /^Live tail/ })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Latest lines", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
@@ -552,8 +922,8 @@ test("the window is one control, and a preset picked on the stream opens History
 
   // And back to the stream from the same place.
   await window.click()
-  await page.getByRole("button", { name: /^Live tail/ }).click()
-  await expect(page.getByRole("button", { name: "Live", exact: true })).toHaveAttribute(
+  await page.getByRole("button", { name: "Latest lines", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Stream", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )

@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { Fragment, useCallback, useMemo, useState } from "react"
+import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
@@ -300,9 +300,7 @@ function DeploymentsNote({ rows, of }: { rows: StackRow[]; of: number }) {
         <Fragment key={row.line.stack.name}>
           {index > 0 && (index === rows.length - 1 ? " and " : ", ")}
           {row.owner.project ? (
-            <Link href={`/deploy/${row.owner.project.id}`} className="underline">
-              {row.name}
-            </Link>
+            <TextLink href={`/deploy/${row.owner.project.id}`}>{row.name}</TextLink>
           ) : (
             row.name
           )}

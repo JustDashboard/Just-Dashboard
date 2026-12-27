@@ -10,6 +10,10 @@ test("a daemon's account is the product that runs under it", () => {
   expect(accountProduct({ username: "postgres", system: true })).toBe("postgresql")
   expect(accountProduct({ username: "gitlab-runner", system: true })).toBe("gitlab")
   expect(accountProduct({ username: "_apt", system: true })).toBe("debian")
+  for (const username of ["unbound", "pihole", "crowdsec"]) {
+    expect(accountProduct({ username, system: true })).toBe(username)
+    expect(accountProduct({ username, system: false })).toBeUndefined()
+  }
   expect(accountProduct({ username: "dockremap", system: true })).toBe("docker")
 })
 

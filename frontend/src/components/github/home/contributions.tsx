@@ -41,9 +41,8 @@ const HEIGHT = MONTH_ROW + 7 * CELL + 6 * CELL_GAP
 
 /**
  * The account's year as GitHub's profile draws it: a week to a column,
- * Sunday at the top, each day a cell in one of five greens. It is the page's
- * picture (D2) — the one thing on it that says at a glance whether this
- * account is alive — so it heads the Overview, over the repositories.
+ * Sunday at the top, each day a cell in one of five greens. It follows the
+ * recent repositories so a phone opens within reach of the code.
  *
  * Above it, the year in words: how many contributions, and the streaks. Under
  * it, the day under the pointer (or the busiest day when nothing is), and the
@@ -93,19 +92,16 @@ export function ContributionCalendar({
           drawn, unseen, before there are any, and take a line of their own
           on a phone, so nothing under them moves when the year lands (§11). */}
       <div className="flex min-w-0 flex-col gap-1 sm:h-6 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-        <h2 className="flex h-6 min-w-0 items-baseline gap-1.5 text-body text-muted-foreground">
+        <h2 className="flex h-6 min-w-0 items-baseline gap-1.5 text-title leading-tight font-semibold tracking-tight">
           {contributions ? (
             <>
-              <NumberTicker
-                value={contributions.total}
-                className="text-lg leading-6 font-semibold tracking-tight text-foreground"
-              />
+              <NumberTicker value={contributions.total} />
               <span>{contributions.total === 1 ? "contribution" : "contributions"} this year</span>
             </>
           ) : loading ? (
             <Skeleton className="h-6 w-56" />
           ) : (
-            <span className="text-foreground">Contributions</span>
+            "Contributions"
           )}
         </h2>
         <p

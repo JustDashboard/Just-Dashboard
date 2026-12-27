@@ -6,14 +6,8 @@ import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockContainerExec } from "./container-shell-fixture"
 import { DATABASE_SURFACES, mockDatabases } from "./database-fixture"
 import { mockFleet } from "./database-fleet-fixture"
-import {
-  deployment,
-  json as deployJson,
-  mockNewProject,
-  mockProject,
-  now as deployNow,
-  project,
-} from "./deploy-fixture"
+import { mockNewProject, mockProject } from "./deploy-fixture"
+import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
 import { mockNewStack, mockStackProject, mockStackSources } from "./deploy-stack-fixture"
 import { mockEvents } from "./docker-events-fixture"
@@ -131,69 +125,6 @@ async function mockSignedOut(page: Page) {
   await page.route("**/api/v1/**", (route) =>
     json(route, { authenticated: false, needsTotp: false, needsEnrollment: false }),
   )
-}
-
-/** A game project: the project answers as a Minecraft server, three players on it. */
-async function mockGame(page: Page) {
-  await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
-    deployJson(route, {
-      project,
-      running: false,
-      deployment: { ...deployment, profile: "game", buildMethod: "image", activeRun: undefined },
-    }),
-  )
-  await page.route("**/api/v1/deploy/7/game**", (route) => {
-    const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, "")
-    const players = {
-      supported: true,
-      status: "available",
-      online: 3,
-      maximum: 20,
-      names: ["Notch", "Alex", "Steve"],
-      observedAt: deployNow,
-    }
-    if (path === "/deploy/7/game")
-      return deployJson(route, {
-        status: "available",
-        blueprintId: "minecraft-java",
-        edition: "java",
-        containerId: "mc123",
-        address: "play.example.test:25565",
-        console: true,
-        players,
-        files: [],
-      })
-    if (path === "/deploy/7/game/players") return deployJson(route, players)
-    if (path === "/deploy/7/game/properties")
-      return deployJson(route, {
-        status: "available",
-        path: "/data/server.properties",
-        values: { motd: "Old name", "max-players": "20", pvp: "true", difficulty: "normal" },
-        restartRequired: true,
-        known: [
-          { key: "motd", kind: "text", label: "Server list description" },
-          {
-            key: "max-players",
-            kind: "number",
-            label: "Maximum players",
-            minimum: 1,
-            maximum: 1000,
-          },
-          { key: "pvp", kind: "boolean", label: "Player versus player" },
-          {
-            key: "difficulty",
-            kind: "choice",
-            label: "Difficulty",
-            choices: [
-              { value: "easy", label: "Easy" },
-              { value: "normal", label: "Normal" },
-            ],
-          },
-        ],
-      })
-    return route.fulfill({ status: 503, contentType: "application/json", body: "{}" })
-  })
 }
 
 const SHOWCASE: Mock = (page) => mockProject(page, { showcase: true })

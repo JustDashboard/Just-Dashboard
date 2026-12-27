@@ -127,23 +127,41 @@ for (const width of [1440, 1280, 390]) {
     const modes = page.getByRole("group", { name: "Default mode" })
     await expect(modes.locator("[data-slot=choice-card]")).toHaveCount(3)
     await expect(modes.locator("[data-selected]")).toContainText("Ask before changes")
+    // Only the chosen mode has a mark after its name, the selection tick.
+    await expect(modes.locator("[data-selected] button + svg")).toHaveCount(1)
+    await expect(
+      modes.locator("[data-slot=choice-card]:not([data-selected]) button + svg"),
+    ).toHaveCount(0)
     await expect(page.getByText("Conversations start on Ask before changes")).toBeVisible()
     // The paragraph that stood under them is behind the head's mark.
     await expect(page.getByText(/stay out of its reach/)).toHaveCount(0)
     await page.getByRole("button", { name: "What holds in every mode" }).hover()
     await expect(page.getByRole("tooltip")).toContainText("every call it makes is audited")
 
-    // Where it works: rows of one height on the page's own ground.
-    const places = page.getByRole("list", { name: "Where it works" }).getByRole("link")
-    await expect(places).toHaveCount(8)
+    // One leading mark and one named link per destination, with no trailing arrow.
+    const destinations = page.getByRole("list", { name: "Where it works" })
+    const places = destinations.getByRole("listitem")
+    await expect(destinations.getByRole("link")).toHaveCount(8)
+    for (const [name, href] of [
+      ["The whole server", "/assistant"],
+      ["Ask from any page", "/assistant"],
+      ["Deployments", "/deploy"],
+      ["New deployments", "/deploy/new"],
+      ["Databases", "/databases"],
+      ["SQL editor", "/databases"],
+      ["Commands on the host", "/terminal"],
+      ["Excalidraw", "/excalidraw"],
+    ]) {
+      const link = destinations.getByRole("link", { name, exact: true })
+      await expect(link).toHaveAttribute("href", href)
+      await expect(
+        places.filter({ has: page.getByRole("link", { name, exact: true }) }).locator("svg"),
+      ).toHaveCount(1)
+    }
     const placeHeights = await places.evaluateAll((all) =>
       all.map((row) => row.getBoundingClientRect().height),
     )
-    expect(new Set(placeHeights)).toEqual(new Set([56]))
-    await expect(places.filter({ hasText: "Deployments" }).first()).toHaveAttribute(
-      "href",
-      "/deploy",
-    )
+    expect(new Set(placeHeights)).toEqual(new Set([58]))
     // Asking about a page is the palette's since Search stands alone in the
     // rail (0.9.1): the row names where it is, not a button that is gone.
     await expect(places.filter({ hasText: "Ask from any page" })).toContainText(
@@ -203,6 +221,29 @@ test("an account that may not change the settings reads them, with nothing to pr
   // could not take it.
   await expect(providers.getByText("Saved", { exact: true })).toHaveCount(1)
   await expect(providers.getByText("Set up", { exact: true })).toHaveCount(0)
+})
+
+test("enlarged text keeps the provider and model readable on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockSettings(page, { configured: false, models: [], presets: PRESETS, profiles: [] })
+  await page.goto("/assistant?view=settings")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const setup = page.getByRole("button", { name: "Set up the assistant", exact: true })
+  const provider = page.getByRole("button", { name: "Anthropic: set up", exact: true })
+  for (const value of [
+    setup,
+    provider.getByText("Anthropic", { exact: true }),
+    provider.getByText(PRESETS[0].detail, { exact: true }),
+  ]) {
+    await expect(value).toBeVisible()
+    expect(
+      await value.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1,
+      ),
+    ).toBe(true)
+  }
+  await provider.click()
+  await expect(page.getByRole("dialog")).toBeVisible()
 })
 
 test("off, the model section says so and its one command sets it up", async ({ page }) => {

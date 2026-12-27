@@ -2,60 +2,14 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SpotlightBorder } from "@/components/ui/spotlight-border"
+import { surfacePress } from "@/lib/choice-press"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
-
-/**
- * Anything inside a row that owns its own press — mirrors `TableRow`'s rule.
- * Exported for a card that is a click target without being a `ChoiceRow` — a
- * grid card built on `SpotlightBorder` directly — so the rule of which presses
- * it skips is written once.
- */
-export const CONTROL =
-  "a, button, input, select, textarea, label, [role='menuitem'], [role='switch']"
-
-/** What a press on a choice's surface does: nothing, open a new tab, or the choice's own act. */
-export type ChoicePress = "ignore" | "tab" | "go"
-
-/**
- * The one rule for a press on a surface that is a convenience for the pointer
- * — a `ChoiceRow`, a `ChoiceCard` that carries a sentence, an `OpenCard` —
- * written once because the copies drifted: the row navigated on a press that
- * ended a text selection and on Cmd-click, which the card already did not.
- *
- * A press is ignored when the choice is disabled, when it landed on a control
- * of its own inside the surface (a menu, a switch, a copy button), when React
- * carried it up from a portal that is not on the surface at all (a group label
- * in an open menu), and when it ends a text selection — selecting a path to
- * copy it is not asking to open it. A press with Cmd, Ctrl or Shift held opens
- * a destination in a new tab, as a link does. Pure, so the rule has a test.
- */
-export function choicePress(
-  event: {
-    target: EventTarget | null
-    currentTarget: EventTarget | null
-    metaKey: boolean
-    ctrlKey: boolean
-    shiftKey: boolean
-  },
-  { href, disabled, selection }: { href?: string; disabled?: boolean; selection?: string },
-): ChoicePress {
-  if (disabled) return "ignore"
-  const target = event.target as Element | null
-  const surface = event.currentTarget as Element | null
-  if (target && surface && target !== surface) {
-    if (!surface.contains(target) || target.closest(CONTROL)) return "ignore"
-  }
-  if (selection) return "ignore"
-  if (href && (event.metaKey || event.ctrlKey || event.shiftKey)) return "tab"
-  return "go"
-}
 
 /**
  * The press of a choice's surface, and `go` for the control on its title — the
@@ -80,15 +34,8 @@ export function useChoicePress({
     if (href) router.push(href)
     else onSelect?.()
   }
-  const onClick = (event: React.MouseEvent<HTMLElement>) => {
-    const press = choicePress(event, {
-      href,
-      disabled,
-      selection: window.getSelection()?.toString(),
-    })
-    if (press === "tab" && href) window.open(href, "_blank")
-    else if (press === "go") go()
-  }
+  const onClick = (event: React.MouseEvent<HTMLElement>) =>
+    surfacePress(event, go, { href, disabled })
   return { onClick, go }
 }
 
@@ -130,6 +77,7 @@ export function ChoiceRow({
   verb,
   description,
   columns,
+  wrapTitle,
   trailing,
   actions,
   onSelect,
@@ -137,7 +85,6 @@ export function ChoiceRow({
   disabled,
   busy,
   index,
-  arrow = false,
   children,
   className,
 }: {
@@ -153,6 +100,11 @@ export function ChoiceRow({
    * value on another, as long as the row's edge is the same width on each row.
    */
   columns?: boolean
+  /**
+   * Allow a second line for the name. In a narrow column the name always
+   * gets the full width below the mark and actions, even with large type.
+   */
+  wrapTitle?: boolean
   trailing?: React.ReactNode
   /**
    * A second thing you can do to this row — discard it, rename it — drawn
@@ -174,9 +126,8 @@ export function ChoiceRow({
   /**
    * A row that names something with nowhere to go yet — a service compose has
    * not created. It keeps its card and its actions, and loses the pointer and
-   * the control (and the arrow, where one is asked for), because a card that
-   * looks pressable and does nothing is the defect `ChoiceCard`'s own
-   * `disabled` exists to prevent.
+   * the control. A card that looks pressable and does nothing is the defect
+   * `ChoiceCard`'s own `disabled` exists to prevent.
    */
   disabled?: boolean
   /**
@@ -194,12 +145,6 @@ export function ChoiceRow({
    */
   index?: number
   /**
-   * Draw an arrow at the row's end. Off by default: the operator decided a
-   * card or a row draws none (the standard's *No arrow on a card*). Kept for a
-   * row whose press goes somewhere a reader would not expect from its card.
-   */
-  arrow?: boolean
-  /**
    * What the row carries beneath its line at the full width of the card — a
    * container's live readings on a screen too narrow to hold them beside its
    * name. Presses inside it still reach the row, except on a control.
@@ -208,17 +153,27 @@ export function ChoiceRow({
   className?: string
 }) {
   const press = useChoicePress({ href, onSelect, disabled })
+  const nameClass = cn(
+    CHOICE_ROW_TITLE,
+    "block max-w-full min-w-0",
+    wrapTitle
+      ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none"
+      : "truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
+  )
+  const lineClass =
+    "items-center gap-3 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end @max-3xs/choice:gap-y-1"
   const line = (
     <>
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span
         className={cn(
-          "min-w-0 flex-1",
-          columns && "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3",
+          "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full",
+          columns &&
+            "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3 @max-3xs/choice:block",
         )}
       >
         {disabled ? (
-          <span className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}>{title}</span>
+          <span className={nameClass}>{title}</span>
         ) : (
           // The press is laid over the title rather than wrapped round it: a
           // title holds more than its name (a `Tag`, a kind, a port), and a
@@ -226,11 +181,8 @@ export function ChoiceRow({
           // words its name did not, so a voice user who says what they see
           // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
           // The title stays readable unless the verb says every word of it.
-          <span className="relative block max-w-full min-w-0">
-            <span
-              aria-hidden={nameSays(verb, title) || undefined}
-              className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}
-            >
+          <span className="relative block max-w-full min-w-0 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:items-center @max-3xs/choice:pointer-coarse:min-h-[44px]">
+            <span aria-hidden={nameSays(verb, title) || undefined} className={nameClass}>
               {title}
             </span>
             {href ? (
@@ -268,19 +220,13 @@ export function ChoiceRow({
           // ghost keep. An inline box the line opens with (a key beside a
           // face) is held to the line's top for the same reason: at the
           // baseline, the shorter mono inside it lifted it 1.5px.
-          <span className="block truncate text-hint text-muted-foreground [&_.font-mono]:leading-none [&>.inline-flex]:align-top">
+          <span className="block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-mono]:leading-none [&>.inline-flex]:align-top">
             {description}
           </span>
         )}
       </span>
-      <span className="flex shrink-0 items-center gap-2">
+      <span className="flex shrink-0 items-center gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
-        {!disabled && arrow && (
-          <ArrowRight
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/choice:text-foreground"
-          />
-        )}
         {actions && (
           // The row around these is a click target, so a press that lands
           // on one of them must not also fire it: discarding a draft
@@ -319,14 +265,15 @@ export function ChoiceRow({
           // brightens with the row the way it does in a table.
           "group group/choice text-left",
           CHOICE_ROW_BOX,
+          "@max-3xs/choice:px-1.5",
           !disabled && "cursor-pointer",
-          children ? "flex-col gap-2.5" : "items-center gap-3",
+          children ? "flex-col gap-2.5" : lineClass,
           className,
         )}
       >
         {children ? (
           <>
-            <div className="flex min-w-0 items-center gap-3">{line}</div>
+            <div className={cn("flex min-w-0", lineClass)}>{line}</div>
             {children}
           </>
         ) : (
@@ -343,7 +290,7 @@ export function ChoiceRow({
     <SpotlightBorder>{body}</SpotlightBorder>
   )
   return (
-    <li data-slot="choice-row" className="min-w-0">
+    <li data-slot="choice-row" className="@container/choice min-w-0">
       {/* Capped, so the rows past the first screen arrive together rather
           than a list of forty taking over a second to finish landing. */}
       {index === undefined ? card : <BlurFade delay={Math.min(index, 11) * 0.03}>{card}</BlurFade>}

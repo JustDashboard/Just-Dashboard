@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { deployment } from "./deploy-fixture"
+import { expectPressBox } from "./press-box"
 
 const now = new Date().toISOString()
 const pixel =
@@ -314,6 +315,81 @@ test("a board opens without saving, keeps its images, and saves inserted live se
 // held to the window under a head bar that reads back, name, save state, then
 // one command and a menu. It had a bar of its own with four equal controls and
 // a bin.
+test.describe("drawing tools on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("tapping the start of a drawing name edits it without going back", async ({ page }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    const name = page.getByLabel("Drawing name")
+    const back = page.getByRole("button", { name: "Back to Excalidraw" })
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expectPressBox(back)
+      const box = (await name.boundingBox())!
+      await page.touchscreen.tap(Math.ceil(box.x) + 1, Math.floor(box.y + box.height / 2))
+      await expect(name).toBeFocused()
+      await name.blur()
+    }
+  })
+
+  test("the tool strip scrolls without losing More tools or covering a menu", async ({ page }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    const menu = page.getByRole("button", { name: "Canvas menu", exact: true })
+    const more = page.getByRole("button", { name: "More tools", exact: true })
+    await expectPressBox(menu)
+    await expectPressBox(more)
+    const strip = page.locator(".App-toolbar--mobile > .Stack")
+    const first = strip.locator(".ToolIcon").first()
+    const last = strip.locator(".ToolIcon").last()
+    await expectPressBox(first)
+    await strip.evaluate((row) => {
+      row.scrollLeft = row.scrollWidth
+    })
+    await expectPressBox(last)
+    await expectPressBox(more)
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expectPressBox(more)
+    await more.tap()
+    const tool = page.getByText("Mermaid to Excalidraw", { exact: true })
+    await tool.evaluate((item) => item.scrollIntoView({ block: "nearest" }))
+    await expect(tool).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() =>
+        tool.evaluate((item) => {
+          const box = item.getBoundingClientRect()
+          return item.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          )
+        }),
+      )
+      .toBe(true)
+    await page.keyboard.press("Escape")
+    await expectPressBox(menu)
+    await menu.tap()
+    await expect(page.getByText("Save to this server", { exact: true })).toBeInViewport()
+  })
+})
+
+test.describe("drawing controls on a touch tablet", () => {
+  test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
+
+  test("zoom and Back each keep a full press target", async ({ page }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    for (const width of [1366, 1024]) {
+      await page.setViewportSize({ width, height: 768 })
+      for (const name of ["Back to Excalidraw", "Zoom out", "Zoom in"]) {
+        await expectPressBox(page.getByRole("button", { name, exact: true }))
+      }
+    }
+  })
+})
+
 for (const width of [1280, 390]) {
   test(`a drawing is one frame under a head bar with one command, at ${width}px`, async ({
     page,
@@ -625,6 +701,9 @@ test("an account that can only read sees the drawing and no control it cannot us
       }),
     }),
   )
+  await page.goto("/excalidraw")
+  await expect(page.getByRole("list", { name: "Drawings" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "New drawing" })).toHaveCount(0)
   await openBoard(page)
   await expect(page.getByLabel("Drawing name")).toHaveAttribute("readonly", "")
   await expect(page.getByRole("button", { name: "Add server item" })).toHaveCount(0)
@@ -675,6 +754,8 @@ test("the name is saved trimmed, never blank, Ctrl+S saves now, and delete uses 
   await dialog.getByRole("button", { name: "Delete drawing" }).click()
   await expect(page).toHaveURL(/\/excalidraw$/)
   expect(board.deletedWith).toBe("Ops map 2")
+  await expect(page.getByText("Start your first drawing")).toBeVisible()
+  await expect(page.getByRole("button", { name: "New drawing" })).toHaveCount(1)
 })
 
 test("a failed save lets the operator leave on purpose, and a board deleted elsewhere stops autosave", async ({
@@ -694,6 +775,9 @@ test("a failed save lets the operator leave on purpose, and a board deleted else
   await dialog.getByRole("button", { name: "Stay" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/1$/)
   const failure = page.getByText("Drawing was not saved")
+  // Back retries the save. Sonner keeps the first failure in the DOM through
+  // its exit transition, then only the retry's failure should remain.
+  await expect(failure).toHaveCount(1)
   await expect(failure).toBeVisible()
 
   // A save that failed offers the way to try it again beside its words.
@@ -767,14 +851,64 @@ test("the list draws each drawing, names what it links to, and the old address l
   await expect(identity).toContainText("1 drawing")
   await expect(identity).toContainText("3 shapes")
   await expect(identity).toContainText("3 server items linked")
+  await expect(identity).not.toContainText(/Production map|edited/)
+  await expect(identity.getByRole("button", { name: "New drawing" })).toHaveText("New")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
   const card = page.getByRole("list", { name: "Drawings" }).locator(":scope > li")
-  await expect(card.locator("svg text", { hasText: "api" })).toHaveCount(1)
+  const title = card.locator("svg text", { hasText: "api" })
+  await expect(title).toHaveCount(1)
+  // An unversioned font URL serves the app shell with a successful status.
+  // Ask the browser to decode the face used by the drawing itself.
+  const faces = await title.evaluate(async (word) => {
+    const [drawing] = getComputedStyle(word).fontFamily.split(",")
+    const loaded = await document.fonts.load(`16px ${drawing}`, word.textContent ?? "")
+    return loaded.map((face) => face.family.replaceAll('"', ""))
+  })
+  expect(faces).toContain("Excalidraw Virgil")
+  await expect(card).toContainText("edited")
   await expect(card).toContainText("Links this server, Storefront and Orders")
 
   await card.getByRole("button", { name: "Production map", exact: true }).click()
   await expect(page).toHaveURL(/\/excalidraw\/1$/)
+})
+
+test.describe("drawing on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("New shares the title row and the first insertion clears only the prompt", async ({
+    page,
+  }) => {
+    await mockBoards(page)
+    await page.goto("/excalidraw")
+    const header = page.getByRole("region", { name: "About Excalidraw" })
+    const create = header.getByRole("button", { name: "New drawing" })
+    await expect(create).toBeInViewport({ ratio: 1 })
+    const title = (await header.getByText("Excalidraw", { exact: true }).boundingBox())!
+    const command = (await create.boundingBox())!
+    expect(Math.abs(title.y + title.height / 2 - (command.y + command.height / 2))).toBeLessThan(1)
+    await expect(header).not.toContainText(/Untitled board|edited/)
+    await expect(page.getByText(/edited /)).toHaveCount(1)
+    await create.tap()
+    await expect(page).toHaveURL(/\/excalidraw\/1$/)
+
+    const prompt = page.getByText("Draw this server", { exact: true })
+    await expect(prompt).toBeVisible()
+    const menu = page.locator(".welcome-screen-menu")
+    await expect(menu.getByRole("button", { name: "Describe a diagram" })).toBeInViewport()
+    await expect(menu.getByRole("button", { name: "Open", exact: true })).toBeInViewport()
+    const toolbar = page.locator(".App-toolbar--mobile")
+    await expect(toolbar).toBeVisible()
+    const before = await toolbar.boundingBox()
+    await menu.getByRole("button", { name: /Add a project/ }).tap()
+    const items = page.getByRole("complementary", { name: "Server items" })
+    await items.getByRole("button", { name: /This server/ }).tap()
+    await expect(items).toHaveCount(0)
+    await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(1)
+    await expect(prompt).toHaveCount(0)
+    await expect(toolbar).toBeVisible()
+    expect(await toolbar.boundingBox()).toEqual(before)
+  })
 })
 
 test("drawing navigation keeps later edits when a drained save fails", async ({ page }) => {
@@ -1015,9 +1149,7 @@ test("an empty drawing offers what to draw, the menu stays on this server, and a
 }) => {
   const board = await mockBoards(page)
   await openBoard(page)
-  await expect(
-    page.getByText("Draw this server: what runs on it, and how it connects."),
-  ).toBeVisible()
+  await expect(page.getByText("Draw this server", { exact: true })).toBeVisible()
 
   await page.getByRole("button", { name: /Add a project, database or this server/ }).click()
   await expect(page.getByRole("complementary", { name: "Server items" })).toBeVisible()

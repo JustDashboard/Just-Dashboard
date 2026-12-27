@@ -32,6 +32,12 @@ const LIMITS = ROW_LIMITS.map((limit) => ({
   label: limit.toLocaleString("en-US"),
 }))
 
+// Compact faces share a 44px line on touch. Each chevron needs that much
+// width of its own too, so opening the menu cannot take a press on Run.
+const COMMAND_GROUP = "flex shrink-0 items-center pointer-coarse:min-h-11"
+const MENU_TRIGGER =
+  "h-7 rounded-l-none px-1 max-sm:h-8 pointer-coarse:min-w-11 pointer-coarse:after:inset-x-0"
+
 /** What Run would send, in a few words: "Selection", "Statement 2 of 5, lines 4–14". */
 export function standingWords(standing: Standing): string {
   if (!standing.target) return ""
@@ -89,6 +95,7 @@ export function CommandStrip({
   onCancel,
   onExplain,
   empty,
+  children,
 }: {
   standing: Standing
   /** The server's reading of what Run would send, when it is of exactly that text. */
@@ -111,6 +118,7 @@ export function CommandStrip({
   onExplain: (analyze: boolean) => void
   /** The editor holds nothing to run. */
   empty: boolean
+  children?: React.ReactNode
 }) {
   const keys = useKeyNames()
   const running = run?.phase === "running"
@@ -120,13 +128,13 @@ export function CommandStrip({
   return (
     <div
       data-slot="query-commands"
-      className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-y border-hairline bg-surface-header px-2 py-1"
+      className="relative flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-y border-hairline bg-surface-header px-2 py-1 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-2xs/db:[&_button]:min-h-11"
     >
       {canRun &&
         (running ? (
           <RunningControls run={run} canCancel={canCancel} onCancel={onCancel} />
         ) : (
-          <div className="flex shrink-0 items-center">
+          <div className={COMMAND_GROUP}>
             <Button
               size="sm"
               className="h-7 rounded-r-none px-2.5 max-sm:h-8"
@@ -143,7 +151,7 @@ export function CommandStrip({
                 <Button
                   size="sm"
                   aria-label="More ways to run"
-                  className="h-7 rounded-l-none border-l border-brand-foreground/20 px-1 max-sm:h-8"
+                  className={cn(MENU_TRIGGER, "border-l border-brand-foreground/20")}
                   // What refuses the statement refuses the text it is part of.
                   disabled={empty || refused !== undefined}
                 >
@@ -191,7 +199,7 @@ export function CommandStrip({
           </div>
         ))}
 
-      <div className="flex shrink-0 items-center">
+      <div className={COMMAND_GROUP}>
         <Button
           size="xs"
           variant="outline"
@@ -210,7 +218,7 @@ export function CommandStrip({
                 size="xs"
                 variant="outline"
                 aria-label="More ways to explain"
-                className="h-7 rounded-l-none border-l-0 px-1 max-sm:h-8"
+                className={cn(MENU_TRIGGER, "border-l-0")}
                 disabled={empty}
               >
                 <ChevronDown />
@@ -272,6 +280,7 @@ export function CommandStrip({
           </Tag>
         )}
       </div>
+      {children}
     </div>
   )
 }
@@ -288,7 +297,7 @@ function RunningControls({
 }) {
   const elapsed = useElapsed(run.startedAt)
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className={cn(COMMAND_GROUP, "gap-2")}>
       {canCancel && (
         <RunningCommand
           stopping={run.cancelling}

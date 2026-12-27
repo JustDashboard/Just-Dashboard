@@ -371,9 +371,11 @@ export const RuntimeNode = memo(function RuntimeNode({ data }: FaceProps) {
       {role === "web" && (
         // A browser's bar: three dots and the image in the address field.
         <span className="flex h-6 shrink-0 items-center gap-1.5 border-b border-hairline px-3">
-          <span className="size-1.5 rounded-full bg-border-strong" />
-          <span className="size-1.5 rounded-full bg-border-strong" />
-          <span className="size-1.5 rounded-full bg-border-strong" />
+          <svg aria-hidden viewBox="0 0 30 6" className="h-1.5 w-7.5 shrink-0 fill-border-strong">
+            <circle cx="3" cy="3" r="3" />
+            <circle cx="15" cy="3" r="3" />
+            <circle cx="27" cy="3" r="3" />
+          </svg>
           <span className="ml-2 min-w-0 flex-1 truncate rounded-sm bg-background px-2 font-mono text-micro leading-4 text-muted-foreground">
             {image}
           </span>
@@ -471,10 +473,11 @@ export const VolumeNode = memo(function VolumeNode({ data }: FaceProps) {
     >
       <Ports data={data} />
       <SharedMark node={node} />
-      <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline bg-background">
-        <span className="absolute inset-[7px] rounded-full border border-border-strong" />
-        <span className="size-1.5 rounded-full bg-muted-foreground" />
-      </span>
+      <svg aria-hidden viewBox="0 0 36 36" className="size-9 shrink-0">
+        <circle cx="18" cy="18" r="17.5" className="fill-background stroke-hairline" />
+        <circle cx="18" cy="18" r="9.5" className="fill-none stroke-border-strong" />
+        <circle cx="18" cy="18" r="3" className="fill-muted-foreground" />
+      </svg>
       <div className="min-w-0 flex-1">
         <Name className="font-mono text-hint font-medium">{item.name}</Name>
         <span className="flex min-w-0 items-center gap-2">

@@ -4,7 +4,6 @@ import { ChartActivity, ShieldCheck, Warning } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { DNSTLSReport, DNSView } from "@/lib/types"
 import { WireMark } from "@/components/wire/wire"
-import { TileTrend } from "@/components/sparkline"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
@@ -22,8 +21,8 @@ import { ResolverOwnerPanel } from "@/components/network/dns/resolver-owner"
 import { TLSCheck } from "@/components/network/dns/tls-check"
 
 /**
- * The resolver as it is now: the chain a name goes down, what resolved has
- * counted, what answers on port 53, each link's own scope, the certificates
+ * The resolver as it is now: what resolved has counted, the chain a name
+ * goes down, what answers on port 53, each link's own scope, the certificates
  * the upstreams present, and who owns the file programs read.
  *
  * Every block is drawn while the first read is out, at the height it had the
@@ -35,7 +34,6 @@ export function ResolverView({
   view,
   shape,
   asking,
-  trend,
   tls,
   onTLS,
   onChanged,
@@ -45,20 +43,32 @@ export function ResolverView({
   shape: DNSShape
   /** The lookup count rose over the last interval. */
   asking: boolean
-  /** Lookups made between each read and the one before, since the page opened. */
-  trend: number[]
   tls?: DNSTLSReport
   onTLS: (report: DNSTLSReport) => void
   onChanged: () => void
 }) {
   const listeners = view ? port53Of(view).length : undefined
+  const inFlight = view?.resolved.statistics?.currentTransactions
   return (
     <div className="flex min-w-0 flex-col gap-6 md:gap-8">
-      <section aria-label="Resolver chain" className="min-w-0">
-        <ResolverChain view={view} asking={asking} shape={shape} />
-      </section>
+      {(view ? view.resolved.active : shape.readings) && (
+        <Panel plain aria-label="Lookup health">
+          <PanelHeader
+            title="Lookup health"
+            count={inFlight !== undefined ? `${inFlight.toLocaleString()} in flight` : undefined}
+          />
+          <PanelBody flush>
+            <Readings view={view} />
+          </PanelBody>
+        </Panel>
+      )}
 
-      {(view ? view.resolved.active : shape.readings) && <Readings view={view} trend={trend} />}
+      <Panel plain aria-label="Resolver chain">
+        <PanelHeader title="Resolver chain" />
+        <PanelBody flush>
+          <ResolverChain view={view} asking={asking} shape={shape} />
+        </PanelBody>
+      </Panel>
 
       <Panel plain aria-label="Answering on port 53">
         <PanelHeader
@@ -105,10 +115,10 @@ export function ResolverView({
  * is a sentence in amber and a bogus answer one in red, on the marks the
  * rest of the product's readings stand on.
  */
-function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
+function Readings({ view }: { view?: DNSView }) {
   if (!view) {
     return (
-      <ReadingLines aria-hidden>
+      <ReadingLines reflow aria-hidden className="xl:grid-cols-1 2xl:grid-cols-2">
         {["Lookups", "DNSSEC"].map((name) => (
           <ReadingLine key={name} mark={<GhostMark size="md" />} name={name}>
             <NoReading>Reading…</NoReading>
@@ -122,7 +132,9 @@ function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
   const unavailable = resolved.statisticsError ?? "no resolver statistics"
   const troubled = stats ? failing(stats) : false
   return (
-    <ReadingLines>
+    // With the views beside the page, two columns at `xl` cut off both the
+    // failure count and the cache breakdown.
+    <ReadingLines reflow className="xl:grid-cols-1 2xl:grid-cols-2">
       <ReadingLine
         mark={
           troubled ? (
@@ -138,15 +150,8 @@ function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
         name="Lookups"
         hint={
           stats
-            ? `${stats.cacheHits.toLocaleString()} from cache · ${stats.cacheMisses.toLocaleString()} upstream · ${stats.cacheSize.toLocaleString()} held · ${stats.currentTransactions} in flight`
+            ? `${stats.cacheHits.toLocaleString()} from cache · ${stats.cacheMisses.toLocaleString()} upstream · ${stats.cacheSize.toLocaleString()} held`
             : unavailable
-        }
-        trend={
-          <TileTrend
-            values={trend}
-            label="Lookups between reads, since the page opened"
-            color={HUE.net}
-          />
         }
       >
         {stats ? (
@@ -169,10 +174,14 @@ function Readings({ view, trend }: { view?: DNSView; trend: number[] }) {
             </WireMark>
           )
         }
-        name="DNSSEC"
+        name={
+          <span className="truncate @max-3xs/readings:whitespace-normal">
+            DNSSEC · set to {resolved.global.dnssec || "resolved's default"}
+          </span>
+        }
         hint={
           stats
-            ? `${stats.dnssecInsecure.toLocaleString()} unsigned · ${stats.dnssecIndeterminate.toLocaleString()} indeterminate · set to ${resolved.global.dnssec || "resolved's default"}`
+            ? `${stats.dnssecInsecure.toLocaleString()} unsigned · ${stats.dnssecIndeterminate.toLocaleString()} indeterminate`
             : unavailable
         }
       >

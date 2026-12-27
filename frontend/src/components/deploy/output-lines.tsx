@@ -122,9 +122,13 @@ export function LinesBlock({
 }) {
   return (
     <section aria-label={title} className="mt-3 animate-rise font-sans">
-      <div className="mb-1.5 flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-        <span className="eyebrow shrink-0">{title}</span>
-        {facts && <span className="flex min-w-0 items-center gap-1.5 truncate">{facts}</span>}
+      <div className="mb-1.5 flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-2xs/record:flex-wrap">
+        <span className="eyebrow shrink-0 @max-2xs/record:max-w-full">{title}</span>
+        {facts && (
+          <span className="flex min-w-0 items-center gap-1.5 truncate @max-2xs/record:max-w-full @max-2xs/record:whitespace-normal @max-2xs/record:[&_[data-slot=fact-line]>span]:flex-wrap">
+            {facts}
+          </span>
+        )}
         {count !== undefined && <span className="numeric shrink-0">{plural(count, "line")}</span>}
         {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
       </div>

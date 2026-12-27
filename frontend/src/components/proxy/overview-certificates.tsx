@@ -10,7 +10,7 @@ import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
-import { Row, RowList, RowsSkeleton } from "@/components/row-list"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import {
@@ -84,7 +84,7 @@ export function OverviewCertificates({
       />
       <PanelBody flush>
         {loading ? (
-          <RowsSkeleton rows={waiting} className="pt-1" />
+          <ChoiceListSkeleton rows={waiting} lines={2} className="pt-1" />
         ) : error ? (
           <ErrorState error={error} what="the certificates" onRetry={onRetry} className="mt-3" />
         ) : total === 0 ? (
@@ -103,20 +103,21 @@ export function OverviewCertificates({
             </EmptyNote>
           </div>
         ) : (
-          <RowList aria-label="Certificates" className="animate-rise pt-1">
+          <ChoiceList aria-label="Certificates" className="animate-rise pt-1">
             {digest.shown.map((cert) => {
               const verdict = certificateTone(cert)
               return (
-                <Row
+                <ChoiceRow
                   key={cert.path}
                   // The certificate's own page, named with its file so two of
                   // one name cannot be confused.
                   href={certificateFileHref(cert)}
+                  verb={`Open ${cert.name}`}
                   leading={
                     <ProductLogo id={certificateProduct(cert)} size="sm" fallback={LockClosed} />
                   }
                   title={<span title={cert.name}>{cert.name}</span>}
-                  subtitle={certificateOrigin(cert)}
+                  description={certificateOrigin(cert)}
                   trailing={
                     <span
                       title={cert.error}
@@ -135,7 +136,7 @@ export function OverviewCertificates({
                 />
               )
             })}
-          </RowList>
+          </ChoiceList>
         )}
       </PanelBody>
     </Panel>

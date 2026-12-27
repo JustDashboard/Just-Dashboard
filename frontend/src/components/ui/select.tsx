@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronUp } from "@/components/icons"
 import { Select as SelectPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { useFieldControl } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { MenuItemText } from "@/components/ui/menu-item-text"
@@ -15,36 +16,63 @@ import {
   menuSeparatorClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
-/**
- * No item in the product holds "" — a choice of nothing has its own word,
- * "none" or "auto" — so an empty value is never something the reader chose.
- * It is what the hidden native <select> Radix keeps inside a form reads back
- * when the value is set to one it has no <option> for — a saved credential the
- * picker does not offer, or any value whose item is drawn only in the render
- * the value comes back in. Passed on, Discard putting such a value back was
- * answered with a choice of "", and the form was dirty again however often it
- * was pressed.
- */
-function Select({ onValueChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+/** The field owns the control. Its children are the choices in the menu. */
+function Select({
+  value,
+  onValueChange,
+  disabled,
+  children,
+  placeholder,
+  leading,
+  displayValue,
+  align,
+  contentClassName,
+  ...trigger
+}: Pick<
+  React.ComponentProps<typeof SelectPrimitive.Root>,
+  "value" | "onValueChange" | "disabled" | "children"
+> &
+  Pick<
+    React.ComponentProps<typeof SelectTrigger>,
+    "id" | "size" | "className" | "autoFocus" | "style"
+  > &
+  React.AriaAttributes & {
+    placeholder?: React.ReactNode
+    /** A mark or label that stays beside the current choice. */
+    leading?: React.ReactNode
+    /** Override the selected item's text, e.g. for an unavailable credential. */
+    displayValue?: React.ReactNode
+    align?: "start" | "end"
+    contentClassName?: string
+  }) {
   return (
     <SelectPrimitive.Root
       data-slot="select"
-      onValueChange={(value) => {
-        if (value !== "") onValueChange?.(value)
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        // Radix's hidden native select reports "" when a saved option is
+        // missing. Forwarding it would make a discarded form dirty again.
+        if (next !== "") onValueChange?.(next)
       }}
-      {...props}
-    />
+    >
+      <SelectTrigger {...trigger}>
+        {leading}
+        <SelectPrimitive.Value data-slot="select-value" placeholder={placeholder}>
+          {displayValue}
+        </SelectPrimitive.Value>
+      </SelectTrigger>
+      <SelectContent align={align} className={contentClassName}>
+        {children}
+      </SelectContent>
+    </SelectPrimitive.Root>
   )
 }
 
 function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
   return <SelectPrimitive.Group data-slot="select-group" {...props} />
-}
-
-function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  return <SelectPrimitive.Value data-slot="select-value" {...props} />
 }
 
 /**
@@ -77,6 +105,10 @@ function SelectTrigger({
         variant="outline"
         size={size === "sm" ? "sm" : "default"}
         className={cn(
+          // Radix leaves a hidden 1px native control after the button. Keep it
+          // at the start of the form so WebKit's native arrow and option text
+          // cannot extend the scrollable area from the button's far edge.
+          "[&+select[aria-hidden=true]]:start-0 [&+select[aria-hidden=true]]:appearance-none",
           "w-fit min-w-0 justify-between text-body font-normal data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
           size === "sm" && "max-sm:h-10",
           className,
@@ -105,27 +137,32 @@ function SelectContent({
   collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  // Radix scrolls the focused option back into view whenever an edge
+  // arrow mounts. On touch that undoes a swipe to the end of a long list.
+  const touch = useMediaQuery("(pointer: coarse)")
   return (
     <SelectPrimitive.Portal container={usePortalContainer()}>
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
           menuSurfaceClasses,
-          "relative max-h-(--radix-select-content-available-height) max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
-          position === "popper" && "min-w-(--radix-select-trigger-width)",
+          // A shorter list can cap its height without overriding the space
+          // left above or below the trigger, just like a dropdown.
+          "relative max-h-[min(var(--radix-select-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
+          position === "popper" && "[--menu-min:var(--radix-select-trigger-width)]",
           className,
         )}
         position={position}
         align={align}
         sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
+        collisionPadding={useCollisionPadding(collisionPadding)}
         {...props}
       >
-        <SelectScrollUpButton />
+        {!touch && <SelectScrollUpButton />}
         <SelectPrimitive.Viewport className="w-full scroll-my-1">
           {children}
         </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
+        {!touch && <SelectScrollDownButton />}
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )
@@ -214,15 +251,4 @@ function SelectScrollDownButton({
   )
 }
 
-export {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-}
+export { Select, SelectGroup, SelectItem, SelectLabel, SelectSeparator }

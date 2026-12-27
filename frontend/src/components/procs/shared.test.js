@@ -10,9 +10,19 @@ import {
   processCaption,
   processHasCommand,
   processStateTone,
+  serviceMark,
   uncontrollable,
 } from "./shared"
 import { toneFor } from "../tone"
+import { Clock, Connection, SecureConnection, Servers } from "../icons"
+
+test("service marks keep the unit kind distinct from the service it starts", () => {
+  expect(serviceMark("docker.service").id).toBe("docker")
+  expect(serviceMark("docker.socket")).toEqual({ id: undefined, fallback: Connection })
+  expect(serviceMark("certbot.timer")).toEqual({ id: undefined, fallback: Clock })
+  expect(serviceMark("ssh.service").fallback).toBe(SecureConnection)
+  expect(serviceMark("ssh-backup.service").fallback).toBe(Servers)
+})
 
 // Where a process row says what is supervising it. Every branch is an address
 // that has to exist: a wrong one is a dead link on a page that otherwise looks

@@ -86,7 +86,16 @@ describe("processWarnings", () => {
   }
   const inspect = { files: { deleted: 1 }, signals: { pending: [], blocked: [] } }
   test("warns of descriptors near the limit and deleted files held open", () => {
-    expect(processWarnings(row, inspect).map((w) => w.key)).toEqual(["fds", "deleted"])
+    const warnings = processWarnings(row, inspect)
+    expect(warnings.map((w) => w.key)).toEqual(["fds", "deleted"])
+    const [limit, deleted] = warnings
+    expect(limit.body).toContain("1000 of 1024")
+    expect(limit.body).toContain("cannot accept new connections")
+    expect(limit.body).not.toContain("too many open files")
+    expect(limit.help).toContain("too many open files")
+    expect(deleted.body).toContain("Disk space")
+    expect(deleted.body).not.toContain("log rotation")
+    expect(deleted.help).toContain("log rotation")
   })
   test("says nothing of either for a zombie or a kernel thread", () => {
     expect(processWarnings({ ...row, state: "zombie" }, inspect)).toEqual([])

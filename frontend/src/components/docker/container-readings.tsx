@@ -18,10 +18,9 @@ import {
 } from "@/components/reading-line"
 import { Status } from "@/components/status-dot"
 import { utilisationTone } from "@/components/meter"
-import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes } from "@/components/live-figure"
 import { processorReading } from "@/components/docker/container-usage-model"
-import { peak, trendOf } from "@/components/docker/container"
+import { recordedPeak } from "@/components/docker/container"
 
 /** The container's last two frames of Docker's stats, and whether more are coming. */
 export type ContainerFrames = {
@@ -64,12 +63,8 @@ export function useContainerFrames(containerId: string, enabled: boolean): Conta
 }
 
 /**
- * What the container is using, as the four reading lines the host Overview
- * opens on: each figure gliding to Docker's frame every second in its
- * sentence, its glyph on its measure's hue, and its last hour at the line's
- * end, so "is it busy" and "has it been" are one glance. They were four
- * `StatTile`s; a reading page carries no row of tiles (§15 pass 2), and the
- * Usage tab says the same measures as lines.
+ * The four readings follow Docker's live frames, with a meter for each
+ * known limit. Usage has the charts for the selected window.
  *
  * Memory with a ceiling is drawn against it, because the ceiling is where the
  * kernel kills it; without one it is a share of the host, which is a fact,
@@ -96,14 +91,15 @@ export function ContainerReadings({
       ),
     60_000,
     [detail.id],
+    { enabled: !running },
   )
   const points = history.data?.points
-  const cpuLine = trendOf(points, (point) => point.cpu)
-  const memLine = trendOf(points, (point) => point.memBytes)
-  const netLine = trendOf(points, (point) =>
+  const cpuPeak = recordedPeak(points, (point) => point.cpuPeak ?? point.cpu)
+  const memoryPeak = recordedPeak(points, (point) => point.memBytesPeak ?? point.memBytes)
+  const networkPeak = recordedPeak(points, (point) =>
     point.netRx == null || point.netTx == null ? null : point.netRx + point.netTx,
   )
-  const diskLine = trendOf(points, (point) =>
+  const diskPeak = recordedPeak(points, (point) =>
     point.blockRead == null || point.blockWrite == null ? null : point.blockRead + point.blockWrite,
   )
 
@@ -119,8 +115,7 @@ export function ContainerReadings({
   const shown = running ? current : undefined
   // "Not running" is the head's to say, once, as the Usage tab says it; a
   // stopped line says what it lacks and, where its hour had one, its peak.
-  const idle = (line: number[], format: (value: number) => string) => {
-    const top = peak(line)
+  const idle = (top: number | undefined, format: (value: number) => string) => {
     return top === undefined ? undefined : `Peaked at ${format(top)} in the last hour`
   }
   const waiting = <NoReading>{running ? "Waiting for Docker" : "Nothing now"}</NoReading>
@@ -158,15 +153,14 @@ export function ContainerReadings({
         <ReadingLine
           mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={processor?.tone} />}
           name="CPU"
-          trend={
-            cpuLine.length < 2 && cpu !== undefined && cpuLimit > 0 ? (
+          meter={
+            cpu !== undefined &&
+            cpuLimit > 0 && (
               <ReadingLevel label="CPU quota used" value={cpu / cpuLimit} tone={processor?.tone} />
-            ) : (
-              <TileTrend values={cpuLine} label="CPU over the last hour" color={HUE.cpu} />
             )
           }
           hint={
-            running ? processor?.hint : idle(cpuLine, (value) => percent(value) + " of one core")
+            running ? processor?.hint : idle(cpuPeak, (value) => percent(value) + " of one core")
           }
         >
           {processor ? <span className="numeric">{processor.words}</span> : waiting}
@@ -174,16 +168,16 @@ export function ContainerReadings({
         <ReadingLine
           mark={<ReadingMark glyph={Layers} hue={HUE.mem} tone={memTone} />}
           name="Memory"
-          trend={
-            memLine.length < 2 && shown && memLimited && memLimit > 0 ? (
+          meter={
+            shown &&
+            memLimited &&
+            memLimit > 0 && (
               <ReadingLevel label="Memory limit used" value={memShare} tone={memTone} />
-            ) : (
-              <TileTrend values={memLine} label="Memory over the last hour" color={HUE.mem} />
             )
           }
           hint={
             !running
-              ? idle(memLine, (value) => bytes(value))
+              ? idle(memoryPeak, (value) => bytes(value))
               : shown
                 ? `${percent(shown.memHostPercent)} of the host${
                     shown.memCache ? ` · ${bytes(shown.memCache)} cache` : ""
@@ -208,10 +202,9 @@ export function ContainerReadings({
         <ReadingLine
           mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
           name="Network"
-          trend={<TileTrend values={netLine} label="Network over the last hour" color={HUE.net} />}
           hint={
             !running
-              ? idle(netLine, (value) => `${bytes(value)}/s`)
+              ? idle(networkPeak, (value) => `${bytes(value)}/s`)
               : rates?.rx != null && rates.tx != null
                 ? `in ${bytes(rates.rx)}/s · out ${bytes(rates.tx)}/s`
                 : detail.networkMode === "host"
@@ -230,12 +223,9 @@ export function ContainerReadings({
         <ReadingLine
           mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
           name="Disk I/O"
-          trend={
-            <TileTrend values={diskLine} label="Disk I/O over the last hour" color={HUE.disk} />
-          }
           hint={
             !running
-              ? idle(diskLine, (value) => `${bytes(value)}/s`)
+              ? idle(diskPeak, (value) => `${bytes(value)}/s`)
               : rates?.read != null && rates.write != null
                 ? `read ${bytes(rates.read)}/s · write ${bytes(rates.write)}/s`
                 : "Measuring"

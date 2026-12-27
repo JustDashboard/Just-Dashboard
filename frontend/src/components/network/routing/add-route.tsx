@@ -22,13 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Plus, Trash, Warning } from "@/components/icons"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { RouteImpactList } from "./route-impact"
 import { nexthopProblem, type NexthopDraft } from "./route-reading"
 
@@ -261,16 +255,11 @@ function RouteForm({
             />
           </Field>
           <Field label="Kind" htmlFor="route-type">
-            <Select value={type} onValueChange={setType}>
-              <SelectTrigger id="route-type" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unicast">Send it on</SelectItem>
-                <SelectItem value="blackhole">Drop it silently (blackhole)</SelectItem>
-                <SelectItem value="unreachable">Refuse: unreachable</SelectItem>
-                <SelectItem value="prohibit">Refuse: prohibited</SelectItem>
-              </SelectContent>
+            <Select value={type} onValueChange={setType} id="route-type" className="w-full">
+              <SelectItem value="unicast">Send it on</SelectItem>
+              <SelectItem value="blackhole">Drop it silently (blackhole)</SelectItem>
+              <SelectItem value="unreachable">Refuse: unreachable</SelectItem>
+              <SelectItem value="prohibit">Refuse: prohibited</SelectItem>
             </Select>
           </Field>
         </FieldRow>
@@ -296,18 +285,13 @@ function RouteForm({
               />
             </Field>
             <Field label="Device" htmlFor="route-dev">
-              <Select value={device} onValueChange={setDevice}>
-                <SelectTrigger id="route-dev" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Whichever reaches the hop</SelectItem>
-                  {devices.map((l) => (
-                    <SelectItem key={l.name} value={l.name}>
-                      {l.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select value={device} onValueChange={setDevice} id="route-dev" className="w-full">
+                <SelectItem value={NONE}>Whichever reaches the hop</SelectItem>
+                {devices.map((l) => (
+                  <SelectItem key={l.name} value={l.name}>
+                    {l.name}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           </FieldRow>
@@ -345,18 +329,15 @@ function RouteForm({
                           ),
                         )
                       }
+                      id={`route-leg-${index}-dev`}
+                      className="w-full"
                     >
-                      <SelectTrigger id={`route-leg-${index}-dev`} className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Any</SelectItem>
-                        {devices.map((l) => (
-                          <SelectItem key={l.name} value={l.name}>
-                            {l.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
+                      <SelectItem value={NONE}>Any</SelectItem>
+                      {devices.map((l) => (
+                        <SelectItem key={l.name} value={l.name}>
+                          {l.name}
+                        </SelectItem>
+                      ))}
                     </Select>
                   </Field>
                   <Field label="Weight" htmlFor={`route-leg-${index}-weight`}>
@@ -680,14 +661,9 @@ export function AddRule({
     >
       <div className="flex flex-col gap-5">
         <Field label="Address family" htmlFor="rule-family">
-          <Select value={family} onValueChange={setFamily}>
-            <SelectTrigger id="rule-family">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="inet">IPv4</SelectItem>
-              <SelectItem value="inet6">IPv6</SelectItem>
-            </SelectContent>
+          <Select value={family} onValueChange={setFamily} id="rule-family">
+            <SelectItem value="inet">IPv4</SelectItem>
+            <SelectItem value="inet6">IPv6</SelectItem>
           </Select>
         </Field>
         <FieldRow>
@@ -715,34 +691,24 @@ export function AddRule({
           htmlFor="rule-oif"
           hint="Optional: the outgoing device for locally generated traffic"
         >
-          <Select value={oif} onValueChange={setOif}>
-            <SelectTrigger id="rule-oif" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>Any device</SelectItem>
-              {devices.map((link) => (
-                <SelectItem key={link.name} value={link.name}>
-                  {link.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select value={oif} onValueChange={setOif} id="rule-oif" className="w-full">
+            <SelectItem value={NONE}>Any device</SelectItem>
+            {devices.map((link) => (
+              <SelectItem key={link.name} value={link.name}>
+                {link.name}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <FieldRow>
           <Field label="Arriving on" htmlFor="rule-iif">
-            <Select value={iif} onValueChange={setIif}>
-              <SelectTrigger id="rule-iif" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Any device</SelectItem>
-                {devices.map((l) => (
-                  <SelectItem key={l.name} value={l.name}>
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select value={iif} onValueChange={setIif} id="rule-iif" className="w-full">
+              <SelectItem value={NONE}>Any device</SelectItem>
+              {devices.map((l) => (
+                <SelectItem key={l.name} value={l.name}>
+                  {l.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field label="Firewall mark" htmlFor="rule-fwmark" hint="Optional, such as 0x10/0xff">
@@ -789,18 +755,13 @@ export function AddRule({
         </FieldRow>
         <FieldRow>
           <Field label="Then" htmlFor="rule-action">
-            <Select value={action} onValueChange={setAction}>
-              <SelectTrigger id="rule-action" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="lookup">Look it up in a table</SelectItem>
-                <SelectItem value="vrf">Look it up in its VRF&rsquo;s table</SelectItem>
-                <SelectItem value="goto">Continue at a later rule (goto)</SelectItem>
-                <SelectItem value="blackhole">Drop it silently</SelectItem>
-                <SelectItem value="unreachable">Refuse: unreachable</SelectItem>
-                <SelectItem value="prohibit">Refuse: prohibited</SelectItem>
-              </SelectContent>
+            <Select value={action} onValueChange={setAction} id="rule-action" className="w-full">
+              <SelectItem value="lookup">Look it up in a table</SelectItem>
+              <SelectItem value="vrf">Look it up in its VRF&rsquo;s table</SelectItem>
+              <SelectItem value="goto">Continue at a later rule (goto)</SelectItem>
+              <SelectItem value="blackhole">Drop it silently</SelectItem>
+              <SelectItem value="unreachable">Refuse: unreachable</SelectItem>
+              <SelectItem value="prohibit">Refuse: prohibited</SelectItem>
             </Select>
           </Field>
           {action === "lookup" ? (
@@ -827,18 +788,19 @@ export function AddRule({
               htmlFor="rule-goto"
               hint="A later rule made here; foreign rules are never jumped over"
             >
-              <Select value={goto} onValueChange={setGoto}>
-                <SelectTrigger id="rule-goto" className="w-full">
-                  <SelectValue placeholder="Choose a rule" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Choose a rule</SelectItem>
-                  {gotoTargets.map((rule) => (
-                    <SelectItem key={rule.priority} value={String(rule.priority)}>
-                      {rule.priority}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={goto}
+                onValueChange={setGoto}
+                id="rule-goto"
+                className="w-full"
+                placeholder="Choose a rule"
+              >
+                <SelectItem value={NONE}>Choose a rule</SelectItem>
+                {gotoTargets.map((rule) => (
+                  <SelectItem key={rule.priority} value={String(rule.priority)}>
+                    {rule.priority}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           ) : (

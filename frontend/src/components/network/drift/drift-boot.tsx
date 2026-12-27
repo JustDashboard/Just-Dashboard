@@ -81,23 +81,23 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
   return (
     <Panel plain aria-label="Boot unit">
       <PanelHeader title="Boot unit" />
-      <PanelBody>
+      <PanelBody className="@container/boot">
         <div
           data-slot="boot-unit"
           className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-choice-surface px-3 py-2.5 sm:min-h-14 sm:flex-nowrap"
         >
-          <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/boot:flex-col @max-3xs/boot:items-start @max-3xs/boot:gap-1">
             <ProductLogo id="systemd" size="sm" />
             <div className="min-w-0">
               <p
-                className="font-mono text-body font-medium break-all sm:truncate"
+                className="font-mono text-body font-medium break-all sm:truncate @max-3xs/boot:break-normal @max-3xs/boot:wrap-anywhere"
                 title={boot.unit}
               >
                 {boot.unit}
               </p>
               <p className="flex flex-wrap gap-x-3 text-hint text-muted-foreground sm:flex-nowrap sm:truncate">
                 {facts.map(([label, value]) => (
-                  <span key={label} className="shrink-0">
+                  <span key={label} className="shrink-0 @max-3xs/boot:max-w-full">
                     {label}{" "}
                     <span
                       className={cn(
@@ -116,13 +116,13 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
           </div>
 
           <div aria-label="Last activation" role="group" className="min-w-0 sm:w-52 sm:shrink-0">
-            <p className="truncate text-xs font-medium">
+            <p className="truncate text-xs font-medium @max-3xs/boot:whitespace-normal">
               {activation.status === "unrecorded"
                 ? "No recorded activation"
                 : `Last activation ${activation.status}`}
             </p>
             <p
-              className="numeric truncate text-hint text-muted-foreground"
+              className="numeric truncate text-hint text-muted-foreground @max-3xs/boot:wrap-anywhere @max-3xs/boot:whitespace-normal"
               title={when.length === 0 ? activation.reason : undefined}
             >
               {finished !== undefined ? (
@@ -143,7 +143,10 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
                 ran at boot or that reboot restoration succeeded.
               </Explain>
             </p>
-            <p className="truncate text-hint text-warning" title={boot.reason}>
+            <p
+              className="truncate text-hint text-warning @max-3xs/boot:wrap-anywhere @max-3xs/boot:whitespace-normal"
+              title={boot.reason}
+            >
               {boot.reason ?? "\u00a0"}
             </p>
           </div>

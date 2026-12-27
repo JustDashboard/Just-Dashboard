@@ -72,12 +72,12 @@ export function CanvasHolds({
 }) {
   if (!focus && !locked) return null
   return (
-    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2">
+    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1.5 pointer-coarse:max-w-[calc(100%-8rem)] pointer-coarse:[&>button]:h-11">
       {focus && (
         <Button
           size="xs"
           variant="outline"
-          className="pointer-events-auto max-w-64"
+          className="pointer-events-auto max-w-64 min-w-0 shrink"
           onClick={onClear}
         >
           <Crosshair className="size-3" />

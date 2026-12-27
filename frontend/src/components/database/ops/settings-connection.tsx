@@ -1,11 +1,11 @@
 "use client"
 
 import { useId, useState } from "react"
-import Link from "next/link"
 import { errorMessage, put } from "@/lib/api"
 import { calendarDate, timestamp } from "@/lib/format"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { TextLink } from "@/components/inline-link"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -115,28 +115,14 @@ export function ConnectionForm() {
       <span title={timestamp(conn.createdAt)}>added {calendarDate(conn.createdAt)}</span>
     </span>
   )
-  const protection = conn.readOnly
-    ? "On — every change to its data or schema made here is refused"
-    : "Off — its data and schema can be changed from here"
-  // One line. That a statement calling a function which writes still passes is
-  // what "not a lock in the engine" means, and the line says what to do about it.
-  const lock = (
-    <FormNote>
-      The dashboard reads each request; it is not a lock in the engine. For one, sign in as an
-      account that cannot write
-      {engine.has("access") ? (
-        <>
-          , made under{" "}
-          <Link href={href("access")} className="rounded-sm underline focus-ring">
-            Access
-          </Link>
-          .
-        </>
-      ) : (
-        "."
-      )}
-    </FormNote>
+  // Keep the way to a read-only account outside the switch's clickable label.
+  const access = engine.has("access") && (
+    <TextLink href={href("access")} className="hit-area text-xs">
+      Access
+    </TextLink>
   )
+  const scope =
+    "Only dashboard changes are blocked, for every role. Dumps still work. Use a read-only account to enforce this in the database."
   usePendingReport("labels", {
     edits: [
       ...LABELS.filter((key) => key in changes).map((key) => ({
@@ -169,13 +155,9 @@ export function ConnectionForm() {
             )}
           </DetailList>
         </SettingSection>
-        <SettingSection id="protection" title="Protection" state={protection}>
-          {conn.readOnly && (
-            <span className="flex">
-              <ProtectedTag />
-            </span>
-          )}
-          {lock}
+        <SettingSection id="protection" title="Protection" actions={access}>
+          {conn.readOnly ? <ProtectedTag /> : <span>Off</span>}
+          <FormNote>Protection blocks changes to data and schema. {scope}</FormNote>
         </SettingSection>
       </>
     )
@@ -241,7 +223,7 @@ export function ConnectionForm() {
       <SettingSection
         id="protection"
         title="Protection"
-        state={protection}
+        actions={access}
         status={settingStatus({
           dirty: protectionEdited,
           refused: protectionEdited && Boolean(refusal),
@@ -249,13 +231,12 @@ export function ConnectionForm() {
       >
         <OptionList>
           <OptionRow
-            title="Refuse every change to its data or schema made from this dashboard"
-            hint="For every role, on every page. Dumps are still taken."
+            title="Refuse every change to data or schema"
+            hint={scope}
             checked={draft.readOnly}
             onCheckedChange={(readOnly) => set({ readOnly })}
           />
         </OptionList>
-        {lock}
       </SettingSection>
     </SettingForm>
   )

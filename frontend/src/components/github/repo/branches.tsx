@@ -13,13 +13,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { branchProblem, branchRows, countSoFar } from "@/components/github/repo/model"
@@ -457,17 +451,17 @@ function NewBranch({
           />
         </Field>
         <Field label="From" htmlFor="branch-from">
-          <Select value={from} onValueChange={setFrom}>
-            <SelectTrigger id="branch-from" className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {names.map((branch) => (
-                <SelectItem key={branch} value={branch} className="font-mono">
-                  {branch}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={from}
+            onValueChange={setFrom}
+            id="branch-from"
+            className="w-full font-mono"
+          >
+            {names.map((branch) => (
+              <SelectItem key={branch} value={branch} className="font-mono">
+                {branch}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       </form>

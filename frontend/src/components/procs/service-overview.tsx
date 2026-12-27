@@ -2,21 +2,15 @@
 
 import Link from "next/link"
 import {
-  Clock,
-  Connection,
   Copy,
   Cpu,
-  Crosshair,
-  FolderOpen,
   Gauge,
   Globe,
-  GridSquare,
   Layers,
   Logs,
   RefreshClockwise,
   Servers,
   Warning,
-  type Icon,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { bytes, duration, percent, plural, timestamp } from "@/lib/format"
@@ -32,17 +26,11 @@ import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
 import { WireMark } from "@/components/wire/wire"
 import { IconAction } from "@/components/icon-action"
-import { TileTrend } from "@/components/sparkline"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
-import {
-  ProductGlyph,
-  hasProductLogo,
-  processProduct,
-  unitProduct,
-} from "@/components/product-logo"
+import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
 import { StatusDot, type DotTone } from "@/components/status-dot"
@@ -59,7 +47,7 @@ import {
   unitKind,
   words,
 } from "@/components/procs/service-facts"
-import { cpuTone, processStateTone, reach } from "@/components/procs/shared"
+import { cpuTone, processStateTone, reach, serviceMark } from "@/components/procs/shared"
 import {
   RESULT_WORDS,
   ago,
@@ -210,11 +198,10 @@ function FailureStory({ unit, now }: { unit: SystemdUnit; now: number }) {
 }
 
 /**
- * Four live readings over the unit's recent windows, from its cgroup, said as
- * sentences on a mark (`ReadingLine`) the way a PM2 application's are: they
- * were a row of four tiles, one more shape for the same readings beside a
- * sibling page that already read in words. A reading past its line takes its
- * tone on the mark.
+ * Four live readings from the unit's cgroup, said as sentences on a mark
+ * (`ReadingLine`) the way a PM2 application's are: they were a row of four
+ * tiles, one more shape for the same readings beside a sibling page that
+ * already read in words. A reading past its line takes its tone on the mark.
  */
 function ServiceReadings({
   unit,
@@ -223,7 +210,6 @@ function ServiceReadings({
   unit: SystemdUnit
   properties: Record<string, string>
 }) {
-  const history = unit.history ?? []
   const restart = restartSummary(p.Restart)
   const restarts = unit.restarts ?? 0
   const memoryMax = limit(p.MemoryMax)
@@ -254,13 +240,6 @@ function ServiceReadings({
         }
         name="CPU"
         hint={cpuUsed ? `${duration(cpuUsed / 1e9)} of CPU this run` : "every process it started"}
-        trend={
-          <TileTrend
-            values={history.map((point) => point.cpu)}
-            color={HUE.cpu}
-            label="CPU over the last minutes"
-          />
-        }
       >
         {unit.cpuReady ? (
           <span className="numeric">
@@ -274,13 +253,6 @@ function ServiceReadings({
         mark={<ReadingMark glyph={Gauge} hue={HUE.mem} tone={memoryTone} />}
         name="Memory"
         hint={peak ? `peak ${bytes(peak)}` : "page cache included"}
-        trend={
-          <TileTrend
-            values={history.map((point) => point.memory)}
-            color={HUE.mem}
-            label="Memory over the last minutes"
-          />
-        }
       >
         <span className="numeric">
           <LiveBytes value={memory} />
@@ -352,7 +324,7 @@ function LastRun({
         ) : undefined
       }
     >
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
         {unit.changedAt ? (
           <Counter label="Ended">
             {timestamp(new Date(unit.changedAt * 1000).toISOString())}
@@ -366,17 +338,6 @@ function LastRun({
       </dl>
     </Section>
   )
-}
-
-/** A unit kind's glyph where it runs no product of its own. */
-const KIND_ICONS: Partial<Record<ReturnType<typeof unitKind>, Icon>> = {
-  timer: Clock,
-  socket: Connection,
-  path: FolderOpen,
-  target: Crosshair,
-  slice: GridSquare,
-  mount: Layers,
-  automount: Layers,
 }
 
 /** A related unit's tone from its state, as its row in the Services table would draw it. */
@@ -406,12 +367,10 @@ export function UnitMark({
   state?: SystemdRelatedUnit
   size?: "sm" | "md" | "lg"
 }) {
-  const product = unitKind(name) === "service" ? unitProduct(name) : undefined
-  const Glyph = KIND_ICONS[unitKind(name)] ?? Servers
   return (
     <span className="relative flex">
       <WireMark tone="logo" size={size}>
-        {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />}
+        <UnitGlyph name={name} />
       </WireMark>
       <span
         aria-hidden
@@ -436,9 +395,8 @@ function programs(rows: ProcessRow[]): ProcessRow[][] {
 
 /** A unit's glyph at a row's size: the product it runs, or its kind's glyph. */
 function UnitGlyph({ name }: { name: string }) {
-  const product = unitKind(name) === "service" ? unitProduct(name) : undefined
-  const Glyph = KIND_ICONS[unitKind(name)] ?? Servers
-  return hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />
+  const { id, fallback: Glyph } = serviceMark(name)
+  return id ? <ProductGlyph id={id} /> : <Glyph aria-hidden />
 }
 
 /**
@@ -695,7 +653,7 @@ function CommandBlock({ properties: p }: { properties: Record<string, string> })
           ))}
         </Well>
         {steps.length > 1 && (
-          <DetailList>
+          <DetailList stackOnNarrow>
             {steps
               .filter((step) => step !== start)
               .map((step) => (
@@ -736,7 +694,7 @@ function HowItRuns({
   const kill = signalOf(p.KillSignal)
   return (
     <Section title="How it runs">
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Runs as">
           <span className="font-mono">
             {p.User || (p.DynamicUser === "yes" ? "a dynamic user" : "root")}

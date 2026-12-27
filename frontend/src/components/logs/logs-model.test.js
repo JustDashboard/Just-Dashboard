@@ -8,6 +8,7 @@ import {
   emptiedFile,
   eventColumnFor,
   clockSkew,
+  levelTotals,
   namesSource,
   oneService,
   pulseOf,
@@ -15,12 +16,52 @@ import {
   readingFor,
   readingShown,
   sameQuestion,
+  tailBuffer,
   unaskedReadings,
   unitJournalLens,
   withAsk,
 } from "./logs-model"
 
 const tile = (reading, figure) => ({ reading, figure })
+
+test("level counts follow the selected reading and count each record once", () => {
+  const lines = [{ level: "error" }, { level: "error", cont: true }, { text: "no level" }]
+  const histogram = [{ counts: { error: 2 } }, { counts: { error: 1, info: 3 } }]
+  const facets = { level: { values: [{ value: "error", count: 5 }] } }
+  expect(levelTotals("live", lines, { facets }, facets)).toEqual({ error: 1, unknown: 1 })
+  expect(levelTotals("search", [], { histogram, facets })).toEqual({ error: 5 })
+  expect(levelTotals("search", [], { histogram })).toEqual({ error: 3, info: 3 })
+  expect(levelTotals("insights", [], { histogram }, facets)).toEqual({ error: 5 })
+  expect(levelTotals("insights", [], { histogram })).toEqual({})
+})
+
+describe("a live tail finishing while paused", () => {
+  const open = { lines: [{ text: "first" }], held: [], paused: false }
+  const paused = tailBuffer(open, { type: "pause", paused: true })
+  const last = { text: "last" }
+
+  test("the final batch is released once, even if EOF arrives in the same render", () => {
+    const held = tailBuffer(paused, { type: "append", lines: [last] })
+    expect(held.lines).toBe(open.lines)
+    expect(held.held).toEqual([last])
+    const stopped = tailBuffer(held, { type: "pause", paused: false })
+    expect(stopped).toEqual({ lines: [...open.lines, last], paused: false, held: [] })
+    expect(tailBuffer(stopped, { type: "pause", paused: false })).toBe(stopped)
+  })
+
+  test("clearing or changing the question keeps the pause but forgets the old lines", () => {
+    const held = tailBuffer(paused, { type: "append", lines: [last] })
+    expect(tailBuffer(held, { type: "clear" })).toEqual({ lines: [], paused: true, held: [] })
+  })
+
+  test("a full buffer of held lines leaves the reader in place until resume", () => {
+    const lines = Array.from({ length: 4001 }, (_, i) => ({ text: String(i) }))
+    const held = tailBuffer(paused, { type: "append", lines })
+    expect(held.lines).toBe(open.lines)
+    expect(held.held).toHaveLength(4000)
+    expect(tailBuffer(held, { type: "pause", paused: false }).lines).toEqual(lines.slice(1))
+  })
+})
 
 describe("a reading on the quick view that asks its question", () => {
   const postgres = lensFor("postgres")

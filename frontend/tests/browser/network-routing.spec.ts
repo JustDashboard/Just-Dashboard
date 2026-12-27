@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, routing, type Mutation } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -187,12 +188,44 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("route tags stay in their cells and a clipped destination opens from the keyboard", async ({
+  page,
+}) => {
+  await mockNetwork(page, [], { overrides: { "/network/routing": varied } })
+  await page.goto("/network/routing")
+  await loaded(page)
+  await risen(page)
+  const rows = page.locator('tr[data-routing-row="route"]')
+  for (const width of [1440, 1280, 1720]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(rows.first()).toBeVisible()
+    const over = await rows.locator('[data-slot="tag"]').evaluateAll((tags) =>
+      tags.flatMap((tag) => {
+        const box = tag.getBoundingClientRect()
+        const cell = tag.closest("td")!.getBoundingClientRect()
+        return box.left < cell.left - 1 || box.right > cell.right + 1 ? [tag.textContent] : []
+      }),
+    )
+    expect(over, `at ${width}px`).toEqual([])
+  }
+  const reading = rows.getByRole("button", { name: /^2001:db8:60::/ })
+  await reading.press("Enter")
+  const details = page.getByRole("dialog", { name: "Route to 2001:db8:60::/64" })
+  await expect(details.getByText("unreachable")).toBeVisible()
+  await expect(details.getByText(/Keep the lab's old prefix/)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(details).toBeHidden()
+  await expect(reading).toBeFocused()
+})
+
 test("the tables are one table, narrowed by a chip", async ({ page }) => {
   await mockNetwork(page)
   await page.goto("/network/routing")
   await loaded(page)
   const table = page.getByRole("region", { name: "Routes", exact: true })
   await expect(table.locator('[data-routing-row="route"]')).toHaveCount(11)
+  await expect(table.getByRole("button", { name: /^All\s*11$/ })).toBeVisible()
+  await expect(table.locator("[data-slot=panel-count]")).toHaveCount(0)
   await expect(page.locator("table")).toHaveCount(2)
   await table.getByRole("button", { name: /^tailscale/ }).click()
   await expect(table.locator('[data-routing-row="route"]')).toHaveCount(3)
@@ -247,6 +280,174 @@ test("a guarded row says why it stays to a keyboard, and the dashboard's own kee
   await expect(page.getByRole("dialog")).toContainText("Edit the route to 192.168.1.0/24")
 })
 
+test("on a phone the first route follows the reply path and the jump reaches ordered IPv6 rules", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const ipv6 = [routing.rules[3], routing.rules[0], routing.rules[1]].map((rule) => ({
+    ...rule,
+    family: "inet6",
+  }))
+  await mockNetwork(page, [], {
+    overrides: { "/network/routing": { ...routing, rules: [...routing.rules, ...ipv6] } },
+  })
+  await page.goto("/network/routing")
+  await loaded(page)
+  await risen(page)
+  const decision = page.getByRole("region", { name: "How a packet is routed" })
+  await expect(decision).toContainText("inferred from the routes")
+  await expect(decision).not.toContainText("5270")
+  await expect(page.locator('[data-routing-row="route"]').first()).toBeInViewport({ ratio: 1 })
+  await decision.getByRole("button", { name: "IPv6" }).click()
+  await decision.getByRole("link", { name: "Policy rules" }).click()
+  const policy = page.getByRole("region", { name: "Policy rules" })
+  await expect(policy).toBeInViewport()
+  const rows = policy.locator('[data-routing-row="rule"]')
+  await expect(rows).toHaveCount(8)
+  await expect(rows.filter({ hasText: "IPv6" }).locator(":scope > :first-child")).toHaveText([
+    "0",
+    "5270",
+    "32766",
+  ])
+  await expect(rows.first()).toContainText("IPv6")
+})
+
+test.describe("Compact routes", () => {
+  test.use({ hasTouch: true })
+
+  test("table help leaves the office chip its full touch area while routes land", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await mockNetwork(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/network/routing", async (route) => {
+      await held
+      await json(route, routing)
+    })
+    await page.goto("/network/routing")
+    const table = page.getByRole("region", { name: "Routes", exact: true })
+    const header = table.locator("[data-slot=panel-header]")
+    await expect(table).toHaveAttribute("aria-busy", "true")
+    await risen(page)
+    const waiting = await box(header)
+    release()
+    await loaded(page)
+    const office = table.getByRole("button", { name: /^office/ })
+    const help = table.getByRole("button", { name: "What is not listed" })
+    await expectPressBox(help)
+    expect((await box(header)).height).toBe(waiting.height)
+    // The last chip initially peeks in under help. Tap where their edges used to meet.
+    const strip = await box(table.getByRole("group", { name: "Routing table" }))
+    const face = await box(office)
+    const right = Math.min(face.x + face.width, strip.x + strip.width)
+    await page.touchscreen.tap(Math.floor(right) - 4, Math.floor(face.y + face.height / 2) - 21)
+    await expect(office).toHaveAttribute("aria-pressed", "true")
+    await office.scrollIntoViewIfNeeded()
+    await expectPressBox(office)
+    await expect(table.locator('[data-routing-row="route"]')).toHaveCount(1)
+  })
+
+  test("table help clears the last row of chips on a touch tablet", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 900 })
+    const tables = [
+      ...routing.tables,
+      ...Array.from({ length: 10 }, (_, i) => ({ id: 110 + i, name: `uplink-${i}`, routes: [] })),
+    ]
+    await mockNetwork(page, [], { overrides: { "/network/routing": { ...routing, tables } } })
+    await page.goto("/network/routing")
+    await loaded(page)
+    const table = page.getByRole("region", { name: "Routes", exact: true })
+    const strip = table.getByRole("group", { name: "Routing table" })
+    const help = table.getByRole("button", { name: "What is not listed" })
+    await help.scrollIntoViewIfNeeded()
+    await expectPressBox(help)
+    const last = await box(strip.getByRole("button").last())
+    expect((await box(help)).y).toBeGreaterThanOrEqual(last.y + last.height / 2 + 22)
+  })
+
+  test("answer help stays below Target without moving the next row", async ({ page }) => {
+    await mockNetwork(page)
+    await answerLookups(page)
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.goto("/network/routing")
+      await loaded(page)
+      const target = page.getByRole("textbox", { name: "Target", exact: true })
+      const answer = page.locator('[data-slot="route-answer"]')
+      const checkHelp = async (name: string) => {
+        const help = answer.getByRole("button", { name })
+        await help.scrollIntoViewIfNeeded()
+        await expectPressBox(help)
+        const field = await box(target)
+        expect((await box(help)).y).toBeGreaterThanOrEqual(field.y + field.height)
+      }
+      await checkHelp("How the highlight was decided")
+      const before = await box(answer)
+      await target.fill("invalid")
+      await expect(answer).toContainText("Use an IPv4 or IPv6 address")
+      expect((await box(answer)).height).toBe(before.height)
+      await target.fill("10.8.0.7")
+      await checkHelp("What the answer proves")
+      expect((await box(answer)).height).toBe(before.height)
+    }
+  })
+
+  test("a tap gives the whole route without expanding the row or starting an edit", async ({
+    page,
+  }) => {
+    const destination = "2001:db8:abcd:1234:5678:9abc:def0:1000/124"
+    const route = {
+      ...routing.tables[0].routes[4],
+      id: 41,
+      family: "inet6",
+      destination,
+      gateway: "2001:db8:abcd:1234:5678:9abc:def0:1234",
+      source: "2001:db8:abcd:1234:5678:9abc:def0:ffff",
+      device: "br-93e5e9c9442b",
+      comment: "Send the lab traffic through the secondary uplink during maintenance",
+    }
+    const main = routing.tables[0]
+    const tables = [{ ...main, routes: [route, ...main.routes] }, ...routing.tables.slice(1)]
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations, {
+      overrides: { "/network/routing": { ...routing, tables } },
+    })
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.goto("/network/routing")
+    await loaded(page)
+    await risen(page)
+    const rows = page.locator('[data-routing-row="route"]')
+    const row = rows.first()
+    const reading = row.getByRole("button", { name: /^2001:db8/ })
+    const details = page.getByRole("dialog", { name: `Route to ${destination}` })
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 780 })
+      await expect(reading).toBeInViewport({ ratio: 1 })
+      expect((await box(reading)).height).toBeGreaterThanOrEqual(44)
+      const edit = await box(row.getByRole("button", { name: /^Edit the route/ }))
+      const remove = await box(row.getByRole("button", { name: /^Remove the route/ }))
+      expect(remove.x - edit.x).toBeGreaterThanOrEqual(44)
+      const before = await box(rows.nth(1))
+      await reading.tap()
+      for (const value of [destination, route.gateway, route.source, route.device, route.comment]) {
+        await expect(details.getByText(value, { exact: true })).toBeVisible()
+      }
+      expect(await details.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      expect(await box(rows.nth(1))).toEqual(before)
+      await page.keyboard.press("Escape")
+      await expect(details).toBeHidden()
+      await expect(reading).toBeFocused()
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+    expect(mutations).toEqual([])
+  })
+})
+
 test("an address asked about lights the kernel's table, narrows the routes and the history", async ({
   page,
 }) => {
@@ -259,8 +460,8 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   })
   await page.goto("/network/routing")
   await loaded(page)
-  const decision = page.getByRole("region", { name: "How a packet is routed" })
-  const answering = decision.locator("[data-answers]")
+  const policy = page.getByRole("region", { name: "Policy rules" })
+  const answering = policy.locator("[data-answers]")
   const answer = page.locator('[data-slot="route-answer"]')
   // With nothing asked the rules answer for this browser: the rule that carries its replies
   // says so at its end (the rules were wired to their tables in a picture until 0.9.22, #721).
@@ -273,12 +474,11 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   await expect(answering).toHaveCount(1)
   await expect(answering).toContainText("32766")
   await expect(answering).toContainText("the one rule that looks there")
-  // The priority is said once, in full: the mark is whose rule it is, not a "33k" of it.
+  // The priority and owner are both stated in full.
   await expect(answering.getByText("32766", { exact: true })).toHaveCount(1)
-  await expect(decision.getByText(/^\d+k$/)).toHaveCount(0)
-  // Whose it is, said in words for a screen reader behind the mark's glyph.
-  await expect(answering).toContainText("The system's:")
-  await expect(decision.getByText(/your replies/)).toHaveCount(0)
+  await expect(policy.getByText(/^\d+k$/)).toHaveCount(0)
+  await expect(answering.getByText("system", { exact: true })).toBeVisible()
+  await expect(policy.getByText(/your replies/)).toHaveCount(0)
   await expect(answer).toContainText("10.8.0.7 leaves on wg0 from 10.8.0.1 directly")
   await expect(answer).toContainText("table main")
   expect(lookups[0].searchParams.get("target")).toBe("10.8.0.7")
@@ -331,6 +531,11 @@ test("a network narrows the routes without asking the kernel, and a wrong value 
   await expect(answer).toContainText("Use an IPv4 or IPv6 address or network.")
   await expect(page.locator('[data-routing-row="route"]')).toHaveCount(11)
   await page.getByRole("button", { name: "Clear the target" }).click()
+  await expect(target).toBeFocused()
+  await expect(target).toHaveValue("")
+  await target.fill("10.8.0.0/24")
+  await target.press("Escape")
+  await expect(target).toHaveValue("")
   await expect(answer).toContainText("Your replies to")
   expect(lookups).toHaveLength(0)
 })

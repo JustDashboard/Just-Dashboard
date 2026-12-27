@@ -1,7 +1,7 @@
 "use client"
 
 import { plural } from "@/lib/format"
-import { useBelow } from "@/lib/breakpoints"
+import { useBelow, useShortTouch } from "@/lib/breakpoints"
 import { ViewTabList } from "@/components/tabs"
 import { ProjectMark } from "@/components/project-mark"
 import { WorkbenchHeader } from "@/components/workbench-header"
@@ -47,6 +47,42 @@ export function LogsStrip({
   // Chosen once by width, so the views are in the document once: here at a
   // desk, on the bar at the pane's foot on a phone.
   const phone = useBelow("md")
+  // On a rotated phone the short list of tabs fits in the end slot. A
+  // separate strip for it would take a full request out of the pane.
+  const shortTouch = useShortTouch()
+  const views = phone ? undefined : (
+    // Inside the `Tabs` the page holds, whose one panel is the view on
+    // screen. The container's disruptions are a count beside Events
+    // (§4); none on the others, whose window is the view's own, and a
+    // count that disagrees with the rows under it is worse than none.
+    <ViewTabList
+      label="Log view"
+      size="sm"
+      value={view}
+      className="border-b-0"
+      views={(Object.keys(VIEW_LABEL) as LogsView[]).map((id) => ({
+        key: id,
+        // The count is the tab's title rather than its name, so the
+        // tab is "Events" to a screen reader and a test alike, and the
+        // figure is said where the pointer asks for it.
+        label:
+          id === "events" && disruptions > 0 ? (
+            <>
+              {VIEW_LABEL[id]}
+              <span
+                aria-hidden
+                title={`${plural(disruptions, "exit or restart", "exits or restarts")} in the last hour`}
+                className="numeric text-hint text-warning"
+              >
+                {disruptions}
+              </span>
+            </>
+          ) : (
+            VIEW_LABEL[id]
+          ),
+      }))}
+    />
+  )
   return (
     <WorkbenchHeader
       back={{ href: `/deploy/${project.projectId}`, label: `Back to ${record.name}` }}
@@ -57,7 +93,7 @@ export function LogsStrip({
       name={
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{record.name}</span>
-          {url && (
+          {url && !shortTouch && (
             <span className="truncate font-mono text-hint font-normal text-muted-foreground max-md:hidden">
               {hostOf(url)}
             </span>
@@ -73,41 +109,8 @@ export function LogsStrip({
           className="text-hint"
         />
       }
-      tools={
-        phone ? undefined : (
-          // Inside the `Tabs` the page holds, whose one panel is the view on
-          // screen. The container's disruptions are a count beside Events
-          // (§4); none on the others, whose window is the view's own, and a
-          // count that disagrees with the rows under it is worse than none.
-          <ViewTabList
-            label="Log view"
-            size="sm"
-            value={view}
-            className="border-b-0"
-            views={(Object.keys(VIEW_LABEL) as LogsView[]).map((id) => ({
-              key: id,
-              // The count is the tab's title rather than its name, so the
-              // tab is "Events" to a screen reader and a test alike, and the
-              // figure is said where the pointer asks for it.
-              label:
-                id === "events" && disruptions > 0 ? (
-                  <>
-                    {VIEW_LABEL[id]}
-                    <span
-                      aria-hidden
-                      title={`${plural(disruptions, "exit or restart", "exits or restarts")} in the last hour`}
-                      className="numeric text-hint text-warning"
-                    >
-                      {disruptions}
-                    </span>
-                  </>
-                ) : (
-                  VIEW_LABEL[id]
-                ),
-            }))}
-          />
-        )
-      }
+      tools={shortTouch ? undefined : views}
+      menu={shortTouch ? views : undefined}
       command={project.staging ? <EnvironmentSwitch /> : undefined}
     />
   )

@@ -14,13 +14,7 @@ import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { RecordedRow } from "@/components/network/connections/rows"
 
 /**
@@ -69,17 +63,18 @@ export function RecordedConnections({
   return (
     <div aria-label="Recorded connections" role="region" className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Select value={chosen.from} onValueChange={onHour}>
-          <SelectTrigger className="w-full font-mono sm:w-72" size="sm" aria-label="Which hour">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {hours.map((h) => (
-              <SelectItem key={h.from} value={h.from} className="font-mono">
-                {h.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={chosen.from}
+          onValueChange={onHour}
+          className="w-full font-mono sm:w-72"
+          size="sm"
+          aria-label="Which hour"
+        >
+          {hours.map((h) => (
+            <SelectItem key={h.from} value={h.from} className="font-mono">
+              {h.label}
+            </SelectItem>
+          ))}
         </Select>
         {report.data && !off && (
           <span className="numeric text-hint text-muted-foreground">

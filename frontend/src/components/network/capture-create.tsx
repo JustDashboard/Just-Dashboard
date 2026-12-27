@@ -7,13 +7,7 @@ import { Modal } from "@/components/modal"
 import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post } from "@/lib/api"
 import {
@@ -44,17 +38,14 @@ function Pick({
       value={value || "unset"}
       onValueChange={(value) => onChange(value === "unset" ? "" : value)}
       disabled={disabled}
+      id={id}
+      className="w-full"
     >
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+      {options.map((option) => (
+        <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+          {option.label}
+        </SelectItem>
+      ))}
     </Select>
   )
 }

@@ -99,6 +99,31 @@ test("a viewer's hidden modules and admin configuration are never requested", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
+for (const width of [1280, 390]) {
+  test(`an empty list keeps Refresh and an empty search keeps Clear filters at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await fixture(page, true)
+    let idle = true
+    await page.route("**/api/v1/jobs/", (route) => (idle ? json(route, []) : route.fallback()))
+    await page.goto("/dashboard/operations")
+    const search = page.getByLabel("Search operations")
+    const all = page.getByRole("button", { name: /^All\s*\d+$/ })
+    await expect(page.getByText("No recent operations")).toBeVisible()
+    await expect(search).toHaveCount(0)
+    await expect(all).toHaveCount(0)
+    idle = false
+    await page.getByRole("button", { name: "Refresh", exact: true }).click()
+    await search.fill("nothing matches this")
+    await expect(page.getByText("No matching operations")).toBeVisible()
+    await expect(all).toBeVisible()
+    await page.getByRole("button", { name: "Clear filters" }).click()
+    await expect(search).toHaveValue("")
+    await expect(page.getByRole("button", { name: "Open Refresh repositories" })).toBeVisible()
+  })
+}
+
 test("one unavailable source leaves the other operations usable", async ({ page }) => {
   await fixture(page)
   await page.route("**/api/v1/backups/", (route) =>

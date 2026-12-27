@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import type { FormEvent } from "react"
-import Link from "next/link"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
@@ -14,6 +13,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentSharedVariable, DeploymentVariable } from "@/lib/types"
+import { TextLink } from "@/components/inline-link"
 import { InitialsMark } from "@/components/user-avatar"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
@@ -34,15 +34,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select"
 import { Copy, Eye, EyeOff, Linked, Pencil, Plus, Trash } from "@/components/icons"
 import { RevealedValue, ValueType, VariableMark } from "@/components/deploy/settings/variable-type"
 import {
@@ -231,30 +223,36 @@ export function SharedVariables({
   const verbsFor = (variable: DeploymentSharedVariable): Verb[] => {
     const value = revealed[variable.name]
     const isShown = value !== undefined
-    // Both inline in every state, so the row's edge is one width and revealing
-    // a value moves nothing. The copy takes what the row is showing.
-    const verbs: Verb[] = []
-    if (canEdit)
+    // Below 330px a second action clips STRIPE_SECRET_KEY and its type.
+    // Keep copying direct if it is the only action the account can take.
+    const inlineReference = columnWidth >= 330 || (!canEdit && !canRemove)
+    // Copying a reference stays safe even while the value is visible.
+    const verbs: Verb[] = [
+      {
+        key: "reference",
+        label: inlineReference ? `Copy reference to ${variable.name}` : "Copy reference",
+        icon: Copy,
+        inline: inlineReference,
+        run: () => void copyText(variable.reference, "Reference copied"),
+      },
+    ]
+    if (canEdit) {
       verbs.push({
         key: "reveal",
-        label: `${isShown ? "Hide" : "Reveal"} value of ${variable.name}`,
+        label: isShown ? "Hide value" : "Reveal value",
         icon: isShown ? EyeOff : Eye,
-        inline: true,
         progressive: "Revealing…",
         disabled: revealing === variable.name,
         run: () => void reveal(variable),
       })
-    verbs.push({
-      key: "copy",
-      label: isShown ? `Copy value of ${variable.name}` : `Copy reference to ${variable.name}`,
-      icon: Copy,
-      inline: true,
-      run: () =>
-        void (isShown
-          ? copyText(value, `${variable.name} copied`)
-          : copyText(variable.reference, "Reference copied")),
-    })
-    if (canEdit) {
+      if (isShown) {
+        verbs.push({
+          key: "copy",
+          label: "Copy value",
+          icon: Copy,
+          run: () => void copyText(value, `${variable.name} copied`),
+        })
+      }
       verbs.push({ key: "edit", label: "Edit", icon: Pencil, run: () => edit(variable) })
     }
     if (canRemove) {
@@ -317,7 +315,12 @@ export function SharedVariables({
           }
           action={
             canEdit && (
-              <Button size="sm" onClick={add}>
+              <Button
+                size="sm"
+                className="h-auto min-h-(--control-h) max-w-full py-1 wrap-anywhere whitespace-normal"
+                variant={scope.kind === "server" ? "default" : "outline"}
+                onClick={add}
+              >
                 <Plus className="size-3.5" /> Add the first {word} variable
               </Button>
             )
@@ -548,7 +551,7 @@ function SharedRow({
       </span>
     ) : (
       <span className="flex min-w-0 items-center gap-2">
-        {(!waiting || width >= 330) && <span>{type}</span>}
+        <span>{type}</span>
         {waiting && <Status tone="warning" label="Not live yet" />}
       </span>
     )
@@ -576,11 +579,11 @@ function SharedRow({
       description={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1">{value}</span>
-          {full && waiting && (
+          {waiting && (full || revealed !== undefined) && (
             <Status
               key="waiting"
               tone="warning"
-              label="Saved · not live yet"
+              label={full ? "Saved · not live yet" : "Not live yet"}
               className="animate-rise"
             />
           )}
@@ -635,7 +638,7 @@ function SharedReaders({
         aria-label={`Details for ${variable.name}`}
         align={mark ? "start" : "end"}
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-80 space-y-3 wrap-anywhere"
+        className="w-80 space-y-3 wrap-anywhere"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="space-y-1">
@@ -654,12 +657,12 @@ function SharedReaders({
                 key={project.projectId}
                 className="min-w-0 space-y-1 py-2 text-muted-foreground last:pb-0"
               >
-                <Link
+                <TextLink
                   href={`/deploy/${project.projectId}/settings/variables`}
-                  className="hit-area inline-flex min-h-6 max-w-full items-center rounded-sm text-body font-medium text-foreground underline underline-offset-2 focus-ring"
+                  className="hit-area inline-flex min-h-6 max-w-full items-center text-body font-medium text-foreground"
                 >
                   {project.projectName}
-                </Link>
+                </TextLink>
                 {project.uses.map((use) => (
                   <span key={`${use.environmentId}-${use.variable}`} className="block">
                     {use.environmentName} as <span className="font-mono">{use.variable}</span>
@@ -713,34 +716,32 @@ export function SharedReferencePicker({
             const picked = all.find((variable) => variable.reference === reference)
             if (picked) onChange(picked.reference, picked.sensitivity)
           }}
+          id="variable-shared-reference"
+          className="w-full"
+          placeholder="Choose a shared variable"
         >
-          <SelectTrigger id="variable-shared-reference" className="w-full">
-            <SelectValue placeholder="Choose a shared variable" />
-          </SelectTrigger>
-          <SelectContent>
-            {groups.map((group) => (
-              <SelectGroup key={group.label}>
-                <SelectLabel>{group.label}</SelectLabel>
-                {group.rows.map((variable) => {
-                  const product = variableProduct(variable.name)
-                  return (
-                    <SelectItem
-                      key={variable.reference}
-                      value={variable.reference}
-                      hint={
-                        <span aria-hidden className="font-mono">
-                          {variable.reference}
-                        </span>
-                      }
-                    >
-                      {product && <ProductGlyph id={product} />}
-                      <span className="font-mono">{variable.name}</span>
-                    </SelectItem>
-                  )
-                })}
-              </SelectGroup>
-            ))}
-          </SelectContent>
+          {groups.map((group) => (
+            <SelectGroup key={group.label}>
+              <SelectLabel>{group.label}</SelectLabel>
+              {group.rows.map((variable) => {
+                const product = variableProduct(variable.name)
+                return (
+                  <SelectItem
+                    key={variable.reference}
+                    value={variable.reference}
+                    hint={
+                      <span aria-hidden className="font-mono">
+                        {variable.reference}
+                      </span>
+                    }
+                  >
+                    {product && <ProductGlyph id={product} />}
+                    <span className="font-mono">{variable.name}</span>
+                  </SelectItem>
+                )
+              })}
+            </SelectGroup>
+          ))}
         </Select>
       </Field>
     </div>

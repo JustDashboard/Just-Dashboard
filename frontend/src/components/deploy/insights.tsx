@@ -22,13 +22,7 @@ import { deliveryFacts, deliveryLead } from "@/components/deploy/delivery-model"
 import { Fact, FactLine } from "@/components/fact-line"
 import { WireMark, WireNode } from "@/components/wire/wire"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 const WINDOWS = [
   ["7", "Last 7 days"],
@@ -78,8 +72,7 @@ function chartDay(date: string) {
 
 /**
  * The charts' grid, and a chart's place while its days are read: its head
- * (a 20px title over 12px and a rule), its 112px of bars and its 14px axis,
- * 8px apart. 175px, so the deployments under the charts stand where they land.
+ * with room for its title, its bars and the dates under them.
  */
 const CHARTS = "grid min-w-0 gap-x-10"
 const CHART_WAITING = "h-[10.9375rem] w-full rounded-lg"
@@ -212,11 +205,9 @@ function DayBars({
 }
 
 /**
- * Delivery figures computed by the server from persisted runs: frequency,
- * success rate, release duration and time to recover from a failure. Nothing
- * here is estimated by the browser; each tile names its own basis so a figure
- * cannot be read as more than it is. The caller hides this for legacy
- * projects, which the engine never scored.
+ * The server calculates delivery frequency, success rate, release
+ * duration and time to recover from persisted runs. The caller hides
+ * these figures for legacy projects, which the engine never scored.
  *
  * On the Overview that is a sentence on the source's own mark, the wiring's
  * shape, over the releases per day: "14 releases in the last 30 days, all
@@ -227,11 +218,9 @@ function DayBars({
  * `onFailureClick` lets a page that lists the runs narrow to the failed ones
  * from a reason's row.
  *
- * History opens on the same sentence on the same mark, and says the rest as
- * one line of facts under it — the success rate, how often, how long and how
- * fast it recovers — where it had four figures, each over a caption, that the
- * reader put together into the sentence the Overview already wrote. A fact's
- * basis ("9 of 12 decided releases") is its title. Then the two charts, which
+ * Below the run history, the same sentence gives the success count once.
+ * Frequency, duration and recovery follow, each with its basis in the title.
+ * Then the two charts, which
  * share their days, so the day a release failed and the day one ran long are
  * found at the same place in each. Why the releases failed runs under both,
  * since it explains the first chart's red and the second's recovery.
@@ -486,17 +475,18 @@ export function Insights({
         <PanelHeader
           title="Delivery"
           actions={
-            <Select value={range} onValueChange={(value) => setRange(value as typeof range)}>
-              <SelectTrigger size="sm" className="w-40" aria-label="Insights window">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {WINDOWS.map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={range}
+              onValueChange={(value) => setRange(value as typeof range)}
+              size="sm"
+              className="w-40 max-w-full"
+              aria-label="Insights window"
+            >
+              {WINDOWS.map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
             </Select>
           }
         />
@@ -505,10 +495,7 @@ export function Insights({
           {insights.loading &&
             !data &&
             (history ? (
-              // The lead and the two charts at the size they will have, so
-              // the charts land where their placeholders stood and, in a
-              // window with no failure to explain, the deployments under
-              // them do not move.
+              // Keep the charts where their placeholders stood.
               <div aria-hidden data-slot="delivery-waiting" className="space-y-6">
                 <div className="flex min-h-11 items-center gap-3.5">
                   <Skeleton className="size-11 shrink-0 rounded-xl" />
@@ -552,12 +539,7 @@ export function Insights({
                     {facts.map((fact) => (
                       <Fact key={fact.key} title={fact.basis}>
                         {fact.figure && (
-                          <span
-                            className={cn(
-                              "numeric font-medium",
-                              fact.tone === "warning" ? "text-warning" : "text-foreground",
-                            )}
-                          >
+                          <span className="numeric font-medium text-foreground">
                             {fact.figure}{" "}
                           </span>
                         )}

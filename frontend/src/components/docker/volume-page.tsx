@@ -30,9 +30,8 @@ import {
   type Backup,
 } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
-import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
-import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -42,7 +41,7 @@ import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 
 /**
@@ -84,9 +83,9 @@ export function VolumePage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <VolumeBody key={name} name={name} onRefresh={onRefresh} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -207,16 +206,7 @@ function VolumeBody({
 
   return (
     <>
-      <div className={DETAIL_HEAD}>
-        <PageContext
-          back={{ href: "/docker/volumes", label: "Volumes" }}
-          title={volume?.name ?? name}
-          actions={
-            <span className="flex items-center max-sm:hidden">
-              <WorkspaceHelp />
-            </span>
-          }
-        />
+      <DetailHead back={{ href: "/docker/volumes", label: "Volumes" }} title={volume?.name ?? name}>
         {volume ? (
           <VolumeIdentity
             volume={volume}
@@ -239,7 +229,7 @@ function VolumeBody({
             onRetry={report.refresh}
           />
         )}
-      </div>
+      </DetailHead>
 
       {detail.error && !volume && (
         <div className="min-h-0 overflow-y-auto">

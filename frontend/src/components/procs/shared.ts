@@ -1,7 +1,85 @@
 import type { LogSource, LogSourceIndex, ProcessGroup, ProcessRow } from "@/lib/types"
 import { journalIdSource, journalSource } from "@/lib/log/sources"
 import type { Tone } from "@/components/tone"
+import { unitKind, type UnitKind } from "@/components/procs/service-facts"
 import { processProduct, unitProduct } from "@/components/product-logo"
+import {
+  ArrowLeftRight,
+  BookOpen,
+  Clock,
+  Connection,
+  Cpu,
+  Crosshair,
+  DesktopDevice,
+  Download,
+  FirewallCheck,
+  FolderOpen,
+  Globe,
+  GridSquare,
+  Layers,
+  Lifebuoy,
+  Logs,
+  Puzzle,
+  RefreshClockwise,
+  RotateClockwise,
+  SecureConnection,
+  Servers,
+  SettingsGear,
+  Shield,
+  SignIn,
+  Terminal,
+  Topology,
+  type Icon,
+} from "@/components/icons"
+
+// Only exact service names have these jobs. A custom ssh-backup or a
+// systemd timer keeps its own kind, even when its name begins the same way.
+const SERVICE_ICONS = new Map<string, Icon>([
+  ["ssh.service", SecureConnection],
+  ["sshd.service", SecureConnection],
+  ["cron.service", Clock],
+  ["crond.service", Clock],
+  ["dbus.service", ArrowLeftRight],
+  ["systemd-journald.service", Logs],
+  ["systemd-resolved.service", Globe],
+  ["systemd-networkd.service", Topology],
+  ["systemd-logind.service", SignIn],
+  ["systemd-timesyncd.service", Clock],
+  ["systemd-udevd.service", Cpu],
+  ["rsyslog.service", Logs],
+  ["unattended-upgrades.service", RefreshClockwise],
+  ["snapd.service", Puzzle],
+  ["ufw.service", FirewallCheck],
+  ["apparmor.service", Shield],
+  ["cloud-final.service", SettingsGear],
+  ["apt-daily.service", Download],
+  ["logrotate.service", RotateClockwise],
+  ["man-db.service", BookOpen],
+  ["fstrim.service", Layers],
+  ["bluetooth.service", Connection],
+  ["rescue.service", Lifebuoy],
+  ["emergency.service", Terminal],
+  ["display-manager.service", DesktopDevice],
+])
+
+const KIND_ICONS: Partial<Record<UnitKind, Icon>> = {
+  timer: Clock,
+  socket: Connection,
+  path: FolderOpen,
+  target: Crosshair,
+  slice: GridSquare,
+  mount: Layers,
+  automount: Layers,
+}
+
+/** The service list and its detail use the same logo and fallback, without loading one another. */
+export function serviceMark(name: string) {
+  const kind = unitKind(name)
+  return {
+    id: kind === "service" ? unitProduct(name) : undefined,
+    fallback: KIND_ICONS[kind] ?? SERVICE_ICONS.get(name) ?? Servers,
+  }
+}
 
 /** The word for who supervises a process, as the table and the sheet print it. */
 export function managerName(manager: ProcessRow["manager"]): string {

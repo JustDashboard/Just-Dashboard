@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
 import { ArrowUpRight, GridMasonry, Warning } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
@@ -27,13 +28,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { AccessPromise, AccessTag } from "@/components/deploy/first-sign-in"
 import { deploymentName } from "@/components/deploy/vocabulary"
 import { ProductLogo, ProductLogos, hasProductLogo, imageProduct } from "@/components/product-logo"
@@ -687,7 +682,10 @@ function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
           href={definition.docsUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+          className={cn(
+            INLINE_LINK,
+            "inline-flex min-h-9 items-center gap-1 pointer-coarse:min-h-11",
+          )}
         >
           Documentation <ArrowUpRight aria-hidden className="size-3" />
         </Link>
@@ -695,7 +693,10 @@ function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
           href={definition.provenance.upstreamUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+          className={cn(
+            INLINE_LINK,
+            "inline-flex min-h-9 items-center gap-1 pointer-coarse:min-h-11",
+          )}
         >
           Upstream project <ArrowUpRight aria-hidden className="size-3" />
         </Link>
@@ -932,21 +933,22 @@ function GameVersionField({
       }
     >
       {usable ? (
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger id="blueprint-version" className="w-full">
-            <SelectValue placeholder="Choose a version" />
-          </SelectTrigger>
-          <SelectContent>
-            {offered.map((version) => (
-              <SelectItem key={version.id} value={version.id}>
-                {version.id}
-                {version.recommended ? " · recommended" : ""}
-                {!list.versions.some((known) => known.id === version.id)
-                  ? " · not in the upstream list"
-                  : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={value}
+          onValueChange={onChange}
+          id="blueprint-version"
+          className="w-full"
+          placeholder="Choose a version"
+        >
+          {offered.map((version) => (
+            <SelectItem key={version.id} value={version.id}>
+              {version.id}
+              {version.recommended ? " · recommended" : ""}
+              {!list.versions.some((known) => known.id === version.id)
+                ? " · not in the upstream list"
+                : ""}
+            </SelectItem>
+          ))}
         </Select>
       ) : (
         <Input
@@ -996,7 +998,10 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
           setOpen(true)
           requestAnimationFrame(() => document.getElementById("game-import-path")?.focus())
         }}
-        className="inline-flex min-h-9 items-center text-body underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+        className={cn(
+          INLINE_LINK,
+          "inline-flex min-h-9 items-center text-body pointer-coarse:min-h-11",
+        )}
       >
         I already have a server on this machine
       </button>

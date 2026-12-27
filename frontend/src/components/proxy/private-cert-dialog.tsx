@@ -23,7 +23,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { ImportOutcome } from "@/components/proxy/import-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 /**
  * Certificates for names no public authority signs — a NAS, a printer's admin
@@ -89,7 +89,7 @@ export function IssueCommand({
   }
   return (
     // The two halves are one command, parted by a hairline of the page.
-    <div className="flex items-center gap-px">
+    <div className="flex items-center gap-px pointer-coarse:[&_button]:min-w-[44px]">
       <Button size="sm" className="rounded-r-none" onClick={onLetsEncrypt}>
         <Plus className="size-3.5" />
         Issue certificate
@@ -193,26 +193,14 @@ export function KeyTypeField({
 }) {
   return (
     <Field label={label} hint={hint}>
-      <ToggleGroup
-        type="single"
+      <Segments
+        label={label === "Key" ? "Key" : `Key ${label.toLowerCase()}`}
+        fill
         value={value}
-        onValueChange={(v) => v && onChange(v as KeyType)}
-        variant="outline"
-        size="sm"
-        aria-label={label === "Key" ? "Key" : `Key ${label.toLowerCase()}`}
-        className="w-full"
-      >
-        {KEY_TYPES.map((kind) => (
-          <ToggleGroupItem
-            key={kind.value}
-            value={kind.value}
-            aria-label={kind.name}
-            className="flex-1 px-1 text-hint"
-          >
-            {kind.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        className="[&>button]:px-1 [&>button]:text-hint"
+        options={KEY_TYPES.map(({ value, label, name }) => ({ value, label, ariaLabel: name }))}
+        onChange={onChange}
+      />
     </Field>
   )
 }

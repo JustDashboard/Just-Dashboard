@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { useState } from "react"
+import { TextLink } from "@/components/inline-link"
 import { External } from "@/components/icons"
 import { ApiError, get, put } from "@/lib/api"
 import { shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
@@ -853,7 +853,7 @@ function GitSourceState({
             href={page}
             target="_blank"
             rel="noreferrer"
-            className="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:text-foreground"
+            className="hit-area flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:text-foreground"
           >
             {name}
             <External aria-hidden className="size-3 shrink-0" />
@@ -1355,12 +1355,9 @@ function CommitStatusOption({
   const name = FORGE_NAMES[forge]
   const supported = reading ? Boolean(reading.provider) : forge === "github"
   const credentials = (
-    <Link
-      href="/deploy/credentials"
-      className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-    >
+    <TextLink href="/deploy/credentials" className="hover:text-foreground">
       Credentials
-    </Link>
+    </TextLink>
   )
   const last = reading?.lastStatus
   const comment = reading?.lastComment

@@ -335,7 +335,13 @@ test("an answer this machine cannot give is drawn with its reason, and nothing i
   await expect(choice(page, "Allowed")).toBeDisabled()
   await expect(reach(page)).toContainText("nftables is not installed on this host")
   await expect(choice(page, "One address")).toBeDisabled()
-  await expect(reach(page)).toContainText("no tailnet, VPN or local-network address")
+  await expect(reach(page)).not.toContainText("no tailnet, VPN or local-network address")
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await reach(page).getByRole("button", { name: "What this setting does" }).click()
+    await expect(dialog(page)).toContainText("no tailnet, VPN or local-network address")
+    await page.keyboard.press("Escape")
+  }
 })
 
 test("restricting a published server is asked too, and sends only the answer", async ({ page }) => {

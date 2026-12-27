@@ -27,13 +27,7 @@ import { NewAccountSummary } from "@/components/system-users/new-account-summary
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post, put } from "@/lib/api"
@@ -50,11 +44,11 @@ import type {
 type Way = "key" | "github" | "password" | "none"
 
 const MARKS: Record<string, { icon?: Icon; product?: string; hint: string }> = {
-  person: { icon: UserSettings, hint: "Signs in and works here. No root." },
-  administrator: { icon: Shield, hint: "Signs in and can become root with its password." },
-  developer: { product: "docker", hint: "Signs in and runs containers." },
-  deploy: { product: "github", hint: "A key for CI to sign in with. No root." },
-  service: { icon: SettingsGear, hint: "Runs a program. Nobody signs in as it." },
+  person: { icon: UserSettings, hint: "Sign-in without root access" },
+  administrator: { icon: Shield, hint: "Root access with a password" },
+  developer: { product: "docker", hint: "Docker grants root access" },
+  deploy: { product: "github", hint: "CI key without root access" },
+  service: { icon: SettingsGear, hint: "No interactive sign-in" },
 }
 
 const USERNAME = /^[a-z_][a-z0-9_-]{0,31}$/
@@ -242,33 +236,38 @@ export function NewAccount() {
         back={{ href: "/system-users", label: "System users" }}
         question="Who is this account for?"
       />
-      <ChoiceGrid columns="compact">
-        {(templates ?? []).map((option, index) => {
+      <ChoiceGrid mode="single" join="narrow" label="Account type">
+        {(templates ?? []).map((option) => {
           const mark = MARKS[option.id]
           return (
             <ChoiceCard
               key={option.id}
-              index={index}
-              verb={`Make a ${option.name} account`}
+              verb={option.name}
               selected={option.id === templateId}
               onClick={() => pick(option)}
               logo={
                 mark?.product ? (
-                  <ProductLogo id={mark.product} />
+                  <ProductLogo id={mark.product} size="sm" />
                 ) : (
-                  <ProductLogo fallback={mark?.icon ?? Key} />
+                  <ProductLogo fallback={mark?.icon ?? Key} size="sm" />
                 )
               }
               title={option.name}
-              description={mark?.hint ?? `${option.groups.join(", ") || "No extra groups"}`}
+              description={
+                option.id === "developer" &&
+                hostGroups &&
+                !hostGroups.some((group) => group.name === "docker")
+                  ? "No Docker group on this host"
+                  : (mark?.hint ?? (option.groups.join(", ") || "No extra groups"))
+              }
             />
           )
         })}
       </ChoiceGrid>
 
       <div className="grid min-w-0 gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-        <FlowPanel>
-          <FlowPanelBody>
+        <FlowPanel className="@container/account">
+          <FlowPanelBody className="@max-3xs/account:px-2">
             <div className="grid gap-5">
               <FieldRow>
                 <Field label="Username" htmlFor="new-username" error={nameError}>
@@ -292,12 +291,12 @@ export function NewAccount() {
 
               {!isService && (
                 <Field label="How do they sign in?" group>
-                  <div className="grid gap-3">
+                  <div className="grid min-w-0 grid-cols-1 gap-3">
                     <Segments
                       label="How they sign in"
                       value={way}
                       onChange={setWay}
-                      fill
+                      fill="auto"
                       options={[
                         {
                           value: "key",
@@ -389,6 +388,8 @@ export function NewAccount() {
                 <Field label="Root access">
                   <Segments
                     label="Root access"
+                    fill="auto"
+                    className="sm:w-fit sm:[&>[data-slot=toggle-group-item]]:flex-none"
                     value={sudo}
                     onChange={setSudo}
                     options={[
@@ -407,7 +408,7 @@ export function NewAccount() {
               )}
 
               {!isService && (
-                <Field label="Groups">
+                <Field label="Groups" group>
                   <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-body">
                     {(hostGroups ?? [])
                       .filter((g) => (g.rootEquivalent || !g.system) && !isPrivateGroup(g))
@@ -415,7 +416,7 @@ export function NewAccount() {
                         <label
                           key={group.name}
                           title={groupGrant(group.name)}
-                          className="inline-flex cursor-pointer items-center gap-1.5"
+                          className="inline-flex cursor-pointer items-center gap-1.5 pointer-coarse:min-h-11"
                         >
                           <Checkbox
                             aria-label={group.name}
@@ -436,30 +437,36 @@ export function NewAccount() {
               )}
 
               {!isService && shells.length > 0 && (
-                <Field label="Shell" htmlFor="new-shell">
-                  <Select value={chosenShell || shells[0]} onValueChange={setShell}>
-                    <SelectTrigger id="new-shell" className="max-w-xs font-mono">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {shells.map((option) => (
-                        <SelectItem key={option} value={option} className="font-mono">
-                          <span className="inline-flex items-center gap-1.5">
-                            <ShellGlyph shell={option} />
-                            {option}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                <Field
+                  label="Shell"
+                  htmlFor="new-shell"
+                  className="@max-3xs/account:compact-toolbar"
+                >
+                  <Select
+                    value={chosenShell || shells[0]}
+                    onValueChange={setShell}
+                    id="new-shell"
+                    className="max-w-xs font-mono @max-3xs/account:h-auto! @max-3xs/account:min-h-11 @max-3xs/account:w-full"
+                  >
+                    {shells.map((option) => (
+                      <SelectItem key={option} value={option} className="font-mono">
+                        <span className="inline-flex items-center gap-1.5 @max-3xs/account:wrap-anywhere @max-3xs/account:whitespace-normal">
+                          <ShellGlyph shell={option} />
+                          {option}
+                        </span>
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               )}
             </div>
           </FlowPanelBody>
           <FlowActions
+            className="@max-3xs/account:compact-toolbar @max-3xs/account:[&_button]:w-full"
             secondary={
               <Button
                 variant="ghost"
+                className="max-sm:px-2.5"
                 onClick={() => void saveTemplate()}
                 disabled={!comment.trim() && !username.trim()}
               >
@@ -467,7 +474,12 @@ export function NewAccount() {
               </Button>
             }
           >
-            <Button onClick={() => void create()} disabled={!ready} pending={busy}>
+            <Button
+              className="max-sm:px-2.5"
+              onClick={() => void create()}
+              disabled={!ready}
+              pending={busy}
+            >
               Create account
             </Button>
           </FlowActions>

@@ -246,9 +246,8 @@ function SizingBody({ sizing, product }: { sizing: EnvironmentSizing; product?: 
  *
  * It was a block of its own: a tile, an eyebrow, the words, a gauge the width
  * of half the page and the readings under it, beside the reading lines it
- * repeated the shape of without being one. The gauge sits where those lines
- * keep their last hour, and the readings in full are its name and the tip of
- * the detail, which a tap opens where the gauge is not drawn.
+ * repeated the shape of without being one. The gauge now uses the line's
+ * meter slot. A tap on the detail opens the full readings on a phone.
  */
 function LimitLine({
   name,
@@ -312,7 +311,7 @@ function LimitLine({
           {use}
         </Explain>
       }
-      trend={
+      meter={
         <span
           role="img"
           aria-label={`${name}: ${readings}; suggested ${suggestion}`}

@@ -18,7 +18,9 @@ folder, because that is when they existed.
 | `lib/docker-templates.ts` (removed), `create-container.tsx` (removed) | Docker's own create flow | 2026-09-12 and 2026-09-15; `/deploy/new` creates |
 | `AccountCard` (removed) | System users' account card | 0.8.2, when the list became a table again and an account a page |
 | `TopBar` (removed), `components/top-bar.tsx` (removed) | a top bar nothing rendered | 0.9.0, with the file moves |
-| `StatLink` (removed) | a stat tile that was also a link | 0.9.0, with no caller left; a `Link` around a `StatTile` |
+| `StatLink` (removed) | a stat tile that was also a link | 0.9.0, when a `Link` around a `StatTile` took its place |
+| `StatTile` (removed in 0.10.4), `StatGrid` (removed in 0.10.4), `StatButton` (removed in 0.10.4), `TileBand` (removed in 0.10.4) | a figure, a grid of figures, a shortcut to the log and the space for a trend | 0.10.4, when SSH and fail2ban adopted counted filters |
+| `TileTrend` (removed in 0.10.4), `Sparkline` (removed in 0.10.4), `MinuteStrip` (removed in 0.10.4) | small plots embedded in readings and the unused deployment traffic strip | 0.10.4, when rows kept the figure and history stayed in full charts |
 | `HostIdentity` (removed), `HostFact` (removed), `FactDot` (removed) | the identity line's old name, a fact with its product's glyph, and the dot between facts drawn as an item of its own | 0.9.1, with no caller left; `IdentityHeader`, `Fact` with `product`, and `FactLine` |
 | `ShareBar` (removed) | a bar with the rows it shared out under it | after 0.8.5, for `BarReading` (§10) |
 | `StandingBar` (removed) | a bar of standings with rows under it | after 0.8.5, for `BarReading` |
@@ -39,9 +41,9 @@ Requested diagnostic reports and operational validation remain.
 
 ## The last rows of tiles (14 Dec 2026, #724)
 
-Issue #724 found pages still opening on, or carrying, a row of `StatTile`s after §15 pass 2 said a
-reading page has none. Each was said in words rather than named an exception; the Security pages'
-day counts, approved on 13 Dec 2026 (#717), are the one row left.
+Issue #724 found pages still carrying rows of `StatTile`s after §15 pass 2 said a reading page
+had none. The Security day counts, approved on 13 Dec 2026 (#717), were the one exception
+at the time.
 
 - **Metrics.** The five readings are `ReadingLine`s in the Overview's words and hues ("38.0% busy",
   "12 GB free", "0.42, 0.11 a core", "1.2 MB/s in", the disks' rate with how busy they are), each
@@ -56,14 +58,32 @@ day counts, approved on 13 Dec 2026 (#717), are the one row left.
   its picture. The address count is a line with its meter at the end.
 - **A process's Overview.** CPU, memory, disk, network and open files are lines; GPU memory leads
   the Memory line's detail, and Open files ends on its meter against the limit.
-- **A log's Insights.** Lines, words, errors, warnings, the busiest minute and the clients are
-  lines; the errors and the warnings keep their press that narrows the lines (`PressedLine`, a
-  toggle laid over the line as `LensReadingLine` lays one), so the axe gate's two known
-  label-in-name misses on them went too.
+- **A log's Insights.** The summary became reading lines. Errors and warnings kept their
+  filters. Laying the button over the reading in `PressedLine` (removed in 0.10.4) also
+  fixed the two label-in-name failures reported by axe.
 - **A run's Railpack step** is one sentence: the release pinned by digest, the provider and where it
   came from, the packages resolved, the plan written or refused.
 - **A cron job's and a timer's pages** say Next run, This week, Last run and Took as lines.
 - **A service's Limits and security** says its exposure, what would lower it, what is in place and
   who it runs as in two sentences over the settings list.
 
-The `stat-grid` lint rule's homes are now `stat-tile.tsx` and `security/day-counts.tsx` alone.
+## Readings, shortcuts and fields (0.10.4)
+
+SSH and fail2ban were the last pages with a grid of figures. Each count opens the lines
+behind it, so it now sits on a `FilterChip` as a `ChipCount`. This retired the Security
+exception to the `stat-grid` lint check.
+
+Log Insights and `LensReadingLine` now pass `pressed` to `ReadingLine`. One button names
+the filter and reports its state. Hover used to cover the selection, and forced colours
+removed its fill. A selected reading keeps its fill under the pointer and has an inset
+outline in forced colours, leaving the outer ring for keyboard focus.
+
+The operator also asked to remove tiny line and area charts inside rows. Earlier stories
+record when pages added them. A `ReadingLine` now keeps its value, unit and detail, with a
+`meter` for a measured share where useful. The `trend` prop is gone. Full charts, event
+timelines and capacity meters remain. A reading can still need history to report a peak,
+a comparison or the last recorded value.
+
+The canvas, browser theme and installed app's launch screen share `#0b0c0e`. The darker
+`--field` surface and its own `--field-edge` distinguish an editable control from a panel.
+`Input`, `InputGroup` and `Textarea` share `fieldSurface`, including the stronger hover edge.

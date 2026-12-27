@@ -22,20 +22,9 @@ import { useApiKeys } from "@/components/account/api-keys"
 import { useDashboardUsers } from "@/components/account/dashboard-users"
 
 /**
- * The account, as the host Overview is the server: who this is, in one
- * identity line — the account's face, the role and when this account joined
- * among its facts, the client and network this session came in through drawn
- * as themselves, and the second factor's verdict beside its name — then
- * everything signed in as this account, as two short lists, and under them
- * one centred column, as a project's settings are: the profile, saved from
- * the floating bar, and what the role allows.
- *
- * It opened on four tiles — two-factor, sessions, keys, users — and the
- * operator asked for them to go. Each is said better elsewhere: two-factor is
- * the line's verdict; sessions and keys are the two lists, each counted in its
- * head and each a way to its page, every one drawn as the browser or the
- * product that holds it; the accounts, for an administrator, are their faces
- * at the end of the line's facts.
+ * The header identifies the saved account. In the settings column, the
+ * profile and its live preview come first, before the lists read from the
+ * server. A slow key or session reading must never move a field being edited.
  */
 export default function ProfilePage() {
   return (
@@ -70,20 +59,23 @@ function Profile() {
       <IdentityHeader
         logo={<UserAvatar key={user.avatarVersion} user={user} size="lg" />}
         title={
-          <span className="inline-flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2.5 align-middle">
             <span className="truncate font-mono">@{user.username}</span>
-            <RoleTag role={user.role} />
+            <RoleTag
+              role={user.role}
+              className="@max-3xs/identity:tracking-normal @max-3xs/identity:normal-case"
+            />
           </span>
         }
         facts={
           <>
-            <Fact>member since {calendarDate(user.createdAt)}</Fact>
-            <Fact>signed in {user.lastLoginAt ? relativeTime(user.lastLoginAt) : "just now"}</Fact>
             {/* What guards the account while it has no second factor: whether
                 this install will make it enrol, or a password alone opens it. */}
             {!twoFactor && (
               <Fact>{status?.require2fa ? "enrolment required" : "password only"}</Fact>
             )}
+            <Fact>member since {calendarDate(user.createdAt)}</Fact>
+            <Fact>signed in {user.lastLoginAt ? relativeTime(user.lastLoginAt) : "just now"}</Fact>
             {current && agent && (
               <>
                 <Fact product={agent.product} className="truncate">
@@ -116,18 +108,14 @@ function Profile() {
         }
       />
 
-      {/* Until both reads land the lists wait as rows, so the page has its
-          shape before the sessions arrive (D11). */}
-      <SignedIn
-        sessions={sessions.data && (keys.data || keys.error) ? sessions.data : undefined}
-        // An administrator is handed everyone's keys; only this account's act as it.
-        keys={keys.data?.filter((k) => k.userId === user.id)}
-      />
-
       <SettingsColumn>
         <ProfileSection user={user} />
-        {/* Why a page is missing from the sidebar, answered where the reader
-            looks first: the roles as a ladder, lit up to this account's. */}
+        <SignedIn
+          sessions={sessions.data && (keys.data || keys.error) ? sessions.data : undefined}
+          // An administrator is handed everyone's keys; only this account's act as it.
+          keys={keys.data?.filter((k) => k.userId === user.id)}
+        />
+        {/* The role comparison explains a missing page in the sidebar. */}
         <SettingSection title="What this account can do">
           <RoleLadder role={user.role} can={can} />
         </SettingSection>

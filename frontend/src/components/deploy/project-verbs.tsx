@@ -33,7 +33,7 @@ import type { ConfirmRequest, useConfirm } from "@/components/confirm-dialog"
 import type { Verb } from "@/components/verbs"
 import { FormFact } from "@/components/form"
 import { SourcePull } from "@/components/git/glyphs"
-import { ProductGlyph } from "@/components/product-logo"
+import { DockerGlyph } from "@/components/product-logo"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { ProjectOperation } from "@/components/deploy/project-context"
 import { ProjectMark } from "@/components/project-mark"
@@ -89,11 +89,6 @@ export function useProjectStart(
     }
   }
   return { start, starting, gate: null }
-}
-
-/** Docker drawn as itself in a menu's glyph slot, for the verb that opens its page. */
-function DockerGlyph({ className }: { className?: string }) {
-  return <ProductGlyph id="docker" className={className} />
 }
 
 const COMMANDS = new Set(["view", "start", "deploy", "promote", "redeploy"])

@@ -48,7 +48,6 @@ import { EngineMark } from "@/components/database/kit"
 import { supportWords } from "@/components/database/support"
 import { MIB, coresWord, defaultLimitsFor, sizeOf } from "@/components/database/kit/limits"
 import { useDatabases } from "@/components/database/shell/databases-context"
-import { EngineSteps } from "@/components/database/connect/engine-steps"
 
 /** How long a started engine is asked for before the page says it has not answered. */
 const READY_WITHIN_MS = 3 * 60_000
@@ -159,7 +158,18 @@ export function DatabaseCreation({
   }, [since])
 
   const template = templates.data?.find((one) => one.engine === chosen)
-  const step = work ? 2 : template ? 1 : 0
+  // The choice can arrive through the address, after the next animation
+  // frame. Hand focus to the form only once it belongs to the engine picked.
+  const picked = useRef<string | null>(null)
+  useEffect(() => {
+    if (template && template.engine === picked.current) {
+      picked.current = null
+      reveal(`${id}-settings`, true)
+    }
+  }, [id, template])
+  // Once the container exists, settings are read-only. A failed connection
+  // resumes at Create, including after the operator switches sources.
+  const step = work || container ? 2 : template ? 1 : 0
   useEffect(() => {
     onStep?.(step)
   }, [step, onStep])
@@ -171,10 +181,10 @@ export function DatabaseCreation({
   useEffect(() => {
     // A start or a retry removes the button under the keyboard. Leave focus
     // on the panel through startup so Tab reaches the result or its retry.
-    if (step === 2 && document.activeElement === document.body) {
+    if (since !== undefined && document.activeElement === document.body) {
       document.getElementById(`${id}-settings`)?.focus()
     }
-  }, [id, step])
+  }, [id, since])
   const shelves = useMemo(() => {
     const catalogued = drivers !== undefined
     return SHELVES.map((shelf) => ({
@@ -188,12 +198,14 @@ export function DatabaseCreation({
   const set = (patch: Partial<ProvisionDraft>) => setDraft((held) => ({ ...held, ...patch }))
   const choose = (engine: string) => {
     if (work || container) return
-    if (engine !== chosen) {
-      setDraft(EMPTY_PROVISION)
-      setFailure(undefined)
+    if (engine === chosen) {
+      reveal(`${id}-settings`, true)
+      return
     }
+    picked.current = engine
+    setDraft(EMPTY_PROVISION)
+    setFailure(undefined)
     onChoose(engine)
-    reveal(`${id}-settings`, true)
   }
 
   /** Adoption proves credentials; a fresh ping rules out temporary first-boot servers. */
@@ -353,7 +365,7 @@ export function DatabaseCreation({
         id={`${id}-catalogue`}
         aria-label="Engines"
         tabIndex={-1}
-        className="min-w-0 scroll-mt-4 focus-ring max-xl:[overflow-anchor:none] xl:min-h-0"
+        className="min-w-0 scroll-mt-4 focus-ring max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"
       >
         <PanelHeader title="Engines" count={templates.data?.length} />
         {/* Leave room outside the cards for their focus rings. */}
@@ -361,8 +373,12 @@ export function DatabaseCreation({
           {templates.error && !templates.data ? (
             <>
               <ErrorState error={templates.error} />
-              <Button className="w-full sm:w-auto sm:self-start" onClick={templates.refresh}>
-                Retry loading database engines
+              <Button
+                aria-label="Retry loading database engines"
+                className="w-full sm:w-auto sm:self-start"
+                onClick={templates.refresh}
+              >
+                Retry
               </Button>
             </>
           ) : !templates.data || !driversSettled ? (
@@ -380,8 +396,8 @@ export function DatabaseCreation({
                 <div key={group.shelf} className="space-y-2">
                   <p className="eyebrow">{group.shelf}</p>
                   <ChoiceGrid
-                    columns={2}
-                    className="2xl:grid-cols-3"
+                    columns="fill"
+                    className="max-sm:grid-cols-1"
                     role="group"
                     aria-label={group.shelf}
                   >
@@ -409,7 +425,7 @@ export function DatabaseCreation({
         </PanelBody>
       </Panel>
 
-      {template ? (
+      {template && (
         // The one surface with depth on this screen (§16): what is being
         // decided is this engine's answers and the command that leaves.
         <FlowPanel
@@ -558,9 +574,7 @@ export function DatabaseCreation({
             </FlowActions>
           )}
         </FlowPanel>
-      ) : shelves.length > 0 && driversSettled ? (
-        <EngineSteps way="start" showAddress={showAddress} />
-      ) : null}
+      )}
     </div>
   )
 }

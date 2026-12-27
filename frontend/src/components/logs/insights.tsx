@@ -14,7 +14,7 @@ import { errorMessage, get } from "@/lib/api"
 import { bytes, clock, grouped, plural, relativeTime, sharePercent, timestamp } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import { latency, type StatusClass } from "@/lib/requests"
-import type { LogBucket, LogFacet, LogFacetValue, LogSearchResult } from "@/lib/types"
+import type { LogFacet, LogFacetValue, LogSearchResult } from "@/lib/types"
 import type { LogFilterState, LogTimeRange } from "@/components/logs/types"
 import {
   LEVEL_LABEL,
@@ -41,7 +41,6 @@ import { FAMILY_HUE, Facet } from "@/components/deploy/traffic-facets"
 import { LatencyReadings } from "@/components/deploy/latency-readings"
 import { FieldMark, FieldValue } from "@/components/logs/field-value"
 import { Histogram, SERIES_HUES } from "@/components/logs/histogram"
-import { TileTrend } from "@/components/sparkline"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
@@ -172,9 +171,8 @@ export function Insights(props: InsightsProps) {
   const ranks = overviewFacets(lens).filter(
     (key) => key !== "pattern" && !BY_SAMPLE_ONLY.has(key) && telling(key, overview?.facets?.[key]),
   )
-  // The levels on their own are what the tiles, the chart's legend and the
-  // level chips already count, three times over; as the only list they were a
-  // fourth saying of it, in half the pane beside a hole.
+  // The readings, chart legend and level chips already count each level.
+  // Repeating just those counts left half the pane empty.
   const lists = ranks.length === 1 && ranks[0] === "level" ? [] : ranks
   const columns = [lists.filter((_, i) => i % 2 === 0), lists.filter((_, i) => i % 2 === 1)]
   const patterns = overview?.facets?.pattern
@@ -206,7 +204,6 @@ export function Insights(props: InsightsProps) {
             <Readings
               overview={answer.overview}
               lens={lens}
-              lensId={lensId}
               loading={loading}
               filter={filter}
               onFilterChange={onFilterChange}
@@ -330,10 +327,8 @@ export function Insights(props: InsightsProps) {
 }
 
 /**
- * Whether a key's list says anything. A level list of one level is every line
- * at that level, which the tiles and the level chips already say — and on a
- * log that writes no levels at all it was one bar the width of the pane
- * reading "other".
+ * A list of levels with a single value repeats the readings and the
+ * level chips. For logs without levels it was one bar labelled "other".
  */
 function telling(key: string, facet: LogFacet | undefined) {
   const values = facet?.values.length ?? 0
@@ -349,44 +344,12 @@ function sameLevels(a: readonly string[], b: readonly string[]) {
 }
 
 /**
- * Each column's count of the lines in a tone: the levels themselves where the
- * chart is counted by level, and the events the lens marks in that tone where
- * it is counted by event — a deadlock and an auth failure are the errors of a
- * Postgres log's chart.
- */
-function toneSeries(
-  buckets: LogBucket[],
-  by: string | undefined,
-  lensId: string | undefined,
-  levels: LogLevel[],
-  tone: "danger" | "warning",
-) {
-  if (!by || by === "level") {
-    return buckets.map((b) => levels.reduce((n, level) => n + (b.counts[level] ?? 0), 0))
-  }
-  if (by !== "event") return []
-  return buckets.map((b) =>
-    Object.entries(b.counts).reduce(
-      (n, [event, count]) => (eventMeta(lensId, event)?.tone === tone ? n + count : n),
-      0,
-    ),
-  )
-}
-
-/** A trend on its own peak, so a quiet window still draws its line rather than a hole. */
-function Trend({ values, label, color }: { values: number[]; label: string; color: string }) {
-  return <TileTrend values={values} label={label} color={color} max={Math.max(...values, 1)} />
-}
-
-/**
  * What the window adds up to, before any list: how many lines, how many of
  * them failed or warned, when it was busiest, and — where the lens reads one
  * — how many distinct clients spoke. Each is a reading line whose figure
- * counts up as it lands, with one picture at its end: the lines' shape across
- * the window, the errors' and the warnings' (flat when there were none), where
- * the busiest column fell, and how the clients split. The errors and the
- * warnings narrow the lines to themselves, as the level chips do, and press
- * again to let go.
+ * counts up as it lands; the full chart below carries the shape across the
+ * window. The errors and the warnings narrow the lines to themselves, as the
+ * level chips do, and press again to let go.
  *
  * They were a row of `StatTile`s; a reading is said in words (D4), as a log
  * lens's readings are over a container's logs. The measure's p95 used to be a
@@ -396,14 +359,12 @@ function Trend({ values, label, color }: { values: number[]; label: string; colo
 function Readings({
   overview,
   lens,
-  lensId,
   loading,
   filter,
   onFilterChange,
 }: {
   overview: LogSearchResult
   lens: LogLens | undefined
-  lensId: string | undefined
   loading: boolean
   filter: LogFilterState
   onFilterChange: (filter: LogFilterState) => void
@@ -415,10 +376,6 @@ function Readings({
   const warnings = levels.warn ?? 0
   const buckets = overview.histogram
   const totals = buckets.map((b) => b.total)
-  // A figure of none draws none: by event, the chart's amber is the lens's
-  // warning-toned events (a slow statement), which a level count of no
-  // warnings would otherwise sit over as a rising line.
-  const quiet = buckets.map(() => 0)
   const peakAt = totals.indexOf(Math.max(0, ...totals))
   const peak = peakAt >= 0 ? buckets[peakAt] : undefined
   const width = overview.bucketSeconds ?? 60
@@ -430,15 +387,10 @@ function Readings({
   // The lens's own "who": the first key it reads as an address, counted.
   const who = lens?.facets.find((key) => fieldOf(key).kind === "address")
   const whoFacet = who ? overview.facets?.[who] : undefined
-  // Every tile keeps a picture line while any of them has a picture to draw;
-  // over lines that carry no time none does, and five empty bands were a
-  // row of tiles a band taller than anything in them.
-  const banded = buckets.length > 1 || Boolean(whoFacet)
   const press = (wanted: LogLevel[]) =>
     onFilterChange({ ...filter, levels: sameLevels(filter.levels, wanted) ? [] : wanted })
-  // The overview is asked with the level chips on screen, so a level they
-  // leave out reads as none: "nothing failed" under a Warnings chip was the
-  // tile saying something the window did not.
+  // Only the selected levels were counted. A Warnings filter must not
+  // make the Errors reading say that nothing failed.
   const leftOut = (levels: LogLevel[]) =>
     filter.levels.length > 0 && !levels.some((level) => filter.levels.includes(level))
   const errorsOut = leftOut(ERROR_LEVELS)
@@ -454,11 +406,6 @@ function Readings({
         <ReadingLine
           mark={<ReadingMark glyph={Logs} hue="var(--chart-2)" />}
           name="Lines"
-          trend={
-            banded && (
-              <Trend values={totals} label="Lines across the window" color="var(--chart-2)" />
-            )
-          }
           hint={
             loading
               ? "Reading the window…"
@@ -470,26 +417,12 @@ function Readings({
           </span>{" "}
           matched
         </ReadingLine>
-        <PressedLine
+        <ReadingLine
           label="Show only the errors"
           pressed={sameLevels(filter.levels, ERROR_LEVELS)}
           onPress={() => press(ERROR_LEVELS)}
           mark={<ReadingMark glyph={Warning} tone={errorTone} hue="var(--success)" />}
           name="Errors"
-          trend={
-            banded &&
-            !errorsOut && (
-              <Trend
-                values={
-                  errors > 0
-                    ? toneSeries(buckets, overview.histogramBy, lensId, ERROR_LEVELS, "danger")
-                    : quiet
-                }
-                label="Errors across the window"
-                color={errors > 0 ? "var(--destructive)" : "var(--success)"}
-              />
-            )
-          }
           hint={errorsOut ? "left out by the level chips" : errors > 0 ? share(errors) : undefined}
         >
           {errorsOut ? (
@@ -501,27 +434,13 @@ function Readings({
           ) : (
             "Nothing failed in this window"
           )}
-        </PressedLine>
-        <PressedLine
+        </ReadingLine>
+        <ReadingLine
           label="Show only the warnings"
           pressed={sameLevels(filter.levels, WARN_LEVELS)}
           onPress={() => press(WARN_LEVELS)}
           mark={<ReadingMark glyph={Warning} tone={warningTone} hue="var(--muted-foreground)" />}
           name="Warnings"
-          trend={
-            banded &&
-            !warningsOut && (
-              <Trend
-                values={
-                  warnings > 0
-                    ? toneSeries(buckets, overview.histogramBy, lensId, WARN_LEVELS, "warning")
-                    : quiet
-                }
-                label="Warnings across the window"
-                color={warnings > 0 ? "var(--warning)" : "var(--muted-foreground)"}
-              />
-            )
-          }
           hint={
             warningsOut ? "left out by the level chips" : warnings > 0 ? share(warnings) : undefined
           }
@@ -535,13 +454,10 @@ function Readings({
           ) : (
             "Nothing to look at"
           )}
-        </PressedLine>
+        </ReadingLine>
         <ReadingLine
           mark={<ReadingMark glyph={ChartActivity} hue="var(--chart-2)" />}
           name="Busiest"
-          trend={
-            banded && busiest && buckets.length > 1 && <PeakStrip buckets={buckets} at={peakAt} />
-          }
           hint={
             busiest
               ? `at ${clock(peak.start)}`
@@ -569,29 +485,6 @@ function Readings({
               <ReadingMark glyph={Users} hue={hueFor(whoFacet.values[0]?.value ?? who, LANES)} />
             }
             name={titleOf(who)}
-            trend={
-              <span className="flex h-9 items-center [&>*]:w-full">
-                <SplitBar
-                  parts={[
-                    ...whoFacet.values.slice(0, 5).map((v) => ({
-                      key: v.value,
-                      count: v.count,
-                      color: hueFor(v.value, LANES),
-                    })),
-                    {
-                      key: "rest",
-                      count:
-                        whoFacet.other + whoFacet.values.slice(5).reduce((n, v) => n + v.count, 0),
-                      color: "var(--tag-slate)",
-                    },
-                  ]}
-                  label={whoFacet.values
-                    .slice(0, 5)
-                    .map((v) => `${v.value} ${plural(v.count, "line")}`)
-                    .join(", ")}
-                />
-              </span>
-            }
             hint={
               whoFacet.values[0]
                 ? `busiest ${whoFacet.values[0].value} · ${plural(whoFacet.values[0].count, "line")}`
@@ -606,75 +499,6 @@ function Readings({
           </ReadingLine>
         )}
       </ReadingLines>
-    </div>
-  )
-}
-
-/**
- * A reading that is a question about the lines under it: a press narrows them
- * to what it counts, and pressing it again lets them go. The toggle is laid
- * over the line and says `aria-pressed`, as a log lens's reading does
- * (`LensReadingLine`), since `ReadingLine`'s own press has no pressed state.
- */
-function PressedLine({
-  label,
-  pressed,
-  onPress,
-  ...line
-}: Omit<React.ComponentProps<typeof ReadingLine>, "onPress" | "label" | "href" | "action"> & {
-  label: string
-  pressed: boolean
-  onPress: () => void
-}) {
-  return (
-    <div className="group/pressed-line relative min-w-0">
-      <ReadingLine
-        {...line}
-        className={cn(
-          "transition-colors group-hover/pressed-line:bg-row-hover",
-          pressed && "bg-accent",
-        )}
-      />
-      <button
-        type="button"
-        onClick={onPress}
-        aria-pressed={pressed}
-        aria-label={label}
-        className="absolute inset-0 rounded-lg focus-ring"
-      />
-    </div>
-  )
-}
-
-/**
- * Where in the window the busiest column fell: one cell per column of the
- * chart below, as bright as it was busy, the busiest lit whole and a column
- * with no lines the empty track — the request record's strip of the hour,
- * the pattern rather than a second line chart beside the Lines tile's.
- */
-function PeakStrip({ buckets, at }: { buckets: LogBucket[]; at: number }) {
-  const peak = Math.max(buckets[at]?.total ?? 0, 1)
-  return (
-    <div
-      role="img"
-      aria-label={`Busiest at ${clock(buckets[at].start)}, ${plural(buckets[at].total, "line")}`}
-      className="flex h-9 min-w-0 items-end gap-px overflow-hidden pb-0.5"
-    >
-      {buckets.map((bucket, i) => (
-        <span
-          key={bucket.start}
-          title={`${clock(bucket.start)} · ${plural(bucket.total, "line")}`}
-          className={cn(
-            "h-5 min-w-px flex-1 rounded-sm",
-            bucket.total === 0 ? "bg-meter-track" : "bg-chart-2",
-          )}
-          style={
-            bucket.total === 0 || i === at
-              ? undefined
-              : { opacity: 0.2 + 0.5 * (bucket.total / peak) }
-          }
-        />
-      ))}
     </div>
   )
 }

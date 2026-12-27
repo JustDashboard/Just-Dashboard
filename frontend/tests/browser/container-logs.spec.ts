@@ -266,6 +266,7 @@ test("the shell fills the tab with no frame of its own", async ({ page }) => {
 
   const shell = page.locator("[data-slot=shell-workbench]")
   await expect(page.locator(".xterm-rows")).toBeVisible()
+  await expect(shell.getByRole("textbox", { name: "Terminal input" })).toBeFocused()
   expect(await framesAlongTheSheet(page)).toEqual([])
   const pane = shell.locator("[data-slot=pane]")
   await expect(pane).toHaveAttribute("data-flush", "")

@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { availability, certs, json, mockProxy, user, yesterday } from "./proxy-fixtures"
 import { certbotState, stagingCertificate } from "./fixtures/proxy/certs"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -240,6 +241,38 @@ for (const width of [1280, 390]) {
     ).toBeVisible()
   })
 }
+
+test.describe("copying a certificate on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
+
+  test("each site using the certificate has a separate tap target", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await mockCertificates(page)
+    await page.goto("/proxy/certificates/wide.example.com")
+    for (const name of ["wide.example.com", "a.wide.example.com", "b.wide.example.com"]) {
+      const link = page.getByRole("link", { name, exact: true })
+      await link.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(link)
+    }
+  })
+
+  test("each copy press stays on its own value", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await mockCertificates(page)
+    await page.goto("/proxy/certificates/wide.example.com")
+    for (const label of [
+      "subject",
+      "issuer",
+      "serial",
+      "SHA-256 fingerprint",
+      "SHA-1 fingerprint",
+    ]) {
+      const copy = page.getByRole("button", { name: `Copy ${label}`, exact: true })
+      await copy.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(copy)
+    }
+  })
+})
 
 test("a row opens the certificate's page, with the sheet's contents as views", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

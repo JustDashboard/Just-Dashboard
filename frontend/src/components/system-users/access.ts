@@ -156,7 +156,7 @@ export function accountFindings(users: SystemUser[]): AccountFinding[] {
       title: "root signs in with a password",
       detail: root.signIn.key.allowed
         ? "A key already works, so passwords can be turned off for it."
-        : "Bots guess at this all day. Add a key, then turn password sign-in off.",
+        : "Add a key, then turn password sign-in off.",
       href: root.signIn.key.allowed ? "/security/ssh" : accountHref("root"),
       action: root.signIn.key.allowed ? "SSH settings" : "Add a key",
     })
@@ -260,14 +260,19 @@ export function writeRestrictions(r: KeyRestrictions) {
   return out
 }
 
-/** One short phrase per restriction, for the row. */
-export function restrictionWords(options: string | undefined) {
+/** The row only flags a forced command. The read-only details give it in full. */
+export function restrictionWords(options: string | undefined, detail: "short" | "full" = "short") {
   const r = readRestrictions(options)
   const out: string[] = []
   if (r.restrict) out.push("No forwarding")
   if (r.from) out.push(`Only from ${r.from}`)
-  if (r.command) out.push("One command")
-  if (r.expires) out.push(`Expires ${r.expires}`)
+  if (r.command) out.push(detail === "full" ? `Only runs ${r.command}` : "One command")
+  // The editor and the short line keep the date. A key supplied by hand can set an exact time too.
+  const expiry =
+    detail === "full" &&
+    splitKeyOptions(options).find((option) => option.startsWith("expiry-time="))
+  if (expiry && !/^\d{8}$/.test(quotedValue(expiry))) out.push(expiry)
+  else if (r.expires) out.push(`Expires ${r.expires}`)
   return out.concat(r.other)
 }
 

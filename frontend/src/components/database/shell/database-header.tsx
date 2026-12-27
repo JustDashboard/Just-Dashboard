@@ -44,7 +44,14 @@ import { supportFact } from "@/components/database/support"
  * the home says what is happening — and the command that opens the
  * database's contents waits: there is nothing behind it to open.
  */
-export function DatabaseHeader({ className }: { className?: string }) {
+export function DatabaseHeader({
+  className,
+  openVariant = "default",
+}: {
+  className?: string
+  /** Outline when the page beneath the header carries its own brand-faced command. */
+  openVariant?: "default" | "outline"
+}) {
   const { conn, summary, engine, status, readOnly } = useDatabase()
   const change = usePowerChange(conn.id)
   const where = runsAs(summary)
@@ -52,7 +59,8 @@ export function DatabaseHeader({ className }: { className?: string }) {
   const eol = summary?.endOfLife
   const support = eol && (
     <Fact key="support" className={cn(eol.past && "text-warning")}>
-      {supportFact(eol)}
+      {eol.past && <span className="sm:hidden">End of life</span>}
+      <span className={cn(eol.past && "max-sm:hidden")}>{supportFact(eol)}</span>
     </Fact>
   )
 
@@ -65,7 +73,7 @@ export function DatabaseHeader({ className }: { className?: string }) {
       foot
       logo={
         <span className="relative flex shrink-0 rounded-lg">
-          <EngineMark engine={engine} />
+          <EngineMark engine={engine} className="@max-3xs/identity:size-[40px]" />
           {change && (
             <span aria-hidden className="pointer-events-none absolute -inset-px rounded-lg">
               <BorderBeam size={24} duration={3} />
@@ -74,7 +82,12 @@ export function DatabaseHeader({ className }: { className?: string }) {
         </span>
       }
       // The title's box truncates, which clips a ring drawn outside it.
-      title={<ConnectionSwitcher inset className="text-title font-semibold tracking-tight" />}
+      title={
+        <ConnectionSwitcher
+          inset
+          className="text-title font-semibold tracking-tight @max-3xs/identity:gap-[6px] @max-3xs/identity:[&_svg]:size-[16px]"
+        />
+      }
       state={
         <>
           {change ? (
@@ -86,7 +99,7 @@ export function DatabaseHeader({ className }: { className?: string }) {
             <DatabaseStatusMark status={status} />
           )}
           {status.state === "running" && !change && Boolean(status.latencyMs) && (
-            <span className="numeric text-hint text-muted-foreground">
+            <span className="numeric text-hint text-muted-foreground max-sm:hidden">
               answers in {status.latencyMs} ms
             </span>
           )}
@@ -136,7 +149,7 @@ export function DatabaseHeader({ className }: { className?: string }) {
       }
       command={
         <>
-          <OpenContents />
+          <OpenContents variant={openVariant} />
           <ConnectPopover />
         </>
       }
@@ -151,9 +164,17 @@ export function DatabaseHeader({ className }: { className?: string }) {
  * while a start or a stop is under way: there is nothing behind it to open.
  * `compact` is the item pages' strip: an outline button, because the item's
  * own line under it holds the page's one brand-faced command, and the glyph
- * alone on a phone.
+ * alone on a phone. `variant="outline"` without `compact` yields the brand face
+ * on full-header pages that carry their own primary action (Assistant, Search)
+ * while keeping the full header's label and phone layout.
  */
-export function OpenContents({ compact }: { compact?: boolean }) {
+export function OpenContents({
+  compact,
+  variant = compact ? "outline" : "default",
+}: {
+  compact?: boolean
+  variant?: "default" | "outline"
+}) {
   const { conn, engine, status, href } = useDatabase()
   const change = usePowerChange(conn.id)
   const data = engine.section("data")
@@ -166,7 +187,6 @@ export function OpenContents({ compact }: { compact?: boolean }) {
       <span className={cn(compact && "max-sm:sr-only")}>{label}</span>
     </>
   )
-  const variant = compact ? "outline" : "default"
   return change ? (
     <Button size="sm" variant={variant} disabled aria-label={label}>
       {face}

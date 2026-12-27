@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import {
   Cross,
@@ -38,6 +38,7 @@ import { ProductLogo } from "@/components/product-logo"
 import { jailProduct } from "@/components/security/marks"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -292,6 +293,11 @@ function valueWords(key: string, raw: string): string {
   return spanWords(n) ?? raw
 }
 
+// When a definition has its own line, put the explanation beneath
+// the live value so it cannot squeeze the value out.
+const JAIL_DETAILS =
+  "@max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
+
 /**
  * A jail's policy as definitions: the rule in a sentence, then each number
  * in words with what a restart would change beside it (a value the running
@@ -305,7 +311,7 @@ export function JailPolicyList({ policy }: { policy: PollState<JailPolicy> }) {
     return <EmptyNote>{data?.error ?? "The policy could not be read."}</EmptyNote>
   if (!data) return null
   return (
-    <DetailList ruled labelWidth="fixed" size="body">
+    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
       <Detail label="Rule">{data.rule}</Detail>
       {data.values.map((value) => (
         <Detail
@@ -344,7 +350,7 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   if (loading && !data) return <LoadingRows rows={3} hold />
   if (!data || !Array.isArray(data.actions)) return null
   return (
-    <DetailList ruled labelWidth="fixed" size="body">
+    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
       <Detail label="Reads" mono>
         {data.watches.kind === "files"
           ? (data.watches.files ?? []).join(", ")
@@ -419,6 +425,7 @@ export function JailTuning({
   )
   const [pending, setPending] = useState<Record<string, string>>({})
   const [ignore, setIgnore] = useState("")
+  const addressInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
 
   const value = (key: keyof JailConfig, fallback: number) =>
@@ -541,27 +548,38 @@ export function JailTuning({
           </div>
           <div className="flex flex-wrap gap-1.5">
             {data?.ignoreIp.map((ip) => (
-              <Tag key={ip} mono>
-                {ip}
-                {ip === clientIp && <span className="text-faint">(you)</span>}
-                <button
+              <Tag key={ip} mono className="max-w-full whitespace-normal">
+                <span className="min-w-0 wrap-anywhere">
+                  {ip}
+                  {ip === clientIp && <span className="text-faint"> (you)</span>}
+                </span>
+                <IconAction
                   type="button"
-                  aria-label={`Stop allowlisting ${ip}`}
-                  className="text-muted-foreground hover:text-destructive"
-                  onClick={async () => {
+                  size="icon-xs"
+                  label={`Stop allowlisting ${ip}`}
+                  tooltip="Stop allowlisting"
+                  className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
+                  onClick={async (event) => {
+                    const trigger = event.currentTarget
+                    const byKeyboard = event.detail === 0
                     try {
                       await post(`/fail2ban/${encodeURIComponent(jail)}/ignore`, {
                         ip,
                         add: false,
                       })
+                      // The refresh removes this button. Keep keyboard focus here
+                      // unless the user moved on while the request was in flight.
+                      if (byKeyboard && document.activeElement === trigger) {
+                        addressInput.current?.focus()
+                      }
                       refresh()
                     } catch (err) {
                       notify.error("Could not remove", err)
                     }
                   }}
                 >
-                  <Cross className="size-3" />
-                </button>
+                  <Cross />
+                </IconAction>
               </Tag>
             ))}
             {data?.ignoreIp.length === 0 && (
@@ -570,6 +588,7 @@ export function JailTuning({
           </div>
           <div className="flex items-center gap-2">
             <Input
+              ref={addressInput}
               value={ignore}
               onChange={(e) => setIgnore(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}

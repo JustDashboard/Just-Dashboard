@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { SecretField } from "@/components/secret-field"
 import { useId, useMemo, useState } from "react"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
@@ -14,13 +15,7 @@ import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
 import { Key, Plus } from "@/components/icons"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { usePoll } from "@/hooks/use-poll"
 import { del, errorMessage, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -145,31 +140,30 @@ export function RolePicker({
               setDatabase(next)
               setRole("")
             }}
+            id={`${field}-db`}
+            className="w-full font-mono"
           >
-            <SelectTrigger id={`${field}-db`} className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {databases.map((one) => (
-                <SelectItem key={one} value={one} className="font-mono">
-                  {one}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {databases.map((one) => (
+              <SelectItem key={one} value={one} className="font-mono">
+                {one}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field label="The role" htmlFor={`${field}-role`}>
-          <Select value={role} onValueChange={setRole} disabled={!roles.data}>
-            <SelectTrigger id={`${field}-role`} className="w-full font-mono">
-              <SelectValue placeholder={roles.data ? "Choose a role" : "Reading the roles…"} />
-            </SelectTrigger>
-            <SelectContent>
-              {offered.map((one) => (
-                <SelectItem key={one.role} value={one.role} className="font-mono">
-                  {one.role}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={role}
+            onValueChange={setRole}
+            disabled={!roles.data}
+            id={`${field}-role`}
+            className="w-full font-mono"
+            placeholder={roles.data ? "Choose a role" : "Reading the roles…"}
+          >
+            {offered.map((one) => (
+              <SelectItem key={one.role} value={one.role} className="font-mono">
+                {one.role}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <div className="flex items-end">
@@ -267,7 +261,7 @@ export function UserPassword({
         />
         {user.self && (
           <FormNote>
-            <a href={`${href("settings")}#connection`} className="rounded-sm underline focus-ring">
+            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
               Open Settings
             </a>
           </FormNote>

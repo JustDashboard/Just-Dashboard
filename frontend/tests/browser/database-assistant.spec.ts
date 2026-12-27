@@ -863,12 +863,19 @@ test("a role that only reads is offered no assistant", async ({ page }) => {
 
 test("a protected connection is never sent to a model", async ({ page }) => {
   const sent = await mockAssistant(page, { settings: ON, rows: { 1: { readOnly: true } } })
-  await page.goto("/databases/1/assistant")
-  await expect(page.locator("[data-slot=page]")).toContainText("Off for a protected connection")
-  await expect(page.locator("[data-slot=page]")).toContainText(
-    "Nothing about shop is sent to the assistant while it is protected. Protection is turned off in its settings.",
-  )
-  await expect(chat(page)).toHaveCount(0)
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/databases/1/assistant")
+    await expect(page.locator("[data-slot=page]")).toContainText("Off for a protected connection")
+    await expect(
+      page.getByText("Nothing about shop is sent to the assistant while it is protected.", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(chat(page)).toHaveCount(0)
+    await page.getByRole("link", { name: "Open settings", exact: true }).click()
+    await expect(page).toHaveURL(/\/databases\/1\/settings$/)
+  }
 
   await openEditor(page)
   await openAssistant(page)

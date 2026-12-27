@@ -3,6 +3,7 @@
 import { ErrorState } from "@/components/state"
 import { useEffect, useRef, useState } from "react"
 import { Check, Cross } from "@/components/icons"
+import { IconAction } from "@/components/icon-action"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -10,6 +11,9 @@ import { PaneFooter } from "@/components/panel"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { TreeActions, useTreeMenu } from "@/components/database/tree-controls"
+import type { Verb } from "@/components/verbs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { bytesLabel, isBinary, lineSafe } from "@/components/database/redis/bytes"
 
@@ -17,9 +21,6 @@ import type { RedisBytes } from "@/components/database/redis/types"
 import type { PagedStatus } from "@/components/database/redis/use-paged"
 import { useRowWindow } from "@/components/database/redis/use-row-window"
 
-const ROW_HEIGHT = 32
-/** A row drawn down instead of across: two lines. */
-const STACKED_HEIGHT = 52
 /** The narrowest pane two columns and a row's controls are still drawn across in. */
 const FITS = 448
 
@@ -79,7 +80,7 @@ export function MemberTable<R>({
   rows: R[]
   rowId: (row: R) => string
   /** The row's own controls, in the last column. */
-  actions?: (row: R) => React.ReactNode
+  actions: (row: R) => { label: string; verbs: Verb[] }
   actionsWidth?: string
   /** The pane width, in pixels, below which the rows are drawn down instead of across. */
   fits?: number
@@ -93,22 +94,32 @@ export function MemberTable<R>({
   empty: React.ReactNode
 }) {
   const [pane, width] = useColumnWidth()
+  const menu = useTreeMenu()
   // A single column has nothing to put under itself: it only loses its floor.
   const stacked = width > 0 && width < fits && columns.length > 1
-  const { attach, onScroll, slice, height, offset } = useRowWindow(
-    rows.length,
-    stacked ? STACKED_HEIGHT : ROW_HEIGHT,
-  )
+  // The virtual window counts the room each control actually takes. On
+  // touch the menu on the first line and the edit on the next each need 44px.
+  const rowHeight = stacked ? (menu ? 92 : 52) : menu ? 48 : 32
+  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, rowHeight)
   const leads = columns.filter((column, at) => at === 0 || column.lead)
   const under = columns.filter((column, at) => at !== 0 && !column.lead)
   const template = {
     gridTemplateColumns: [
       ...columns.map((column) => column.width),
-      ...(actions ? [actionsWidth] : []),
+      menu ? "2.75rem" : actionsWidth,
     ].join(" "),
   }
   const loaded = rows.length.toLocaleString()
   const all = `${total.toLocaleString()} ${total === 1 ? noun : nouns}`
+
+  const rowActions = (row: R) => {
+    const { label, verbs } = actions(row)
+    return (
+      <div role="cell" className="flex shrink-0 items-center justify-end">
+        <TreeActions menu={menu} label={`Actions for ${label}`} verbs={verbs} />
+      </div>
+    )
+  }
 
   return (
     <>
@@ -144,11 +155,9 @@ export function MemberTable<R>({
                       {column.label}
                     </div>
                   ))}
-                  {actions && (
-                    <div role="columnheader">
-                      <span className="sr-only">Actions</span>
-                    </div>
-                  )}
+                  <div role="columnheader">
+                    <span className="sr-only">Actions</span>
+                  </div>
                 </div>
               )}
               <div style={{ height }} className="relative">
@@ -158,9 +167,10 @@ export function MemberTable<R>({
                       <div
                         key={rowId(row)}
                         role="row"
-                        className="group flex h-13 flex-col justify-center border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
+                        style={{ height: rowHeight }}
+                        className="group/row flex flex-col justify-center border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
                       >
-                        <div role="presentation" className="flex h-6 min-w-0 items-center gap-3">
+                        <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-3">
                           {leads.map((column, at) => (
                             <div
                               key={column.id}
@@ -173,13 +183,9 @@ export function MemberTable<R>({
                               {column.cell(row)}
                             </div>
                           ))}
-                          {actions && (
-                            <div role="cell" className="flex shrink-0 items-center justify-end">
-                              {actions(row)}
-                            </div>
-                          )}
+                          {rowActions(row)}
                         </div>
-                        <div role="presentation" className="flex h-6 min-w-0 items-center gap-4">
+                        <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-4">
                           {under.map((column, at) => {
                             const word =
                               typeof column.word === "function" ? column.word(row) : column.word
@@ -192,8 +198,8 @@ export function MemberTable<R>({
                                   // A figure that ended its column on the
                                   // right stands after its word here, not a
                                   // pane's width away from it.
-                                  at === 0 && column.align !== "right" ? "flex-1" : "shrink-0",
-                                  at !== 0 && "ml-auto",
+                                  at === 0 && column.align !== "right" && "flex-1",
+                                  at !== 0 && "ml-auto shrink-0",
                                 )}
                               >
                                 {word && (
@@ -211,8 +217,8 @@ export function MemberTable<R>({
                       <div
                         key={rowId(row)}
                         role="row"
-                        style={template}
-                        className="group grid h-8 items-center gap-x-3 border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
+                        style={{ ...template, height: rowHeight }}
+                        className="group/row grid items-center gap-x-3 border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
                       >
                         {columns.map((column) => (
                           <div
@@ -226,11 +232,7 @@ export function MemberTable<R>({
                             {column.cell(row)}
                           </div>
                         ))}
-                        {actions && (
-                          <div role="cell" className="flex items-center justify-end">
-                            {actions(row)}
-                          </div>
-                        )}
+                        {rowActions(row)}
                       </div>
                     ),
                   )}
@@ -241,7 +243,7 @@ export function MemberTable<R>({
         </div>
       </div>
       {paged.state !== undefined && (
-        <PaneFooter className="gap-2 text-hint text-muted-foreground">
+        <PaneFooter className="gap-2 text-hint text-muted-foreground pointer-coarse:min-h-11">
           <span data-slot="redis-member-count" className="numeric min-w-0 flex-1 truncate">
             {paged.error
               ? `${paged.error.message}`
@@ -340,7 +342,7 @@ export function InlineEdit({
         aria-label={`Edit ${label}`}
         onClick={() => setDraft(value)}
         className={cn(
-          "-mx-1 min-w-0 flex-1 cursor-text truncate rounded-sm px-1 py-0.5 text-left focus-ring-inset hover:bg-control",
+          "-mx-1 h-6 min-w-6 flex-1 cursor-text truncate rounded-sm px-1 text-left focus-ring-inset hover:bg-control pointer-coarse:h-11 pointer-coarse:min-w-11",
           align === "right" && "text-right",
         )}
       >
@@ -365,7 +367,7 @@ export function InlineEdit({
 
   return (
     <span className="-mx-1 flex min-w-0 flex-1 items-center gap-0.5">
-      <input
+      <Input
         ref={field}
         autoFocus
         aria-label={label}
@@ -375,6 +377,7 @@ export function InlineEdit({
         autoComplete="off"
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
           if (event.key === "Enter") void save()
           if (event.key === "Escape") {
             event.stopPropagation()
@@ -382,28 +385,30 @@ export function InlineEdit({
           }
         }}
         className={cn(
-          "h-6 min-w-0 flex-1 rounded-sm border border-input bg-background px-1 font-mono text-xs focus-ring-inset",
+          "flex-1 rounded-sm px-1 py-0 font-mono text-xs sm:text-xs pointer-fine:h-6",
           align === "right" && "text-right",
         )}
       />
-      <button
+      <IconAction
         type="button"
-        aria-label={`Save ${label}`}
-        disabled={busy}
+        size="icon-xs"
+        label={`Save ${label}`}
+        pending={busy}
         onClick={() => void save()}
-        className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring-inset hover:bg-control hover:text-foreground"
+        className="pointer-coarse:size-11"
       >
-        {busy ? <Spinner className="size-3" /> : <Check className="size-3" />}
-      </button>
-      <button
+        <Check />
+      </IconAction>
+      <IconAction
         type="button"
-        aria-label={`Discard the edit of ${label}`}
+        size="icon-xs"
+        label={`Discard the edit of ${label}`}
         disabled={busy}
         onClick={() => setDraft(null)}
-        className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring-inset hover:bg-control hover:text-foreground"
+        className="pointer-coarse:size-11"
       >
-        <Cross className="size-3" />
-      </button>
+        <Cross />
+      </IconAction>
     </span>
   )
 }

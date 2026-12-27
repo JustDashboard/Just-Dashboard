@@ -19,13 +19,7 @@ import { DialogSubject, Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { EngineMark } from "@/components/database/kit"
 import { createIndex } from "@/components/database/mongo/api"
 import { shellCollection } from "@/components/database/mongo/aggregations/pipeline"
@@ -280,17 +274,14 @@ export function CreateIndexDialog({
               <Select
                 value={key.type}
                 onValueChange={(type) => setKey(key.id, { type: type as MongoIndexKeyType })}
+                aria-label={`How field ${index + 1} is indexed`}
+                className="w-36"
               >
-                <SelectTrigger aria-label={`How field ${index + 1} is indexed`} className="w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {KEY_TYPES.map((entry) => (
-                    <SelectItem key={entry.value} value={entry.value}>
-                      {entry.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {KEY_TYPES.map((entry) => (
+                  <SelectItem key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </SelectItem>
+                ))}
               </Select>
               <IconAction
                 label={`Remove field ${index + 1}`}

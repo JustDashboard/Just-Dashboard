@@ -1,3 +1,4 @@
+import { currentDashboard } from "./current-dashboard"
 import type { Page, Route } from "@playwright/test"
 
 /**
@@ -635,7 +636,7 @@ export async function mockNetworks(
     const path = url.pathname.replace(/^\/api\/v1/, "")
     const method = route.request().method()
     if (path === "/auth/session") return json(route, user)
-    if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
+    if (path === "/dashboard/update") return json(route, currentDashboard("0.7.1"))
     if (path === "/system/host") return json(route, HOST)
     if (path === "/docker/ping") return json(route, { available: true, serverVersion: "29.8.0" })
     if (path === "/docker/info") return json(route, options.info ?? INFO)

@@ -64,13 +64,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbActions, type Verb } from "@/components/verbs"
 
 type PullState = "open" | "merged" | "closed"
@@ -910,18 +904,18 @@ function CreatePullDialog({
           />
         </Field>
         <Field label="Merge into">
-          <Select value={base} onValueChange={setBase}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Choose a branch" />
-            </SelectTrigger>
-            <SelectContent>
-              {branches.map((b) => (
-                <SelectItem key={b.name} value={b.name}>
-                  {b.name}
-                  {b.name === repo?.defaultBranch ? " · default" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={base}
+            onValueChange={setBase}
+            className="w-full"
+            placeholder="Choose a branch"
+          >
+            {branches.map((b) => (
+              <SelectItem key={b.name} value={b.name}>
+                {b.name}
+                {b.name === repo?.defaultBranch ? " · default" : ""}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field

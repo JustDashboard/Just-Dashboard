@@ -9,16 +9,10 @@ import {
 import { timestamp } from "@/lib/format"
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
-import {
-  RANGES,
-  windowLabel,
-  type MetricsWindow,
-  type RangeKey,
-  type RangeSpec,
-} from "@/lib/metrics/range"
+import { RANGES, windowLabel, type MetricsWindow, type RangeSpec } from "@/lib/metrics/range"
 import type { WindowControls } from "@/hooks/use-metrics-window"
 import { IconAction } from "@/components/icon-action"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { WindowPicker } from "@/components/window-picker"
 
 /**
  * Chooses the window the charts cover.
@@ -35,15 +29,17 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 export function RangePicker({
   controls,
   ranges = RANGES,
+  fill,
 }: {
   controls: WindowControls
+  fill?: boolean
   /** Narrower list for charts with no live feed to offer. */
   ranges?: RangeSpec[]
 }) {
   const { window: win, zoomed, setRange, zoomOut, pan } = controls
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
       {zoomed && (
         <>
           <span className="numeric rounded-md border border-rule-primary bg-wash-primary px-2 py-1 text-hint font-medium text-primary">
@@ -87,24 +83,14 @@ export function RangePicker({
           </IconAction>
         </>
       )}
-      <ToggleGroup
-        type="single"
+      <WindowPicker
+        label="Chart time range"
+        fill={fill}
         value={zoomed ? "" : win.key}
-        // Radix reports "" when the active item is pressed again. Falling back
-        // to the current value makes that a no-op instead of clearing the
-        // chart — except while zoomed, where re-picking the underlying range
-        // is the natural way to say "take me back out".
-        onValueChange={(next) => setRange((next as RangeKey) || win.key)}
-        variant="outline"
-        size="sm"
-        aria-label="Chart time range"
-      >
-        {ranges.map((option) => (
-          <ToggleGroupItem key={option.key} value={option.key} className="px-2.5 text-hint">
-            {option.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        windows={ranges.map(({ key, label }) => ({ value: key, label }))}
+        onChange={setRange}
+        onReselect={setRange}
+      />
     </div>
   )
 }
@@ -120,15 +106,11 @@ export function windowSpanNote(win: MetricsWindow): string | null {
   return `${timestamp(new Date(win.from).toISOString())} → ${timestamp(new Date(win.to).toISOString())}`
 }
 
-/**
- * The window on screen as a reading's trend covers it: "Last hour" in a head,
- * "the last hour" in each trend's name. A dragged span is its two ends, since
- * the range picker beside it already says how wide it is.
- */
-export function windowPhrase(win: MetricsWindow, live: boolean): { head: string; over: string } {
+/** A zoomed window names both ends beside the duration in the picker. */
+export function windowPhrase(win: MetricsWindow, live: boolean): string {
   const zoomed = windowSpanNote(win)
-  if (!live && zoomed) return { head: zoomed, over: "the window on screen" }
-  const head = live
+  if (!live && zoomed) return zoomed
+  return live
     ? "Last 5 minutes"
     : {
         live: "Last 5 minutes",
@@ -137,5 +119,4 @@ export function windowPhrase(win: MetricsWindow, live: boolean): { head: string;
         "24h": "Last 24 hours",
         "7d": "Last 7 days",
       }[win.key]
-  return { head, over: `the ${head.toLowerCase()}` }
 }

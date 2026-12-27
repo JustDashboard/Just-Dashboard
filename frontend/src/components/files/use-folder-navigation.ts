@@ -17,6 +17,10 @@ const readPosition = () => {
   const marker = window.history.state?.jdFiles
   return marker ? `${marker.id}:${marker.index}` : ""
 }
+const readFolderPath = () =>
+  window.location.pathname === "/files"
+    ? new URLSearchParams(window.location.search).get("path")
+    : null
 const noPosition = () => ""
 
 export function useFolderNavigation(home?: string) {
@@ -46,7 +50,13 @@ export function useFolderNavigation(home?: string) {
   }, [])
 
   const hydrated = useSyncExternalStore(subscribe, client, server)
-  const urlPath = useSearchParams().get("path")
+  const routerPath = useSearchParams().get("path")
+  // Native history moves before Next finishes the transition. Read the address
+  // with the cursor so even a paste immediately after Enter uses the new folder.
+  // Next links can move in the opposite order. A new router path gives React
+  // a new snapshot reader to check once the address is committed.
+  const readPath = useCallback(() => readFolderPath() ?? routerPath, [routerPath])
+  const urlPath = useSyncExternalStore(subscribePosition, readPath, () => routerPath)
   const [remembered, setRemembered] = useSessionState<string | null>("files.path", null)
   const [trail, setTrail] = useSessionState<FolderHistory | null>("files.history", null)
   const position = useSyncExternalStore(subscribePosition, readPosition, noPosition)
@@ -56,7 +66,7 @@ export function useFolderNavigation(home?: string) {
 
   useEffect(() => {
     if (!hydrated || !path || window.location.pathname !== "/files") return
-    const addressPath = new URL(window.location.href).searchParams.get("path")
+    const addressPath = readFolderPath()
     // Native traversal updates the address before Next commits its render.
     // A synchronous selection snapshot must not rewrite that destination.
     if (addressPath && cleanPath(addressPath) !== path) return

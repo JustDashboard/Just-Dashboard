@@ -46,6 +46,12 @@ picture in 0.9.22.
   ground, so lines that lie on each other do not add up. `still`, `dashed`, `tone` and `once` say what the line carries. The pulse
   is a CSS animation, still under reduced motion and paused motion.
 
+On the project Overview, **Manage** uses the onward face of `TextLink`. The release history
+link keeps the strip's summary as its accessible name. Give the strip, the service count and
+each address a full press area. Public domains, a fallback host and the tailnet use the same
+address link. When several names appear together on a touch screen, leave at least 44px per
+line so a tap cannot open the next domain.
+
 ## What enforces it
 
 `frontend/scripts/no-diagrams.test.js` (run by `bun test scripts`) holds `AnimatedBeam`, the line

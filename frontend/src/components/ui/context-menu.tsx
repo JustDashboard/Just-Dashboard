@@ -11,9 +11,10 @@ import {
   menuItemClasses,
   menuLabelClasses,
   menuSeparatorClasses,
+  menuShortcutClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
-import { usePortalContainer } from "@/lib/portal-container"
+import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
 /**
  * The right-click menu, drawn exactly like the dropdown.
@@ -85,11 +86,13 @@ function ContextMenuSubTrigger({
 
 function ContextMenuSubContent({
   className,
+  collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
   return (
     <ContextMenuPrimitive.SubContent
       data-slot="context-menu-sub-content"
+      collisionPadding={useCollisionPadding(collisionPadding)}
       className={cn(
         menuSurfaceClasses,
         "max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width) origin-(--radix-context-menu-content-transform-origin)",
@@ -102,6 +105,7 @@ function ContextMenuSubContent({
 
 function ContextMenuContent({
   className,
+  collisionPadding = 8,
   onPointerUpCapture,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
@@ -109,6 +113,7 @@ function ContextMenuContent({
     <ContextMenuPrimitive.Portal container={usePortalContainer()}>
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
+        collisionPadding={useCollisionPadding(collisionPadding)}
         // The button that opened the menu is often still held when the
         // content lands under the pointer — a tall menu near the bottom of
         // the window is shifted up over it — and Radix reads any release on
@@ -226,7 +231,7 @@ function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span
   return (
     <span
       data-slot="context-menu-shortcut"
-      className={cn("numeric ml-auto pl-4 text-hint text-muted-foreground", className)}
+      className={cn(menuShortcutClasses, className)}
       {...props}
     />
   )

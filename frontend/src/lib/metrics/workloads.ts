@@ -179,11 +179,6 @@ export function showsNetwork(
   return !!p.netReady || !!p.history?.some((h) => h.netReady)
 }
 
-/** A process's measured network over its history: the windows that measured it, and no others. */
-export function networkTrend(history: ProcessSample[] | undefined): number[] {
-  return (history ?? []).flatMap((h) => (h.netReady ? [(h.netRecv ?? 0) + (h.netSend ?? 0)] : []))
-}
-
 /** A process's network as one figure, and both directions where it was measured. */
 export function networkFigure(
   p: Pick<ProcessRow, "netReady" | "netRecvRate" | "netSendRate" | "netNamespace">,

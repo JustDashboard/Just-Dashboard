@@ -26,6 +26,7 @@ import {
   type IPAMReservation,
   type IPAMView,
 } from "@/lib/network/ipam"
+import { poolCoverageUnknown } from "@/components/network/ipam/reading"
 import { IPAMPools } from "@/components/network/ipam/ipam-pools"
 import { IPAMPreviewField } from "@/components/network/ipam/ipam-preview"
 import { IPAMCoverageTable, IPAMReservations } from "@/components/network/ipam/ipam-reservations"
@@ -43,14 +44,11 @@ type Sheet = "pool" | "reserve" | null
  * Reading register: the address space set aside for planning, what is held
  * from it and for whom, and where the evidence stops.
  *
- * The page called itself "Shared address pools" under a rail that says
- * Address planning, and opened on four tiles that counted the lists under
- * them. It is named as the rail names it; the counts are the identity line's
- * facts; a pool is a card with one band of planned, observed and free blocks
- * and its owners as logos; reservations are cards; making a pool and
- * reserving a block are sheets. The planner never presents an unread native
- * range as free: the band says "free" only of what could be read, and the
- * coverage table under it says what could not.
+ * Reserve leads when the planner has an active pool. New pool is the next
+ * step when none are active, and otherwise lives in the page menu. The
+ * pools are readings — prefix, coverage, exact counts and owners — while
+ * reservations can open their owner's form. The evidence behind a coverage
+ * gap follows both lists.
  */
 export function AddressPlanningPage() {
   const { can } = useAuth()
@@ -75,7 +73,7 @@ export function AddressPlanningPage() {
   const loading = admin && !data && !view.error
   const counts = ipamCounts(data)
   const pools = data?.pools.filter((pool) => !pool.retiredAt) ?? []
-  const gaps = data?.inventory.coverage.filter((row) => row.state !== "observed").length ?? 0
+  const gaps = counts.gaps
 
   const perform = async (where: "preview" | "pool" | "reserve", action: () => Promise<void>) => {
     if (busy || !admin) return
@@ -167,11 +165,16 @@ export function AddressPlanningPage() {
           </IdentityFacts>
         }
         command={
-          // With no pool to reserve from, the pools' own empty state holds the next step.
+          // With no pools at all, creation belongs to the empty state.
           admin && data && pools.length > 0 ? (
             <Button size="sm" disabled={Boolean(view.error)} onClick={() => open("reserve")}>
               <Plus className="size-3.5" />
               Reserve
+            </Button>
+          ) : admin && data && data.pools.length > 0 ? (
+            <Button size="sm" onClick={() => open("pool")}>
+              <Plus className="size-3.5" />
+              New pool
             </Button>
           ) : undefined
         }
@@ -273,6 +276,8 @@ export function AddressPlanningPage() {
         draft={reserveDraft}
         onDraft={setReserveDraft}
         gaps={gaps}
+        unknown={Boolean(data && poolCoverageUnknown(data, reserveDraft.poolId))}
+        utilization={data?.utilization.find((item) => item.poolId === reserveDraft.poolId)}
         stale={Boolean(view.error)}
         busy={busy === "reserve"}
         error={error?.where === "reserve" ? error.message : undefined}

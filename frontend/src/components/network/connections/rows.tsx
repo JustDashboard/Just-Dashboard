@@ -22,15 +22,35 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { addressHref, reached, shortAddress } from "@/components/network/connections/model"
 
 /** An address drawn as the network it is on: Tailscale's mark for the tailnet, a glyph for the rest. */
-export function AddressMark({ address, className }: { address: string; className?: string }) {
+export function AddressMark({
+  address,
+  owner,
+  className,
+}: {
+  address: string
+  owner?: string
+  className?: string
+}) {
   const network = networkOf(address)
-  return (
+  const product = owner && processProduct(owner)
+  const tile = (
     <ProductLogo
       id={network.product}
       fallback={NETWORK_GLYPH[network.kind]}
       size="sm"
       className={className}
     />
+  )
+  // When the program column gives way, its mark still fits beside the
+  // address without taking any of the line that names the network and owner.
+  if (!product || product === network.product) return tile
+  return (
+    <span className="relative flex shrink-0">
+      {tile}
+      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background md:hidden">
+        <ProductGlyph id={product} className="size-3" />
+      </span>
+    </span>
   )
 }
 
@@ -44,11 +64,13 @@ export function ProgramGlyph({ name }: { name: string }) {
   )
 }
 
-/**
- * The local ports an address reached, each a link to what listens on it —
- * unless the kernel picked it for an outgoing call, where nothing listens and
- * the ports page could only say so.
- */
+/** A local port picked by the kernel for an outgoing call has no listener. */
+export function portDestination(port: number, range?: PortRange | null) {
+  if (chosenPort(port, range)) {
+    return { href: portsHref({ q: `:${port}` }), label: `What listens on port ${port}` }
+  }
+}
+
 export function PortLinks({
   ports,
   range,
@@ -62,26 +84,26 @@ export function PortLinks({
   if (ports.length === 0) return <>—</>
   return (
     <>
-      {ports.map((port, i) => (
-        <Fragment key={port}>
-          {i > 0 && ", "}
-          {chosenPort(port, range) ? (
-            <Link
-              href={portsHref({ q: `:${port}` })}
-              aria-label={`What listens on port ${port}`}
-              className="rounded-sm underline-offset-4 focus-ring hover:text-foreground hover:underline"
-            >
-              {colon && ":"}
-              {port}
-            </Link>
-          ) : (
-            <>
-              {colon && ":"}
-              {port}
-            </>
-          )}
-        </Fragment>
-      ))}
+      {ports.map((port, i) => {
+        const destination = portDestination(port, range)
+        const text = colon ? `:${port}` : port
+        return (
+          <Fragment key={port}>
+            {i > 0 && ", "}
+            {destination ? (
+              <Link
+                href={destination.href}
+                aria-label={destination.label}
+                className="rounded-sm underline-offset-4 focus-ring hover:text-foreground hover:underline"
+              >
+                {text}
+              </Link>
+            ) : (
+              text
+            )}
+          </Fragment>
+        )
+      })}
     </>
   )
 }
@@ -146,7 +168,7 @@ export function PeerRow({
   return (
     <ChoiceRow
       workspaceItem={{ id: peer.address, name: peer.address }}
-      leading={<AddressMark address={peer.address} />}
+      leading={<AddressMark address={peer.address} owner={peer.processes[0]} />}
       title={<AddressName address={peer.address} />}
       verb={`Open ${peer.address}`}
       href={addressHref(peer.address)}
@@ -203,7 +225,7 @@ export function RecordedRow({ peer, hour }: { peer: HistoricalPeer; hour: string
   return (
     <ChoiceRow
       workspaceItem={{ id: peer.address, name: peer.address }}
-      leading={<AddressMark address={peer.address} />}
+      leading={<AddressMark address={peer.address} owner={peer.owners[0]} />}
       title={<AddressName address={peer.address} />}
       verb={`Open ${peer.address}`}
       href={addressHref(peer.address, { tab: "past", hour })}

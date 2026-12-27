@@ -1,17 +1,23 @@
 "use client"
 
 import { Explain } from "@/components/explain"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Bridge, Globe, Hash, Layers, Plus, Trash, type Icon } from "@/components/icons"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
+import { RowList } from "@/components/row-list"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
-import { cn } from "@/lib/utils"
-import type { IPAMPool, IPAMView } from "@/lib/network/ipam"
-import { exact, ownerProduct, poolOwners } from "@/components/network/ipam/reading"
+import type { IPAMPool, IPAMUtilization, IPAMView } from "@/lib/network/ipam"
+import {
+  exact,
+  ownerProduct,
+  poolOwners,
+  poolCoverageUnknown,
+} from "@/components/network/ipam/reading"
 
 const OWNER_GLYPH: Record<string, Icon> = {
   interface: Bridge,
@@ -28,14 +34,11 @@ const OWNER_WORD: Record<string, string> = {
   route: "a route",
 }
 
-/**
- * The pools, a card each: how many blocks are free of how many, then the
- * blocks the planner holds, the blocks native owners were seen holding and
- * the two joined, with who holds space in it as logos. A table of six exact
- * counts stood here, and the reader turned them into "how full is it" by
- * hand; the card leads with that answer, and the counts are still the exact
- * ones the server returned.
- */
+// At the row's own width the estimate and its counts move beneath the
+// prefix together. A missing reading and the loading rows keep the same room.
+const POOL_HEIGHT = "min-h-29 @2xl/pools:min-h-17"
+
+/** Pool readings are compared down the list. Only the menu is a control. */
 export function IPAMPools({
   view,
   loading,
@@ -51,7 +54,7 @@ export function IPAMPools({
   canCreate: boolean
   canRetire: boolean
   busy: boolean
-  /** The prefix preview, between the title and the bands. */
+  /** The prefix preview, between the title and the pool readings. */
   children?: React.ReactNode
   onCreate: () => void
   onRetire: (pool: IPAMPool) => void
@@ -64,34 +67,19 @@ export function IPAMPools({
         title="Pools"
         count={
           pools.length > 0
-            ? `${active}${pools.length > active ? ` · ${pools.length - active} retired` : ""}`
+            ? `${active} active${pools.length > active ? ` · ${pools.length - active} retired` : ""}`
             : undefined
         }
         actions={
-          <span className="flex items-center gap-3">
-            <Explain label="How the blocks are counted">
-              Counts are exact. A block both planned and observed is counted once as unavailable.
-              Free blocks are free within readable evidence; coverage gaps can hide additional
-              allocations.
-            </Explain>
-            {canCreate && (loading || pools.length > 0) && (
-              <Button size="sm" variant="outline" onClick={onCreate}>
-                <Plus className="size-3.5" />
-                New pool
-              </Button>
-            )}
-          </span>
+          <Explain label="How the blocks are counted">
+            Counts are exact. A block both planned and observed is counted once as unavailable. Free
+            blocks are free within readable evidence; coverage gaps can hide additional allocations.
+          </Explain>
         }
       />
-      <PanelBody className="space-y-5">
+      <PanelBody flush className="space-y-3">
         {children}
-        {loading ? (
-          <div aria-hidden className="grid gap-4 lg:grid-cols-2">
-            {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-[78px] rounded-xl" />
-            ))}
-          </div>
-        ) : pools.length === 0 ? (
+        {!loading && pools.length === 0 ? (
           <EmptyState
             mark={<ProductLogos ids={["docker", "wireguard", "tailscale"]} />}
             title="No pools yet"
@@ -106,38 +94,36 @@ export function IPAMPools({
             }
           />
         ) : (
-          <ul
-            aria-label="Address pools"
-            // A grid only from two pools up: one pool at half width left the
-            // other half empty.
-            className={cn("grid gap-4", pools.length > 1 && "lg:grid-cols-2")}
-          >
-            {pools.map((pool) => (
-              <li key={pool.id} className="min-w-0 rounded-xl border px-4 py-3">
-                <PoolCard
-                  pool={pool}
-                  view={view!}
-                  canRetire={canRetire}
-                  busy={busy}
-                  onRetire={onRetire}
-                />
-              </li>
-            ))}
-          </ul>
+          <RowList aria-label="Address pools" className="@container/pools grid auto-rows-fr">
+            {loading
+              ? [0, 1].map((i) => (
+                  <li key={i} aria-hidden className={POOL_HEIGHT}>
+                    <div className="flex h-full flex-col justify-center gap-2">
+                      <Skeleton className="h-3.5 w-36" />
+                      <Skeleton className="h-3 w-52 max-w-full" />
+                    </div>
+                  </li>
+                ))
+              : pools.map((pool) => (
+                  <li key={pool.id} className={POOL_HEIGHT}>
+                    <PoolReading
+                      pool={pool}
+                      view={view!}
+                      canRetire={canRetire}
+                      busy={busy}
+                      onRetire={onRetire}
+                    />
+                  </li>
+                ))}
+          </RowList>
         )}
       </PanelBody>
     </Panel>
   )
 }
 
-/**
- * A pool as two lines of one height in every state: its name, prefix and how
- * many blocks are free, then what holds the rest in words, exact counts the
- * server returned, and who holds space in it as their marks. It was a band
- * of planned, observed and free blocks until December 2026, when `BarReading`
- * was retired (#722); the counts were already the band's words.
- */
-function PoolCard({
+/** The estimate has a line of its own so its warning cannot be clipped by the counts. */
+function PoolReading({
   pool,
   view,
   canRetire,
@@ -152,78 +138,76 @@ function PoolCard({
 }) {
   const use = view.utilization.find((item) => item.poolId === pool.id)
   const owners = poolOwners(pool, view)
-  const blocks = (value: string) =>
-    `${exact(value)} ${BigInt(value) === BigInt(1) ? "block" : "blocks"}`
+  const unknown = poolCoverageUnknown(view, pool.id)
+  const blocks = (value: string) => (
+    <>
+      {exact(value)}
+      <span className="@max-4xl/pools:hidden">
+        {BigInt(value) === BigInt(1) ? " block" : " blocks"}
+      </span>
+    </>
+  )
   return (
     <section
       data-slot="pool"
       aria-label={`${pool.name}, ${pool.prefix}`}
-      className="min-w-0 space-y-1"
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
     >
-      <div className="flex h-7 min-w-0 items-center gap-3">
-        <h3 className="flex min-w-0 flex-1 items-baseline gap-2 text-body font-medium">
-          <span className="truncate">{pool.name}</span>
-          <span className="truncate font-mono text-hint font-normal text-muted-foreground">
-            {pool.prefix} → /{pool.allocationBits}
-          </span>
-        </h3>
-        <span className="flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
-          {pool.retiredAt ? (
-            <span>Retired</span>
-          ) : (
-            use && (
-              <span className="numeric">
-                <span className="font-medium text-foreground">{exact(use.candidateBlocks)}</span>
-                <span className="max-sm:hidden"> of {exact(use.totalBlocks)}</span> free
-              </span>
-            )
-          )}
-          {canRetire && !pool.retiredAt && (
-            <VerbMenu
-              label={`Actions for ${pool.name}`}
-              verbs={[
-                {
-                  key: "retire",
-                  label: "Retire",
-                  icon: Trash,
-                  danger: true,
-                  disabled: busy,
-                  run: () => onRetire(pool),
-                },
-              ]}
-            />
-          )}
+      <h3 className="min-w-0 text-body font-medium wrap-anywhere">
+        {pool.name}
+        <span className="block font-mono text-hint font-normal text-muted-foreground">
+          {pool.prefix} → /{pool.allocationBits}
         </span>
+      </h3>
+      <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end gap-2 text-hint text-muted-foreground @2xl/pools:col-start-3">
+        {use && owners.length > 0 && <Owners owners={owners} />}
+        {pool.retiredAt && <span>Retired</span>}
+        {canRetire && !pool.retiredAt && (
+          <VerbMenu
+            label={`Actions for ${pool.name}`}
+            verbs={[
+              {
+                key: "retire",
+                label: "Retire",
+                icon: Trash,
+                danger: true,
+                disabled: busy,
+                run: () => onRetire(pool),
+              },
+            ]}
+          />
+        )}
       </div>
-      <p className="numeric flex h-5 min-w-0 items-center gap-3 text-hint text-muted-foreground">
+      <div className="numeric col-span-full min-w-0 text-hint text-muted-foreground @2xl/pools:col-span-1 @2xl/pools:col-start-2 @2xl/pools:row-start-1">
         {use ? (
           <>
-            <span className="min-w-0 truncate">
-              <span title="Held by reservations">{blocks(use.reservedBlocks)} planned</span>
-              {" · "}
-              <span
-                title={
-                  use.coverage === "observed" ? "Seen on native owners" : "Seen; coverage unknown"
-                }
-              >
-                {blocks(use.observedBlocks)} observed
-                {/* Said, not only tipped: a tip is out of reach on a phone. */}
-                {use.coverage !== "observed" && ", coverage unknown"}
-              </span>
-              {" · "}
-              <span title="Planned and observed, a block both hold counted once">
+            {!pool.retiredAt && <PoolEstimate use={use} unknown={unknown} />}
+            <FactLine className="wrap-anywhere">
+              <Fact title="Held by reservations">{blocks(use.reservedBlocks)} planned</Fact>
+              <Fact title="Seen on native owners">{blocks(use.observedBlocks)} observed</Fact>
+              <Fact title="Planned and observed, a block both hold counted once">
                 {exact(use.unavailableBlocks)} unavailable
-              </span>
-            </span>
-            {owners.length > 0 && <Owners owners={owners} />}
+              </Fact>
+            </FactLine>
           </>
         ) : (
-          <span className="truncate">
-            Blocks unknown. No utilization was returned for this pool.
-          </span>
+          <span>Blocks unknown</span>
         )}
-      </p>
+      </div>
     </section>
+  )
+}
+
+/** The reservation reviews the same figures as the pool, including any gap. */
+export function PoolEstimate({ use, unknown }: { use: IPAMUtilization; unknown: boolean }) {
+  return (
+    <p className="numeric flex min-h-5 min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
+      {unknown && <span className="font-medium text-warning">Coverage unknown</span>}
+      <span className="min-w-0 wrap-anywhere">
+        <span className="font-medium text-foreground">{exact(use.candidateBlocks)}</span>
+        <span> of {exact(use.totalBlocks)}</span> free
+      </span>
+    </p>
   )
 }
 
@@ -235,7 +219,7 @@ function Owners({ owners }: { owners: string[] }) {
       role="img"
       aria-label={`Held by ${words.join(", ")}`}
       title={`Held by ${words.join(", ")}`}
-      className="flex shrink-0 items-center gap-1.5"
+      className="flex max-w-20 min-w-0 flex-wrap items-center justify-end gap-1.5"
     >
       {owners.map((owner) => {
         const product = ownerProduct(owner)

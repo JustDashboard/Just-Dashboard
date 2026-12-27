@@ -2,12 +2,10 @@
 
 import { Explain } from "@/components/explain"
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Fact, FactLine } from "@/components/fact-line"
 import {
   Archive,
-  ArrowRight,
   Bell,
   CodeBracket,
   Database,
@@ -213,11 +211,6 @@ export function AssistantPage() {
   const settings = useAssistantSettings(true)
   const searchParams = useSearchParams()
   const view = settings.data
-  // The chat needs a provider and the role that acts; until then the settings are
-  // the page.
-  const chatting =
-    searchParams.get("view") !== "settings" && can("service.control") && view?.configured !== false
-
   if (!view) {
     return (
       <Page>
@@ -230,10 +223,13 @@ export function AssistantPage() {
       </Page>
     )
   }
+  // Only the mounted chat owns the viewport. Setup and settings scroll with the page.
+  const canChat = can("service.control") && view.configured
+  const chatting = canChat && searchParams.get("view") !== "settings"
   return (
     <Page fill={chatting} className={chatting ? "pb-0 max-lg:pt-0 md:pb-0" : undefined}>
       <PageContext title="Assistant" />
-      {can("service.control") && view.configured ? (
+      {canChat ? (
         <PageViewLinks
           label="The assistant's views"
           links={[
@@ -461,7 +457,10 @@ function AssistantSettingsView({
                 the words on a phone and at their full width, where beside
                 them it squeezed the head into a column a word wide. */}
             {!view.configured && admin && (
-              <Button onClick={() => setEditing({})} className="max-sm:w-full">
+              <Button
+                onClick={() => setEditing({})}
+                className="h-auto min-h-(--control-h) py-1 text-balance whitespace-normal max-sm:w-full"
+              >
                 <Sparkles />
                 Set up the assistant
               </Button>
@@ -515,32 +514,18 @@ function AssistantSettingsView({
           </SettingSection>
 
           <SettingSection title="Where it works" state={`${PLACES.length} places`}>
-            <ul
-              aria-label="Where it works"
-              className="-mx-2 grid min-w-0 sm:grid-cols-2 sm:gap-x-6"
-            >
+            <ChoiceList aria-label="Where it works" className="grid gap-2 space-y-0 sm:grid-cols-2">
               {PLACES.map((place) => (
-                <li key={place.title} className="min-w-0">
-                  <Link
-                    href={place.href}
-                    title={place.detail}
-                    className="group flex h-14 min-w-0 items-center gap-3 rounded-lg px-2 focus-ring transition-colors hover:bg-row-hover"
-                  >
-                    <place.icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-body font-medium">{place.title}</span>
-                      <span className="block truncate text-hint text-muted-foreground">
-                        {place.detail}
-                      </span>
-                    </span>
-                    <ArrowRight
-                      aria-hidden
-                      className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-                    />
-                  </Link>
-                </li>
+                <ChoiceRow
+                  key={place.title}
+                  href={place.href}
+                  verb={place.title}
+                  leading={<place.icon aria-hidden className="size-4 text-muted-foreground" />}
+                  title={place.title}
+                  description={<span title={place.detail}>{place.detail}</span>}
+                />
               ))}
-            </ul>
+            </ChoiceList>
           </SettingSection>
 
           {view.configured && projects.length > 0 && (
@@ -616,10 +601,15 @@ function ProviderCard({
   const inner = (
     <>
       <ProductLogo id={preset.product || undefined} size="md" fallback={Sparkles} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{preset.label}</span>
+      <span className="min-w-0 flex-1 @max-3xs/provider:contents">
+        <span className="block truncate text-body font-medium @max-3xs/provider:wrap-anywhere @max-3xs/provider:whitespace-normal">
+          {preset.label}
+        </span>
         <span
-          className={cn("block truncate text-hint text-muted-foreground", profile && "font-mono")}
+          className={cn(
+            "block truncate text-hint text-muted-foreground @max-3xs/provider:col-span-full @max-3xs/provider:wrap-anywhere @max-3xs/provider:whitespace-normal",
+            profile && "font-mono",
+          )}
         >
           {profile ? (profile.modelLabel ?? profile.model) : preset.detail}
         </span>
@@ -633,14 +623,17 @@ function ProviderCard({
       )}
     </>
   )
-  const shape = "flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 text-left"
+  // At large text sizes keep the logo beside the name and let the detail
+  // and state use the full width underneath it.
+  const shape =
+    "flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 text-left @max-3xs/provider:grid @max-3xs/provider:h-auto @max-3xs/provider:min-h-16 @max-3xs/provider:grid-cols-[auto_minmax(0,1fr)] @max-3xs/provider:gap-2 @max-3xs/provider:py-3 @max-3xs/provider:[--spacing:4px] @max-3xs/provider:[&>:last-child]:col-span-full"
   return (
     <div
       role="listitem"
       data-slot="assistant-provider"
       data-preset={preset.id}
       data-saved={Boolean(profile)}
-      className="min-w-0"
+      className="@container/provider min-w-0"
     >
       {admin ? (
         <SpotlightBorder resting={profile?.active ? "brand" : "border"}>

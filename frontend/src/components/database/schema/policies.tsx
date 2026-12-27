@@ -13,13 +13,7 @@ import { ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -37,6 +31,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog, type Risk } from "@/components/database/schema/change-dialog"
 import { qualified } from "@/components/database/schema/changes"
 import { notesFor, quoteName } from "@/components/database/schema/engine-notes"
+import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import {
   BLANK_POLICY,
   COMMAND_WORD,
@@ -126,7 +121,6 @@ export function testableRoles(roles: DbRole[] | undefined): string[] {
 const NARROW = 640
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 align-top first:pl-4 last:pr-4"
-const ROW_ACTIONS = "justify-end [&_button]:size-6"
 
 /** What a policy applies to, in the words of the form: "Reading, permissive". */
 function appliesTo(policy: DbPolicy): string {
@@ -592,20 +586,15 @@ export function PolicyDialog({
                 <Select
                   value={template.inputs.column}
                   onValueChange={(column) => fill(chosen.id, { ...template.inputs, column })}
+                  aria-label="Column the policy compares"
+                  className="h-8 font-mono text-xs"
+                  placeholder="Choose"
                 >
-                  <SelectTrigger
-                    aria-label="Column the policy compares"
-                    className="h-8 font-mono text-xs"
-                  >
-                    <SelectValue placeholder="Choose" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {columns.map((name) => (
-                      <SelectItem key={name} value={name} className="font-mono text-xs">
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  {columns.map((name) => (
+                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                      {name}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}
@@ -628,20 +617,15 @@ export function PolicyDialog({
                 <Select
                   value={template.inputs.role}
                   onValueChange={(role) => fill(chosen.id, { ...template.inputs, role })}
+                  aria-label="Role the policy is for"
+                  className="h-8 font-mono text-xs"
+                  placeholder="Choose"
                 >
-                  <SelectTrigger
-                    aria-label="Role the policy is for"
-                    className="h-8 font-mono text-xs"
-                  >
-                    <SelectValue placeholder="Choose" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles.map((name) => (
-                      <SelectItem key={name} value={name} className="font-mono text-xs">
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  {roles.map((name) => (
+                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                      {name}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}
@@ -669,17 +653,14 @@ export function PolicyDialog({
             <Select
               value={draft.command}
               onValueChange={(command) => edit({ command: command as PolicyCommand })}
+              aria-label="Command the policy applies to"
+              className="h-8"
             >
-              <SelectTrigger aria-label="Command the policy applies to" className="h-8">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {POLICY_COMMANDS.map((command) => (
-                  <SelectItem key={command} value={command}>
-                    {COMMAND_WORD[command]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {POLICY_COMMANDS.map((command) => (
+                <SelectItem key={command} value={command}>
+                  {COMMAND_WORD[command]}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field

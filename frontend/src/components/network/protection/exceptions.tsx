@@ -15,13 +15,8 @@ import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
+import { NETWORK_ROW } from "@/components/network/reading-layout"
 import { Cidr } from "@/components/address"
 import { EXPIRY_CHOICES, exceptionState, expiryFrom } from "@/components/network/protection/reading"
 import { useAuth } from "@/hooks/use-auth"
@@ -89,17 +84,22 @@ export function ExceptionList({
   }
   return (
     <>
-      <RowList>
+      <RowList className="@container/rows">
         {exceptions.map((e) => {
           const state = exceptionState(e, relativeTime)
           return (
             <Row
               key={e.id}
-              className={ROW_HEIGHT}
+              className={ADDRESS_ROW}
               // A block, so the title's line is the mono face's own 20px: as a
               // span in the body face's line it made the row a pixel taller
               // than the waiting row (`ROW_HEIGHT`).
-              title={<Cidr className="block truncate" cidr={e.address} />}
+              title={
+                <Cidr
+                  className="block truncate @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
+                  cidr={e.address}
+                />
+              }
               subtitle={
                 <>
                   {/* The figure has a column from `sm`; on a phone it leads
@@ -122,7 +122,11 @@ export function ExceptionList({
                     {compactCount(e.packets)} let through
                   </span>
                   <span className="flex sm:w-44">
-                    <Status tone={state.tone} label={state.label} />
+                    <Status
+                      tone={state.tone}
+                      label={state.label}
+                      className="@max-3xs/rows:whitespace-normal"
+                    />
                   </span>
                   {removable && (
                     <DimActions>
@@ -150,6 +154,9 @@ export function ExceptionList({
  * line: its title and a line under it, and the row's own padding.
  */
 export const ROW_HEIGHT = "min-h-[3.75rem]"
+
+// Below 16rem the status and menu would leave no room for the address.
+export const ADDRESS_ROW = `${ROW_HEIGHT} ${NETWORK_ROW}`
 
 const ALL = "all"
 
@@ -238,18 +245,13 @@ export function ExceptionModal({
             />
           </Field>
           <Field label="Applies to" htmlFor="exception-scope">
-            <Select value={scope} onValueChange={setScope}>
-              <SelectTrigger id="exception-scope" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Every list and limit</SelectItem>
-                {lists.map((l) => (
-                  <SelectItem key={l.id} value={`blocklist:${l.id}`}>
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select value={scope} onValueChange={setScope} id="exception-scope" className="w-full">
+              <SelectItem value={ALL}>Every list and limit</SelectItem>
+              {lists.map((l) => (
+                <SelectItem key={l.id} value={`blocklist:${l.id}`}>
+                  {l.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>
@@ -268,17 +270,17 @@ export function ExceptionModal({
             />
           </Field>
           <Field label="Ends" htmlFor="exception-expiry" hint="The kernel stops honouring it then">
-            <Select value={expiry} onValueChange={setExpiry}>
-              <SelectTrigger id="exception-expiry" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXPIRY_CHOICES.map((c) => (
-                  <SelectItem key={c.value || "never"} value={c.value || "never"}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={expiry}
+              onValueChange={setExpiry}
+              id="exception-expiry"
+              className="w-full"
+            >
+              {EXPIRY_CHOICES.map((c) => (
+                <SelectItem key={c.value || "never"} value={c.value || "never"}>
+                  {c.label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>

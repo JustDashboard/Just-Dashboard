@@ -1,4 +1,4 @@
-import { Box, CornerUpRight, FileText, FolderOpen, ShieldCheck } from "@/components/icons"
+import { CornerUpRight, FileText, FolderOpen, Globe, ShieldCheck } from "@/components/icons"
 import type { SiteUpstreamHealth, VHost } from "@/lib/types"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
@@ -8,34 +8,70 @@ import type { SiteTrafficReading } from "@/lib/types"
 import { errorRateTone, share, trafficLabel } from "@/components/proxy/site-traffic"
 import { Tag } from "@/components/tag"
 import { certPathProduct, siteProduct } from "@/components/proxy/marks"
-import type { BackendKind } from "@/components/proxy/site-backend"
+import { routeProduct, type Backend } from "@/components/proxy/site-backend"
 import { FEATURE_LABEL, isLeftover } from "@/components/proxy/site-details"
 import { isDown } from "@/components/proxy/site-filters"
-import { useProjectFavicon } from "@/components/project-mark"
+import { projectProduct } from "@/components/deploy/vocabulary"
+import { ProjectFavicon, projectFavicon } from "@/components/project-mark"
+import { useProjects } from "@/hooks/use-projects"
 
-const BACKEND_GLYPH = { app: Box, files: FolderOpen, redirect: CornerUpRight, config: FileText }
+const BACKEND_GLYPH = { app: Globe, files: FolderOpen, redirect: CornerUpRight, config: FileText }
+
+type Destination = Pick<Backend, "product" | "projectId">
+
+// The fleet is shared across the page. A missing or failed website icon
+// still leaves the template, image or framework the deployment identified.
+export function destinationMark(
+  { product, projectId }: Destination,
+  projects: ReturnType<typeof useProjects>,
+) {
+  const deployment = projectId ? projects.get(projectId) : undefined
+  return { deployment, named: routeProduct(product, deployment && projectProduct(deployment)) }
+}
+
+/** A site's mark in a line, where the surrounding reading owns its tile. */
+export function RouteGlyph({
+  product,
+  projectId,
+  fallback,
+  className,
+}: Destination & { fallback: React.ReactNode; className?: string }) {
+  const { deployment, named } = destinationMark(
+    { product, projectId },
+    useProjects(Boolean(projectId)),
+  )
+  return (
+    <ProjectFavicon
+      deployment={deployment}
+      className={className}
+      fallback={named ? <ProductGlyph id={named} className={className} /> : fallback}
+    />
+  )
+}
 
 /**
- * A route as what its visitors reach, with the engine serving it in the
- * tile's corner — the session list's browser-over-system shape. Every route
- * on the overview was the engine's own mark, so nine sites in front of
- * Grafana, n8n and Gitea were nine nginx logos; the application is what the
- * reader looks for, and the engine is the same on every row.
+ * The application leads, with its engine in the corner. For an unnamed
+ * destination the engine owns the tile and the corner can say what it does.
  */
-export function RouteMark({
-  vhost,
-  backend,
-}: {
-  vhost: Pick<VHost, "kind">
-  backend: { kind: BackendKind; product?: string; projectId?: number }
-}) {
-  const favicon = useProjectFavicon(backend.projectId)
+export function RouteMark({ vhost, backend }: { vhost: Pick<VHost, "kind">; backend: Backend }) {
+  const { deployment, named } = destinationMark(backend, useProjects(Boolean(backend.projectId)))
+  const engine = siteProduct(vhost)
+  const primary = named ?? engine
+  const Kind = BACKEND_GLYPH[backend.kind]
+  const corner =
+    primary !== engine ? (
+      <ProductGlyph id={engine} className="size-3" />
+    ) : backend.kind !== "app" ? (
+      <Kind aria-hidden className="size-3 text-muted-foreground" />
+    ) : null
   return (
-    <span className="relative flex shrink-0">
-      <ProductLogo id={backend.product} favicon={favicon} fallback={BACKEND_GLYPH[backend.kind]} />
-      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background">
-        <ProductGlyph id={siteProduct(vhost)} className="size-3" />
-      </span>
+    <span data-slot="site-mark" className="relative flex shrink-0">
+      <ProductLogo id={primary} favicon={projectFavicon(deployment)} fallback={Kind} />
+      {corner && (
+        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background">
+          {corner}
+        </span>
+      )}
     </span>
   )
 }

@@ -10,7 +10,13 @@ import { cn } from "@/lib/utils"
 import type { ComposeStack, Container, DockerImage } from "@/lib/types"
 import { CredentialSelect } from "@/components/deploy/credentials-page"
 import { Field } from "@/components/form"
-import { FlowActions, FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
+import {
+  FlowActions,
+  FlowPanel,
+  FlowPanelBody,
+  FlowPanelHeader,
+  StickyFlowFooter,
+} from "@/components/flow"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
@@ -193,7 +199,7 @@ export function SourceImage({
     <div className="grid min-w-0 gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill">
       {/* Below xl the whole page scrolls. Clip the corners without making a
           scroll container so the selection can stay at the foot of the screen. */}
-      <FlowPanel className="max-xl:overflow-clip xl:max-h-full xl:min-h-0 xl:self-start">
+      <FlowPanel className="xl:max-h-full xl:min-h-0 xl:self-start">
         <FlowPanelHeader
           title="Choose from this server"
           actions={
@@ -204,8 +210,8 @@ export function SourceImage({
             )
           }
         />
-        <FlowPanelBody className="flex min-h-0 flex-1 flex-col gap-4">
-          {canFilter && (
+        {canFilter && (
+          <div className="shrink-0 px-4 pt-4">
             <SearchInput
               clearable
               clearLabel="Clear filter"
@@ -213,9 +219,13 @@ export function SourceImage({
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Filter stacks and images"
               aria-label="Filter stacks and images"
-              containerClassName="shrink-0 max-sm:basis-auto sm:w-full"
+              containerClassName="sm:w-full"
             />
-          )}
+          </div>
+        )}
+        {/* Let the selection stick over the list only, below the shortcut
+            and filter even on a short screen. */}
+        <FlowPanelBody flush className="flex min-h-0 flex-1 flex-col">
           <span className="sr-only" role="status">
             {busy
               ? "Inspecting source…"
@@ -231,10 +241,7 @@ export function SourceImage({
           </span>
           <div
             aria-busy={listing}
-            className={cn(
-              "-mx-3 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto",
-              chosen.length > 0 && "max-xl:[&_button]:scroll-mb-28",
-            )}
+            className="mx-1 my-4 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
           >
             {!failure?.registry && inspectionError}
             {images.error && (
@@ -264,6 +271,7 @@ export function SourceImage({
                   {offeredStacks.map((stack) => (
                     <ChoiceRow
                       key={stack.name}
+                      wrapTitle
                       verb={`Deploy the ${stack.name} stack`}
                       onSelect={() => deployStack(stack)}
                       busy={busy === `stack:${stack.name}`}
@@ -278,7 +286,7 @@ export function SourceImage({
                         </span>
                       }
                       trailing={
-                        <span className="numeric text-hint text-muted-foreground">
+                        <span className="numeric text-hint text-muted-foreground @max-3xs/choice:max-w-12 @max-3xs/choice:wrap-anywhere">
                           {plural(stack.total || stack.services.length, "service")}
                         </span>
                       }
@@ -289,8 +297,8 @@ export function SourceImage({
             )}
             {!listing && tags.length > 0 && (
               <div className="animate-rise space-y-2">
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="min-w-0 flex-1 basis-24">
                     <GroupRule label="Images" count={tags.length} />
                   </div>
                   <span id="image-selection-hint" className="text-hint text-muted-foreground">
@@ -314,37 +322,39 @@ export function SourceImage({
               </div>
             )}
           </div>
-        </FlowPanelBody>
-        {chosen.length > 0 && (
-          <FlowActions
-            className="shrink-0 max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface max-sm:[&>div]:w-full"
-            note={
-              chosen.length > 1
-                ? `${chosen.length} images selected · One Compose service per image`
-                : "1 image selected"
-            }
-            secondary={
-              <Button
-                variant="ghost"
-                aria-label="Clear selected images"
-                disabled={busy === "selection"}
-                onClick={() => setSelected([])}
+          {chosen.length > 0 && (
+            <StickyFlowFooter>
+              <FlowActions
+                className="max-sm:[&>div]:w-full"
+                note={
+                  chosen.length > 1
+                    ? `${chosen.length} images selected · One Compose service per image`
+                    : "1 image selected"
+                }
+                secondary={
+                  <Button
+                    variant="ghost"
+                    aria-label="Clear selected images"
+                    disabled={busy === "selection"}
+                    onClick={() => setSelected([])}
+                  >
+                    Clear
+                  </Button>
+                }
               >
-                Clear
-              </Button>
-            }
-          >
-            <Button
-              className="max-sm:flex-1"
-              aria-label={`Continue with ${plural(chosen.length, "image")}`}
-              pending={busy === "selection"}
-              disabled={Boolean(busy)}
-              onClick={deployChosen}
-            >
-              Continue
-            </Button>
-          </FlowActions>
-        )}
+                <Button
+                  className="max-sm:flex-1"
+                  aria-label={`Continue with ${plural(chosen.length, "image")}`}
+                  pending={busy === "selection"}
+                  disabled={Boolean(busy)}
+                  onClick={deployChosen}
+                >
+                  Continue
+                </Button>
+              </FlowActions>
+            </StickyFlowFooter>
+          )}
+        </FlowPanelBody>
       </FlowPanel>
 
       {/* Keep the focus ring clear of the registry column's scrollbar. */}
@@ -440,6 +450,7 @@ function ImageRow({
     <ChoiceRow
       verb={`Use ${tag}`}
       onSelect={onSelect}
+      wrapTitle
       busy={busy}
       className="max-sm:gap-2"
       leading={
@@ -456,15 +467,24 @@ function ImageRow({
       // A long registry path used to hide the only difference between two
       // versions. Give the tag first claim on the line, then the repository.
       title={
-        <span className="flex min-w-0 font-mono">
-          <span className="flex min-w-0">
+        <span className="flex min-w-0 font-mono @max-3xs/choice:inline">
+          <span className="flex min-w-0 @max-3xs/choice:inline">
             {path && (
               <span className="hidden truncate text-muted-foreground sm:inline">{path}</span>
             )}
-            <span className="max-w-full shrink-0 truncate">{name}</span>
+            <span className="max-w-full shrink-0 truncate @max-3xs/choice:whitespace-normal">
+              {name}
+            </span>
           </span>
           {version && (
-            <span className={cn("max-w-2/3 shrink-0 truncate", CODE.string)}>{version}</span>
+            <span
+              className={cn(
+                "max-w-2/3 shrink-0 truncate @max-3xs/choice:whitespace-normal",
+                CODE.string,
+              )}
+            >
+              {version}
+            </span>
           )}
         </span>
       }

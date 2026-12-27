@@ -8,7 +8,7 @@ import {
   ArrowUp,
   Bell,
   Box,
-  ChartActivity,
+  Traffic,
   CheckCircle,
   Globe,
   Logs,
@@ -32,7 +32,6 @@ import { Fact, FactLine } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { ChartPanel } from "@/components/chart-panel"
 import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
-import { TileTrend } from "@/components/sparkline"
 import { HUE } from "@/components/live-figure"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { RankList, RankSkeleton, SplitBar } from "@/components/rank-list"
@@ -43,18 +42,12 @@ import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { NumberTicker } from "@/components/ui/number-ticker"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { ProductGlyph } from "@/components/product-logo"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { WireMark } from "@/components/wire/wire"
-import { ProjectFavicon } from "@/components/project-mark"
+import { RouteGlyph } from "@/components/proxy/site-marks"
 import { Segments } from "@/components/segments"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
@@ -199,7 +192,7 @@ function TrafficPage() {
       <Page rise>
         <PageContext title="Traffic" />
         <IdentityHeader
-          fallback={ChartActivity}
+          fallback={Traffic}
           title="Traffic"
           state={<Status tone="stopped" label="Not installed" />}
           facts={<Fact>No reverse proxy on this host</Fact>}
@@ -218,7 +211,7 @@ function TrafficPage() {
       <PageContext title="Traffic" />
       <IdentityHeader
         mark={engineProduct(status)}
-        fallback={ChartActivity}
+        fallback={Traffic}
         title="Traffic"
         facts={identityFacts({
           sites,
@@ -396,7 +389,6 @@ function HourVerdict({ hour }: { hour: EdgeHour }) {
  */
 function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
   const waiting = <NoReading>No reading yet</NoReading>
-  const totals = hour?.points.map((p) => p.total) ?? []
   const tone = hour ? errorRateTone(hour.rate) : "default"
   const slow = hour?.slowest
   return (
@@ -413,9 +405,6 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
             ? `${hour.total.toLocaleString()} in the last hour across ${plural(hour.logging, "site")}`
             : "Reading the access logs…"
         }
-        trend={
-          hour && <TileTrend values={totals} label="Requests a minute, last hour" color={HUE.net} />
-        }
       >
         {hour ? (
           <>
@@ -430,10 +419,6 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
         )}
       </ReadingLine>
       <ReadingLine
-        // One tone for the tile and the line beside it, from the same
-        // threshold: under it a neutral tile and a grey line, over it the
-        // warning or danger tile and the line in that ink. A green tick
-        // stood beside a red line for an hour with 1% failed.
         mark={
           hour && tone !== "default" ? (
             <WireMark size="md" tone={tone === "danger" ? "danger" : "warning"}>
@@ -450,22 +435,6 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
           hour
             ? `${hour.failed.toLocaleString()} of ${hour.total.toLocaleString()} answered 5xx · ${hour.refused.toLocaleString()} refused with a 4xx`
             : undefined
-        }
-        trend={
-          hour &&
-          hour.failed > 0 && (
-            <TileTrend
-              values={hour.points.map((p) => p.failed)}
-              label="Requests answered 5xx a minute, last hour"
-              color={
-                tone === "danger"
-                  ? "var(--destructive)"
-                  : tone === "warning"
-                    ? "var(--warning)"
-                    : "var(--muted-foreground)"
-              }
-            />
-          )
         }
       >
         {hour ? (
@@ -526,15 +495,6 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
             : hour.complete
               ? "sent in the last hour"
               : "sent in the last hour, at least: a log's tail is all that is held"
-        }
-        trend={
-          hour && (
-            <TileTrend
-              values={hour.points.map((p) => p.bytes)}
-              label="Bytes sent a minute, last hour"
-              color="var(--chart-2)"
-            />
-          )
         }
       >
         {hour ? `${bytes(hour.bytes)} sent` : waiting}
@@ -658,10 +618,11 @@ function SiteGlyph({
 }) {
   const engine = reading.engine === "caddy-ingress" ? "caddy" : "nginx-static"
   return (
-    <ProjectFavicon
+    <RouteGlyph
+      product={backend?.product}
       projectId={backend?.projectId}
       className="size-3.5"
-      fallback={<ProductGlyph id={hasProductLogo(backend?.product) ? backend.product : engine} />}
+      fallback={<ProductGlyph id={engine} />}
     />
   )
 }
@@ -780,18 +741,19 @@ function ErrorsView({
   return (
     <div className="space-y-4" data-slot="traffic-errors">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Select value={site || "*"} onValueChange={(value) => onSite(value === "*" ? "" : value)}>
-          <SelectTrigger size="sm" className="w-56 max-w-full" aria-label="Site">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="*">Every site</SelectItem>
-            {names.map((name) => (
-              <SelectItem key={name} value={name}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={site || "*"}
+          onValueChange={(value) => onSite(value === "*" ? "" : value)}
+          size="sm"
+          className="w-56 max-w-full"
+          aria-label="Site"
+        >
+          <SelectItem value="*">Every site</SelectItem>
+          {names.map((name) => (
+            <SelectItem key={name} value={name}>
+              {name}
+            </SelectItem>
+          ))}
         </Select>
         <Segments
           label="Error log window"

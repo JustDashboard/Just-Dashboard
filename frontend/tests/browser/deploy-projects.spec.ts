@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import {
   archivedProject,
   deployment,
@@ -17,6 +19,40 @@ import {
  * `mockProject` gives every test a working `/deploy/7` and `/deploy/notifications`
  * backend; each test overrides the fleet/archived list it actually exercises.
  */
+
+test("fleet cards keep separate mouse targets for the project and its address", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/deploy")
+  const fleet = page.getByRole("list", { name: "Deployment projects" })
+  await expect(fleet.getByRole("link", { name: "docs.example.test" })).toBeVisible()
+  const cards = fleet.locator('[data-slot="project-card"]:has(a[target="_blank"])')
+  for (const card of await cards.all()) {
+    await expect(card).toHaveCSS("height", "168px")
+    await expectPressBox(card.locator('a[href^="/deploy/"]'), 24)
+    await expectPressBox(card.locator('a[target="_blank"]'), 24)
+  }
+
+  // Selecting a value leaves the fleet in place. A modified press on the
+  // same surface follows the real project link in another tab.
+  const card = cards.first()
+  const link = card.locator('a[href^="/deploy/"]')
+  const destination = await link.getAttribute("href")
+  const surface = link.locator("..")
+  await link.selectText()
+  await surface.dispatchEvent("click")
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(await link.innerText())
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  const [tab] = await Promise.all([
+    page.waitForEvent("popup"),
+    surface.dispatchEvent("click", { ctrlKey: true }),
+  ])
+  await expect(tab).toHaveURL(destination!)
+  await tab.close()
+  await expect(page).toHaveURL(/\/deploy$/)
+})
 
 test("the fleet is cards only, a search narrows them, and they fit a phone", async ({
   page,
@@ -296,6 +332,38 @@ test("a stopped project reads Stopped", async ({ page }) => {
   )
   await page.goto("/deploy")
   await expect(page.getByText("Stopped", { exact: true })).toBeVisible()
+})
+
+test.describe("in-progress runs on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("enlarged text keeps the run, stage and Cancel in the card", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    await page.goto("/deploy")
+    const row = page.getByRole("region", { name: "In progress" }).getByRole("listitem")
+    const link = row.getByRole("link", { name: "View api-production" })
+    const cancel = row.getByRole("button", { name: "Cancel", exact: true })
+    await expect(link).toHaveAttribute("href", "/deploy/7/runs/84")
+    await page.evaluate(() => document.fonts.ready)
+    await expect(row).toHaveCSS("height", "84px")
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await expectPressBox(cancel)
+      for (const text of ["api-production", "#14 Deploy · Production", "Readiness checks"]) {
+        await expectTextFits(row.getByText(text, { exact: true }))
+      }
+      await expectTextFits(row.locator("[data-run-clock]"))
+      await expect(row.getByRole("img", { name: /^Stage 6 of 7/ })).toBeVisible()
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await link.focus()
+      await page.keyboard.press("Tab")
+      await expect(cancel).toBeFocused()
+    }
+    await link.press("Enter")
+    await expect(page).toHaveURL(/\/deploy\/7\/runs\/84$/)
+  })
 })
 
 test("in-progress Cancel is hidden once the engine would refuse it", async ({ page }) => {

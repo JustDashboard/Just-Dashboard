@@ -5,7 +5,6 @@ import { Check, ChevronDown, Clock } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { dayAt, minuteSpan } from "@/lib/format"
 import { logTimeInput, parseLogTimeInput, resolveRange } from "@/lib/log/filter"
-import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -38,8 +37,9 @@ function localTime(date: Date) {
  * of two bare date fields under the bar — the window said "Custom range"
  * while the times that made it sat a row lower, and nothing said the stream
  * was not reading a window at all. Here the trigger always names what is on
- * screen: *Live* with the socket's dot while a tail is followed, a preset's
- * name, or the span itself. The popover holds every way to change it — the
+ * screen: the latest lines, a preset's name, or the span itself. A tail is
+ * still the selected range after EOF. Only the console knows whether a
+ * stream is live. The popover holds every way to change the window — the
  * tail first where a pane offers one, the presets one press each, and the
  * span typed as two times with one Apply — so a window is never half-chosen.
  */
@@ -62,7 +62,7 @@ export function TimeWindow({
   value: string
   since?: string
   until?: string
-  /** Set where the pane can follow its source: whether it is following it now. */
+  /** The latest lines are selected, independent of the socket's state. */
   live?: boolean
   onLive?: () => void
   onPreset: (id: string) => void
@@ -80,7 +80,7 @@ export function TimeWindow({
   const ready = Boolean(fromAt && toAt && !window.error)
 
   const span = live
-    ? "Live"
+    ? "Latest lines"
     : custom
       ? since
         ? minuteSpan(since, until || undefined)
@@ -130,11 +130,7 @@ export function TimeWindow({
           aria-description={custom && !live ? anchor : undefined}
           className={cn("max-w-64 min-w-0 shrink-0 gap-2 px-2.5 text-body font-normal", className)}
         >
-          {live ? (
-            <StatusDot tone="running" live />
-          ) : (
-            <Clock className="size-3.5 text-muted-foreground" />
-          )}
+          <Clock className="size-3.5 text-muted-foreground" />
           <span className="numeric truncate">{label}</span>
           <ChevronDown
             aria-hidden
@@ -153,13 +149,7 @@ export function TimeWindow({
               live ? "bg-accent" : "hover:bg-menu-hover",
             )}
           >
-            <StatusDot tone="running" live />
-            <span className="min-w-0 flex-1">
-              <span className="block text-body font-medium">Live tail</span>
-              <span className="block text-hint text-muted-foreground">
-                New lines as they are written
-              </span>
-            </span>
+            <span className="min-w-0 flex-1 text-body font-medium">Latest lines</span>
             {live && <Check className="size-3.5 shrink-0" />}
           </button>
         )}
@@ -176,7 +166,7 @@ export function TimeWindow({
                   title={p.label}
                   onClick={() => pick(() => onPreset(p.id))}
                   className={cn(
-                    "numeric h-8 rounded-md border text-body focus-ring transition-colors",
+                    "numeric h-8 rounded-md border text-body focus-ring transition-colors pointer-coarse:h-11",
                     on
                       ? cn(
                           "border-transparent bg-chosen font-medium text-foreground",
@@ -199,7 +189,7 @@ export function TimeWindow({
           }}
         >
           <p className="eyebrow">Or between</p>
-          <div className="grid grid-cols-[2.5rem_1fr] items-center gap-x-2 gap-y-1.5">
+          <div className="grid items-center gap-x-2 gap-y-1.5 sm:grid-cols-[2.5rem_minmax(0,1fr)]">
             <Label htmlFor="window-from" className="text-hint text-muted-foreground">
               From
             </Label>
@@ -210,7 +200,7 @@ export function TimeWindow({
               value={from}
               aria-invalid={Boolean(window.sinceError) || undefined}
               onChange={(e) => setFrom(e.target.value)}
-              className="numeric h-8 text-body"
+              className="numeric sm:h-8 sm:text-body"
             />
             <Label htmlFor="window-to" className="text-hint text-muted-foreground">
               To
@@ -222,7 +212,7 @@ export function TimeWindow({
               value={to}
               onChange={(e) => setTo(e.target.value)}
               aria-invalid={Boolean(window.untilError) || undefined}
-              className="numeric h-8 text-body"
+              className="numeric sm:h-8 sm:text-body"
             />
           </div>
           <div className="flex items-center justify-between gap-3 pt-1">

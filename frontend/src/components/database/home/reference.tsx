@@ -1,8 +1,8 @@
 "use client"
 
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
@@ -53,7 +53,7 @@ import { SectionLink } from "@/components/section-link"
  * They were three columns of label and value rows at the page's foot (Where,
  * Start and stop, From, Listens on, Firewall, Changed, Kept, Newest,
  * Directory): a grey table a third of the page wide, whose values wrapped
- * into sentences. Everything they said is still said, as facts on a line.
+ * into sentences. The dump directory and tool details live on Backups.
  */
 export function ServerLines({
   backups,
@@ -224,12 +224,9 @@ export function RunsAs({ uptimeSeconds }: { uptimeSeconds?: number }) {
               {/* Not for a compose container: its file owns the limits, and
                   the page would only say so. */}
               {can("system.admin") && !container.composeProject && (
-                <Link
-                  href={settingsPageHref(href("settings"), { path: "resources" })}
-                  className="rounded-sm underline focus-ring"
-                >
+                <TextLink href={settingsPageHref(href("settings"), { path: "resources" })}>
                   Change limits
-                </Link>
+                </TextLink>
               )}
               {limits.data?.restartPolicy && (
                 <span>
@@ -301,7 +298,7 @@ function ContainerLimits({ poll }: { poll: PollState<Container> }) {
     return poll.error ? (
       <>
         <span>The limits could not be read: {poll.error.message}</span>{" "}
-        <button type="button" className="rounded-sm underline focus-ring" onClick={poll.refresh}>
+        <button type="button" className={INLINE_LINK} onClick={poll.refresh}>
           Try again
         </button>
       </>
@@ -426,11 +423,7 @@ export function ReachableFrom() {
           {admin && access.error && !access.data && (
             <span>
               The firewall could not be read: {access.error.message}{" "}
-              <button
-                type="button"
-                className="rounded-sm underline focus-ring"
-                onClick={access.refresh}
-              >
+              <button type="button" className={INLINE_LINK} onClick={access.refresh}>
                 Try again
               </button>
             </span>
@@ -481,7 +474,7 @@ const STRIP = 14
 
 /**
  * The dumps kept — the newest few as a strip, how many and how much, the
- * newest one's facts and where they are — and the way to take one now. A dump
+ * newest one's age and size — and the way to take one now. A dump
  * runs in the background on the server: the line says it is running in the
  * dump's own words, and reports how it ended when the list stops carrying it.
  */
@@ -544,7 +537,7 @@ export function BackupsLine({
       .map((file) => ({
         key: file.file,
         tone: "success" as const,
-        title: `${relativeTime(file.takenAt)} · ${bytes(file.size)} · ${file.tool ?? file.format}`,
+        title: `${relativeTime(file.takenAt)} · ${bytes(file.size)}`,
       }))
     if (job) strip.push({ key: job.id, tone: "running", title: `${job.title}, running now` })
     return strip
@@ -599,9 +592,6 @@ export function BackupsLine({
                 newest <span title={timestamp(newest.takenAt)}>{relativeTime(newest.takenAt)}</span>
                 {" · "}
                 {bytes(newest.size)}
-                {" · "}
-                {newest.tool ?? newest.format}
-                {newest.summary ? ` · ${newest.summary}` : ""}
               </span>
             )}
             {none && (
@@ -610,12 +600,11 @@ export function BackupsLine({
                 {answering ? "" : "; one can be taken once the server answers"}
               </span>
             )}
-            <Mono title="The dashboard's dump directory for this database">{data.dir}</Mono>
           </span>
         ) : backups.error ? (
           <span>
             {errorMessage(backups.error)}{" "}
-            <button type="button" className="rounded-sm underline focus-ring" onClick={refresh}>
+            <button type="button" className={INLINE_LINK} onClick={refresh}>
               Try again
             </button>
           </span>

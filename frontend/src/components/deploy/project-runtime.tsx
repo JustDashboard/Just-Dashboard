@@ -28,7 +28,6 @@ import { useSessionState } from "@/lib/view-state"
 import type {
   BackupJob,
   Container,
-  ContainerSparkline,
   ContainerStats,
   DbConnection,
   DeploymentBackupJob,
@@ -54,15 +53,9 @@ import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import {
   ContainerIdentity,
   CpuReading,
@@ -126,10 +119,9 @@ const KIND_GLYPH: Record<string, Icon> = { database_connection: Database }
  * is backed up, and what else they reach.
  *
  * There is no opening row of figures (§15 pass 2's exit): each count sits in
- * the header of the block it counts, and the five live readings that move are
- * Resource usage's tiles, over the charts they move on — the socket's last
- * five minutes, or the recorded history for a longer range. Every row here opens
- * something — a container, a proxy site, a volume, a backup job, a database —
+ * the header of the block it counts. The five live readings sit above the
+ * charts for the socket's last five minutes or a longer recorded range.
+ * Every row opens a container, proxy site, volume, backup job or database,
  * so every list is a `ChoiceList` with the lit edge (§16), and every thing in
  * it is drawn as the product it is.
  *
@@ -171,8 +163,8 @@ export function ProjectRuntime() {
     running.find((service) => service.containerId === picked) ??
     running.find((service) => service.liveRelease) ??
     running[0]
-  // The usage tiles' socket frames, so the selected service's card shows the
-  // figure the tiles show rather than a poll from a few seconds before it.
+  // The selected service uses the chart's socket frame. The other services
+  // use their most recent poll.
   const [liveStat, setLiveStat] = useState<{ containerId: string; stats: ContainerStats }>()
 
   // What Docker's own pages know about these containers — the image each one
@@ -202,17 +194,6 @@ export function ProjectRuntime() {
     (signal) => get<ContainerStats[]>("/docker/containers/stats", { ids: runningIds }, signal),
     10_000,
     [runningIds],
-    { enabled: running.length > 0 },
-  )
-  const trends = usePoll(
-    (signal) =>
-      get<ContainerSparkline[]>(
-        "/docker/containers/stats/history",
-        { range: "1h", points: 40 },
-        signal,
-      ),
-    120_000,
-    [],
     { enabled: running.length > 0 },
   )
   // A lifecycle verb changes what the release engine reports, what Docker's
@@ -383,9 +364,6 @@ export function ProjectRuntime() {
                     service={service}
                     container={container}
                     stat={statFor(service.containerId)}
-                    trend={
-                      container && trends.data?.find((one) => one.name === container.name)?.cpu
-                    }
                     product={product(service.image ?? container?.image)}
                     release={releaseById.get(service.releaseId)}
                     run={
@@ -436,7 +414,11 @@ export function ProjectRuntime() {
           title="Domains"
           actions={
             <EvidenceHeader loading={loading} block={domains}>
-              {domains?.siteName && <Tag mono>{domains.siteName}</Tag>}
+              {domains?.siteName && (
+                <Tag mono className="max-w-full wrap-anywhere whitespace-normal">
+                  {domains.siteName}
+                </Tag>
+              )}
               {domains && domains.domains.length > 0 && (
                 <Count n={domains.domains.length} noun="domain" />
               )}
@@ -630,61 +612,54 @@ function ServicePicker({
 }) {
   if (services.length <= 4)
     return (
-      <ToggleGroup
-        type="single"
+      <Segments
+        label="Usage of service"
         value={selected}
-        // Radix reports "" when the pressed item is pressed again; the chart
-        // keeps its service rather than drawing nobody's.
-        onValueChange={(next) => next && onSelect(next)}
-        variant="outline"
-        size="sm"
-        aria-label="Usage of service"
-        className="max-w-full overflow-x-auto"
-      >
-        {services.map((service) => {
-          const name = service.service || service.name
+        onChange={onSelect}
+        scrollable
+        options={services.map((service) => {
           const number = releaseOf(service)
-          return (
-            <ToggleGroupItem
-              key={service.containerId}
-              value={service.containerId}
-              disabled={service.state !== "running"}
-              className="gap-1.5 px-2.5 text-hint"
-            >
-              <ProductGlyph id={productOf(service)} />
-              <span className="max-w-32 truncate">{name}</span>
-              {!service.liveRelease && number !== undefined && (
-                <span className="numeric text-muted-foreground">#{number}</span>
-              )}
-            </ToggleGroupItem>
-          )
+          return {
+            value: service.containerId,
+            disabled: service.state !== "running",
+            icon: <ProductGlyph id={productOf(service)} />,
+            label: (
+              <>
+                <span className="max-w-32 truncate">{service.service || service.name}</span>
+                {!service.liveRelease && number !== undefined && (
+                  <span className="numeric text-muted-foreground">#{number}</span>
+                )}
+              </>
+            ),
+          }
         })}
-      </ToggleGroup>
+      />
     )
   return (
     // Its own line on a phone, where a fixed width beside the title would
     // push the title off the start of the header.
     <div className="w-full sm:w-56">
-      <Select value={selected} onValueChange={onSelect}>
-        <SelectTrigger size="sm" className="w-full" aria-label="Usage of service">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {services.map((service) => {
-            const number = releaseOf(service)
-            return (
-              <SelectItem
-                key={service.containerId}
-                value={service.containerId}
-                disabled={service.state !== "running"}
-                hint={number !== undefined ? `#${number}` : undefined}
-              >
-                <ProductGlyph id={productOf(service)} />
-                <span className="truncate">{service.service || service.name}</span>
-              </SelectItem>
-            )
-          })}
-        </SelectContent>
+      <Select
+        value={selected}
+        onValueChange={onSelect}
+        size="sm"
+        className="w-full"
+        aria-label="Usage of service"
+      >
+        {services.map((service) => {
+          const number = releaseOf(service)
+          return (
+            <SelectItem
+              key={service.containerId}
+              value={service.containerId}
+              disabled={service.state !== "running"}
+              hint={number !== undefined ? `#${number}` : undefined}
+            >
+              <ProductGlyph id={productOf(service)} />
+              <span className="truncate">{service.service || service.name}</span>
+            </SelectItem>
+          )
+        })}
       </Select>
     </div>
   )
@@ -780,7 +755,7 @@ function verbOf({ key, label, icon, run, progressive, danger }: ContainerVerb): 
  * the dot beside it: Docker's listing is read once a minute, and its sentence
  * about a container is only used while it still agrees on the state. Its
  * state is polled, not streamed, so its dot does not breathe (§11): only the
- * usage tiles below hold a socket.
+ * usage readings below hold a socket.
  *
  * A candidate for a release that is being deployed right now carries a light
  * around its edge and the words of what it is waiting for, until the run ends.
@@ -789,7 +764,6 @@ function ServiceCard({
   service,
   container,
   stat,
-  trend,
   product,
   release,
   run,
@@ -805,7 +779,6 @@ function ServiceCard({
   service: DeploymentRuntimeService
   container?: Container
   stat?: ContainerStats
-  trend?: number[]
   product: string
   release?: DeploymentRelease
   /** The deployment whose candidate this container is, while it runs. */
@@ -932,7 +905,15 @@ function ServiceCard({
   const portsInline = wide && ports.length > 0 && ports.length <= 2
   const identity = container ? (
     // A bare digest names nothing, so it is left out rather than truncated.
-    <ContainerIdentity container={container} id={widest} image={!isImageDigest(container.image)} />
+    // At large type the image and the Compose service both lose their
+    // endings. Put each on its own line and drop the separator between them.
+    <span className="contents @max-3xs/choice:[&_.truncate]:wrap-anywhere @max-3xs/choice:[&_.truncate]:whitespace-normal @max-3xs/choice:[&>span]:flex-col @max-3xs/choice:[&>span]:items-start @max-3xs/choice:[&>span]:gap-0.5 @max-3xs/choice:[&>span>span[aria-hidden]]:hidden">
+      <ContainerIdentity
+        container={container}
+        id={widest}
+        image={!isImageDigest(container.image)}
+      />
+    </span>
   ) : (
     <span className="flex min-w-0 items-center gap-1.5">
       {service.stack && (
@@ -947,7 +928,7 @@ function ServiceCard({
       <span className="shrink-0 font-mono">{service.containerId.slice(0, 12)}</span>
     </span>
   )
-  const cpu = container && <CpuReading compact stat={stat} container={container} trend={trend} />
+  const cpu = container && <CpuReading compact stat={stat} container={container} />
   const memory = container && <MemoryReading compact stat={stat} container={container} />
   const failing = wantsFailureReading(service.state)
   const below = !wide || (ports.length > 0 && !portsInline) || failing
@@ -985,7 +966,7 @@ function ServiceCard({
               <span className="min-w-0 truncate text-hint text-muted-foreground">{detail}</span>
               {runLink}
             </span>
-            <span className="w-28">{cpu}</span>
+            <span className="w-24">{cpu}</span>
             <span className="w-40">{memory}</span>
           </span>
         ) : (
@@ -1006,7 +987,7 @@ function ServiceCard({
                 {runLink}
               </span>
               {container && (
-                <span className="flex min-w-0 items-center gap-x-5">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
                   {cpu}
                   {memory}
                 </span>
@@ -1194,7 +1175,11 @@ function DomainCard({
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 sm:pl-11">
           {route}
-          <CertificateReading domain={domain} issuer={false} />
+          <CertificateReading
+            domain={domain}
+            issuer={false}
+            className="@max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
+          />
         </div>
       )}
     </ChoiceRow>

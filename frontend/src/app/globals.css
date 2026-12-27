@@ -25,15 +25,6 @@
   }
 }
 
-/* Served from the copy `scripts/sync-excalidraw.mjs` makes of the pinned
- * package's fonts. Named apart from the editor's own "Virgil" face, which
- * Excalidraw registers itself when a board opens. */
-@font-face {
-  font-family: "Excalidraw Virgil";
-  src: url("/excalidraw/fonts/Virgil/Virgil-Regular.woff2") format("woff2");
-  font-display: swap;
-}
-
 /* The palette — "Just Dashboard".
  *
  * One mode. The light palette was removed rather than left unmaintained: this
@@ -49,21 +40,24 @@
 :root {
   --radius: 0.5rem;
 
-  /* Two grounds under everything, as Just Hub draws them (its Spoke rule book,
-     `.stitch/DESIGN.md` in that repository). `--ground` is the window: the
-     rail, the phone's strip and the margin round the page. `--canvas` is the
-     sheet every page is drawn on, inset from the window from `md` up, so the
-     eye always knows where the work is and the navigation steps back. */
-  --ground: oklch(0.145 0 0); /* #0a0a0a */
-  --canvas: oklch(0.16 0 0);
+  /* Radix positions portalled menus in pixels, beyond the body's own padding. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* The rail and phone bar sit behind the page. Keep the canvas in sync
+     with the installed app's launch screen and browser chrome. */
+  --ground: oklch(0.134 0.0051 262.32); /* #07080a */
+  --canvas: oklch(0.1541 0.0046 264.43); /* #0b0c0e */
   --background: var(--canvas);
   /* Text is a step off white, as the hub's is: pure white on a near-black
      ground glares at 14px over a day's reading, and #fafafa holds the same
      contrast to the eye. */
   --foreground: oklch(0.985 0 0); /* #fafafa */
-  --card: oklch(0.183 0 0);
+  --card: oklch(0.187 0.0063 271.07); /* #121316 */
   --card-foreground: var(--foreground);
-  --popover: oklch(0.21 0 0); /* #181818 */
+  --popover: oklch(0.2126 0.0067 258.37); /* #17191c */
   --popover-foreground: var(--foreground);
 
   /* Primary is the neutral ink mark: a *reading* drawn as a fill rather than
@@ -78,16 +72,10 @@
   /* Body copy inside a surface and the rail's labels: a softer white than a
      name or a value, so a row's title still leads the words around it. */
   --secondary-foreground: oklch(0.88 0.004 286); /* #d4d4d8 */
-  --muted: oklch(0.215 0 0);
+  --muted: oklch(0.2217 0.0084 264.39); /* #191b1f */
   --muted-foreground: oklch(0.7118 0.0129 286.0665);
-  /* The dimmest ink that is still text: a count, a timestamp, a unit, a label
-     that should sit behind the secondary text beside it. Secondary text passes
-     WCAG AA with room (7.6:1 on the page), and every opacity step of it at or
-     under 70% does not: /70 measured 4.2:1 and /60 3.4:1, at 10 to 12 px,
-     where AA asks 4.5:1. This is the lowest lightness of the same hue that
-     keeps 4.5:1 on every ground text is set on: 5.3:1 on the page, 5.1 on a
-     card, 4.9 on a popover, 4.8 on --muted. `text-faint` is how it is written;
-     the faded spellings of the muted ink resolve to it too (see below). */
+  /* The dimmest text, including field placeholders. The contrast tests
+     check this against every surface where we set type. */
   --faint: oklch(0.62 0.0129 286.0665);
   --destructive: oklch(0.6368 0.2078 25.3313);
   /* The danger button's three opaque steps. White on the token itself is
@@ -286,7 +274,7 @@
   --surface-header: color-mix(in oklab, var(--muted) 22%, var(--card));
 
   /* A recessed well inside a panel: code blocks, log output, previews. */
-  --surface-sunken: color-mix(in oklab, var(--background) 55%, var(--card));
+  --surface-sunken: oklch(0.1588 0.0045 264.44); /* #0c0d0f */
 
   /* The rule between a panel header and its body. Softer than --border, which
      has to hold its own as an outline against the page. */
@@ -310,22 +298,11 @@
      one step brighter for every line under it. */
   --wire: color-mix(in oklab, var(--foreground) 22%, var(--background));
 
-  /* Row banding and hover, expressed against the card rather than as a
-     translucent grey. */
+  /* Row hover leaves any underlying row banding visible. */
   --row-hover: color-mix(in oklab, var(--muted) 55%, transparent);
 
-  /* The selected fill and the firmer hover wash: a dropdown item, a ghost or
-     outline button, a tab, a command-palette row, the active session in the
-     terminal rail. Deliberately neutral — "this one is chosen" is never the
-     brand hue and never the primary tint, or a filter starts reading as the
-     page's main action.
-     It is one step of ground over the card, the same step the current nav
-     entry takes, and no more: what is written on a selected row still has to
-     read. It was 8% foreground over --muted (L 0.278), where the faint ink
-     fell to 4.0:1 and the red of a failure to 3.9, so a selected rail row or
-     ChoiceCard failed the floor its own words keep everywhere else. Here they
-     are 4.7:1 and 4.6, and the muted ink 6.8. */
-  --accent: oklch(0.22 0 0);
+  /* A selected row stays quiet enough to read its faintest value. */
+  --accent: oklch(0.2222 0.0102 268.22); /* #191b20 */
   --accent-foreground: var(--foreground);
 
   /* The translucent highlight wash for floating lists — dropdown menus, select
@@ -340,14 +317,14 @@
      answer was louder than the answer. Just Hub's `--chosen`, the same 7%. */
   --chosen: oklch(1 0 0 / 0.07);
 
-  /* The resting face of a control: outline buttons, select triggers, inputs,
-     toggles. Just Hub's Spoke control steps: one tight rung above `--popover`
-     at rest (`#1c1c1c`), stepping cleanly to `#222222` on hover and settling
-     back to `#171717` on press, so controls stay dark and crisp on near-black
-     grounds rather than turning chalky grey. */
-  --control: oklch(0.225 0 0); /* #1c1c1c */
-  --control-hover: oklch(0.25 0 0); /* #222222 */
-  --control-active: oklch(0.205 0 0); /* #171717 */
+  /* Editable values sit below the canvas. Their edge stays visible inside
+     panels and menus. Pressable controls sit above those surfaces. */
+  --field: oklch(0.1395 0.0048 262.8); /* #08090b */
+  --field-edge: oklch(0.5133 0.0184 266.15); /* #626772 */
+  --field-edge-hover: var(--faint);
+  --control: oklch(0.226 0.0083 264.39); /* #1a1c20 */
+  --control-hover: oklch(0.2515 0.0081 264.42); /* #202226 */
+  --control-active: oklch(0.2038 0.0067 258.37); /* #15171a */
 
   /* The lit top edge of a control's face: one pixel of white at 4% along the
      top inside its hairline border, as light catches the top of a key (Just
@@ -404,25 +381,14 @@
    * deploy flow's chooser and its Configure screen. The reading register has
    * no use for them and must not grow one: see §16.
    *
-   * `--flow-surface` is the ground of the one surface per screen that is
-   * allowed depth. It is a step above `--card` rather than a new colour,
-   * because what makes it read as foreground is being the only one. It was
-   * two steps above and read as a grey slab laid over the page rather than as
-   * the page's own foreground: at L 0.226 against a 0.145 ground it was
-   * lighter than every other surface in the product. The border and the lit
-   * edge do the separating, so the ground only has to be *a* step.
-   *
-   * `--choice-surface` is the ground of a card you pick — a repository, a
-   * template, a database engine. It sits a step *below* the focused surface,
-   * so a run of choices reads as recessed into the panel holding them rather
-   * than as more slabs stacked on it. The three grounds are one ladder:
-   * page 0.145 → choice 0.168 → focused 0.185.
+   * A large flow panel stays close to the page. Its choices are cards
+   * and the fields inside sit below both, keeping the controls distinct.
    *
    * `--flow-lit` is the brand at the strength a *border* needs to be seen
    * under the pointer without becoming a glow — it is spent on a one-pixel
    * edge and nowhere else. `--flow-lit-soft` is the same edge at rest on a
    * card that is already chosen. */
-  --flow-surface: color-mix(in oklab, var(--card) 98%, var(--foreground) 2%);
+  --flow-surface: oklch(0.1774 0.0044 264.46); /* #101113 */
   --choice-surface: var(--card);
   --flow-lit: color-mix(in oklab, var(--brand) 76%, transparent);
   --flow-lit-soft: color-mix(in oklab, var(--brand) 24%, transparent);
@@ -559,8 +525,11 @@
 /* Keep the field boundary visible when the reader asks for more contrast.
    Change the neutral tokens so error and checked colours still win. */
 @media (prefers-contrast: more) {
+  .bg-field,
   .bg-control,
   [data-slot="switch"] {
+    --field-edge: var(--muted-foreground);
+    --field-edge-hover: var(--foreground);
     --border: var(--faint);
     --border-strong: var(--muted-foreground);
   }
@@ -583,7 +552,7 @@
   /* Excalidraw's own hand, for a drawing's words on its thumbnail: the list
      is the drawing in small, and its text in the product's sans was a second
      drawing. Virgil rather than Excalifont because Virgil is one file under a
-     fixed name, and Excalifont's are hashed per release of the package. */
+     fixed name. The root layout gives it the installed package's versioned URL. */
   --font-drawing: "Excalidraw Virgil", var(--font-source-sans-3), cursive;
   --color-background: var(--background);
   --color-ground: var(--ground);
@@ -662,6 +631,9 @@
   --color-contribution-3: var(--contribution-3);
   --color-contribution-4: var(--contribution-4);
 
+  --color-field: var(--field);
+  --color-field-edge: var(--field-edge);
+  --color-field-edge-hover: var(--field-edge-hover);
   --color-control: var(--control);
   --color-control-hover: var(--control-hover);
   --color-control-active: var(--control-active);
@@ -801,6 +773,9 @@
   /* The repository list and its detail need 336px and 360px respectively.
      Match the pixel bounds in useSideColumn when picking the first row. */
   --container-split: 696px;
+  /* On short touch screens a horizontal pane bar gives height back to
+     the work. Enlargement grows the label, never the icon or the gap. */
+  --container-pane-row: 512px;
 
   /* Motion, as a named vocabulary rather than a per-component decision.
    *
@@ -1212,6 +1187,29 @@
   }
 }
 
+/* Enlarging text should give the words more room than the margins.
+ * Anything running to the page edge reads this same inset. */
+@utility page-inset {
+  --page-inset: min(1.25rem, 20px);
+  @variant md {
+    --page-inset: 2rem;
+  }
+}
+
+/* Narrow workbench strips have to leave the work visible. When text
+ * doubles, keep the original spacing scale for padding, gaps and glyphs.
+ * Words still follow the reader's scale, with room for a line and a
+ * finger even on a compact command. Scope this to controls or
+ * narrow action rows where a name must fit beside those controls. */
+@utility compact-toolbar {
+  --spacing: 4px;
+
+  & :is(button, a)[data-size] {
+    --control-h: max(44px, 1.5rem);
+    min-width: 44px;
+  }
+}
+
 /* A press target bigger than what is drawn: 24px at least under a mouse
  * (WCAG 2.5.8) and 44px under a finger, for an inline text button, a checkbox
  * or a verb in a row, without growing the row it sits in. The box is an
@@ -1231,6 +1229,30 @@
   }
 }
 
+/* A preferred minimum otherwise wins over the popper's maximum when
+ * text grows. A submenu may have only a few pixels beside its trigger.
+ * Borrow enough of the parent for a readable column, leaving the same
+ * 8px at each screen edge as the menu's collision padding. */
+@utility menu-width {
+  --menu-space: var(--radix-popper-available-width, 100vw);
+  min-width: min(var(--menu-min, 8rem), var(--menu-space));
+
+  &:is([data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-sub-content"]) {
+    --menu-room: max(
+      var(--menu-space),
+      min(8rem, 100vw - var(--safe-left) - var(--safe-right) - 16px)
+    );
+    min-width: min(var(--menu-min, 8rem), var(--menu-room));
+
+    &[data-side="left"] {
+      translate: calc(var(--menu-room) - var(--menu-space));
+    }
+    &[data-side="right"] {
+      translate: calc(var(--menu-space) - var(--menu-room));
+    }
+  }
+}
+
 /* A meter or a bar filling to its new reading: the one length and curve every
  * fill takes, instead of 500, 700 and 1000ms across twenty-one of them. */
 @utility transition-fill {
@@ -1244,6 +1266,16 @@
 @utility glyph-inline {
   display: inline;
   vertical-align: -0.125em;
+}
+
+/* A message starts with its mark. Every line after the first can use the
+ * whole measure, including a long cause or a recovery action on a phone. */
+@utility message-mark {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: 0.5rem;
+  vertical-align: -0.1875rem;
 }
 
 /* A word of code inside a sentence: the mono face a step smaller, because mono
@@ -1328,12 +1360,22 @@
         :is(button, a):not(
           [data-variant="default"],
           [data-variant="destructive"],
-          [data-variant="secondary"]
+          [aria-pressed="true"]
         ) {
         color: var(--faint);
       }
     }
   }
+}
+
+/* A confirmation must show the whole consequence, including the verb.
+ * Give a long command another line before it reaches the edge of the form. */
+[data-overlay-footer] [data-slot="button"]:not([data-size^="icon"]) {
+  height: auto;
+  min-height: var(--control-h);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The rule under a flow screen's question (§16).
@@ -1354,6 +1396,25 @@
 }
 
 @layer components {
+  /* On desktop, move 4px from the foot to the gap. The 24px links clear
+     each other and the command still lines up with the name. Touch needs 44px,
+     including inline controls on a baseline. The Logs workbench supplies
+     its own row gap and padding. */
+  .identity-rows {
+    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-[24px] max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7 sm:pointer-fine:gap-y-1.5 sm:pointer-fine:pb-3;
+  }
+
+  /* A link shorter than its press box needs actual space before the next
+     fact's separator. Keep the name aligned with the start of its row. */
+  .identity-rows :is(p, [data-slot="fact"]) :is(a, button) {
+    @apply hit-area;
+  }
+
+  .identity-rows [data-slot="fact"] a,
+  .identity-rows p > a.truncate {
+    @apply inline-block max-w-full align-top;
+  }
+
   /* D8: centre the whole form in the space left by navigation. Loading
      placeholders and settings that own their scroll use the same measure. */
   .settings-column {
@@ -1384,6 +1445,98 @@
   .numeric {
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
+  }
+}
+
+/* Clip the leading separator and long names horizontally. Clipping the
+   other axis would cut off a link's press box above and below the text. */
+@layer utilities {
+  .identity-rows :is(p, [data-slot="fact"]) :is(a, button) {
+    /* The hit-area minimum is physical. At 2× type, 2.75rem reached
+       through the switcher's cell and into the next command. */
+    @apply pointer-coarse:min-w-[44px];
+  }
+
+  /* A following fact's dot must not take the last pixel of a short link. */
+  .identity-rows [data-slot="fact"] :is(a, button) {
+    @apply pointer-coarse:z-raised;
+  }
+
+  .identity-rows [data-slot="fact-line"],
+  .identity-rows a.truncate {
+    @apply overflow-visible overflow-x-clip;
+  }
+
+  /* The flex box still wraps past the single visible line. Let taps through
+     those hidden rows reach the view picker below, keeping visible facts live. */
+  .identity-rows [data-slot="fact-line"]:has(> span > [inert]) {
+    pointer-events: none;
+
+    > span > :not([inert]) {
+      pointer-events: auto;
+    }
+  }
+
+  /* After rotation the facts can wrap. Even a second 16px line needs
+     its own 44px of reach. Keep ordinary lines of text together. */
+  .identity-rows [data-slot="fact-line"]:has(a, button) > span,
+  .identity-rows [data-slot="identity-state"]:has(a, button),
+  .identity-rows > div:has(> p :is(a, button)):has(> [data-slot="identity-state"] :is(a, button)) {
+    @apply sm:pointer-coarse:gap-y-7.5 sm:pointer-fine:gap-y-2.5;
+  }
+}
+
+/* At large text sizes the state can exceed the entire line. Keep it
+ * readable and give the remaining width to whole, secondary facts. */
+@container identity (width < theme(--container-3xs)) {
+  [data-slot="identity-facts"]:has(> [data-slot="identity-state"] [data-slot="status"]):has(
+      > [data-slot="fact-line"]
+    ) {
+    height: auto;
+    flex-wrap: nowrap;
+    & > [data-slot="identity-state"] {
+      flex-wrap: wrap;
+    }
+    & [data-slot="status"] {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & > [data-slot="fact-line"] {
+      min-height: 0;
+      flex: 1;
+    }
+    /* A clipped first action still takes focus and responds to taps. Give
+       that line the full width below the state, including its hit area. */
+    &:has(> [data-slot="fact-line"] [data-slot="fact"]:first-child :is(a, button)) {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+      & > [data-slot="fact-line"] {
+        flex-basis: 100%;
+      }
+    }
+  }
+
+  /* A short name or status must not displace who can reach a service.
+     The priority fact may follow optional details on the wide header. */
+  [data-slot="identity-facts"]:has(> [data-slot="fact-line"] [data-priority]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+
+    & > [data-slot="fact-line"] {
+      height: auto;
+    }
+
+    & [data-slot="fact"]:not([data-priority]) {
+      display: none;
+    }
+
+    & [data-slot="fact"][data-priority] {
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
 }
 
@@ -1517,9 +1670,9 @@
    above and below, takes 16px back above with its margin and is drawn 8px
    lower: in the layout it is its 28px line, where it was, and every press box
    is all of 44px inside it. Only the margin above, so a `space-y` stack's gap
-   below the strip stays its own (PGP-06). It is the same at every width: a
-   strip that wraps from `sm` is drawn where it was and presses as it did,
-   and one that stays one line (`oneLine`) needs the room on a tablet too.
+   below the strip stays its own (PGP-06). Each extra line needs 16px between
+   the 28px faces, including in a group that wraps inside the strip. With
+   only 6px, the two rows of press boxes shared 10px.
 
    Its padding is drawn over its neighbours, so the strip presses nothing
    itself, only what is in it; a neighbour's press box under the padding keeps
@@ -1536,11 +1689,7 @@
    itself, `box-content px-1 bg-clip-content`, rather than taking a margin no
    press box covers).
 
-   A press box drawn later lies over an earlier one, and over its face too
-   where they meet: a chip narrower than 32px reaches past a 6px gap, and in a
-   strip that wraps from `sm` the next line's boxes reach 8px up across a 6px
-   gap, so the foot of every chip on the line above pressed the chip below it.
-   So the boxes lie under every face (`z-index: -1`, kept inside the strip by
+   The boxes lie under every face (`z-index: -1`, kept inside the strip by
    `isolation`): a face presses its own chip wherever it is drawn, and a box
    presses only where no face is. A group of chips would lie over its chips'
    boxes then, so it presses nothing itself and only its chips do.
@@ -1560,6 +1709,7 @@
     top: 0.5rem;
     margin-top: -1rem;
     padding-block: 0.5rem;
+    row-gap: 1rem;
     pointer-events: none;
     isolation: isolate;
     --strip-reach: calc(var(--strip-gap) / 2 + 1px);
@@ -1568,7 +1718,13 @@
     pointer-events: auto;
   }
   [data-chip-strip] > :not(.hit-area):has(> .hit-area) {
+    row-gap: inherit;
     pointer-events: none;
+  }
+  /* A chart legend uses a 24px face under a mouse. Under a finger it needs
+     the same line as the chips so its press box stays inside the strip. */
+  [data-chip-strip] .hit-area {
+    min-height: 1.75rem;
   }
   [data-chip-strip] > * > .hit-area {
     pointer-events: auto;

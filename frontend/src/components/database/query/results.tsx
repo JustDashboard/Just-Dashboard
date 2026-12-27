@@ -11,7 +11,7 @@ import { EmptyState, Notice } from "@/components/state"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
-import { Tag } from "@/components/tag"
+import { MessageMark } from "@/components/message-mark"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -155,6 +155,8 @@ export function Results({
 
   const failures = run ? run.steps.filter((entry) => entry.status === "error").length : 0
   const running = run?.phase === "running"
+  // A grid counts the rows in its footer, including after filtering.
+  const countedInGrid = view === "results" && step?.result?.columns.length && !step.result.truncated
 
   let body: React.ReactNode
   if (view === "messages") {
@@ -350,12 +352,12 @@ export function Results({
       data-slot="query-results"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
     >
-      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
         <ViewTabList
           label="What the statement returned"
           size="sm"
           value={view}
-          className="min-w-0 border-b-0"
+          className="min-w-0 shrink border-b-0"
           views={VIEWS.map((entry) => ({
             key: entry.id,
             label:
@@ -378,11 +380,10 @@ export function Results({
           {run && !running && run.steps.length > 0 && view !== "plan" && (
             <span className="numeric text-hint text-muted-foreground max-sm:hidden">
               {run.steps.length > 1
-                ? `${grouped(run.steps.length)} statements`
-                : step
-                  ? stepOutcome(step)
+                ? `${grouped(run.steps.length)} statements · `
+                : step && !countedInGrid
+                  ? `${stepOutcome(step)} · `
                   : ""}
-              {" · "}
               {/* What the engine took, not the round trip: the figure the history keeps. */}
               {spanText(run.steps.reduce((total, entry) => total + entry.durationMs, 0))}
             </span>
@@ -456,12 +457,7 @@ function Refusal({
       data-slot="query-refusal"
       className="min-h-0 flex-1 overflow-auto p-3"
     >
-      <Notice
-        tone={tone}
-        icon={tone === "default" ? undefined : Warning}
-        title={title}
-        className="[&>div]:flex-1"
-      >
+      <Notice tone={tone} icon={tone === "default" ? undefined : Warning} title={title}>
         <div className="space-y-2">
           <p className="font-mono break-words whitespace-pre-wrap text-foreground">{text}</p>
           {children}
@@ -534,10 +530,11 @@ function Truncated({
     <div
       role="status"
       data-slot="result-truncated"
-      className="flex shrink-0 items-center gap-x-2 gap-y-1 border-b border-rule-warning bg-wash-warning px-2.5 py-1.5 text-hint"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground"
     >
-      <Tag tone="warning">cut</Tag>
-      <span className={cn("min-w-0 flex-1", compact && "truncate")}>
+      <span className="min-w-0 grow basis-40 wrap-anywhere">
+        <MessageMark tone="warning" />
+        <span className="font-medium">Truncated.</span>{" "}
         {compact ? `First ${grouped(shown)} rows.` : `These are the first ${grouped(shown)} rows.`}{" "}
         The statement returns more.
         {!more &&

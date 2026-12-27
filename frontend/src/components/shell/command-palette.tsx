@@ -5,8 +5,9 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { useMemoryState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { navLocation } from "@/components/shell/nav"
-import { PaletteModal } from "@/components/modal"
+import { PaletteCancel, PaletteModal } from "@/components/modal"
 import { Input } from "@/components/ui/input"
+import { useSidebar } from "@/components/ui/sidebar"
 import {
   recentDestinations,
   rememberDestination,
@@ -37,13 +38,16 @@ function Palette(props: React.ComponentProps<SearchPanel>) {
   if (Panel) return <Panel {...props} />
   return (
     <div data-command-search="">
-      <Input
-        aria-label="Search dashboard"
-        placeholder="Search pages, domains, containers…"
-        className="h-14 border-0 px-4 sm:h-14"
-        value={props.query}
-        onChange={(event) => props.setQuery(event.target.value)}
-      />
+      <div className="flex items-center">
+        <Input
+          aria-label="Search dashboard"
+          placeholder="Search dashboard…"
+          className="h-14 border-0 px-4 sm:h-14"
+          value={props.query}
+          onChange={(event) => props.setQuery(event.target.value)}
+        />
+        <PaletteCancel />
+      </div>
       {failed && (
         <p role="alert" className="px-4 pb-4 text-body">
           Search could not load. Close and reopen it to try again.
@@ -53,7 +57,7 @@ function Palette(props: React.ComponentProps<SearchPanel>) {
   )
 }
 
-type PaletteValue = { open: () => void; close: () => void; toggle: () => void }
+type PaletteValue = { open: (trigger: HTMLElement) => void; close: () => void; toggle: () => void }
 const PaletteContext = createContext<PaletteValue | null>(null)
 
 function locationName(pathname: string, search: URLSearchParams): RecentDestination {
@@ -73,6 +77,7 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
   const pathname = usePathname()
   const search = useSearchParams()
   const { status } = useAuth()
+  const { openMobile, setOpenMobile } = useSidebar()
   const [history, setHistory] = useMemoryState<RecentDestination[]>(
     `command-search.${status?.user?.id}.recent`,
     [],
@@ -98,8 +103,9 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
 
   const value = useMemo<PaletteValue>(
     () => ({
-      open: () => {
-        captureFocus()
+      open: (trigger) => {
+        // Some browsers leave focus on the page when a button is tapped.
+        returnFocus.current = trigger
         setQuery("")
         setOpen(true)
       },
@@ -160,7 +166,7 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
           if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true })
         }}
         label="Command palette"
-        description="Search dashboard pages and resources. Use arrows to choose, Enter to open and Escape to close."
+        description="Search dashboard pages and resources. Use arrows to choose and Enter to open. Escape clears the search, or closes the palette when empty."
       >
         {open && (
           <Palette
@@ -176,6 +182,9 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
             onNavigate={(destination) => {
               returnFocus.current = null
               pending.current = destination
+              // A tool or repository can change only the query. Dismissing
+              // search without choosing a destination keeps the drawer open.
+              if (openMobile) setOpenMobile(false)
             }}
           />
         )}

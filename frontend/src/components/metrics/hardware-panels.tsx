@@ -33,7 +33,7 @@ import {
   sensorProduct,
 } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 /**
  * The parts of the machine, read from the newest frame.
@@ -249,11 +249,16 @@ export function MemoryPanel({
         : "default"
 
   return (
-    <ReadingLines aria-label="Memory by what holds it" role="group" className="xl:grid-cols-1">
+    <ReadingLines
+      reflow
+      aria-label="Memory by what holds it"
+      role="group"
+      className="xl:grid-cols-1"
+    >
       <ReadingLine
         mark={<ReadingMark glyph={Gauge} hue={color} tone={tone} />}
         name="Available"
-        hint="what a program can still have, the cache it would be given back included"
+        hint="Includes reclaimable cache"
       >
         <span className="numeric">
           <span className={cn(tone !== "default" && toneText(tone))}>
@@ -265,14 +270,14 @@ export function MemoryPanel({
       <ReadingLine
         mark={<ReadingMark glyph={GridSquare} hue={color} />}
         name="Programs"
-        hint={`${share(memory.used)} of memory, held by what is running`}
+        hint={`${share(memory.used)} of memory`}
       >
         <span className="numeric">{bytes(memory.used)}</span>
       </ReadingLine>
       <ReadingLine
         mark={<ReadingMark glyph={Layers} hue={color} />}
         name="Cache"
-        hint={`${share(cache)} of memory, given back when a program asks`}
+        hint={`${share(cache)} of memory, reclaimable`}
       >
         <span className="numeric">{bytes(cache)}</span>
       </ReadingLine>
@@ -281,8 +286,8 @@ export function MemoryPanel({
         name="Swap"
         hint={
           swap.total > 0
-            ? `${percent(swap.usedPercent, 0)} of swap, pages moved out of memory`
-            : "pages have nowhere to go when memory runs out"
+            ? `${percent(swap.usedPercent, 0)} of swap in use`
+            : "No fallback when memory runs out"
         }
       >
         {swap.total > 0 ? (
@@ -438,25 +443,20 @@ export function InterfacesPanel({
       <PanelHeader
         title="Interfaces"
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <span className="numeric text-hint text-muted-foreground">
               {interfaces.filter((n) => n.isUp).length} up
             </span>
-            <ToggleGroup
-              type="single"
+            <Segments
+              label="Which interfaces to show"
+              scrollable
               value={scope}
-              onValueChange={(next) => next && setScope(next as "real" | "all")}
-              variant="outline"
-              size="sm"
-              aria-label="Which interfaces to show"
-            >
-              <ToggleGroupItem value="real" className="px-2 text-hint">
-                Real devices
-              </ToggleGroupItem>
-              <ToggleGroupItem value="all" className="px-2 text-hint">
-                Everything {snapshot.net.length}
-              </ToggleGroupItem>
-            </ToggleGroup>
+              onChange={setScope}
+              options={[
+                { value: "real", label: "Real devices" },
+                { value: "all", label: `Everything ${snapshot.net.length}` },
+              ]}
+            />
           </div>
         }
       />
@@ -491,15 +491,15 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
   const errors = iface.errIn + iface.errOut
   const drops = iface.dropIn + iface.dropOut
   return (
-    <li className="flex min-w-0 items-center gap-3">
+    <li className="@container/iface flex min-w-0 items-center gap-3">
       <ProductLogo
         id={interfaceProduct(iface.interface)}
         size="sm"
         fallback={KIND_GLYPH[iface.kind] ?? NetworkDevice}
       />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex min-w-0 items-baseline justify-between gap-3">
-          <span className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-baseline justify-between gap-3 @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
+          <span className="flex min-w-0 items-center gap-2 @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
             <span
               role="img"
               aria-label={iface.isUp ? "up" : "down"}
@@ -511,7 +511,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
             <span className="truncate font-mono text-body font-medium">{iface.interface}</span>
             <Tag>{iface.kind}</Tag>
           </span>
-          <span className="numeric flex shrink-0 gap-x-3 text-hint text-muted-foreground">
+          <span className="numeric flex shrink-0 gap-x-3 text-hint text-muted-foreground @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
             <span className="whitespace-nowrap">
               <SeriesKey color={colors.in} />
               <span className="font-medium text-foreground">{rate(iface.recvRate)}</span> in
@@ -522,7 +522,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
             </span>
           </span>
         </div>
-        <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground">
+        <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
           <span className="truncate font-mono" title={iface.addrs.join(", ")}>
             {iface.addrs.join(", ") || "no address"}
           </span>

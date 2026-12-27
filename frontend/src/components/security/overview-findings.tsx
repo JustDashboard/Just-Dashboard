@@ -76,7 +76,7 @@ export function OverviewFindings({
     detail: finding.text,
     action: finding.action,
   }))
-  const list = <NeedsAttention findings={listed} slot="overview-findings" />
+  const list = <NeedsAttention findings={listed} slot="overview-findings" emphasize={false} />
   if (!fold) return list
   const critical = findings.filter((finding) => finding.level === "critical").length
   return (

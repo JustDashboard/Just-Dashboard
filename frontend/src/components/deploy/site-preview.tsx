@@ -5,7 +5,7 @@ import { External, LockClosed } from "@/components/icons"
 import { API_BASE } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { DeploymentDomainRoute, DeploymentSummary } from "@/lib/types"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { ProjectMark, projectFavicon } from "@/components/project-mark"
 import { WorkloadMark, deploymentURL, hostOf } from "@/components/deploy/vocabulary"
 import { Sweep } from "@/components/loading"
@@ -95,7 +95,7 @@ export function SitePreview({
     <section
       aria-label="Website preview"
       className={cn(
-        "group relative min-w-0 overflow-hidden rounded-xl border border-hairline bg-background transition-colors",
+        "group @container/preview relative min-w-0 overflow-hidden rounded-xl border border-hairline bg-background transition-colors",
         url && "hover:border-border-strong",
       )}
     >
@@ -112,41 +112,45 @@ export function SitePreview({
         />
       )}
       {url && (
-        <div className="relative flex h-9 items-center gap-3 border-b border-hairline bg-surface-header px-3">
+        <div
+          className={cn(
+            "relative flex h-9 items-center gap-3 border-b border-hairline bg-surface-header px-3 pointer-coarse:h-11",
+            // Keep the strip's height while the address fits on its own
+            // line, and let longer hostnames grow it above the frame.
+            "@max-3xs/preview:h-auto @max-3xs/preview:min-h-[2.25rem] @max-3xs/preview:compact-toolbar @max-3xs/preview:flex-col @max-3xs/preview:justify-center @max-3xs/preview:gap-0.5 @max-3xs/preview:p-1 @max-3xs/preview:pointer-coarse:h-auto @max-3xs/preview:pointer-coarse:min-h-[2.75rem]",
+          )}
+        >
           {/* A browser window's three buttons, drawn: not a state. */}
-          <span aria-hidden="true" className="flex shrink-0 gap-1">
+          <span aria-hidden="true" className="flex shrink-0 gap-1 @max-3xs/preview:hidden">
             {[0, 1, 2].map((dot) => (
               // eslint-disable-next-line retired-apis/retired -- a browser window's buttons, drawn: not a state
               <span key={dot} className="size-1.5 rounded-full bg-muted-foreground/40" />
             ))}
           </span>
-          <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+          <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5 @max-3xs/preview:w-full @max-3xs/preview:flex-none">
             <ProjectMark deployment={deployment} product={product} size="xs" />
             {https && <LockClosed aria-hidden className={cn("size-3 shrink-0", lockTone)} />}
-            <span className="truncate font-mono text-hint text-muted-foreground">
+            <span className="truncate font-mono text-hint text-muted-foreground @max-3xs/preview:wrap-anywhere @max-3xs/preview:whitespace-normal">
               {hostOf(url)}
             </span>
           </span>
           {live && (
-            <ToggleGroup
-              type="single"
-              size="sm"
+            <Segments<Device>
+              label="Preview width"
+              scrollable
+              size="inline"
               value={device}
-              onValueChange={(value) => value && setDevice(value as Device)}
-              aria-label="Preview width"
-              className="relative z-sticky shrink-0"
-            >
-              <ToggleGroupItem value="desktop" className="h-6 min-w-0 px-2 text-hint">
-                Desktop
-              </ToggleGroupItem>
-              <ToggleGroupItem value="phone" className="h-6 min-w-0 px-2 text-hint">
-                Phone
-              </ToggleGroupItem>
-            </ToggleGroup>
+              onChange={setDevice}
+              options={[
+                { value: "desktop", label: "Desktop" },
+                { value: "phone", label: "Phone" },
+              ]}
+              className="relative z-sticky shrink-0 [&>button]:px-1.25 [&>button]:text-hint"
+            />
           )}
           <span
             aria-hidden="true"
-            className="hidden shrink-0 items-center gap-1 text-hint text-muted-foreground transition-colors group-hover:text-foreground xl:inline-flex"
+            className="hidden shrink-0 items-center gap-1 text-hint text-muted-foreground transition-colors group-hover:text-foreground xl:inline-flex xl:@max-3xs/preview:hidden"
           >
             Open <External className="size-3" />
           </span>

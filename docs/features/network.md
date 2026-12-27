@@ -1,19 +1,20 @@
 # Network
 
-The server as a router: its links, tunnels and firewall drawn live, with the tools to find out what is wrong.
+See what the server's links and tunnels carry, what the firewall admits and where a connection stops.
 
 <a href="../readme/network.png"><img src="../readme/network.png" alt="The network topology from the uplink and tunnels through the server to its Docker networks"></a>
 
-<p align="center"><sub><b>Topology</b> — the server as a router, drawn live</sub></p>
+<p align="center"><sub><b>Topology</b> — the server's links and their live traffic</sub></p>
 
 ## What you get
 
-- A live topology of devices, tunnels and Docker networks
-- Interfaces, bridges, VLANs, namespaces, routing and policy rules
-- Firewall, port forwarding, NAT, rate limits and blocklists
+- Live rates for devices, tunnels and Docker networks. **Paths in use** counts the flows the server is tracking
+- Interfaces, bridges, VLANs, namespaces and routing. In **Routing**, choose IPv4 or IPv6 and follow **Policy rules** to see that family's rules first
+- Firewall, port forwarding, NAT, rate limits and blocklists. On a phone, switch between **Rules**, **Activity** and **Defaults** without losing edits to the defaults
 - WireGuard and Tailscale, DNS and ad-blocking, egress groups with failover
-- Address planning that reserves subnets for Docker networks and WireGuard
-- Traffic per device, program and container, plus speed limits and SQM
+- Reserve subnets for Docker networks and WireGuard in **Address planning**. **Coverage unknown** warns that an unread allocation may overlap a block shown as free
+- Traffic per device, program and container, plus speed limits and SQM. On a phone, switch the chart between devices to compare the same time window
+- Tap the missed count under **Programs** to see which connections the rates exclude and whether Socket history is recording.
 - 27 diagnostics, packet captures, connection paths, drift and saved runs, and reachability checks from probe agents you enrol elsewhere
 
 <table>

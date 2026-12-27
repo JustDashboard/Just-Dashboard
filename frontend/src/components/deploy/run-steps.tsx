@@ -12,10 +12,9 @@ import type {
   DeploymentSummary,
 } from "@/lib/types"
 import { Section } from "@/components/section"
-import { Group } from "@/components/panel"
+import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ChipCount } from "@/components/chips"
-import { Tag } from "@/components/tag"
 import { Disclosure } from "@/components/form"
 import { TranscriptRow } from "@/components/transcript-line"
 import { ProductGlyph, frameworkProduct, packageManagerProduct } from "@/components/product-logo"
@@ -651,7 +650,13 @@ function Inspector({
     >
       <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <Heading className="truncate text-title font-semibold tracking-tight">{name}</Heading>
+          <Heading
+            data-step-heading={bare || undefined}
+            tabIndex={bare ? -1 : undefined}
+            className="truncate text-title font-semibold tracking-tight"
+          >
+            {name}
+          </Heading>
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <Status
               tone={STEP_TONE[step.state] ?? "stopped"}
@@ -685,16 +690,13 @@ function Inspector({
       {spent && <p className="text-body text-muted-foreground">{spent}</p>}
 
       {step.errorCode && (
-        <Group tone="danger" className="space-y-1.5">
-          <Tag mono className="text-destructive">
-            {step.errorCode}
-          </Tag>
+        <Notice tone="danger" title={<code className="font-mono">{step.errorCode}</code>}>
           {step.errorMessage && (
             <p className="font-mono text-xs leading-relaxed wrap-anywhere text-foreground">
               {step.errorMessage}
             </p>
           )}
-        </Group>
+        </Notice>
       )}
 
       {preflight && <PreflightChecks projectId={projectId} {...preflight} />}

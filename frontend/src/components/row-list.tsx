@@ -1,9 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight } from "@/components/icons"
 import { Bone } from "@/components/bone"
-import { rowReveal } from "@/components/icon-action"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -16,11 +14,18 @@ import { cn } from "@/lib/utils"
  * padding, its own hover and its own idea of where the secondary line goes.
  * One list, one row.
  */
-export function RowList({ className, ...props }: React.ComponentProps<"ul">) {
+export function RowList({
+  className,
+  reflow,
+  ...props
+}: React.ComponentProps<"ul"> & {
+  /** Keep the name readable above long actions on narrow lists. For variable-height rows only. */
+  reflow?: boolean
+}) {
   return (
     <ul
       data-slot="row-list"
-      className={cn("min-w-0 divide-y divide-hairline", className)}
+      className={cn("min-w-0 divide-y divide-hairline", reflow && "@container/rows", className)}
       {...props}
     />
   )
@@ -53,11 +58,8 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
  * One row: a leading mark, a title with an optional second line, and whatever
  * sits at the right edge — a `Status`, a `Tag`, a figure, a menu.
  *
- * A row with an `href` is a link and the whole row is the target. It draws no
- * arrow unless `arrow` asks for one (the standard's *No arrow on a card*); the
- * arrow then appears through `rowReveal`, so it is permanently visible on
- * touch. A row with `onClick` is a button. A row with neither is inert, and
- * takes no hover.
+ * A row with an `href` is a link and the whole row is the target. A row
+ * with `onClick` is a button. A row with neither is inert and takes no hover.
  *
  * Inside a plain `Panel` the row's wash extends a step past the text on both
  * sides, so the hover reads as a highlight behind the words rather than a bar
@@ -77,7 +79,6 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
 export function Row({
   href,
   onClick,
-  arrow = false,
   current,
   leading,
   title,
@@ -90,8 +91,6 @@ export function Row({
 }: Omit<React.ComponentProps<"li">, "title" | "onClick" | "children"> & {
   href?: string
   onClick?: () => void
-  /** The revealed arrow of a link row. Off by default: a row is plainly a press. */
-  arrow?: boolean
   /** This row is the one open beside the list: `aria-current` and the selection ground. */
   current?: boolean
   leading?: React.ReactNode
@@ -111,21 +110,25 @@ export function Row({
     <>
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{title}</span>
+        {/* Clip long words horizontally without cutting a title button's press area. */}
+        <span className="block truncate text-body font-medium has-[button]:overflow-x-clip has-[button]:overflow-y-visible @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+          {title}
+        </span>
         {subtitle && (
           <span
-            className={cn("block truncate text-hint text-muted-foreground", mono && "font-mono")}
+            className={cn(
+              "block truncate text-hint text-muted-foreground @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal",
+              mono && "font-mono",
+            )}
           >
             {subtitle}
           </span>
         )}
       </span>
-      {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
-      {href && arrow && (
-        <ArrowRight
-          aria-hidden
-          className={cn("size-3.5 shrink-0 text-muted-foreground", rowReveal())}
-        />
+      {trailing && (
+        <span className="flex shrink-0 items-center gap-2 @max-3xs/rows:basis-full @max-3xs/rows:justify-between">
+          {trailing}
+        </span>
       )}
       {children}
     </>
@@ -136,7 +139,7 @@ export function Row({
   // row's right edge on every plain list in the product. With the width left
   // auto the box stretches over both margins, which is what the bleed means.
   const face = cn(
-    "flex min-w-0 items-center gap-3 px-5 py-3 text-left",
+    "flex min-w-0 items-center gap-3 px-5 py-3 text-left @max-3xs/rows:flex-wrap @max-3xs/rows:gap-y-1.5",
     ROW_BLEED,
     pressable && "group focus-ring-inset transition-colors hover:bg-row-hover",
     current && "bg-accent hover:bg-accent",

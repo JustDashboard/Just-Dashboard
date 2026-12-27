@@ -8,7 +8,7 @@ between them, the page's keys and place, the terminal, the editor and the canvas
 `useWorkspaceFocus` (`components/workspace/`); `XtermPane` (`xterm-pane.tsx`); `CodeEditor`
 (`code-editor.tsx`); `CANVAS_MOVE`, `zoomKey`, `zoomAbout`, `useCanvasPinch` (`canvas-move.ts`);
 `useIsPhone`, `useMediaQuery` (`hooks/use-mobile.ts`); `WorkbenchHeader` (`workbench-header.tsx`);
-`CanvasZoom` (`canvas-zoom.tsx`), `MoveBar` (`move-bar.tsx`) and `useFullscreen`
+`CanvasZoom`, `CanvasViewControls` (`canvas-zoom.tsx`), `MoveBar` (`move-bar.tsx`) and `useFullscreen`
 (`hooks/use-fullscreen.ts`). The page frame
 is `Page fill="workspace"` (`components/page.tsx`), with no inset at any width: the working surface
 runs to the sheet's edges and draws no border of its own, since the sheet is its frame
@@ -78,6 +78,11 @@ At 696px (`@split/tool`) a repository list has room for its 336px header and a 3
 pane. Below that width, show one pane at a time. Docker Inspect uses a section picker while
 the page list is visible so the two lists never compete for space.
 
+When switching to a tool leaves a floating Save bar from another view, let the view group
+reserve space with `data-reserve-stack` on its page tabs. `DetailFrame` lets the header scroll
+out of the way if needed. The GitHub repository uses a final grid row as tall as
+`--bottom-stack` for actions and the pane switcher together. Count the switcher once.
+
 ## One pane on a phone: PaneBar, PaneBack, paneShown
 
 **Purpose.** Side-by-side columns are not smaller columns on a phone. A page with several panes
@@ -86,15 +91,23 @@ is a page of its own with the bar out of the way and a back arrow in its head (t
 one pane, a bottom bar, details as pages).
 
 **Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
-(`md`, `lg` or `tool`). Above it, every pane is visible. `PaneBar({ label, stops, active, onPick, until })`:
-one 56px stop per pane, the glyph over its word, a `count` on the glyph's shoulder, clear of the
-home indicator, not drawn from the break up. It is a bar in the bottom stack
+(`md`, `lg` or `tool`). Above it, every pane is visible.
+`PaneBar({ label, stops, active, onPick, until })` normally gives each stop 56px of height.
+On short touch screens the [bar](tabs-chips-segments.md#panebar) puts the glyph beside its
+label from 512px of bar width to leave more room for the pane. A `count` sits on the glyph's
+shoulder.
+The bar clears the home indicator and hides from the break up. A stop takes `bg-menu-hover` as soon as it is
+pressed. It is a bar in the bottom stack
 ([`overlays-confirm.md`](overlays-confirm.md)), so a dock opened over the page (held remote
 sessions, the assistant's conversations) rises above its stops instead of covering them; from the
 break up it measures nothing. A settings save bar on the same page stands above it, not on it: a bar
 of a higher order (`useStackOccupant(el, "bar", { order: 1 })`) is lifted by the bars under it. `PaneBack` in the head of an opened page. The page
 keeps its own state for which pane is shown, and holds its frame to the window below the break
 (`Page fill`) so the pane has a height to be the whole of.
+
+Database workbenches set `until="measured"` on `PaneBar` and mount it only while they
+show one pane. A second window breakpoint can hide the switcher when a saved rail width
+leaves too little room for two columns, including on a wide tablet.
 
 **Accessibility.** The bar is a `nav` named by `label` holding a button for each stop, the shown
 one `aria-current="page"` and its count as a description; `PaneBack` is named "Back to the list"
@@ -108,11 +121,13 @@ the keyboard goes with a run*).
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md): the Git workspace, the
 assistant, Logs, the network tools, Files, the editor, a project's logs, the terminal, a Remote
 Desktop session and the databases map; since 0.9.0 also the server map (Systems, Map, Inspector),
-a deployment run (Logs, Steps, Step) and a database's Logs (its readings). A backup job shows its
+a deployment run (Logs, Steps, Step details, plus Summary on short touch screens) and a database's
+Logs (its readings). A backup job shows its
 runs as rows, and a run picked in their place with `PaneBack`. The assistant's page puts Settings
 on its bar, so one strip picks what is shown.
 
-**Enforced by** `phone-panes.test.js` and the specs of those pages at 390.
+**Enforced by** `phone-panes.test.js`, the page specs at 390 and `phone-actions.spec.ts` for the
+press feedback and the space shared with a bar or dock.
 
 ## ResizeHandle
 
@@ -139,9 +154,25 @@ with `ShortcutList` and ends with the single-key switch (`SingleKeySwitch`). The
 message, the palette read from the theme's tokens through a probe (xterm understands neither
 `oklch()` nor `var()`), and WebGL contexts rationed so a hidden pane falls back to the DOM renderer.
 `CodeEditor` is Monaco on the dashboard's palette, its ground the container's (`.monaco-host`), with
-one schema-aware completion provider per language.
+one schema-aware completion provider per language. Both the editor and the read-only file comparison
+use `EditorLoading` while the browser loads the React component and then Monaco. The same spinner
+and **Loading editor** status stay in place until the text is ready.
+
+Use `loadEditorModule` to import the React controls with the dashboard's versioned local
+assets configured. For the editor API alone, `loadMonaco` shares a single initialization
+across SQL completions and Markdown code blocks.
 
 ## Canvases
+
+Both maps and the database diagram put `CanvasViewControls` at the top right. The inspector
+and full-screen buttons each expose their pressed state. The shared `FLOAT` class gives each
+button its own 44px square on touch so adjacent press areas stay separate.
+
+Excalidraw keeps its own commands. `boards/board-touch.css` sizes its controls inside the
+drawing canvas. Under a finger the tools scroll horizontally with **More tools** pinned at
+the end. Menus scroll within the canvas height left below the workbench header. In short
+landscape windows the library, lock and hand share the bottom edge with the canvas menu
+and undo controls so the hand stays reachable.
 
 Every canvas moves as a whiteboard (Excalidraw) does: two fingers on a trackpad slide it, a pinch
 zooms about the fingers, a mouse drags it by open ground or its middle button, Ctrl or ⌘ with the

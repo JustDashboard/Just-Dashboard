@@ -56,75 +56,89 @@ test("an administrator can add renewal failure and served certificate alerts", a
   expect(created.at(-1)).toMatchObject({ kind: "watch_grade_below", params: { grade: "B" } })
 })
 
-test("the alerts page says what is watched and leads with what fires", async ({ page }) => {
-  await mockProxy(page, { included: true })
-  const now = new Date().toISOString()
-  await page.route("**/api/v1/proxy/alerts", (route) =>
-    json(route, {
-      intervalSeconds: 300,
-      lastPass: now,
-      rules: [
+for (const width of [390, 1440]) {
+  test(`alerts at ${width} put the firing subject and its mute ahead of coverage`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    const now = new Date().toISOString()
+    await page.route("**/api/v1/proxy/alerts", (route) =>
+      json(route, {
+        intervalSeconds: 300,
+        lastPass: now,
+        rules: [
+          {
+            id: 1,
+            kind: "site_errors",
+            params: { threshold: 5, minutes: 15, minRequests: 20 },
+            channels: [],
+            enabled: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        subjects: [
+          {
+            ruleId: 1,
+            kind: "site_errors",
+            subject: "legacy.example.com",
+            level: "danger",
+            label: "legacy.example.com",
+            detail: "12% answered 5xx",
+            state: "firing",
+            since: now,
+            muted: false,
+          },
+        ],
+        history: [],
+      }),
+    )
+    await page.route("**/api/v1/deploy/notifications", (route) =>
+      json(route, [
         {
           id: 1,
-          kind: "site_errors",
-          params: { threshold: 5, minutes: 15, minRequests: 20 },
-          channels: [],
+          name: "#ops",
+          kind: "slack",
+          url: "",
+          target: "hooks.slack.com/services/T0",
+          events: [],
           enabled: true,
           createdAt: now,
           updatedAt: now,
         },
-      ],
-      subjects: [
-        {
-          ruleId: 1,
-          kind: "site_errors",
-          subject: "legacy.example.com",
-          level: "danger",
-          label: "legacy.example.com",
-          detail: "12% answered 5xx",
-          state: "firing",
-          since: now,
-          muted: false,
-        },
-      ],
-      history: [],
-    }),
-  )
-  await page.route("**/api/v1/deploy/notifications", (route) =>
-    json(route, [
-      {
-        id: 1,
-        name: "#ops",
-        kind: "slack",
-        url: "",
-        target: "hooks.slack.com/services/T0",
-        events: [],
-        enabled: true,
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]),
-  )
-  await page.goto("/proxy")
-  // The overview's line says what fires, and the words lead to it.
-  await expect(
-    page.locator("[data-slot='host-identity']").getByRole("link", { name: "1 alert firing" }),
-  ).toHaveAttribute("href", "/proxy/alerts")
+      ]),
+    )
+    await page.goto("/proxy")
+    // The overview's line says what fires, and the words lead to it.
+    await expect(
+      page.locator("[data-slot='host-identity']").getByRole("link", { name: "1 alert firing" }),
+    ).toHaveAttribute("href", "/proxy/alerts")
 
-  await page.goto("/proxy/alerts")
-  const watched = page.getByRole("region", { name: "What the rules watch" })
-  await expect(watched).toContainText("1 firing")
-  // Certificates are marked as Let's Encrypt. What the rules watch was wired to the channels
-  // told until 0.9.22 (#721); it is a reading line an area now.
-  await expect(watched.locator("img[src='/logos/lets-encrypt.svg']")).toHaveCount(1)
-  await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
-  const firing = page.getByRole("region", { name: "Firing" })
-  await expect(firing.getByText("legacy.example.com")).toBeVisible()
-  await expect(firing.getByRole("button", { name: "Mute legacy.example.com" })).toBeVisible()
-  // A rule is a card that opens its form.
-  await page.getByRole("button", { name: "Edit Site failing" }).click()
-  await expect(page.getByRole("dialog", { name: "Edit alert" })).toBeVisible()
-})
+    await page.goto("/proxy/alerts")
+    const firing = page.getByRole("region", { name: "Firing" })
+    const mute = firing.getByRole("button", { name: "Mute legacy.example.com" })
+    await expect(firing.getByText("legacy.example.com")).toBeVisible()
+    await expect(firing.getByText("12% answered 5xx")).toBeVisible()
+    await expect(mute).toBeInViewport()
+    const coverage = page
+      .getByRole("region", { name: "Rules", exact: true })
+      .getByRole("button", { name: "Rule coverage" })
+    await expect(coverage).toHaveAttribute("aria-expanded", "false")
+    await risen(page)
+    expect((await mute.boundingBox())!.y).toBeLessThan((await coverage.boundingBox())!.y)
+    await coverage.click()
+    const watched = page.getByRole("region", { name: "What the rules watch" })
+    await expect(watched).toContainText("1 firing")
+    // Certificates are marked as Let's Encrypt. What the rules watch was wired to the channels
+    // told until 0.9.22 (#721); it is a reading line an area now.
+    await expect(watched.locator("img[src='/logos/lets-encrypt.svg']")).toHaveCount(1)
+    await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
+    // A rule is a card that opens its form.
+    await page.getByRole("button", { name: "Edit Site failing" }).click()
+    await expect(page.getByRole("dialog", { name: "Edit alert" })).toBeVisible()
+  })
+}
 
 const noRules = { rules: [], subjects: [], history: [], intervalSeconds: 300 }
 
@@ -173,24 +187,20 @@ for (const width of [1280, 390]) {
     await expect(identity.getByText("checks every 5 min")).toBeVisible()
     await expect(page.getByText(/Nobody is told when a certificate runs low/)).toHaveCount(0)
 
-    // The catalogue: every kind a card of one height, a few words on it and
-    // the sentence behind them.
+    // All ten kinds stay in Add rule, including their thresholds and help.
     const rules = page.getByRole("region", { name: "Rules", exact: true })
-    const cards = rules.locator("[data-slot='choice-card']")
-    await expect(cards).toHaveCount(10)
-    const heights = await cards.evaluateAll((all) =>
-      all.map((card) => Math.round(card.getBoundingClientRect().height)),
-    )
-    expect(new Set(heights).size).toBe(1)
-    await expect(cards.filter({ hasText: "Certificate expiring" })).toContainText(
+    await expect(rules.locator("[data-slot=choice-card]")).toHaveCount(0)
+    await add.click()
+    const form = page.getByRole("dialog", { name: "Add alert" })
+    const options = form.getByRole("radio")
+    await expect(options).toHaveCount(10)
+    await expect(options.filter({ hasText: "Certificate expiring" })).toContainText(
       "21, 7, 3 and 1 days left",
     )
-    await expect(
-      rules.getByTitle("Told once at each threshold a certificate crosses."),
-    ).toHaveCount(1)
-    // A card still opens its own rule.
-    await cards.filter({ hasText: "Upstream down" }).click()
-    const form = page.getByRole("dialog", { name: "Add alert" })
+    await expect(form.getByTitle("Told once at each threshold a certificate crosses.")).toHaveCount(
+      1,
+    )
+    await options.filter({ hasText: "Upstream down" }).click()
     await expect(form.getByLabel("Down for")).toHaveValue("5")
     // The field's help is behind its label, not under it.
     await expect(form.getByText("From 5 minutes to a day; checked every 5 minutes.")).toHaveCount(0)
@@ -363,6 +373,7 @@ test("behind the Caddy ingress a rule that reads nothing here is not counted as 
   expect(new Set(heights).size).toBe(1)
 
   // The area's line says the same, and offers no rule for it.
+  await page.getByRole("button", { name: "Rule coverage" }).click()
   const area = page.getByRole("region", { name: "What the rules watch" })
   await expect(area).toContainText("not on this server")
   await expect(page.getByRole("button", { name: "Watch the engine" })).toHaveCount(0)

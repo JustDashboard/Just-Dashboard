@@ -1,10 +1,10 @@
 "use client"
 
 import { useRef, useState } from "react"
-import Link from "next/link"
 import { patch, ApiError } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { ContainerDetail } from "@/lib/types"
+import { TextLink } from "@/components/inline-link"
 import { Field, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
@@ -159,12 +159,12 @@ export function LimitsDialog({
             {/* The compose file is an administrator's to edit, as the
                 stack's Compose tab is. */}
             {can("system.admin") && (
-              <Link
-                className="font-medium text-foreground underline underline-offset-2"
+              <TextLink
+                className="font-medium text-foreground"
                 href={`/docker/stacks/${encodeURIComponent(detail.composeStack)}?tab=compose&remedy=nomemorylimit`}
               >
                 Set it in compose
-              </Link>
+              </TextLink>
             )}
           </FormNote>
         )}

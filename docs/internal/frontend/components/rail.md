@@ -5,6 +5,9 @@
 [DetailPage](../recipes/detail-page.md) in `components/detail-page.tsx` gives one item the
 available width (D9). It provides the workspace, Back and help, a place for the identity and
 one body. From `xl` the body scrolls under the identity. At smaller widths the two move together.
+Use `rememberScroll` for the desktop body only when `stateKey` identifies one resource and view.
+The VPN tunnel page uses both the tunnel name and the active view so Back restores the device
+list without carrying its scroll position to another tunnel.
 Use `head` for a context line that provides its own navigation. A list keeps its search and
 place so the reader can choose another item on return.
 

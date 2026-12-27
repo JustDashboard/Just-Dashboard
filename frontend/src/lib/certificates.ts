@@ -228,13 +228,12 @@ export function standingFailures(health: RenewalHealth | undefined): RenewalFail
   return (health?.failures ?? []).filter((f) => !f.renewedSince)
 }
 
-/** A stat tile's reading. */
+/** A certificate reading with its optional detail and tone. */
 export type Reading = { value: string; hint?: string; tone: Tone }
 
 /**
- * The Renewal tile: not whether a timer is active — the host this was built
- * on had an active timer and a service that had failed every run for months
- * — but what the last run did, and when the next one is.
+ * An active timer can keep firing even when every renewal fails.
+ * Report what the last run did and when the next one is due.
  */
 export function renewalReading(
   state: CertbotState | undefined,

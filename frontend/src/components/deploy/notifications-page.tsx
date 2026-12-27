@@ -1250,7 +1250,7 @@ function ChannelCard({
         <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
           {/* The strip belongs with the last outcome. The event list gets a
               full line so four selections never push the strip onto a third. */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 @max-3xs/choice:flex-wrap">
             {last}
             {strip}
           </div>
@@ -1540,7 +1540,9 @@ function AttemptRow({
         channel?.name,
         relativeTime(delivery.createdAt),
         retryAttempt(delivery),
-        RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—"),
+        delivery.status === "delivered" && delivery.responseClass === "2xx"
+          ? undefined
+          : (RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—")),
       ]
         .filter(Boolean)
         .join(" · ")}

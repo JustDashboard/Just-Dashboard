@@ -3,76 +3,70 @@
   "limit": 500,
   "functions": {
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
-      "Configuration": 716
+      "Configuration": 631
     },
     "src/app/(dashboard)/logs/page.tsx": {
-      "LogsScreen": 613
+      "LogsScreen": 600
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1140
+      "TerminalPage": 1099
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 653
+      "LoadedBoard": 598
     },
     "src/components/database/data/import-dialog.tsx": {
-      "ImportDialog": 720
+      "ImportDialog": 706
     },
     "src/components/database/data/workbench.tsx": {
-      "TableWorkbench": 942
+      "TableWorkbench": 929
     },
     "src/components/database/diagram/er-diagram.tsx": {
-      "Canvas": 1034
+      "Canvas": 1014
     },
     "src/components/database/grid/data-grid.tsx": {
-      "DataGrid": 1527
+      "DataGrid": 1515
     },
     "src/components/database/mongo/documents/index.tsx": {
-      "Documents": 725
+      "Documents": 710
     },
     "src/components/database/ops/access-grants.tsx": {
-      "GrantsMatrix": 675
+      "GrantsMatrix": 667
     },
     "src/components/database/query/index.tsx": {
-      "SqlQuery": 882
+      "SqlQuery": 872
     },
     "src/components/database/schema/table-view.tsx": {
-      "TableView": 662
+      "TableView": 642
     },
     "src/components/deploy/new-project/configure.tsx": {
       "Configure": 893
     },
     "src/components/deploy/new-project/step-project.tsx": {
-      "StepProject": 1011
+      "StepProject": 987
     },
     "src/components/deploy/project-deployments.tsx": {
-      "ProjectDeployments": 523
+      "ProjectDeployments": 514
     },
     "src/components/deploy/run-page.tsx": {
-      "RunPage": 771
+      "RunPage": 742
     },
     "src/components/deploy/settings/build.tsx": {
-      "BuildForm": 1145
+      "BuildForm": 1045
     },
     "src/components/deploy/settings/databases.tsx": {
-      "DatabasesBody": 939
-    },
-    "src/components/deploy/settings/domains.tsx": {
-      "DomainRow": 530
+      "DatabasesBody": 928
     },
     "src/components/deploy/settings/runtime.tsx": {
-      "RuntimeForm": 1154
+      "RuntimeForm": 1137
     },
     "src/components/deploy/settings/variables.tsx": {
-      "VariablesBody": 874
-    },
-    "src/components/files/file-editor.tsx": {
-      "FileEditorPanel": 520
+      "VariablesBody": 817
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 875
+      "ManagerBody": 870
     },
     "src/components/files/image-editor.tsx": {
-      "ImageEditor": 736
+      "ImageEditor": 725
     },
     "src/components/git/branches-panel.tsx": {
       "BranchesPanel": 544
@@ -81,45 +75,39 @@
       "GitHubPanel": 638
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 1019
+      "RepoWorkspace": 1018
     },
     "src/components/github/list-page.tsx": {
-      "GitHubListPage": 598
-    },
-    "src/components/logs/log-workspace.tsx": {
-      "LogWorkspace": 557
+      "GitHubListPage": 578
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 822
+      "MapCanvas": 794
     },
     "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 542
-    },
-    "src/components/network/firewall-panel.tsx": {
-      "FirewallWorkspace": 669
+      "HostAlertsPage": 541
     },
     "src/components/proxy/certbot-panel.tsx": {
-      "IssueDialogBody": 773
+      "IssueDialogBody": 736
     },
     "src/components/proxy/config-editor.tsx": {
       "ConfigEditorBody": 537
     },
     "src/components/proxy/site-form.tsx": {
-      "SiteFormBody": 1780
+      "SiteFormBody": 1745
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 742
+      "TLSReport": 720
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1163
+      "SitesPage": 1124
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 762
+      "RemoteSession": 760
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1429,
-      "XtermPane › useEffect(…)": 612,
-      "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 596
+      "XtermPane": 1399,
+      "XtermPane › useEffect(…)": 611,
+      "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 595
     }
   }
 }

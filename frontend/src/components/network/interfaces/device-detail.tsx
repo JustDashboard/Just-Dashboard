@@ -81,7 +81,7 @@ export function DeviceErrors({ detail }: { detail: DetailRead }) {
                 No CRC, frame, FIFO, carrier or drop has been counted.
               </p>
             ) : (
-              <DetailList aria-label="Link errors">
+              <DetailList aria-label="Link errors" stackOnNarrow>
                 {errorRows(d.errors).map((row) => (
                   <Detail key={row.label} label={row.label}>
                     <span className="numeric text-warning">{row.value.toLocaleString()}</span>

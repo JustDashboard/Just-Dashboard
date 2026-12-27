@@ -6,13 +6,7 @@ import { ApiError, errorMessage, post } from "@/lib/api"
 import type { Job } from "@/lib/types"
 import { Field, FormFact, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { newDatabaseProblem } from "@/components/database/ops/backups-model"
 import type { DbCopyRequest, DbDumpSupport } from "@/components/database/ops/backups-types"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
@@ -117,22 +111,22 @@ export function CopyDatabase({
           htmlFor={`${field}-server`}
           hint="A server saved here that runs the same engine. The database is made on it."
         >
-          <Select value={server} onValueChange={setServer}>
-            <SelectTrigger id={`${field}-server`} className="w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={THIS_SERVER} className="text-xs">
-                This server ({conn.host}
-                {conn.port ? `:${conn.port}` : ""})
+          <Select
+            value={server}
+            onValueChange={setServer}
+            id={`${field}-server`}
+            className="w-full text-xs"
+          >
+            <SelectItem value={THIS_SERVER} className="text-xs">
+              This server ({conn.host}
+              {conn.port ? `:${conn.port}` : ""})
+            </SelectItem>
+            {others.map((other) => (
+              <SelectItem key={other.id} value={String(other.id)} className="text-xs">
+                {other.name} ({other.host}
+                {other.port ? `:${other.port}` : ""})
               </SelectItem>
-              {others.map((other) => (
-                <SelectItem key={other.id} value={String(other.id)} className="text-xs">
-                  {other.name} ({other.host}
-                  {other.port ? `:${other.port}` : ""})
-                </SelectItem>
-              ))}
-            </SelectContent>
+            ))}
           </Select>
         </Field>
       )}

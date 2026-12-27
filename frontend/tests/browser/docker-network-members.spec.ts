@@ -11,6 +11,7 @@ import {
   withDnsNames,
 } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
+import { expectPressBox } from "./press-box"
 
 /**
  * A network's Members view: the members as a table that is the pane (D7,
@@ -220,7 +221,33 @@ test("a press on a row's surface opens its container, in the same tab", async ({
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend?tab=members")
-  await row(page, "shop-redis-1").getByText("172.19.0.5", { exact: true }).click()
+  const redis = row(page, "shop-redis-1")
+  const name = redis.getByRole("link", { name: "shop-redis-1", exact: true })
+  await expect(name).toHaveAttribute("data-workspace-primary", "")
+  await expect(redis).not.toHaveAttribute("tabindex")
+  await name.focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(redis).not.toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(name).toBeFocused()
+  const address = redis.getByText("172.19.0.5", { exact: true })
+  const href = await name.getAttribute("href")
+  // A new tab needs only the destination, without the opener's mocked session.
+  await page
+    .context()
+    .route(
+      new URL(href!, page.url()).href,
+      (route) => route.fulfill({ contentType: "text/html", body: "shop-redis-1" }),
+      { times: 1 },
+    )
+  const [tab] = await Promise.all([
+    page.waitForEvent("popup"),
+    address.click({ modifiers: ["ControlOrMeta"] }),
+  ])
+  await expect(tab).toHaveURL(href!)
+  await tab.close()
+  await expect(page).toHaveURL(/\/docker\/networks\/shop_backend\?tab=members$/)
+  await address.click()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${ctId("shop-redis-1")}`), {
     timeout: 15_000,
   })
@@ -359,6 +386,26 @@ test("a swarm overlay says how many of its tasks run on other nodes", async ({ p
   await expect(page.getByRole("tooltip")).toContainText("web.3.p9q 10.0.1.5 on 192.0.2.12")
 })
 
+test.describe("touch network members", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("every alias opens from the count without opening the container", async ({ page }) => {
+    await mockNetworkPage(page, { inspect: { shop_backend: withDnsNames("shop_backend") } })
+    await page.goto("/docker/networks/shop_backend?tab=members")
+    const more = row(page, "shop-db-1").getByRole("button", {
+      name: /Every name shop-db-1 answers to/,
+    })
+    await expectPressBox(more)
+    await more.tap({ position: { x: 2, y: 22 } })
+    const alias = page.getByRole("dialog").getByText("database", { exact: true })
+    await expect(alias).toBeVisible()
+    // React also carries presses inside the popover back to the row.
+    await alias.tap()
+    await expect(alias).toBeVisible()
+    await expect(page).toHaveURL(/shop_backend\?tab=members$/)
+  })
+})
+
 test("a touch reader can open both addresses without leaving the network", async ({ browser }) => {
   const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
   const ipv6 = "2001:db8:1111:2222:3333:4444:5555:6666"
@@ -367,7 +414,9 @@ test("a touch reader can open both addresses without leaving the network", async
   )
   await mockNetworkPage(page, { inspect: { shop_backend: network } })
   await page.goto("/docker/networks/shop_backend?tab=members")
-  await row(page, "shop-db-1").getByRole("button", { name: "172.19.0.2" }).tap()
+  const address = row(page, "shop-db-1").getByRole("button", { name: "172.19.0.2" })
+  await expectPressBox(address)
+  await address.tap()
   const addresses = page.getByRole("dialog", { name: "Addresses for shop-db-1" })
   await expect(addresses).toContainText(ipv6)
   await expect(addresses).toContainText("172.19.0.2")

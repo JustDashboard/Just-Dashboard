@@ -36,14 +36,13 @@ import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
-import { Page, PageContext } from "@/components/page"
+import { DetailFrame, DetailHead, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { PageViewsWaiting } from "@/components/page-views"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -61,6 +60,14 @@ import { useViewState } from "@/lib/view-state"
 
 /** Where the view last shown is kept, which a bare address opens on when the reader arrives. */
 const REMEMBERED_VIEW = "github.repo.tab"
+
+// The stack includes the pane switcher. Seat it at the foot of that row,
+// leaving the history and lists above any unsaved settings or live sessions.
+const REPO_TOOL = cn(
+  WORKBENCH_PANE,
+  "grid grid-cols-1 grid-rows-[minmax(0,1fr)_max(var(--safe-bottom),var(--bottom-stack,0px))]",
+  "[&>[data-slot=pane-bar]]:sticky [&>[data-slot=pane-bar]]:bottom-0 [&>[data-slot=pane-bar]]:self-end",
+)
 
 /**
  * One GitHub repository, as a place of its own (D9): the way back to the
@@ -104,9 +111,9 @@ export function GitHubRepoPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <RepoBody key={fullName.toLowerCase()} fullName={fullName} onRefresh={onRefresh} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -187,19 +194,9 @@ function RepoBody({
   const unavailable = Boolean(failure || account.none)
 
   const head = (identity: React.ReactNode) => (
-    <div className={DETAIL_HEAD}>
-      {/* The way back and the shortcuts' `?`, as every detail page opens. */}
-      <PageContext
-        back={back}
-        title={repo?.fullName ?? fullName}
-        actions={
-          <span className="flex items-center max-sm:hidden">
-            <WorkspaceHelp />
-          </span>
-        }
-      />
+    <DetailHead back={back} title={repo?.fullName ?? fullName}>
       {identity}
-    </div>
+    </DetailHead>
   )
 
   if (unavailable) {
@@ -374,7 +371,7 @@ function RepoLoaded({
   }
   const reading = (view: RepoTab) =>
     cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
-  const pane = (view: RepoTab) => (REPO_WORKBENCH[view] ? WORKBENCH_PANE : reading(view))
+  const pane = (view: RepoTab) => (REPO_WORKBENCH[view] ? REPO_TOOL : reading(view))
 
   return (
     <RepoProvider value={value}>
@@ -385,7 +382,13 @@ function RepoLoaded({
           onClone={() => setCloning(true)}
         />,
       )}
-      <Tabs pageViews="focus" value={tab} onValueChange={switchTab} className="min-h-0 flex-1">
+      <Tabs
+        pageViews="focus"
+        data-reserve-stack={REPO_WORKBENCH[tab] || undefined}
+        value={tab}
+        onValueChange={switchTab}
+        className="min-h-0 flex-1"
+      >
         <ViewTabList label={`Views of ${repo.fullName}`} views={views} value={tab} />
         <TabsContent value="overview" className={pane("overview")}>
           {tab === "overview" && (

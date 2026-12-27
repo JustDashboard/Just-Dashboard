@@ -126,16 +126,6 @@ export function merge(
   return out
 }
 
-/** A device's last `n` readings of one direction, for a tile's trend. */
-export function lastValues(
-  points: NetworkLivePoint[] | undefined,
-  direction: "rx" | "tx" | "both",
-  n = 150,
-): number[] {
-  const tail = (points ?? []).slice(-n)
-  return tail.map((p) => (direction === "both" ? p.rx + p.tx : p[direction]))
-}
-
 /** Several devices summed point by point, aligned on time — the host's whole uplink, every tunnel. */
 export function sumSeries(series: NetworkLivePoint[][]): NetworkLivePoint[] {
   const byTime = new Map<number, NetworkLivePoint>()

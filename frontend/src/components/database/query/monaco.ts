@@ -1,6 +1,5 @@
 "use client"
 
-import { loader } from "@monaco-editor/react"
 import {
   quotedReach,
   subjectAt,
@@ -12,7 +11,6 @@ import {
   type Vocabulary,
 } from "@/components/database/query/completion"
 import type { Dialect } from "@/components/database/query/dialect"
-import { MONACO_VS } from "@/lib/vendored"
 
 /**
  * The SQL editor's own hold on Monaco.
@@ -32,17 +30,6 @@ import { MONACO_VS } from "@/lib/vendored"
 
 export type Monaco = typeof import("monaco-editor")
 export type MonacoEditor = import("monaco-editor").editor.IStandaloneCodeEditor
-
-let ready: Promise<Monaco> | undefined
-
-/** Monaco, from this origin: the same loader and the same files the shared editor uses. */
-export function loadMonaco(): Promise<Monaco> {
-  if (!ready) {
-    loader.config({ paths: { vs: `${window.location.origin}${MONACO_VS}` } })
-    ready = loader.init() as Promise<Monaco>
-  }
-  return ready
-}
 
 /** The editor drawn inside `host`, now or as soon as it exists. Returns how to stop waiting. */
 export function whenEditor(

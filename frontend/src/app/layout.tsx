@@ -5,6 +5,7 @@ import { AuthProvider } from "@/hooks/use-auth"
 import { API_BASE } from "@/lib/api"
 import { sessionProbeScript } from "@/lib/session-probe"
 import { themeBootstrapScript } from "@/lib/themes"
+import { EXCALIDRAW_ASSETS } from "@/lib/vendored"
 import { sourceSans3 } from "./font"
 import { sourceSans3 as sourceSans3Italic } from "./font-italic"
 import "./globals.css"
@@ -12,6 +13,8 @@ import "./globals.css"
 // No title here: each of the pages below names its own tab (`login/layout.tsx`,
 // `welcome/layout.tsx`, and the dashboard's layout from the address).
 export const metadata: Metadata = {
+  applicationName: "Just Dashboard",
+  appleWebApp: { capable: true, title: "Just Dashboard" },
   description: "Self-hosted server management",
   robots: { index: false, follow: false },
 }
@@ -20,14 +23,14 @@ export const metadata: Metadata = {
 // numbers rather than always 0: the pane bar's `env(safe-area-inset-bottom)`
 // and the `pb-safe` utilities keep a bottom layer clear of the home indicator,
 // and the body keeps clear of the notch's sides (globals.css). The browser's
-// own bar takes the page's ground (`--background`, #0d0d0d) rather than its
+// own bar takes the page's ground (`--background`, #0b0c0e) rather than its
 // white default, and its form controls and scrollbars are the dark ones before
 // any stylesheet arrives. `resizes-content` shrinks the layout above an open
 // keyboard on Android, so a composer or the terminal's key strip at the foot
 // of the `h-svh` shell stays in view while typing; iOS ignores it.
 export const viewport: Viewport = {
   viewportFit: "cover",
-  themeColor: "#0d0d0d",
+  themeColor: "#0b0c0e",
   colorScheme: "dark",
   interactiveWidget: "resizes-content",
 }
@@ -45,6 +48,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       suppressHydrationWarning
     >
       <head>
+        {/* Thumbnails use the editor's versioned file without loading the
+            editor. Give it a separate name from the face it registers. */}
+        <style nonce={nonce}>
+          {`@font-face{font-family:"Excalidraw Virgil";src:url("${EXCALIDRAW_ASSETS}fonts/Virgil/Virgil-Regular.woff2") format("woff2");font-display:swap}`}
+        </style>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeBootstrapScript() }} />
         {/* Every page below is a splash until the session is known, so the
             question is asked from here, while the JavaScript that will read

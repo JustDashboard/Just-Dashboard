@@ -100,7 +100,7 @@ function Lane({
         ) : lane.nodes.length === 0 ? (
           <p className="py-3 text-body text-muted-foreground">{lane.empty}</p>
         ) : (
-          <RowList aria-label={lane.title}>
+          <RowList reflow aria-label={lane.title}>
             {lane.nodes.map((node) => (
               <NeighbourRow key={node.id} node={node} />
             ))}
@@ -124,9 +124,11 @@ function NeighbourRow({ node }: { node: NeighbourNode }) {
     <span id={labelled ? shown : undefined} className="block min-w-0 flex-1">
       <span className="flex min-w-0 items-center gap-1.5 text-body font-medium">
         {node.dot && <span className="flex shrink-0">{node.dot}</span>}
-        <span className="min-w-0 flex-1 truncate">{node.title}</span>
+        <span className="min-w-0 flex-1 truncate @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+          {node.title}
+        </span>
       </span>
-      <span className="block truncate text-hint text-muted-foreground">
+      <span className="block truncate text-hint text-muted-foreground @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
         <span
           className={cn(
             node.tone === "warning" && "text-warning",
@@ -141,7 +143,7 @@ function NeighbourRow({ node }: { node: NeighbourNode }) {
     </span>
   )
   const face = cn(
-    "flex min-w-0 items-center gap-3 px-5 py-3 text-left",
+    "flex min-w-0 items-center gap-3 px-5 py-3 text-left @max-3xs/rows:gap-2 @max-3xs/rows:px-3",
     ROW_BLEED,
     pressable && "transition-colors hover:bg-row-hover",
   )

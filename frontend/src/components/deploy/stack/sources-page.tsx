@@ -11,6 +11,7 @@ import type { SmartStackSource, SmartStackSourceCatalogue } from "@/lib/types"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { useConfirm } from "@/components/confirm-dialog"
+import { Explain } from "@/components/explain"
 import { FormFact } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
 import { BackLink } from "@/components/page"
@@ -181,12 +182,14 @@ export function StackSourcesPage() {
         <PanelHeader
           title="Add a source"
           count={catalogue.data ? matching.length.toLocaleString("en") : undefined}
+          actions={
+            <Explain label="How sources work">
+              Choose a source you have permission to use. Prowlarr tests it before sharing it with
+              Radarr and Sonarr for requests from Seerr.
+            </Explain>
+          }
         />
         <PanelBody className="space-y-3 pt-3">
-          <p className="max-w-3xl text-body leading-relaxed text-muted-foreground">
-            Choose one you are allowed to use. Prowlarr tests it before it is kept, then Radarr and
-            Sonarr search it for what is asked for in Seerr.
-          </p>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SearchInput
               value={query}

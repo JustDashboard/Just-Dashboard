@@ -4,13 +4,7 @@ import { useId, useState } from "react"
 import { Segments } from "@/components/segments"
 import { Field, FieldRow, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog } from "@/components/database/schema/change-dialog"
@@ -51,19 +45,14 @@ export function SchemaSelect({
   onChange: (schema: string) => void
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} className="w-full font-mono text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {schemas
-          .filter((schema) => !schema.system || schema.name === value)
-          .map((schema) => (
-            <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
-              {schema.name}
-            </SelectItem>
-          ))}
-      </SelectContent>
+    <Select value={value} onValueChange={onChange} id={id} className="w-full font-mono text-xs">
+      {schemas
+        .filter((schema) => !schema.system || schema.name === value)
+        .map((schema) => (
+          <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
+            {schema.name}
+          </SelectItem>
+        ))}
     </Select>
   )
 }
@@ -409,17 +398,17 @@ export function EnumValueDialog({
           </Field>
           {at !== "end" && (
             <Field label="The label" htmlFor={`${ids}-beside`}>
-              <Select value={beside} onValueChange={setBeside}>
-                <SelectTrigger id={`${ids}-beside`} className="w-full font-mono text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {values.map((label) => (
-                    <SelectItem key={label} value={label} className="font-mono text-xs">
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={beside}
+                onValueChange={setBeside}
+                id={`${ids}-beside`}
+                className="w-full font-mono text-xs"
+              >
+                {values.map((label) => (
+                  <SelectItem key={label} value={label} className="font-mono text-xs">
+                    {label}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           )}

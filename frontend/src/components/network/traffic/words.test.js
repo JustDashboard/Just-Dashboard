@@ -7,6 +7,7 @@ import {
   packetWords,
   queueLine,
   queueState,
+  roundTripWords,
   tcpWords,
   thresholdWords,
   throughputWords,
@@ -32,7 +33,7 @@ test("what a device carries and its packets are said with their units", () => {
   expect(packetWords({})).toEqual({ hint: "no uplink reading yet" })
 })
 
-test("TCP's health is a sentence, and its round trip is in words, never a median", () => {
+test("TCP counters and round trips fit on separate lines and can fail independently", () => {
   const latency = {
     at: new Date().toISOString(),
     sockets: 37,
@@ -43,18 +44,26 @@ test("TCP's health is a sentence, and its round trip is in words, never a median
     loopback: 61,
     truncated: false,
   }
-  const words = tcpWords({ tcp: Array.from({ length: 30 }, () => step(30)), latency })
-  expect(words.reading).toBe("3.0% resent · round trips half inside 23 ms")
+  const words = tcpWords({ tcp: Array.from({ length: 30 }, () => step(30)) })
+  expect(words.reading).toBe("3.0% resent")
   expect(words.warning).toBe(true)
-  expect(words.hint).toMatch(/^9 in 10 inside 118 ms · 37 sockets · 0 resets · read /)
-  expect(`${words.reading} ${words.hint}`).not.toMatch(/median|p90|RTT/)
+  expect(words.hint).toBe("0 resets in the last minute")
 
-  const calm = tcpWords({ tcp: [step(1, 0.5)], latency: { ...latency, sockets: 0 } })
+  const trips = roundTripWords(latency)
+  expect(trips.reading).toBe("half inside 23 ms")
+  expect(trips.hint).toBe("9 in 10 inside 118 ms · 37 sockets")
+  expect(trips.age).toMatch(/^read /)
+  expect(`${trips.reading} ${trips.hint}`).not.toMatch(/median|p90|RTT/)
+  expect(roundTripWords({ ...latency, sockets: 0 }).hint).toBe("No non-loopback TCP sockets")
+  expect(roundTripWords({ ...latency, error: "permission denied" }).hint).toBe("permission denied")
+  expect(roundTripWords().hint).toBe("Measuring live sockets")
+
+  const calm = tcpWords({ tcp: [step(1, 0.5)] })
   expect(calm.warning).toBe(false)
   expect(calm.reading).toBe("0.1% resent")
-  expect(calm.hint).toBe("no non-loopback TCP socket to time · 1 reset")
-  expect(tcpWords({ tcp: [], latency: undefined })).toEqual({
-    hint: "round trip being measured",
+  expect(calm.hint).toBe("1 reset in the last minute")
+  expect(tcpWords({ tcp: [] })).toEqual({
+    hint: "No segments sent in the last minute",
     warning: false,
   })
   expect(tcpWords({ tcp: [step(1)], tcpError: "permission denied" })).toEqual({

@@ -225,7 +225,6 @@ export function ImagesPage() {
     }
   }
 
-  const toggleUse = (next: Exclude<Use, "all">) => setUse(use === next ? "all" : next)
   const chooseSort = (key: ImageSortKey) =>
     setSort(
       imageSortWord(
@@ -395,7 +394,7 @@ export function ImagesPage() {
             onQuery={setQuery}
             counts={counts}
             use={use}
-            onUse={toggleUse}
+            onUse={setUse}
             answers={answers}
             state={state}
             onState={setState}

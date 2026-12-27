@@ -40,9 +40,11 @@ export function TablePicker({
   const needle = find.trim().toLowerCase()
   const listed = needle ? names.filter((name) => name.toLowerCase().includes(needle)) : names
   const every = picked.length === 0
+  const selected = every ? names : picked
   const toggle = (name: string) => {
-    const base = every ? names : picked
-    const next = base.includes(name) ? base.filter((entry) => entry !== name) : [...base, name]
+    const next = selected.includes(name)
+      ? selected.filter((entry) => entry !== name)
+      : [...selected, name]
     onChange(next.length === names.length ? [] : next)
   }
   return (
@@ -52,7 +54,7 @@ export function TablePicker({
           size="sm"
           variant="outline"
           title={disabledWhy}
-          className="h-7 shrink-0 gap-1.5 px-2.5 text-xs max-sm:h-10"
+          className="h-7 shrink-0 gap-1.5 px-2.5 text-xs max-sm:h-10 pointer-coarse:min-h-11"
           disabled={Boolean(disabledWhy) || loading || names.length === 0}
         >
           {disabledWhy ? (
@@ -88,11 +90,18 @@ export function TablePicker({
         >
           {listed.map((name) => {
             const on = every || picked.includes(name)
+            // An empty selection means every table. Unticking one must never widen the scope.
+            const last = on && selected.length === 1
             return (
               <li key={name}>
-                <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-menu-hover">
+                <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-menu-hover has-disabled:cursor-not-allowed pointer-coarse:h-11">
                   {/* The label names it for a reader; the attribute, for tooling that reads only attributes. */}
-                  <Checkbox checked={on} aria-label={name} onCheckedChange={() => toggle(name)} />
+                  <Checkbox
+                    checked={on}
+                    disabled={last}
+                    aria-label={name}
+                    onCheckedChange={() => toggle(name)}
+                  />
                   <span className="min-w-0 truncate font-mono text-xs">{name}</span>
                 </label>
               </li>

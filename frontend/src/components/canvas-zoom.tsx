@@ -1,7 +1,15 @@
 "use client"
 
 import { useReactFlow, useStore } from "@xyflow/react"
-import { Minus, Plus, RotateCounterClockwise } from "@/components/icons"
+import {
+  Fullscreen,
+  FullscreenClose,
+  Minus,
+  Plus,
+  RotateCounterClockwise,
+  SidebarRightClose,
+  SidebarRightOpen,
+} from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { motionMs } from "@/lib/motion"
 import { IconAction } from "@/components/icon-action"
@@ -9,11 +17,49 @@ import { Button } from "@/components/ui/button"
 
 /**
  * The ground of a control that floats on a canvas: the zoom bar, the
- * inspector and full-screen toggles in the corner opposite. A popover's
+ * inspector and full-screen toggles on the right. A popover's
  * surface without its shadow — it sits on the canvas, not over the page.
+ * On touch each action needs its own slot. The press boxes of the 28px
+ * faces otherwise reach into the next action on both sides.
  */
 export const FLOAT =
-  "absolute flex items-center gap-0.5 rounded-md border border-hairline bg-popover p-0.5"
+  "absolute flex items-center gap-0.5 rounded-md border border-hairline bg-popover p-0.5 pointer-coarse:[&>button]:size-11"
+
+/** The same pair on both maps and a database's diagram. */
+export function CanvasViewControls({
+  inspecting,
+  onInspector,
+  full,
+  onFullscreen,
+  className,
+}: {
+  inspecting: boolean
+  onInspector: () => void
+  full: boolean
+  onFullscreen: () => void
+  className?: string
+}) {
+  return (
+    <div className={cn(FLOAT, "top-3 right-3", className)}>
+      <IconAction
+        label={inspecting ? "Hide the inspector (I)" : "Show the inspector (I)"}
+        aria-pressed={inspecting}
+        className="size-7"
+        onClick={onInspector}
+      >
+        {inspecting ? <SidebarRightClose /> : <SidebarRightOpen />}
+      </IconAction>
+      <IconAction
+        label={full ? "Leave full screen" : "Full screen"}
+        aria-pressed={full}
+        className="size-7"
+        onClick={onFullscreen}
+      >
+        {full ? <FullscreenClose /> : <Fullscreen />}
+      </IconAction>
+    </div>
+  )
+}
 
 /**
  * A press's zoom: glided, or at once when motion is reduced or paused. Asked

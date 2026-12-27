@@ -3,6 +3,7 @@ import {
   egressAdvice,
   egressAutomationWord,
   egressCarrying,
+  egressDownCount,
   egressHref,
   egressMemberState,
   egressPolicyShort,
@@ -111,6 +112,13 @@ test("the carrying member is the group's state, red when it is down", () => {
     members: [member({ id: 2, name: "provider-b", active: true, proven: false })],
   })
   expect(egressCarrying(stale).tone).toBe("warning")
+})
+
+test("a down standby counts even when the active path is healthy, a failed sample alone does not", () => {
+  const g = group({})
+  expect(egressDownCount(g.members)).toBe(1)
+  expect(egressCarrying(g).label).toBe("Through provider-b")
+  expect(egressDownCount([member({ last: { good: false } }), member({ state: "unknown" })])).toBe(0)
 })
 
 test("automation is a word, and a group that is off switches nothing", () => {

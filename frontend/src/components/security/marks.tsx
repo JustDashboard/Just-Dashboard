@@ -25,7 +25,7 @@ const JAIL_WORDS: Record<string, string> = {
   caddy: "caddy",
   traefik: "traefik",
   vaultwarden: "vaultwarden",
-  bitwarden: "vaultwarden",
+  bitwarden: "bitwarden",
   nextcloud: "nextcloud",
   gitea: "gitea",
   forgejo: "forgejo",
@@ -41,7 +41,7 @@ const JAIL_WORDS: Record<string, string> = {
   mongodb: "mongodb",
   redis: "redis",
   docker: "docker",
-  wordpress: "php",
+  wordpress: "wordpress",
 }
 
 /** The service a jail watches, by its name; nothing for `sshd`, `recidive` and the rest. */
@@ -79,9 +79,12 @@ export function Address({
   ip,
   className,
   title,
+  children,
 }: {
   ip: string
   className?: string
+  /** A table acting on the whole address can show a wrapping value with its prefix. */
+  children?: React.ReactNode
   /**
    * The hover, where the address may be cut: `addressTitle`, so the whole
    * value is said. Without it the hover names only the network.
@@ -92,10 +95,11 @@ export function Address({
   // ends in an ellipsis rather than over the cell beside it. Held to its
   // parent's width either way: in a line that is cut itself, an inline box
   // wider than the line was hidden whole behind the line's ellipsis.
+  const value = children ?? <span className="truncate font-mono">{ip}</span>
   if (!isAddress(ip)) {
     return (
       <span className={cn("inline-flex max-w-full min-w-0 items-center", className)} title={title}>
-        <span className="truncate font-mono">{ip}</span>
+        {value}
       </span>
     )
   }
@@ -111,7 +115,7 @@ export function Address({
       ) : (
         <Glyph aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span className="truncate font-mono">{ip}</span>
+      {value}
     </span>
   )
 }

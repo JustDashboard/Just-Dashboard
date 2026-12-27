@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback } from "react"
-import { HEADER_HEIGHT, moveColumn, setColumnWidth } from "./layout"
+import { clampWidth, moveColumn, setColumnWidth } from "./layout"
 import type { GridLiveRef } from "./live"
 import { tickedRows } from "./model"
 import {
@@ -112,8 +112,9 @@ export function useGridKeyboard({
 
       if (onHeader && event.altKey && (key === "ArrowLeft" || key === "ArrowRight")) {
         handled()
-        const width = state.widths[here.col] + (key === "ArrowLeft" ? -16 : 16)
-        state.setLayout(setColumnWidth(state.layout, entry.column.key, width))
+        const base = state.widths[here.col]
+        const width = clampWidth(base + (key === "ArrowLeft" ? -16 : 16), state.touch)
+        if (width !== base) state.setLayout(setColumnWidth(state.layout, entry.column.key, width))
         return
       }
       if (onHeader && mod && event.shiftKey && (key === "ArrowLeft" || key === "ArrowRight")) {
@@ -140,7 +141,7 @@ export function useGridKeyboard({
       }
 
       const page = Math.max(
-        Math.floor((state.size.height - HEADER_HEIGHT) / state.rowHeight) - 1,
+        Math.floor((state.size.height - state.headerHeight) / state.rowHeight) - 1,
         1,
       )
       const go = (move: Move) => {

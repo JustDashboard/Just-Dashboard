@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import {
   deployment,
   json,
@@ -985,7 +985,7 @@ test("is responsive from 390 to 1280 wide with no sideways scroll", async ({ pag
   // One pane at a time under the header, never boxes stacked in a scrolling
   // page: a running run opens on its logs, and the bar reaches the rest.
   const bar = page.getByRole("navigation", { name: "Deployment" })
-  await expect(bar.getByRole("button")).toHaveText(["Logs", "Steps", "Step"])
+  await expect(bar.getByRole("button")).toHaveText(["Logs", "Steps", "Step details"])
   await expect(bar.getByRole("button", { name: "Logs" })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("list", { name: "Deployment steps" })).toHaveCount(0)
   const still = () =>
@@ -997,20 +997,23 @@ test("is responsive from 390 to 1280 wide with no sideways scroll", async ({ pag
   expect(foot.y + foot.height).toBeCloseTo(900, 0)
 
   await bar.getByRole("button", { name: "Steps" }).click()
-  await page.getByRole("list", { name: "Deployment steps" }).getByRole("button").first().click()
+  await page
+    .getByRole("list", { name: "Deployment steps" })
+    .getByRole("button")
+    .first()
+    .press("Enter")
   // A step picked is its own pane, with the steps out of the way.
-  await expect(bar.getByRole("button", { name: "Step", exact: true })).toHaveAttribute(
+  await expect(bar.getByRole("button", { name: "Step details", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   )
   await expect(page.getByRole("list", { name: "Deployment steps" })).toBeHidden()
+  await expect(page.locator("#run-details").getByRole("heading").first()).toBeFocused()
   expect(await still()).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test("on a phone the console keeps its place and its following while another stop is read", async ({
-  page,
-}) => {
+async function openPhoneConsole(page: Page) {
   await mockProject(page)
   const lines = (from: number, count: number) =>
     Array.from({ length: count }, (_, index) => ({
@@ -1035,9 +1038,76 @@ test("on a phone the console keeps its place and its following while another sto
   await page.goto("/deploy/7/runs/84")
 
   const transcript = page.getByRole("group", { name: "Deployment transcript" })
-  await expect(transcript.getByText("build line 179", { exact: true })).toBeInViewport()
+  const follow = page.getByRole("button", { name: "Follow", exact: true })
+  const last = transcript.getByText("build line 179", { exact: true })
+  await expect(last).toBeInViewport()
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
+
+  // Lines can reflow after they arrive without the pane itself resizing.
+  // Increase their height without depending on the timing of a font load.
+  await transcript.evaluate((el) => {
+    el.style.lineHeight = "36px"
+  })
+  await expect(last).toBeInViewport()
+  return { transcript, follow, last, send }
+}
+
+test("on a phone the console follows reflowed lines until the reader pauses or scrolls up", async ({
+  page,
+}) => {
+  const { transcript, follow, last, send } = await openPhoneConsole(page)
+
+  // Pausing at the end must leave that line in view as output arrives.
+  await follow.click()
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  send(5)
+  const next = transcript.getByText("build line 184", { exact: true })
+  await expect(next).toBeAttached()
+  await expect(last).toBeInViewport()
+  await expect(next).not.toBeInViewport()
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  await follow.click()
+  await expect(next).toBeInViewport()
+
+  // Reading earlier output survives both a new batch and a resize. Going
+  // back to the end resumes following without another button press.
+  await transcript.evaluate((el) => {
+    el.parentElement!.scrollTop = 0
+  })
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  send(25)
+  const newest = transcript.getByText("build line 209", { exact: true })
+  await expect(newest).toBeAttached()
+  await page.setViewportSize({ width: 360, height: 700 })
+  await expect(transcript.getByText("build line 100", { exact: true })).toBeInViewport()
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  await transcript.evaluate((el) => {
+    const pane = el.parentElement!
+    pane.scrollTop = pane.scrollHeight
+  })
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
+  await expect(newest).toBeInViewport()
+})
+
+test("on a phone the console keeps its place and its following while another stop is read", async ({
+  page,
+}) => {
+  const { transcript, follow, last, send } = await openPhoneConsole(page)
+  const header = page.locator("[data-slot=run-identity]")
+  await expect(header.locator("[data-slot=identity-state]")).toBeInViewport({ ratio: 1 })
+  const number = header.getByText(/^Deployment #\d+$/)
+  await expect(number).toBeVisible()
+  const row = (await header.locator("[data-slot=fact-line]").boundingBox())!
+  const digits = (await number.boundingBox())!
+  expect(digits.x).toBeGreaterThanOrEqual(row.x)
+  expect(digits.x + digits.width).toBeLessThanOrEqual(row.x + row.width)
   const bar = page.getByRole("navigation", { name: "Deployment" })
   const search = page.getByRole("textbox", { name: "Search build logs" })
+  const stage = page.getByRole("combobox", { name: "Build log stage" })
+  await stage.click()
+  await page.getByRole("option", { name: "Build", exact: true }).click()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
   await search.fill("line")
 
   // Read the steps while the build writes on.
@@ -1046,12 +1116,15 @@ test("on a phone the console keeps its place and its following while another sto
   // The steps stand alone in the pane: no desk "Details" head over them.
   await expect(page.getByRole("heading", { name: "Details" })).toHaveCount(0)
   send(20)
+  await expect(page.locator("#build-logs #build-line-199-0")).toBeAttached()
   await expect(transcript).toBeHidden()
 
   // Back on the logs: the search is still the reader's, and the console,
   // which was following, is at the line written while it was hidden.
   await bar.getByRole("button", { name: "Logs" }).click()
   await expect(search).toHaveValue("line")
+  await expect(stage).toHaveText("Build")
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
   await expect(transcript.getByText("build line 199", { exact: true })).toBeInViewport()
 })
 
@@ -1149,9 +1222,7 @@ for (const width of [1280, 390]) {
     // not a grey sentence in the middle of an empty pane.
     const waiting = page.locator('[data-slot="console-waiting"]')
     await expect(waiting.getByText("Readiness checks", { exact: true })).toBeVisible()
-    await expect(
-      waiting.getByText("Nothing written yet. Its lines appear here as they are."),
-    ).toBeVisible()
+    await expect(waiting.getByText("Waiting for output", { exact: true })).toBeVisible()
     await expect(page.getByText("Waiting for build output.", { exact: false })).toHaveCount(0)
     // The mark stands over its words, in the middle of the console.
     const [mark, words, pane] = await Promise.all([
@@ -1180,7 +1251,7 @@ test("a queued run with no step yet says once that it is waiting for a slot", as
   // console says only that it has nothing yet.
   await expect(page.getByRole("status")).toHaveText("Waiting for a build slot…")
   const waiting = page.locator('[data-slot="console-waiting"]')
-  await expect(waiting.getByText("Waiting for the first line", { exact: true })).toBeVisible()
+  await expect(waiting.getByText("Waiting for output", { exact: true })).toBeVisible()
 })
 
 test("a finished run that kept no output says so, without the waiting mark", async ({ page }) => {
@@ -1197,4 +1268,191 @@ test("a finished run that kept no output says so, without the waiting mark", asy
   await page.goto("/deploy/7/runs/84")
   await expect(page.getByText("No build output was retained for this run.")).toBeVisible()
   await expect(page.locator('[data-slot="console-waiting"]')).toHaveCount(0)
+})
+
+test.describe("short touch run", () => {
+  test.use({ hasTouch: true, contextOptions: { reducedMotion: "reduce" } })
+
+  test("at 200% text a stage can be chosen and its transcript read", async ({ page }) => {
+    await mockProject(page)
+    await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
+      socket.send(JSON.stringify({ type: "snapshot", data: snapshot(), ts: Date.now() }))
+      const line = {
+        seq: 20,
+        type: "step.log",
+        runId: 84,
+        stepId: 105,
+        ts: now,
+        data: { stream: "stdout", text: "compile\n", truncated: false },
+      }
+      socket.send(JSON.stringify({ type: "events", data: [line], ts: Date.now() }))
+    })
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/deploy/7/runs/84")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const transcript = page.getByRole("group", { name: "Deployment transcript" })
+    const line = transcript.getByText("compile", { exact: true })
+    await expect(line).toBeVisible()
+    expect((await transcript.boundingBox())!.height).toBeGreaterThan(120)
+    const stage = page.getByRole("combobox", { name: "Build log stage" })
+    await stage.tap()
+    await page.getByRole("option", { name: "Build", exact: true }).tap()
+    await expect(stage).toHaveText("Build")
+    await line.scrollIntoViewIfNeeded()
+    await expect(line).toBeInViewport()
+  })
+
+  test("turning upright dismisses Summary and preserves the next step choice", async ({ page }) => {
+    await mockProject(page)
+    await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
+      socket.send(JSON.stringify({ type: "snapshot", data: snapshot(), ts: Date.now() }))
+    })
+    await page.setViewportSize({ width: 320, height: 420 })
+    await page.goto("/deploy/7/runs/84")
+    const bar = page.getByRole("navigation", { name: "Deployment" })
+    const summary = bar.getByRole("button", { name: "Summary" })
+    await expect(summary).toBeInViewport()
+    const labels = bar.locator("button > span:last-child")
+    await expect(labels).toHaveText(["Logs", "Steps", "Step details", "Summary"])
+    expect(
+      await labels.evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth)),
+    ).toBe(true)
+    await bar.getByRole("button", { name: "Steps", exact: true }).tap()
+    await summary.tap()
+    await expect(page.getByRole("button", { name: "Back to steps" })).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(summary).toHaveCount(0)
+    await page
+      .getByRole("list", { name: "Deployment steps" })
+      .getByRole("button", { name: /Readiness checks/ })
+      .press("Enter")
+    const heading = page.getByRole("heading", { name: "Readiness checks" })
+    await expect(heading).toBeFocused()
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expect(summary).toBeVisible()
+    await expect(bar.getByRole("button", { name: "Step details" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    await expect(heading).toBeInViewport()
+    await summary.tap()
+    await page.getByRole("button", { name: "Back to step details" }).tap()
+    await expect(heading).toBeInViewport()
+  })
+
+  for (const [width, height] of [
+    [844, 390],
+    [568, 320],
+  ]) {
+    test(`the transcript, controls and run details stay usable at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await mockProject(page)
+      const subject = "Fix checkout when the card network times out ".repeat(6).trim()
+      const data = snapshot({ metadata: { commit: { sha: "a12bc34d56ef7890a1", subject } } })
+      await page.route("**/api/v1/deploy/7/runs/84", (route) => json(route, data))
+      let write = () => {}
+      await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
+        socket.send(JSON.stringify({ type: "snapshot", data, ts: Date.now() }))
+        write = () =>
+          socket.send(
+            JSON.stringify({
+              type: "events",
+              data: [
+                {
+                  seq: 30,
+                  type: "step.log",
+                  runId: 84,
+                  stepId: 110,
+                  ts: now,
+                  data: { stream: "stdout", text: "GET /health 200\n", truncated: false },
+                },
+              ],
+              ts: Date.now(),
+            }),
+          )
+      })
+      const portrait = { width: 390, height: 844 }
+      await page.setViewportSize(portrait)
+      await page.goto("/deploy/7/runs/84")
+      const bar = page.getByRole("navigation", { name: "Deployment" })
+      const stop = (name: string) => bar.getByRole("button", { name, exact: true })
+      await expect(bar.getByRole("button")).toHaveCount(3)
+      await expect(page.locator("#build-logs").getByText("Live", { exact: true })).toBeVisible()
+
+      await page.setViewportSize({ width, height })
+      await expect(stop("Summary")).toBeInViewport()
+      await expect(bar.getByRole("button")).toHaveText(["Logs", "Steps", "Step details", "Summary"])
+      await expect(stop("Logs")).toHaveAttribute("aria-current", "page")
+      await expect(page.getByRole("link", { name: "Back to deployments" })).toHaveAttribute(
+        "href",
+        "/deploy/7/deployments",
+      )
+      await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport()
+      await expect(
+        page.getByRole("button", { name: "More actions for Deployment #1" }),
+      ).toBeInViewport()
+      const waiting = page.locator("[data-slot=console-waiting]")
+      await expect(waiting).toBeInViewport({ ratio: 1 })
+      expect((await waiting.boundingBox())!.height).toBeGreaterThanOrEqual(width === 844 ? 140 : 80)
+      await expect(waiting.getByText("Waiting for output")).toBeInViewport()
+      const search = page.getByRole("textbox", { name: "Search build logs" })
+      const stage = page.getByRole("combobox", { name: "Build log stage" })
+      await expect(search).toBeInViewport({ ratio: 1 })
+      await expect(stage).toBeInViewport({ ratio: 1 })
+      if (width === 568) await page.getByRole("button", { name: "Build log options" }).tap()
+      await expect(page.getByRole("button", { name: "Follow", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      if (width === 568) await page.keyboard.press("Escape")
+
+      write()
+      const line = page
+        .getByRole("group", { name: "Deployment transcript" })
+        .getByText("GET /health 200")
+      await expect(line).toBeInViewport()
+      await search.fill("health")
+      await stop("Summary").tap()
+      await expect(stop("Summary")).toHaveAttribute("aria-current", "page")
+      const title = page.locator("[data-slot=run-identity]").getByText(subject, { exact: true })
+      await expect(title).toBeVisible()
+      expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      await expect(page.getByRole("list", { name: "Release path" })).toBeVisible()
+      await page.getByRole("button", { name: "Back to logs" }).tap()
+      await expect(search).toHaveValue("health")
+      await expect(line).toBeInViewport()
+
+      const row = page
+        .getByRole("list", { name: "Deployment steps" })
+        .getByRole("button", { name: /Readiness checks/ })
+      const heading = page.getByRole("heading", { name: "Readiness checks" })
+      await stop("Steps").tap()
+      await row.tap()
+      await expect(stop("Step details")).toHaveAttribute("aria-current", "page")
+      await expect(heading).toBeInViewport()
+      await expect(heading).toBeFocused()
+      await page.getByRole("button", { name: "Back to steps" }).press("Enter")
+      await expect(stop("Steps")).toHaveAttribute("aria-current", "page")
+      await expect(row).toBeFocused()
+      await expect(row).toBeInViewport()
+
+      await stop("Step details").tap()
+      await page.getByRole("button", { name: "Build output", exact: true }).tap()
+      await expect(stop("Logs")).toHaveAttribute("aria-current", "page")
+      await expect(stage).toHaveText("Readiness checks")
+      await expect(line).toBeInViewport()
+      await expect(bar).toBeInViewport({ ratio: 1 })
+      expect(
+        await page
+          .locator("[data-slot=run-panes]")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0)
+      await page.setViewportSize(portrait)
+      await expect(bar.getByRole("button")).toHaveCount(3)
+      await expect(stage).toHaveText("Readiness checks")
+      await expect(search).toHaveValue("health")
+      await expect(line).toBeInViewport()
+    })
+  }
 })

@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useMemoryState, useSessionState } from "@/lib/view-state"
+import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
@@ -51,13 +52,7 @@ import {
   InputGroupInput,
   InputGroupToggle,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
 import {
@@ -87,6 +82,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { RevealedValue, ValueType, VariableMark } from "@/components/deploy/settings/variable-type"
 import { SharedReferencePicker, SharedVariables } from "@/components/deploy/shared-variables"
 import { StoreReferenceLabel, StoreReferencePicker } from "@/components/deploy/secret-store-picker"
+import { parseStoreTarget } from "@/components/deploy/secret-stores"
 import { SettingSection } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
 import {
@@ -192,10 +188,19 @@ function prefixHues(names: string[]) {
   }
 }
 
-/** The typed-reference literal a stored reference reads back as — the same
- * `${{kind.target}}` shape the Value field accepts and PutVariable parses. */
-function referenceLiteral(reference: NonNullable<DeploymentVariable["reference"]>) {
-  return `\${{${reference.kind}.${reference.target}}}`
+// The reference field is readable. Keep its text and type independent so that
+// switching to Config there can never expose a secret on returning to Value.
+function variableInput(variable?: DeploymentVariable, value = "") {
+  const reference = variable?.reference
+  const sensitivity: Sensitivity = variable?.sensitivity ?? (value ? "plain" : "secret")
+  return {
+    reference: Boolean(reference),
+    literal: { value, sensitivity },
+    target: {
+      value: reference ? `\${{${reference.kind}.${reference.target}}}` : "",
+      sensitivity,
+    },
+  }
 }
 
 export function VariablesPanel({
@@ -234,6 +239,50 @@ export function VariablesPanel({
   )
 }
 
+function GeneratedNotice({
+  generated,
+  onDismiss,
+}: {
+  generated: { name: string; value: string }
+  onDismiss: () => void
+}) {
+  return (
+    <Notice
+      tone="warning"
+      icon={Warning}
+      title={`${generated.name} was generated`}
+      className="animate-rise"
+    >
+      <p>Shown once. Store this value now.</p>
+      <Well className="mt-3 font-mono break-all select-all">{generated.value}</Well>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void copyText(generated.value, `${generated.name} copied`)}
+        >
+          <Copy className="size-3.5" /> Copy
+        </Button>
+        <Button size="sm" variant="outline" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </div>
+    </Notice>
+  )
+}
+
+function valueHint(name: string, value: string, editing: boolean) {
+  if (pointsAtLocalhost(name.trim(), value)) {
+    return (
+      <span key="localhost" className="block animate-rise text-warning">
+        Points at localhost, which inside the container is the app itself. Link a database or use a
+        host the container can reach.
+      </span>
+    )
+  }
+  return editing ? "Enter the value again — the dashboard does not read it back." : undefined
+}
+
 function VariablesBody({
   projectId,
   environmentId,
@@ -251,14 +300,18 @@ function VariablesBody({
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  // A row's readings sit beside its name where the list's own column has room
-  // for both, and under it where it does not.
+  // Measure the list's column, which can be narrower than the page.
   const [column, columnWidth] = useColumnWidth()
   const wide = columnWidth >= 600
-  // The editor is kept for the tab — its value and a pasted .env in memory
-  // only, since those are the secrets — so a look at the source for the right
-  // key does not mean starting the variable again.
+  const touch = useMediaQuery("(pointer: coarse)")
+  // Keep the entire draft in memory across navigation. Only list filters
+  // belong in session storage, never a variable name, value or pasted .env.
   const draft = `deploy.${projectId}.${environmentId}.variables`
+  useEffect(() => {
+    // A tab open across an upgrade may still have the old editor fields.
+    for (const key of ["name", "editing", "open", "import", "reference", "sensitivity", "scopes"])
+      forgetSessionState(`${draft}.${key}`)
+  }, [draft])
   // A failed run's remedy arrives as `?variable=NAME&scope=build[&value=…]`
   // and opens the editor on it: an existing variable with the scope its step
   // lacked added, or a new one with the value the server computed — a flag,
@@ -274,31 +327,25 @@ function VariablesBody({
     ? configuration.variables.find((variable) => variable.name === remedy)
     : undefined
   const remedyValue = remedy && !remedyTarget ? (search.get("value") ?? "") : ""
-  const [editorOpen, setEditorOpen] = useSessionState(`${draft}.open`, false, remedy ? true : null)
-  const [importOpen, setImportOpen] = useSessionState(`${draft}.import`, false)
-  const [name, setName] = useSessionState(`${draft}.name`, "", remedy)
-  const [value, setValue] = useMemoryState(
-    `${draft}.value`,
-    "",
-    remedy
-      ? remedyTarget?.reference
-        ? referenceLiteral(remedyTarget.reference)
-        : remedyValue
-      : null,
+  const [editorOpen, setEditorOpen] = useMemoryState(`${draft}.open`, false, remedy ? true : null)
+  const [importOpen, setImportOpen] = useMemoryState(`${draft}.import`, false)
+  const [name, setName] = useMemoryState(`${draft}.name`, "", remedy)
+  const [input, setInput] = useMemoryState(
+    `${draft}.input`,
+    variableInput(),
+    remedy ? variableInput(remedyTarget, remedyValue) : null,
   )
+  const { reference } = input
+  const mode = reference ? "target" : "literal"
+  const { value, sensitivity } = input[mode]
   const [valueError, setValueError] = useState("")
   const [shown, setShown] = useState(false)
-  const [reference, setReference] = useSessionState(
-    `${draft}.reference`,
-    false,
-    remedy ? Boolean(remedyTarget?.reference) : null,
-  )
-  const [sensitivity, setSensitivity] = useSessionState<Sensitivity>(
-    `${draft}.sensitivity`,
-    "secret",
-    remedy ? (remedyTarget?.sensitivity ?? (remedyValue ? "plain" : "secret")) : null,
-  )
-  const [scopes, setScopes] = useSessionState<Scope[]>(
+  const setValue = (value: string, type: Sensitivity = sensitivity) => {
+    setInput((current) => ({ ...current, [mode]: { value, sensitivity: type } }))
+    setValueError("")
+  }
+  const setSensitivity = (next: Sensitivity) => setValue(value, next)
+  const [scopes, setScopes] = useMemoryState<Scope[]>(
     `${draft}.scopes`,
     ["runtime"],
     remedy
@@ -316,15 +363,16 @@ function VariablesBody({
   const [error, setError] = useState("")
   const [revealed, setRevealed] = useState<Record<string, string>>({})
   const [generated, setGenerated] = useState<{ name: string; value: string }>()
-  // The variable loaded into the editor, so the submit label, the "value was
-  // never read back" hint and the client-side required check all agree on
-  // whether this is an edit or a brand new variable.
-  const [editingName, setEditingName] = useSessionState<string | undefined>(
+  // A draft can outlive a refresh. Only resume it against the version it
+  // came from, even when another operator changed the same name.
+  const [editTarget, setEditTarget] = useMemoryState<
+    Pick<DeploymentVariable, "name" | "revision"> | undefined
+  >(
     `${draft}.editing`,
     undefined,
-    // "" is a new variable, overriding one this tab was editing before.
-    remedy ? (remedyTarget ? remedy : "") : null,
+    remedy ? { name: remedyTarget?.name ?? "", revision: remedyTarget?.revision ?? 0 } : null,
   )
+  const editingName = editTarget?.name
   const [revealingIntoForm, setRevealingIntoForm] = useState(false)
   // Reveal/rotate/remove all write with `configuration.revision`, which only
   // updates once the read behind it refreshes; a row action's own error goes
@@ -394,14 +442,12 @@ function VariablesBody({
 
   const resetForm = () => {
     setName("")
-    setValue("")
+    setInput(variableInput())
     setValueError("")
     setShown(false)
-    setReference(false)
-    setSensitivity("secret")
     setScopes(["runtime"])
     setError("")
-    setEditingName(undefined)
+    setEditTarget(undefined)
   }
 
   const openEditor = () => {
@@ -409,7 +455,9 @@ function VariablesBody({
     setEditorOpen(true)
   }
 
+  const editorBusy = Boolean(busy || rowBusy) || revealingIntoForm
   const closeEditor = () => {
+    if (editorBusy) return
     resetForm()
     setEditorOpen(false)
   }
@@ -445,13 +493,20 @@ function VariablesBody({
 
   const save = (event: FormEvent) => {
     event.preventDefault()
+    if (editorBusy) return
+    if (editingName && (!editing || editing.revision !== editTarget?.revision)) {
+      setError("This variable changed. Cancel and open it again before saving.")
+      return
+    }
     if (!name.trim() || scopes.length === 0) {
       setError("Enter a variable name and choose at least one scope.")
       return
     }
-    // Edit never reads the stored value back, so `value` is empty unless the
-    // operator retyped it or used "Reveal current" — saving that as the new
-    // value would silently wipe whatever was there.
+    if (reference && !value.trim()) {
+      setValueError("Enter or choose a reference.")
+      return
+    }
+    // A literal edit starts empty. Saving it untouched would wipe the stored value.
     if (editingName && !reference && !value.trim()) {
       setValueError("Enter the value again — the dashboard does not read it back.")
       return
@@ -464,6 +519,7 @@ function VariablesBody({
         sensitivity,
         scopes,
       })
+      clearStoredValues([name.trim()])
       notify.success("Variable saved", { description: "It is pending until the next deployment." })
       resetForm()
       setEditorOpen(false)
@@ -471,6 +527,7 @@ function VariablesBody({
   }
 
   const generate = () => {
+    if (editorBusy) return
     if (!name.trim() || scopes.length === 0) {
       setError("Enter a variable name and choose at least one scope.")
       return
@@ -480,6 +537,7 @@ function VariablesBody({
         `${base}/${encodeURIComponent(name.trim())}/generate`,
         { revision: configuration.revision, scopes },
       )
+      clearStoredValues([name.trim()])
       setGenerated({ name: name.trim(), value: result.generatedValue })
       resetForm()
       setEditorOpen(false)
@@ -501,12 +559,24 @@ function VariablesBody({
     }
   }
 
-  const hide = (variable: DeploymentVariable) =>
+  const hide = (names: string[]) =>
     setRevealed((current) => {
       const next = { ...current }
-      delete next[variable.name]
+      for (const key of names) delete next[key]
       return next
     })
+
+  const clearStoredValues = (names: string[]) => {
+    hide(names)
+    setGenerated((current) => (current && names.includes(current.name) ? undefined : current))
+  }
+
+  // Back can leave either Add or Edit open in memory. Both save to the typed name.
+  const invalidate = (names: string[]) => {
+    clearStoredValues(names)
+    if (names.includes(name.trim())) resetForm()
+    onChanged()
+  }
 
   // Copies without drawing: the value goes to the clipboard and never onto
   // the screen someone may be sharing.
@@ -530,9 +600,9 @@ function VariablesBody({
           `${base}/${encodeURIComponent(variable.name)}/rotate`,
           { revision },
         )
+        invalidate([variable.name])
         setGenerated({ name: variable.name, value: result.generatedValue })
       })
-      onChanged()
     } catch (caught) {
       notify.error(`Could not rotate ${variable.name}`, caught)
     } finally {
@@ -541,15 +611,17 @@ function VariablesBody({
   }
 
   const loadIntoForm = (variable: DeploymentVariable) => {
+    if (!compact && editingName === variable.name && editTarget?.revision === variable.revision) {
+      setEditorOpen(true)
+      return
+    }
     setName(variable.name)
-    setReference(Boolean(variable.reference))
-    setValue(variable.reference ? referenceLiteral(variable.reference) : "")
+    setInput(variableInput(variable))
     setShown(false)
-    setSensitivity(variable.sensitivity)
     setScopes(variable.scopes)
     setError("")
     setValueError("")
-    setEditingName(variable.name)
+    setEditTarget({ name: variable.name, revision: variable.revision })
     if (!compact) setEditorOpen(true)
   }
 
@@ -561,7 +633,6 @@ function VariablesBody({
         `${base}/${encodeURIComponent(editingName)}/reveal`,
       )
       setValue(result.value)
-      setValueError("")
     } catch (caught) {
       notify.error(`Could not reveal ${editingName}`, caught)
     } finally {
@@ -593,7 +664,7 @@ function VariablesBody({
           await withCurrentRevision((revision) =>
             del(`${base}/${encodeURIComponent(variable.name)}`, { body: { revision } }),
           )
-          onChanged()
+          invalidate([variable.name])
         } finally {
           setRowBusy("")
         }
@@ -610,8 +681,8 @@ function VariablesBody({
         label: isRevealed ? "Hide" : "Reveal",
         icon: isRevealed ? EyeOff : Eye,
         inline: true,
-        disabled: Boolean(rowBusy),
-        run: () => (isRevealed ? hide(variable) : void reveal(variable)),
+        disabled: editorBusy,
+        run: () => (isRevealed ? hide([variable.name]) : void reveal(variable)),
       },
     ]
     // Inline whether or not the value is showing, so the row's edge is one
@@ -621,7 +692,7 @@ function VariablesBody({
       label: `Copy ${variable.name}`,
       icon: Copy,
       inline: true,
-      disabled: Boolean(rowBusy),
+      disabled: editorBusy,
       run: () => void copyValue(variable),
     })
     if (canEdit)
@@ -629,6 +700,7 @@ function VariablesBody({
         key: "edit",
         label: "Edit",
         icon: Pencil,
+        disabled: editorBusy,
         run: () => loadIntoForm(variable),
       })
     // Compact is a preview environment inside the Automation page: the
@@ -647,7 +719,7 @@ function VariablesBody({
           label: "Rotate",
           icon: RefreshClockwise,
           progressive: "Rotating…",
-          disabled: Boolean(rowBusy),
+          disabled: editorBusy,
           run: () => void rotate(variable),
         })
       verbs.push({
@@ -655,7 +727,7 @@ function VariablesBody({
         label: "Remove",
         icon: Trash,
         danger: true,
-        disabled: Boolean(rowBusy),
+        disabled: editorBusy,
         run: () => removeVariable(variable),
       })
     }
@@ -676,7 +748,7 @@ function VariablesBody({
     : undefined
 
   const editorFields = (
-    <div className="space-y-6">
+    <fieldset disabled={editorBusy} className="min-w-0 space-y-6">
       <VariableSubject
         name={name.trim()}
         sensitivity={sensitivity}
@@ -735,30 +807,20 @@ function VariablesBody({
             </span>
           }
           htmlFor="variable-value"
+          className="@container/input-actions"
           // When it resolves is background, not something to know mid-typing;
           // the placeholder already shows the shape it takes.
           info={reference ? "Resolved when the release starts." : undefined}
-          hint={
-            !reference && pointsAtLocalhost(name.trim(), value) ? (
-              <span key="localhost" className="block animate-rise text-warning">
-                Points at localhost, which inside the container is the app itself. Link a database
-                or use a host the container can reach.
-              </span>
-            ) : !reference && editingName ? (
-              "Enter the value again — the dashboard does not read it back."
-            ) : undefined
-          }
+          hint={reference ? undefined : valueHint(name, value, Boolean(editingName))}
           error={valueError || undefined}
         >
           <InputGroup>
             <InputGroupInput
+              key={mode}
               id="variable-value"
               {...secretValueField(!reference && sensitivity === "secret" && !shown)}
               value={value}
-              onChange={(event) => {
-                setValue(event.target.value)
-                if (valueError) setValueError("")
-              }}
+              onChange={(event) => setValue(event.target.value)}
               aria-invalid={Boolean(valueError)}
               placeholder={reference ? "${{database.11}}" : undefined}
             />
@@ -798,8 +860,9 @@ function VariablesBody({
                 aria-label="Reference a stored value"
                 pressed={reference}
                 onPressedChange={(next) => {
-                  setReference(next)
+                  setInput({ ...input, reference: next })
                   setShown(false)
+                  setValueError("")
                 }}
               />
             </InputGroupAddon>
@@ -812,24 +875,14 @@ function VariablesBody({
           <SharedReferencePicker
             projectId={projectId}
             value={value}
-            onChange={(next, shared) => {
-              setValue(next)
-              // The server refuses a variable that reads a secret without
-              // being one, so choosing a secret says so in the Type too.
-              if (shared === "secret") setSensitivity("secret")
-            }}
+            // Reading a secret requires the variable itself to be secret.
+            onChange={(next, shared) =>
+              setValue(next, shared === "secret" ? "secret" : sensitivity)
+            }
           />
         )}
         {reference && (
-          <StoreReferencePicker
-            value={value}
-            onChange={(next) => {
-              setValue(next)
-              // A store's value is always a secret, and the server refuses a
-              // variable that reads one without being one.
-              setSensitivity("secret")
-            }}
-          />
+          <StoreReferencePicker value={value} onChange={(next) => setValue(next, "secret")} />
         )}
       </div>
       {/* No count under the title: the three switches under it are the count. */}
@@ -841,7 +894,7 @@ function VariablesBody({
           {error}
         </FormNote>
       )}
-    </div>
+    </fieldset>
   )
 
   const submitLabel = editingName ? "Save variable" : "Add variable"
@@ -868,67 +921,36 @@ function VariablesBody({
     </div>
   )
 
+  const actions = canEdit && !compact && (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Button size="sm" variant="outline" onClick={openEditor} disabled={editorBusy}>
+        <Plus className="size-3.5" /> Add variable
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} disabled={editorBusy}>
+        <FileText className="size-3.5" /> Import .env
+      </Button>
+    </div>
+  )
   const list =
     variables.length === 0 ? (
       <div className="min-w-0 space-y-4">
-        {/* The .env clause is gone: the second button under it says so. */}
         <EmptyState
           icon={Key}
           title="No variables yet"
           description="Add a value and choose whether the build, the running app or release tasks can read it."
-          action={
-            canEdit &&
-            !compact && (
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button size="sm" onClick={openEditor}>
-                  <Plus className="size-3.5" /> Add the first variable
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-                  <FileText className="size-3.5" /> Import a .env file
-                </Button>
-              </div>
-            )
-          }
+          action={actions}
         />
         {ghosts}
       </div>
     ) : (
       <div className="min-w-0 space-y-4">
-        {/* The chips take what they need and the search the rest, so all eight
-            still leave it a usable width on one line. A phone keeps it on top.
-            All eight are 617px of the 768 a desk's column has, so the search
-            asks for 128 at least and prompts with one word, which fits in it:
-            at 160 it dropped to a line of its own under the chips. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <SearchInput
-            aria-label="Search variables"
-            placeholder="Search…"
-            containerClassName="sm:order-last sm:w-auto sm:min-w-32 sm:flex-1"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <ChipStrip role="group" aria-label="Show">
-            {FILTERS.map((item) => {
-              const count = variables.filter(item.test).length
-              // The chosen one stays even at zero: a filter kept for the tab
-              // outlives what it matched, and the list saying "No variables
-              // match" needs the chip that explains why.
-              if (item.key !== "all" && count === 0 && filter !== item.key) return null
-              return (
-                <FilterChip
-                  key={item.key}
-                  selected={filter === item.key}
-                  onClick={() => setFilter(item.key)}
-                >
-                  {item.label}
-                  <ChipCount className={cn(item.key === "pending" && "text-warning opacity-100")}>
-                    {count}
-                  </ChipCount>
-                </FilterChip>
-              )
-            })}
-          </ChipStrip>
-        </div>
+        <VariableFilters
+          variables={variables}
+          query={query}
+          setQuery={setQuery}
+          filter={filter}
+          setFilter={setFilter}
+        />
         {filtered.length === 0 ? (
           <div className="flex animate-rise flex-col items-center gap-2 py-6">
             <EmptyNote className="py-0">No variables match.</EmptyNote>
@@ -962,8 +984,8 @@ function VariablesBody({
                 revealed={revealed[variable.name]}
                 rotating={rowBusy === `rotate-${variable.name}`}
                 wide={wide}
-                compact={compact}
-                canEdit={canEdit}
+                linkAt={compact ? "none" : touch ? "mark" : "value"}
+                canEdit={canEdit && !editorBusy}
                 onEdit={() => loadIntoForm(variable)}
                 verbs={verbsFor(variable)}
               />
@@ -977,28 +999,11 @@ function VariablesBody({
   // Keyed on the value, so a second rotation over a notice still showing the
   // first rises as the new value it is rather than repainting in place.
   const notice = generated && (
-    <Notice
+    <GeneratedNotice
       key={generated.value}
-      tone="warning"
-      icon={Warning}
-      title={`${generated.name} was generated`}
-      className="animate-rise"
-    >
-      <p>Shown once. Store it now; the list keeps only a mask.</p>
-      <Well className="mt-3 font-mono break-all select-all">{generated.value}</Well>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void copyText(generated.value, `${generated.name} copied`)}
-        >
-          <Copy className="size-3.5" /> Copy
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setGenerated(undefined)}>
-          Dismiss
-        </Button>
-      </div>
-    </Notice>
+      generated={generated}
+      onDismiss={() => setGenerated(undefined)}
+    />
   )
 
   if (compact) {
@@ -1010,11 +1015,11 @@ function VariablesBody({
             {editorFields}
             <div className="flex flex-wrap justify-end gap-2">
               {editingName && (
-                <Button type="button" variant="outline" onClick={resetForm}>
+                <Button type="button" variant="outline" onClick={resetForm} disabled={editorBusy}>
                   Cancel
                 </Button>
               )}
-              <Button type="submit" disabled={Boolean(busy)} pending={busy === "save"}>
+              <Button type="submit" disabled={editorBusy} pending={busy === "save"}>
                 {submitLabel}
               </Button>
             </div>
@@ -1032,21 +1037,7 @@ function VariablesBody({
 
   return (
     <>
-      <SettingSection
-        title="Environment variables"
-        actions={
-          canEdit && (
-            <>
-              <Button size="sm" variant="outline" onClick={openEditor}>
-                <Plus className="size-3.5" /> Add variable
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-                <FileText className="size-3.5" /> Import .env
-              </Button>
-            </>
-          )
-        }
-      >
+      <SettingSection title="Environment variables" actions={variables.length > 0 && actions}>
         <div ref={column} className="min-w-0 space-y-5">
           {notice}
           {list}
@@ -1067,23 +1058,24 @@ function VariablesBody({
       <SidePanel
         open={editorOpen && canEdit}
         onOpenChange={(open) => (open ? setEditorOpen(true) : closeEditor())}
+        onBack={() => {
+          if (editorBusy) return
+          // Back keeps this form in tab memory. Mask a revealed value on return.
+          setShown(false)
+          setEditorOpen(false)
+        }}
         title={editingName ? "Edit variable" : "Add variable"}
-        description={
-          editingName
-            ? "Change this variable's value, its type or who can read it."
-            : "Name a value and choose who can read it."
-        }
         size="md"
         footer={
           <>
             <FormNote className="mr-auto max-sm:hidden">Applies on your next deployment</FormNote>
-            <Button variant="outline" onClick={closeEditor} disabled={busy === "save"}>
+            <Button variant="outline" onClick={closeEditor} disabled={editorBusy}>
               Cancel
             </Button>
             <Button
               type="submit"
               form={EDITOR_FORM}
-              disabled={Boolean(busy)}
+              disabled={editorBusy}
               pending={busy === "save"}
             >
               {submitLabel}
@@ -1102,10 +1094,59 @@ function VariablesBody({
         draft={draft}
         base={base}
         configuration={configuration}
-        onImported={onChanged}
+        onImported={invalidate}
       />
       {dialog}
     </>
+  )
+}
+
+function VariableFilters({
+  variables,
+  query,
+  setQuery,
+  filter,
+  setFilter,
+}: {
+  variables: DeploymentVariable[]
+  query: string
+  setQuery: (next: string) => void
+  filter: Filter
+  setFilter: (next: Filter) => void
+}) {
+  // Let the chips take their natural width and fit search beside all eight.
+  // On a phone search gets a full line before the chip strip.
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <SearchInput
+        aria-label="Search variables"
+        placeholder="Search…"
+        containerClassName="sm:order-last sm:w-auto sm:min-w-32 sm:flex-1"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <ChipStrip role="group" aria-label="Show">
+        {FILTERS.map((item) => {
+          const count = variables.filter(item.test).length
+          // The chosen one stays even at zero: a filter kept for the tab
+          // outlives what it matched, and the list saying "No variables
+          // match" needs the chip that explains why.
+          if (item.key !== "all" && count === 0 && filter !== item.key) return null
+          return (
+            <FilterChip
+              key={item.key}
+              selected={filter === item.key}
+              onClick={() => setFilter(item.key)}
+            >
+              {item.label}
+              <ChipCount className={cn(item.key === "pending" && "text-warning opacity-100")}>
+                {count}
+              </ChipCount>
+            </FilterChip>
+          )
+        })}
+      </ChipStrip>
+    </div>
   )
 }
 
@@ -1132,7 +1173,7 @@ function VariableRow({
   revealed,
   rotating,
   wide,
-  compact,
+  linkAt,
   canEdit,
   index,
   onEdit,
@@ -1147,7 +1188,7 @@ function VariableRow({
   revealed?: string
   rotating: boolean
   wide: boolean
-  compact: boolean
+  linkAt: "none" | "mark" | "value"
   canEdit: boolean
   index: number
   onEdit: () => void
@@ -1186,12 +1227,23 @@ function VariableRow({
       <InitialsMark name={variable.createdBy} size="xs" className="size-4" />
     </span>
   )
+  // The two lines are only 18px apart. On touch the mark has its own press
+  // beside Edit, so following a reference never opens the editor by mistake.
+  const mark = <VariableMark variable={variable} product={product} />
+  const source =
+    linkAt !== "none" && revealed === undefined
+      ? referenceSource(variable.reference, link, projectId)
+      : undefined
   const value =
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
     ) : (
-      <span className="block h-4 truncate leading-4">
-        <ValueLine variable={variable} link={link} projectId={projectId} compact={compact} />
+      <span className="block h-4 truncate leading-4 @max-3xs/choice:h-auto @max-3xs/choice:whitespace-normal">
+        <ValueLine
+          variable={variable}
+          link={link}
+          href={linkAt === "value" ? source?.href : undefined}
+        />
       </span>
     )
   return (
@@ -1201,13 +1253,32 @@ function VariableRow({
       disabled={!canEdit}
       onSelect={onEdit}
       busy={rotating}
-      leading={<VariableMark variable={variable} product={product} />}
+      leading={
+        linkAt === "mark" && source ? (
+          <Link
+            href={source.href}
+            aria-label={source.name}
+            className="hit-area inline-flex rounded-lg focus-ring"
+          >
+            {mark}
+            <Linked
+              aria-hidden
+              className="absolute -right-1 -bottom-1 size-4 rounded-full bg-card p-0.5"
+            />
+          </Link>
+        ) : (
+          mark
+        )
+      }
       title={<VariableName name={variable.name} hue={hue} />}
       columns={wide}
-      className={wide ? "min-h-11 py-1.5" : "py-2"}
+      className={cn(
+        wide ? "min-h-11 py-1.5" : "py-2",
+        revealed === undefined && "pointer-coarse:[&_[data-slot=choice-press]]:-inset-y-3",
+      )}
       description={
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1">{value}</span>
+        <span className="flex min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
+          <span className="min-w-0 flex-1 @max-3xs/choice:basis-full">{value}</span>
           {linkState}
           {state}
           {!wide && <span className="sr-only">Reaches {scopeWords(variable.scopes)}</span>}
@@ -1238,6 +1309,29 @@ function VariableName({ name, hue }: { name: string; hue?: string }) {
   )
 }
 
+function referenceSource(
+  reference: DeploymentVariable["reference"],
+  link: DeploymentDatabaseLink | undefined,
+  projectId: number,
+) {
+  if (!reference) return
+  const { kind, target } = reference
+  if (kind === "database" && link)
+    return { name: link.name, href: `/deploy/${projectId}/settings/databases` }
+  if (kind === "server" || kind === "project")
+    return {
+      name: `${kind}.${target}`,
+      href:
+        kind === "server"
+          ? "/deploy/variables"
+          : `/deploy/${projectId}/settings/variables#project-variables`,
+    }
+  if (kind === "store") {
+    const store = parseStoreTarget(target)
+    if (store) return { name: store.store, href: "/deploy/secret-stores" }
+  }
+}
+
 /**
  * What the variable holds: a mask, or what it reads. What kind of reference it
  * is goes to a reader by name; the glyph already says so to everyone else.
@@ -1245,13 +1339,11 @@ function VariableName({ name, hue }: { name: string; hue?: string }) {
 function ValueLine({
   variable,
   link,
-  projectId,
-  compact,
+  href,
 }: {
   variable: DeploymentVariable
   link?: DeploymentDatabaseLink
-  projectId: number
-  compact: boolean
+  href?: string
 }) {
   const reference = variable.reference
   return (
@@ -1260,15 +1352,10 @@ function ValueLine({
         link ? (
           <>
             <ProductGlyph id={link.driver} className="inline-block align-[-2px]" />{" "}
-            {compact ? (
-              // A preview environment's links are not the project's
-              // Databases page, and leaving the sheet mid-review loses it.
+            {!href ? (
               <span className="text-foreground">{link.name}</span>
             ) : (
-              <Link
-                href={`/deploy/${projectId}/settings/databases`}
-                className="rounded-sm text-foreground focus-ring hover:underline"
-              >
+              <Link href={href} className="rounded-sm text-foreground focus-ring hover:underline">
                 {link.name}
               </Link>
             )}
@@ -1280,17 +1367,13 @@ function ValueLine({
       ) : reference && (reference.kind === "server" || reference.kind === "project") ? (
         <>
           <Linked className="inline-block size-3 align-[-1px]" />{" "}
-          {compact ? (
+          {!href ? (
             <span className="font-mono text-foreground">
               {reference.kind}.{reference.target}
             </span>
           ) : (
             <Link
-              href={
-                reference.kind === "server"
-                  ? "/deploy/variables"
-                  : `/deploy/${projectId}/settings/variables#project-variables`
-              }
+              href={href}
               className="rounded-sm font-mono text-foreground focus-ring hover:underline"
             >
               {reference.kind}.{reference.target}
@@ -1300,7 +1383,7 @@ function ValueLine({
         </>
       ) : reference?.kind === "store" ? (
         <>
-          <StoreReferenceLabel target={reference.target} compact={compact} />
+          <StoreReferenceLabel target={reference.target} compact={!href} />
           <span className="sr-only"> · secret store</span>
         </>
       ) : reference ? (
@@ -1437,26 +1520,27 @@ function ReferencePicker({
     // The Reference toggle reveals it, so it rises in under the field.
     <div className="animate-rise space-y-3">
       <Field label="Linked database" htmlFor="variable-reference">
-        <Select value={chosen} onValueChange={(id) => onChange(`\${{database.${id}}}`)}>
-          <SelectTrigger id="variable-reference" className="w-full">
-            <SelectValue placeholder="Choose a linked database" />
-          </SelectTrigger>
-          <SelectContent>
-            {links.map((link) => (
-              <SelectItem
-                key={link.connectionId}
-                value={String(link.connectionId)}
-                hint={
-                  <span aria-hidden className="font-mono">
-                    {link.hostname}
-                  </span>
-                }
-              >
-                <ProductGlyph id={link.driver} />
-                {link.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={chosen}
+          onValueChange={(id) => onChange(`\${{database.${id}}}`)}
+          id="variable-reference"
+          className="w-full"
+          placeholder="Choose a linked database"
+        >
+          {links.map((link) => (
+            <SelectItem
+              key={link.connectionId}
+              value={String(link.connectionId)}
+              hint={
+                <span aria-hidden className="font-mono">
+                  {link.hostname}
+                </span>
+              }
+            >
+              <ProductGlyph id={link.driver} />
+              {link.name}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       {linked?.pooler && (
@@ -1511,14 +1595,14 @@ function ImportSheet({
   draft: string
   base: string
   configuration: DeploymentEnvironmentConfiguration
-  onImported: () => void
+  onImported: (names: string[]) => void
 }) {
   const [dotenv, setDotenv] = useMemoryState(`${draft}.dotenv`, "")
-  const [sensitivity, setSensitivity] = useSessionState<Sensitivity>(
+  const [sensitivity, setSensitivity] = useMemoryState<Sensitivity>(
     `${draft}.import.sensitivity`,
     "secret",
   )
-  const [scopes, setScopes] = useSessionState<Scope[]>(`${draft}.import.scopes`, ["runtime"])
+  const [scopes, setScopes] = useMemoryState<Scope[]>(`${draft}.import.scopes`, ["runtime"])
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState("")
   const [preview, setPreview] = useState<{
@@ -1616,11 +1700,13 @@ function ImportSheet({
   ]
 
   const close = () => {
+    if (importing) return
     setError("")
     onOpenChange(false)
   }
 
   const importDotenv = async () => {
+    if (importing) return
     if (!dotenv.trim() || scopes.length === 0) {
       setError("Paste dotenv values and choose at least one scope.")
       return
@@ -1634,7 +1720,7 @@ function ImportSheet({
       })
       setDotenv("")
       setPreview(undefined)
-      onImported()
+      onImported(reading.entries.map((entry) => entry.name).filter((key) => !skip.includes(key)))
       onOpenChange(false)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
@@ -1690,7 +1776,7 @@ function ImportSheet({
         </>
       }
     >
-      <div className="space-y-6">
+      <fieldset disabled={importing} className="min-w-0 space-y-6">
         <div className="flex min-w-0 items-center gap-3">
           <FileIcon entry={{ name: ".env", isDir: false, isSymlink: false }} className="size-8" />
           <div className="min-w-0 space-y-0.5">
@@ -1831,7 +1917,7 @@ function ImportSheet({
             {error}
           </FormNote>
         )}
-      </div>
+      </fieldset>
     </SidePanel>
   )
 }

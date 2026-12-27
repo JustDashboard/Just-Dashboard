@@ -12,6 +12,7 @@ import {
 } from "@/lib/schedule"
 import { useNow } from "@/hooks/use-now"
 import { describeCron } from "@/lib/cron"
+import { Fact, FactLine } from "@/components/fact-line"
 import { KIND } from "@/components/procs/schedule-band"
 
 const HOUR = 3600_000
@@ -86,23 +87,20 @@ export function ScheduleSummary({
         <p className="eyebrow">Schedule</p>
         <p className="text-base leading-snug font-semibold first-letter:uppercase">{sentence}</p>
         {(expression || shown.length > 0) && (
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <FactLine className="text-xs text-muted-foreground">
             {expression && (
-              <code className="rounded-sm bg-surface-sunken px-1.5 py-0.5 font-mono text-foreground">
-                {expression}
-              </code>
+              <Fact className="py-0.5">
+                <code className="rounded-sm bg-surface-sunken px-1.5 py-0.5 font-mono wrap-anywhere text-foreground">
+                  {expression}
+                </code>
+              </Fact>
             )}
             {shown.map((fact, i) => (
-              <span key={i} className="inline-flex items-center gap-2">
-                {(i > 0 || expression) && (
-                  <span aria-hidden className="text-hairline">
-                    ·
-                  </span>
-                )}
+              <Fact key={i} className="wrap-anywhere">
                 {fact}
-              </span>
+              </Fact>
             ))}
-          </p>
+          </FactLine>
         )}
       </div>
     </section>

@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
@@ -511,9 +511,9 @@ function DeploymentsNote({
           : `${count} of them run`
   const names = owners.map((owner) =>
     owner.project ? (
-      <Link key={owner.key} href={`/deploy/${owner.project.id}`} className="underline">
+      <TextLink key={owner.key} href={`/deploy/${owner.project.id}`}>
         {owner.name}
-      </Link>
+      </TextLink>
     ) : (
       <span key={owner.key}>{owner.name}</span>
     ),

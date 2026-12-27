@@ -5,10 +5,10 @@ import { Connection, Cpu, Database, Gauge, Layers } from "@/components/icons"
 import { bytes, percent, rate } from "@/lib/format"
 import type { MountStats, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { Meter, utilisationTone } from "@/components/meter"
-import { TileTrend } from "@/components/sparkline"
+import { utilisationTone } from "@/components/meter"
 import { Bone } from "@/components/bone"
 import {
+  ReadingLevel,
   ReadingLine,
   ReadingLines,
   ReadingMark,
@@ -26,14 +26,10 @@ import { Filesystem } from "./storage"
  */
 const SHOWN = 4
 
-export type ResourceTrends = Record<"cpu" | "mem" | "load" | "net" | "disk", number[]>
-
 /**
- * The machine's readings as lines, the shape a project's Overview gives its
- * own: a measurement's glyph on its hue, the reading as words, what it is made
- * of under it, and its last hour at the line's end. They were four tiles and a
- * fifth in the storage band, a figure over a unit over a caption each, on the
- * one page the operator asked to carry no metric cards.
+ * Live readings in the same colours and words as Metrics. The core bars
+ * show a pinned core even when overall use is low. Memory and filesystems
+ * show how much of their capacity is in use.
  *
  * The mark takes the reading's tone past the lines every utilisation figure
  * turns at, so a processor at 95% is amber before a word is read. Every line
@@ -44,16 +40,7 @@ export type ResourceTrends = Record<"cpu" | "mem" | "load" | "net" | "disk", num
  * off a length. One filesystem, the common case, sits beside its line; more
  * take rows of their own, two to a row.
  */
-export function ResourceReadings({
-  snapshot,
-  trends,
-  recorded,
-}: {
-  snapshot: Snapshot
-  trends: ResourceTrends
-  /** False where the server keeps no history: a meter stands where the hour would be. */
-  recorded: boolean
-}) {
+export function ResourceReadings({ snapshot }: { snapshot: Snapshot }) {
   const cores = snapshot.cpu.cores || 1
   const modes = snapshot.cpu.modes
   const rx = snapshot.net.reduce((sum, n) => sum + n.recvRate, 0)
@@ -61,22 +48,10 @@ export function ResourceReadings({
   const availPercent =
     snapshot.memory.total > 0 ? (snapshot.memory.available / snapshot.memory.total) * 100 : 0
   const memTone: Tone = availPercent <= 5 ? "danger" : availPercent <= 10 ? "warning" : "default"
-  const loadShare = (snapshot.cpu.loadAvg1 / cores) * 100
   const mounts = snapshot.mounts
   const read = mounts.reduce((sum, m) => sum + m.readRate, 0)
   const write = mounts.reduce((sum, m) => sum + m.writeRate, 0)
   const shown = pickFilesystems(mounts, SHOWN)
-
-  // `TileTrend` leaves out a line that never moves on a scale of its own, which
-  // would otherwise fill the band and read as a full meter.
-  const hour = (values: number[], label: string, color: string, max?: number) => (
-    <TileTrend values={values} max={max} color={color} label={`${label} over the last hour`} />
-  )
-  const level = (value: number, tone: Tone, label: string) => (
-    <span className="flex h-9 items-center">
-      <Meter value={value} tone={tone} label={label} />
-    </span>
-  )
 
   return (
     <div data-slot="resources" className="min-w-0">
@@ -103,11 +78,6 @@ export function ResourceReadings({
               )}
             </>
           }
-          trend={
-            recorded
-              ? hour(trends.cpu, "CPU", HUE.cpu, 100)
-              : level(snapshot.cpu.totalPercent, utilisationTone(snapshot.cpu.totalPercent), "CPU")
-          }
         >
           <span className="numeric">
             <LiveFigure value={snapshot.cpu.totalPercent} decimals={1} unit="%" />
@@ -126,11 +96,7 @@ export function ResourceReadings({
           mark={<ReadingMark tone={memTone} hue={HUE.mem} glyph={Layers} />}
           name="Memory"
           hint={`${percent(snapshot.memory.usedPercent, 0)} used · ${bytes(snapshot.memory.cached)} cached`}
-          trend={
-            recorded
-              ? hour(trends.mem, "Memory", HUE.mem, 100)
-              : level(100 - availPercent, memTone, "Memory")
-          }
+          meter={<ReadingLevel value={snapshot.memory.usedPercent} tone={memTone} label="Memory" />}
         >
           <span className="numeric">
             <LiveBytes value={snapshot.memory.available} />
@@ -149,11 +115,6 @@ export function ResourceReadings({
           }
           name="Load"
           hint={`${snapshot.cpu.loadAvg5.toFixed(2)} · ${snapshot.cpu.loadAvg15.toFixed(2)} over 5 and 15 min`}
-          trend={
-            recorded
-              ? hour(trends.load, "Load", HUE.load, cores)
-              : level(loadShare, utilisationTone(loadShare), "Load")
-          }
         >
           <span className="numeric">
             <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
@@ -168,7 +129,6 @@ export function ResourceReadings({
           mark={<ReadingMark hue={HUE.net} glyph={Connection} />}
           name="Network"
           hint={`${rate(tx)} out · ${snapshot.sockets?.tcpInUse ?? 0} TCP sockets`}
-          trend={recorded && hour(trends.net, "Network", HUE.net)}
         >
           <span className="numeric">
             <LiveBytes value={rx} suffix="/s" />
@@ -181,7 +141,6 @@ export function ResourceReadings({
           mark={<ReadingMark hue={HUE.disk} glyph={Database} />}
           name="Disk I/O"
           hint={`${rate(read)} read · ${rate(write)} write`}
-          trend={recorded && hour(trends.disk, "Disk I/O", HUE.disk)}
         >
           <span className="numeric">
             <LiveBytes value={read + write} suffix="/s" />

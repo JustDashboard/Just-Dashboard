@@ -3,7 +3,10 @@
 import { useRef } from "react"
 import { Cross } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { keepSearchOpen } from "@/lib/keys"
 import { useFocusReturn } from "@/hooks/use-focus-return"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
+import { Button } from "@/components/ui/button"
 import { FormFacts } from "@/components/form"
 import { OperationProgress, type OperationReading } from "@/components/operation-progress"
 import {
@@ -17,6 +20,7 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { OVERLAY_BODY, OVERLAY_FOOTER, OVERLAY_FORM } from "@/components/ui/overlay-styles"
 
 /**
  * The overlays' size names, one vocabulary for `Modal` and `SidePanel`: the
@@ -35,6 +39,11 @@ import {
  */
 export type OverlaySize = "sm" | "md" | "lg" | "xl"
 
+// A centred surface gives half of any width reduction to each edge. A
+// cutout on just one side therefore needs the same allowance on both.
+const CENTERED_INSET =
+  "[--overlay-inset:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))]"
+
 const WIDTHS = {
   sm: "sm:max-w-md",
   md: "sm:max-w-lg",
@@ -44,7 +53,7 @@ const WIDTHS = {
   // than filling in a form: the file viewer. Still a dialog — it owns the
   // keyboard and Escape closes it — with its title strip and footer intact,
   // so a picture opens the same way a form does and closes the same way too.
-  full: "h-svh max-h-svh w-screen max-w-none rounded-none border-0 sm:max-w-none",
+  full: "h-[var(--overlay-height,100svh)] max-h-[var(--overlay-height,100svh)] max-w-none rounded-none border-0 sm:max-w-none",
 } as const satisfies Record<OverlaySize | "full", string>
 
 /**
@@ -52,7 +61,7 @@ const WIDTHS = {
  * certificate, edit a row.
  *
  * Deliberately the same anatomy as `SidePanel` — a title on a tinted strip with
- * a hairline under it, a body that is the only part that scrolls, and a footer
+ * a hairline under it, a scrolling body, and a footer
  * strip holding the buttons. The two are the same idea pointed in two
  * directions, and until this existed they looked nothing alike: a sheet had a
  * header strip and a dialog had `p-6` and a gap, so the same task rendered two
@@ -65,7 +74,7 @@ const WIDTHS = {
  * The footer being a strip rather than a row of buttons floating in the body is
  * what makes a long form usable: the raw `DialogContent` scrolls as one box, so
  * a form taller than the window pushed its own Save button off the bottom edge.
- * Here the body scrolls inside a frame whose header and footer stay put.
+ * Here the header and footer stay put while a field fits between them.
  *
  * What goes in the body — the subject first, kinds as cards, sections under
  * hairlines, the command last and on the right — is written once, at
@@ -133,6 +142,7 @@ export function Modal({
   children: React.ReactNode
 }) {
   const body = useRef<HTMLDivElement>(null)
+  const surface = usePhoneOverlay(open, () => onOpenChange(false), body)
   const returnFocus = useFocusReturn(open)
   const alert = variant === "alert"
   // A press outside an alert is not an answer to it (WAI-ARIA's alert
@@ -141,12 +151,18 @@ export function Modal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        ref={surface}
         // Spread, not `role={undefined}`: Radix spreads its props after its
         // own `role="dialog"`, and an undefined one would take the role away.
         {...(alert && { role: role ?? "alertdialog" })}
         data-variant={variant}
+        onEscapeKeyDown={keepSearchOpen}
         className={cn(
-          "flex max-h-[calc(100svh-4rem)] flex-col gap-0 overflow-hidden rounded-xl p-0",
+          CENTERED_INSET,
+          OVERLAY_FORM,
+          "top-[calc(var(--overlay-top,0px)+var(--overlay-height,100%)/2)] flex w-[calc(100%-2*var(--overlay-inset))] flex-col gap-0 overflow-hidden rounded-xl p-0",
+          size !== "full" &&
+            "max-h-[calc(var(--overlay-height,100svh)-2rem)] sm:max-h-[calc(var(--overlay-height,100svh)-4rem)]",
           WIDTHS[size],
           className,
         )}
@@ -167,7 +183,7 @@ export function Modal({
           returnFocus(event)
         }}
       >
-        <DialogHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 text-left">
+        <DialogHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 text-left @max-2xs/overlay:compact-toolbar">
           <div className="flex min-w-0 items-center gap-3">
             <div className="min-w-0 flex-1">
               <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight font-semibold">
@@ -191,14 +207,13 @@ export function Modal({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          // eslint-disable-next-line design-system/tokens -- focus is only ever sent here (tabIndex -1), which a ring would box whole
-          className={cn("min-h-0 flex-1 overflow-y-auto outline-none", bodyClassName ?? "p-4")}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
         >
           {children}
         </div>
 
         {(footer || progress) && (
-          <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline bg-surface-header px-4 py-3">
+          <div data-overlay-footer="" className={cn("relative", OVERLAY_FOOTER)}>
             {progress && <OperationProgress {...progress} />}
             {footer}
           </div>
@@ -256,18 +271,35 @@ export function DialogSubject({
   className?: string
 }) {
   return (
-    <div data-slot="dialog-subject" className={cn("flex min-w-0 items-center gap-3", className)}>
+    <div
+      data-slot="dialog-subject"
+      className={cn(
+        "flex min-w-0 items-center gap-3 @max-3xs/overlay:flex-col @max-3xs/overlay:items-start @max-3xs/overlay:gap-1",
+        className,
+      )}
+    >
       {mark}
-      <div className="min-w-0 space-y-0.5">
-        <p className={cn("truncate text-body font-medium", mono && "font-mono")}>{name}</p>
-        {facts && <FormFacts>{facts}</FormFacts>}
+      <div className="min-w-0 space-y-0.5 @max-3xs/overlay:max-w-full @max-3xs/overlay:wrap-anywhere">
+        <p
+          className={cn(
+            "truncate text-body font-medium @max-3xs/overlay:whitespace-normal",
+            mono && "font-mono",
+          )}
+        >
+          {name}
+        </p>
+        {facts && (
+          <FormFacts className="@max-3xs/overlay:[&_span]:whitespace-normal @max-3xs/overlay:[&>*]:max-w-full">
+            {facts}
+          </FormFacts>
+        )}
       </div>
     </div>
   )
 }
 
 const STAGE_BUTTON =
-  "flex size-8 shrink-0 items-center justify-center rounded-md text-white focus-ring transition-colors hover:bg-white/10 pointer-coarse:size-10 [&_svg]:size-4"
+  "flex size-8 shrink-0 items-center justify-center rounded-md text-white focus-ring transition-colors hover:bg-white/10 pointer-coarse:size-11 [&_svg]:size-4"
 
 /**
  * The third dialog surface: a viewer that takes the whole window on a dark
@@ -303,17 +335,19 @@ export function StageModal({
   children: React.ReactNode
 }) {
   const returnFocus = useFocusReturn(open)
+  const surface = usePhoneOverlay(open, () => onOpenChange(false))
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPortal>
         <DialogOverlay data-slot={`${slot}-overlay`} className="bg-black/95 backdrop-blur-sm" />
         <DialogBareContent
+          ref={surface}
           data-slot={slot}
           aria-describedby={undefined}
           onKeyDown={onKeyDown}
           onCloseAutoFocus={returnFocus}
           className={cn(
-            "flex flex-col duration-base data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+            "top-[var(--overlay-top,0px)] flex h-[var(--overlay-height,100dvh)] flex-col px-safe duration-base data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
             className,
           )}
         >
@@ -340,12 +374,8 @@ export const STAGE_CONTROL = STAGE_BUTTON
  * The other dialog surface: a search overlay whose own input *is* its header —
  * the command palette.
  *
- * It has no title strip because the box you type into is the title, and no
- * close button because Escape and a click outside are the only ways anyone
- * dismisses one. Both call sites had assembled this separately and drifted
- * apart on width, padding and — in the palette's case — on where the
- * accessible title lived, which was outside the content element and so was
- * never announced.
+ * Both search surfaces keep PaletteCancel in the header on a phone, where
+ * there is no Escape key and little room for a press outside the dialog.
  */
 export function PaletteModal({
   open,
@@ -367,6 +397,8 @@ export function PaletteModal({
   onEscapeKeyDown?: (event: KeyboardEvent) => void
   onCloseAutoFocus?: (event: Event) => void
 }) {
+  const surface = usePhoneOverlay(open, () => onOpenChange(false))
+  const returnFocus = useFocusReturn(open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Hung from a fixed line near the top rather than centred: centred, the
@@ -374,13 +406,15 @@ export function PaletteModal({
           and the input being typed into jumped up and down the screen. On a
           phone the line is the top, clear of the keyboard that rises under it. */}
       <DialogContent
+        ref={surface}
         className={cn(
-          "top-4 max-h-[calc(100svh-2rem)] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:top-[12svh] sm:max-h-[calc(88svh-2rem)] sm:max-w-2xl",
+          CENTERED_INSET,
+          "top-[calc(var(--overlay-top,0px)+1rem)] max-h-[calc(var(--overlay-height,100svh)-2rem)] w-[calc(100%-2rem-2*var(--overlay-inset))] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:max-w-2xl sm:pointer-fine:top-[calc(var(--overlay-top,0px)+var(--overlay-height,100svh)*0.12)] sm:pointer-fine:max-h-[calc(var(--overlay-height,100svh)*0.88-2rem)]",
           className,
         )}
         showCloseButton={false}
         onEscapeKeyDown={onEscapeKeyDown}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus ?? returnFocus}
       >
         <DialogHeader className="sr-only">
           <DialogTitle>{label}</DialogTitle>
@@ -389,5 +423,23 @@ export function PaletteModal({
         {children}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Keep Enter on Cancel from running the first result in a command list. */
+export function PaletteCancel() {
+  return (
+    <DialogClose asChild>
+      <Button
+        type="button"
+        variant="ghost"
+        className="mr-1 h-11 px-2 text-brand sm:pointer-fine:hidden"
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.stopPropagation()
+        }}
+      >
+        Cancel
+      </Button>
+    </DialogClose>
   )
 }

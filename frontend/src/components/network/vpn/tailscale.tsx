@@ -2,7 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
-import { External, SignIn } from "@/components/icons"
+import { External, LockClosed, SignIn } from "@/components/icons"
 import { plural, relativeTime } from "@/lib/format"
 import type { HeadscaleView, TailscaleView } from "@/lib/types"
 import { ChoiceList } from "@/components/choice-row"
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
 import { keyExpiry, keyExpiryTip } from "./record-logic"
-import { MachineRow, TailnetMachines } from "./tailnet-machines"
+import { MachineRow, TailnetMachines, useMachineLayout } from "./tailnet-machines"
 import { TailscaleOffers } from "./tailscale-offers"
 import { tailnetState } from "./tunnel-reading"
 
@@ -115,6 +115,7 @@ export function TailscaleBlock({
         label="About this server on the tailnet"
         slot="tailnet-identity"
         mark="tailscale"
+        fallback={LockClosed}
         title={
           <span className="truncate">
             {self ? self.dnsName.replace(/\.$/, "") || self.hostName : "Tailscale"}
@@ -196,12 +197,14 @@ export function TailscaleBlock({
  * keys, approval and policy stay on the control server.
  */
 export function Headscale({ headscale }: { headscale: HeadscaleView }) {
+  const { ref, wide } = useMachineLayout()
   const online = headscale.nodes.filter((n) => n.online).length
   return (
-    <section aria-label="Headscale" className="flex min-w-0 flex-col gap-4">
+    <section ref={ref} aria-label="Headscale" className="flex min-w-0 flex-col gap-4">
       <IdentityHeader
         slot="headscale-identity"
         mark="headscale"
+        fallback={LockClosed}
         title="Headscale"
         state={
           headscale.error ? (
@@ -240,6 +243,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
             return (
               <MachineRow
                 key={n.id}
+                wide={wide}
                 logo={<ProductLogo id="headscale" size="sm" />}
                 name={n.givenName || n.name}
                 line={

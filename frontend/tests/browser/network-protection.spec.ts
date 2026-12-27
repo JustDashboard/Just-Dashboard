@@ -122,6 +122,10 @@ test("the table's fullness is a reading, and the sections say who is refused and
   // Who is refused and what gets through are the lists' and limits' own rows.
   await expect(section(page, "blocklists")).toContainText("China and Russia")
   await expect(section(page, "limits")).toContainText("22/tcp")
+  const website = rows(page, "limits").filter({ hasText: "Website" })
+  await expect(website.getByText("24h peak")).toBeVisible()
+  await expect(website.getByText("2/min", { exact: true })).toBeVisible()
+  await expect(website.getByRole("img", { name: /refusals per minute/ })).toHaveCount(0)
 })
 
 test("the page says when the table is not loaded and the reader is not trusted", async ({
@@ -133,6 +137,51 @@ test("the page says when the table is not loaded and the reader is not trusted",
   await expect(identity(page)).toContainText("Not loaded")
   await expect(page.getByText("Protection is not loaded into the kernel")).toBeVisible()
   await expect(page.getByText("Your own address is not trusted")).toBeVisible()
+})
+
+test.describe("phone blocklists", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
+  test("a failed fetch keeps its size and separate controls, with dropped packets in detail", async ({
+    page,
+  }) => {
+    const mutations: Mutation[] = []
+    await open(page, "/network/protection", { mutations })
+    const row = rows(page, "blocklists").filter({ hasText: "FireHOL level 1" })
+    await row.scrollIntoViewIfNeeded()
+    const failure = row.getByText("Fetch failed", { exact: true }).filter({ visible: true })
+    await expect(failure).toBeVisible()
+    await expect(row).toContainText("Fetch failed · 4,390 networks")
+    await expect(row).not.toContainText("dropped")
+    expect(
+      await failure.evaluate((el) => {
+        const line = el.closest(".truncate")!
+        return line.scrollWidth <= line.clientWidth
+      }),
+    ).toBe(true)
+    const toggle = row.getByRole("switch", { name: "FireHOL level 1 in force" })
+    const menu = row.getByRole("button", { name: "FireHOL level 1 actions" })
+    for (const control of [toggle, menu]) {
+      expect(
+        await control.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect()
+          return [-21, 21].every((dx) =>
+            [-21, 21].every(
+              (dy) =>
+                document
+                  .elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)
+                  ?.closest("button") === button,
+            ),
+          )
+        }),
+      ).toBe(true)
+    }
+    await menu.tap()
+    await page.getByRole("menuitem", { name: "Edit" }).click()
+    const about = page.getByRole("region", { name: "About FireHOL level 1" })
+    await expect(about).toContainText("611 packets dropped since the table was loaded")
+    await expect(about.getByRole("alert")).toContainText("the feed answered 503")
+    expect(mutations).toEqual([])
+  })
 })
 
 for (const width of [1280, 390]) {
@@ -430,7 +479,7 @@ test("discard drops what is staged, and a kept setting can be let go", async ({ 
   })
 })
 
-test("every verb a row had still works", async ({ page }) => {
+test("blocklist rows refresh, switch on and off, and remove a list", async ({ page }) => {
   const mutations: Mutation[] = []
   await open(page, "/network/protection", { mutations })
   const last = () => mutations.at(-1)
@@ -453,8 +502,13 @@ test("every verb a row had still works", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click()
   await expect.poll(() => last()?.method).toBe("DELETE")
   expect(last()?.path).toBe("/network/protection/blocklists/4")
+})
 
-  // A limit: its menu opens its editor and removes it, its switch asks first.
+test("rate limit rows open the editor and confirm disabling and removing", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection", { mutations })
+  const last = () => mutations.at(-1)
+
   await page.getByRole("button", { name: "SSH actions" }).click()
   await page.getByRole("menuitem", { name: "Edit" }).click()
   await expect(page.getByRole("dialog").getByLabel("Ports")).toHaveValue("22")
@@ -469,6 +523,12 @@ test("every verb a row had still works", async ({ page }) => {
   await expect
     .poll(() => `${last()?.method} ${last()?.path}`)
     .toBe("DELETE /network/protection/limits/1")
+})
+
+test("exceptions and trusted addresses can each be removed from their row", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection", { mutations })
+  const last = () => mutations.at(-1)
 
   // An exception is removed from its row.
   await page.getByRole("button", { name: "Remove the exception for 198.51.100.7/32" }).click()

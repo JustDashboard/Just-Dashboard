@@ -19,13 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const CORS_METHODS: CORSMethod[] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
@@ -258,18 +252,15 @@ export function HeadersSection({
                     onValueChange={(v) =>
                       setPermission(feature, v as PermissionRule["allow"] | "unset")
                     }
+                    id={`site-permission-${feature}`}
+                    className="w-full"
                   >
-                    <SelectTrigger id={`site-permission-${feature}`} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unset">Browser default</SelectItem>
-                      {(["none", "self", "all"] as const).map((allow) => (
-                        <SelectItem key={allow} value={allow}>
-                          {PERMISSION_LABEL[allow]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    <SelectItem value="unset">Browser default</SelectItem>
+                    {(["none", "self", "all"] as const).map((allow) => (
+                      <SelectItem key={allow} value={allow}>
+                        {PERMISSION_LABEL[allow]}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               ))}
@@ -287,17 +278,14 @@ export function HeadersSection({
           onValueChange={(v) =>
             setHeaders({ frameOptions: v === "unset" ? undefined : (v as "deny" | "sameorigin") })
           }
+          id="site-frame-options"
+          className="w-full"
         >
-          <SelectTrigger id="site-frame-options" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="unset">
-              {spec.securityHeaders ? "SAMEORIGIN, from Security headers" : "Not sent"}
-            </SelectItem>
-            <SelectItem value="sameorigin">SAMEORIGIN: only this site</SelectItem>
-            <SelectItem value="deny">DENY: never in a frame</SelectItem>
-          </SelectContent>
+          <SelectItem value="unset">
+            {spec.securityHeaders ? "SAMEORIGIN, from Security headers" : "Not sent"}
+          </SelectItem>
+          <SelectItem value="sameorigin">SAMEORIGIN: only this site</SelectItem>
+          <SelectItem value="deny">DENY: never in a frame</SelectItem>
         </Select>
       </Field>
       <HeaderListField
@@ -399,7 +387,7 @@ export function HeaderListField({
                   add()
                 }
               }}
-              placeholder="X-Robots-Tag"
+              placeholder="Name"
               className="font-mono text-xs"
             />
             <Input
@@ -412,7 +400,7 @@ export function HeaderListField({
                   add()
                 }
               }}
-              placeholder="noindex"
+              placeholder="Value"
               className="font-mono text-xs"
             />
             <Button

@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { ipamEmpty, ipamView } from "./network-evidence-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import type { IPAMView } from "../../src/lib/network/ipam"
 const now = new Date().toISOString()
 const poolId = "a".repeat(32)
@@ -111,6 +113,120 @@ test("is named as the rail names it and keeps exact IPv6 counts on the pool's li
   ).toBeVisible()
 })
 
+test.describe("reservation controls on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test("a 320px preview keeps its action inline and the IPv6 evidence readable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await setup(page)
+    const prefix = "2001:db8:1111:2222:3333:4444:5555:6666/128"
+    const conflict = "2001:db8:1111:2222:3333:4444:5555:6600/120"
+    await page.route("**/api/v1/network/ipam/preview", (route) =>
+      json(route, {
+        prefix,
+        status: "known_overlap",
+        conflicts: [
+          {
+            prefix: conflict,
+            owner: "wireguard",
+            resource: "wg-office",
+            basis: "configured_native",
+          },
+        ],
+        checkedAt: now,
+        coverage: fixture.inventory.coverage,
+        limitations: [],
+      }),
+    )
+    await page.goto("/network/ipam")
+    await loaded(page)
+    const input = page.getByLabel("Prefix to preview")
+    const preview = page.getByRole("button", { name: "Preview overlap" })
+    await input.fill(prefix)
+    await expectPressBox(preview)
+    const field = await top(page, input)
+    const action = await top(page, preview)
+    expect(action.y + action.height / 2).toBeCloseTo(field.y + field.height / 2, 0)
+    await preview.tap()
+    const result = page.getByTestId("ipam-preview")
+    await expectTextFits(result.getByText(prefix, { exact: true }))
+    await expectTextFits(result.getByText(conflict, { exact: true }))
+    await expect(result).toContainText("wireguard · wg-office")
+    await result.getByRole("button", { name: "Dismiss preview" }).tap()
+    await expect(input).toHaveValue(prefix)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+  })
+
+  test("plan details and actions have separate press targets", async ({ page }) => {
+    await mockNetwork(page, [], { overrides: { "/network/ipam/": ipamView } })
+    await page.goto("/network/ipam")
+    const detail = page.getByRole("button", { name: "About the plan for wg-office" })
+    for (const width of [1024, 390, 320]) {
+      await page.setViewportSize({ width, height: 768 })
+      await detail.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(detail)
+      await expectPressBox(page.getByRole("button", { name: "Actions for wg-office" }))
+    }
+  })
+})
+
+test("phone pool warns before the estimate and the reservation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNetwork(page, [], { overrides: { "/network/ipam/": ipamView } })
+  await page.goto("/network/ipam")
+  await loaded(page)
+  const pool = page.getByRole("region", { name: "Shared IPv6, fd48:abcd::/48" })
+  const warning = pool.getByText("Coverage unknown", { exact: true })
+  const estimate = pool.getByText("65,535", { exact: true })
+  await expect(warning).toBeInViewport({ ratio: 1 })
+  await expect(estimate).toBeInViewport({ ratio: 1 })
+  const gap = await top(page, warning)
+  const count = await top(page, estimate)
+  expect(gap.x + gap.width).toBeLessThanOrEqual(count.x)
+  expect(Math.abs(gap.y - count.y)).toBeLessThan(2)
+  const retired = page.getByRole("region", { name: "Old lab, 10.250.0.0/20" })
+  await expect(retired).toContainText("Blocks unknown")
+  await expect(retired).not.toContainText(/free|No utilization/)
+  const reserve = page.getByRole("button", { name: "Reserve", exact: true })
+  await reserve.click()
+  const sheet = page.getByRole("dialog", { name: "Reserve a block" })
+  const confirmation = sheet.getByRole("button", { name: "Reserve", exact: true })
+  const review = sheet.getByText("Coverage unknown", { exact: true })
+  await expect(review).toBeVisible()
+  await expect(sheet.getByText("65,535", { exact: true })).toBeVisible()
+  await expect(sheet.getByText(/Unread allocations may overlap/)).toBeVisible()
+  expect((await top(page, review)).y).toBeLessThan((await top(page, confirmation)).y)
+  await expect(sheet.getByRole("button", { name: "Reserve", exact: true })).toBeDisabled()
+})
+
+test("a narrow pool keeps the exact IPv6 count on each side of the estimate", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  const view: IPAMView = {
+    ...fixture,
+    pools: [{ ...fixture.pools[0], allocationBits: 112 }],
+    utilization: [
+      {
+        ...fixture.utilization[0],
+        totalBlocks: "18446744073709551616",
+        observedBlocks: "9223372036854775808",
+        unavailableBlocks: "9223372036854775809",
+        candidateBlocks: "9223372036854775807",
+      },
+    ],
+  }
+  await mockNetwork(page, [], { overrides: { "/network/ipam/": view } })
+  await page.goto("/network/ipam")
+  await loaded(page)
+  const pool = page.getByRole("region", { name: "Shared IPv6, fd48:abcd::/48" })
+  await expectTextFits(pool.getByText("9,223,372,036,854,775,807", { exact: true }))
+  await expectTextFits(pool.getByText("of 18,446,744,073,709,551,616", { exact: true }))
+  await expectTextFits(pool.getByText("9,223,372,036,854,775,809 unavailable", { exact: true }))
+})
+
 test("preview retains private owner and unknown provider evidence", async ({ page }) => {
   await setup(page)
   await page.route("**/api/v1/network/ipam/preview", (route) =>
@@ -208,7 +324,11 @@ test("a pool and a reservation are made from their sheets", async ({ page }) => 
     return json(route, fixture.reservations[0], 201)
   })
   await page.goto("/network/ipam")
-  await page.getByRole("button", { name: "New pool" }).click()
+  const identity = page.getByRole("region", { name: "About address planning" })
+  await expect(identity.getByRole("button", { name: "Reserve", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "New pool" })).toHaveCount(0)
+  await identity.getByRole("button", { name: "More planning actions" }).click()
+  await page.getByRole("menuitem", { name: "New pool" }).press("Enter")
   const pool = page.getByRole("dialog", { name: "New pool" })
   await expect(pool.getByRole("button", { name: "Create pool" })).toBeDisabled()
   await pool.getByLabel("Pool name").fill("Lab")
@@ -225,7 +345,9 @@ test("a pool and a reservation are made from their sheets", async ({ page }) => 
   await expect(reserve.getByLabel("Shared pool")).toContainText("Shared IPv6 · fd48:abcd::/48")
   await reserve.getByRole("button", { name: "WireGuard server" }).click()
   await reserve.getByLabel("Exact native resource name").fill("wg-lab")
-  await expect(reserve.getByText("Leave empty for the first free /64.")).toBeVisible()
+  await expect(reserve.getByText("Coverage unknown", { exact: true })).toBeVisible()
+  await expect(reserve.getByText(/Unread allocations may overlap/)).toBeVisible()
+  await expect(reserve.getByText("Leave empty for the first candidate /64.")).toBeVisible()
   // The provider's ranges could not be read: reserving has to say it was seen.
   await expect(reserve.getByRole("button", { name: "Reserve", exact: true })).toBeDisabled()
   await reserve.getByRole("switch", { name: "I have reviewed the incomplete coverage" }).click()
@@ -296,6 +418,29 @@ test("an administrator who may not destroy sees no Retire or Release", async ({ 
   await expect(page.getByRole("menuitem", { name: "Release plan" })).toHaveCount(0)
 })
 
+test("a plan with only retired pools offers creation once and never claims an empty inventory was read", async ({
+  page,
+}) => {
+  const retired = {
+    ...ipamEmpty,
+    pools: ipamView.pools.filter((pool) => pool.retiredAt),
+    limitations: ipamView.limitations,
+  }
+  await mockNetwork(page, [], { overrides: { "/network/ipam/": retired } })
+  await page.goto("/network/ipam")
+  await loaded(page)
+  await expect(page.getByRole("button", { name: "Reserve", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "New pool" })).toHaveCount(1)
+  const coverage = page.getByRole("region", { name: "Coverage" })
+  await expect(coverage).toContainText("No sources reported.")
+  await expect(coverage).not.toContainText("every source read")
+  await page
+    .getByRole("region", { name: "About address planning" })
+    .getByRole("button", { name: "New pool" })
+    .click()
+  await expect(page.getByRole("dialog", { name: "New pool" })).toBeVisible()
+})
+
 test("no pools is a designed state with the next step as its button", async ({ page }) => {
   await mockNetwork(page, [], { overrides: { "/network/ipam/": ipamEmpty } })
   await page.goto("/network/ipam")
@@ -310,7 +455,7 @@ test("no pools is a designed state with the next step as its button", async ({ p
   await expect(page.getByRole("dialog", { name: "New pool" })).toBeVisible()
 })
 
-for (const width of [1280, 390]) {
+for (const width of [1280, 390, 320]) {
   test(`pools and plans keep one height in every state at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockNetwork(page, [], { overrides: { "/network/ipam/": ipamView } })
@@ -328,6 +473,12 @@ for (const width of [1280, 390]) {
     )
     expect(new Set(heights).size).toBe(1)
     await expect(pools.nth(2)).toContainText("Blocks unknown")
+    await expectTextFits(pools.first().getByRole("heading"))
+    await expectTextFits(pools.nth(1).getByRole("heading"))
+    await expectTextFits(pools.nth(1).getByText("92 unavailable", { exact: true }))
+    const first = await top(page, pools.first())
+    const second = await top(page, pools.nth(1))
+    expect(second.y).toBeCloseTo(first.y + first.height, 0)
     // A plan under review, one that links to its owner's form, one with an owner ID.
     const plans = page
       .getByRole("list", { name: "Planning reservations" })
@@ -340,6 +491,12 @@ for (const width of [1280, 390]) {
       expect(box.height).toBe(boxes[0].height)
       if (i > 0) expect(box.y - (boxes[i - 1].y + boxes[i - 1].height)).toBeCloseTo(8, 0)
     }
+    await plans.first().scrollIntoViewIfNeeded()
+    await expectTextFits(plans.first().getByText("fd48:abcd::/64", { exact: true }))
+    await expectTextFits(plans.first().getByText("app-private · Docker network", { exact: true }))
+    const provider = page.getByText("Provider allocations are not authoritative from this host")
+    await provider.scrollIntoViewIfNeeded()
+    await expectTextFits(provider)
   })
 
   test(`the opening holds its place while the plan loads at ${width}px`, async ({ page }) => {

@@ -1,5 +1,25 @@
 import { expect, test } from "bun:test"
-import { exampleTarget, pathToolHref } from "./tool-links"
+import { exampleTarget, hasToolInputs, pathToolHref, selectToolHref } from "./tool-links"
+
+test("choosing a tool keeps the page address but leaves every handoff field behind", () => {
+  const link = new URL(
+    "https://example.test/network/tools?tool=path&target=old&record=AAAA&port=53&protocol=udp&family=inet6&measure=1&container=postgres&target=another&keep=1#tools",
+  )
+  expect(selectToolHref(link, "subnet")).toBe("/network/tools?tool=subnet&keep=1#tools")
+  expect(selectToolHref(new URL("https://example.test/network/tools"), "dns")).toBe(
+    "/network/tools?tool=dns",
+  )
+})
+
+test("a tool choice alone never resets its draft, and an explicit handoff still does", () => {
+  const inputs = (query, tool) => hasToolInputs(new URLSearchParams(query), tool)
+  expect(inputs("tool=dns", "dns")).toBe(false)
+  expect(inputs("tool=path&keep=1", "path")).toBe(false)
+  expect(inputs("tool=dns&record=AAAA", "dns")).toBe(true)
+  expect(inputs("tool=ping&target=example.test", "ping")).toBe(true)
+  expect(inputs("tool=path&container=postgres", "path")).toBe(true)
+  expect(inputs("tool=ping&container=postgres", "ping")).toBe(false)
+})
 
 test("an old investigator address keeps every parameter on the tool", () => {
   expect(

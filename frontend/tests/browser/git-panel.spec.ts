@@ -163,6 +163,17 @@ test.describe("the lists", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("the Git file tree links to the repository in Files", async ({ page }) => {
+    await mockPanel(page)
+    await page.goto(address)
+    const bar = page.getByRole("navigation", { name: "Repository" })
+    await bar.getByRole("button", { name: "Files" }).tap()
+    await page.getByRole("button", { name: "More for this folder" }).tap()
+    const link = page.getByRole("menuitem", { name: "Open in Files" })
+    await expect(link).toBeInViewport({ ratio: 1 })
+    await expect(link).toHaveAttribute("href", "/files?path=%2Fsrv%2Fjust-dashboard")
+  })
+
   test("one pane at a time, the whole screen, with every list on the bar", async ({ page }) => {
     await mockPanel(page)
     await page.goto(address)

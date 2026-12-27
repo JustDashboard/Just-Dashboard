@@ -6,6 +6,7 @@ import type {
   Fail2banFault,
   Fail2banInstall,
   Fail2banJail,
+  JailPolicy,
   SuricataView,
 } from "@/lib/types"
 import type { DotTone } from "@/components/status-dot"
@@ -441,6 +442,25 @@ export function policyWords(jail: Pick<Fail2banJail, "maxRetry" | "findTime" | "
   const ban = spanWords(jail.banTime)
   if (!jail.maxRetry || !within || !ban) return undefined
   return `${jail.maxRetry} in ${within}, ${ban === "forever" ? "banned for good" : `${ban} ban`}`
+}
+
+/** A policy can have several warnings. Only the one naming maxretry gets its limits. */
+export function policyFindingTitle(
+  finding: JailPolicy["findings"][number],
+  values: JailPolicy["values"] | undefined,
+) {
+  if (finding.level === "critical") return "Its bans do not stop the traffic"
+  if (!Array.isArray(values)) return "Jail policy"
+  const retry = values.find((value) => value.key === "maxretry" && value.drift)
+  if (
+    /\bmaxretry\b/i.test(finding.text) &&
+    retry?.dropIn &&
+    /^\d+$/.test(retry.running) &&
+    /^\d+$/.test(retry.dropIn)
+  ) {
+    return `${plural(Number(retry.running), "attempt")} now, ${grouped(Number(retry.dropIn))} after restart`
+  }
+  return "Jail policy"
 }
 
 /** What a jail reads: its files, or "journal" and the match. */

@@ -5,8 +5,13 @@ import { Field } from "../form"
 import { Checkbox } from "./checkbox"
 import { Input } from "./input"
 import { InputGroup, InputGroupInput } from "./input-group"
-import { Select, SelectTrigger, SelectValue } from "./select"
-import { menuItemClasses, menuSeparatorClasses, menuSurfaceClasses } from "./menu-styles"
+import { Select } from "./select"
+import {
+  menuItemClasses,
+  menuSeparatorClasses,
+  menuSurfaceClasses,
+  popoverSurfaceClasses,
+} from "./menu-styles"
 import { Switch } from "./switch"
 import { Textarea } from "./textarea"
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group"
@@ -92,30 +97,28 @@ describe("ToggleGroup in a Field", () => {
   })
 })
 
-describe("control surfaces follow Just Hub's hairline edge", () => {
-  test("fields and selects share bg-control, border-border and shadow-edge", () => {
+describe("control surfaces", () => {
+  test("editable fields sit inset while a select keeps its button face", () => {
     const samples = [
       ["input", renderToStaticMarkup(h(Input))],
       ["textarea", renderToStaticMarkup(h(Textarea))],
       ["input-group", renderToStaticMarkup(h(InputGroup, null, h(InputGroupInput)))],
-      [
-        "select-trigger",
-        renderToStaticMarkup(
-          h(
-            Select,
-            { value: "a" },
-            h(SelectTrigger, null, h(SelectValue, { placeholder: "Pick" })),
-          ),
-        ),
-      ],
+      ["select-trigger", renderToStaticMarkup(h(Select, { value: "a", placeholder: "Pick" }))],
     ]
     for (const [slot, html] of samples) {
       const classes = attr(tagOf(html, slot), "class") ?? ""
       expect(classes).toContain("rounded-lg")
-      expect(classes).toContain("border-border")
-      expect(classes).toContain("bg-control")
-      expect(classes).toContain("shadow-edge")
-      expect(classes).toContain("hover:border-border-strong")
+      if (slot === "select-trigger") {
+        expect(classes).toContain("border-border")
+        expect(classes).toContain("bg-control")
+        expect(classes).toContain("shadow-edge")
+        expect(classes).toContain("hover:border-border-strong")
+      } else {
+        expect(classes).toContain("bg-field")
+        expect(classes).toContain("border-field-edge")
+        expect(classes).toContain("hover:border-field-edge-hover")
+        expect(classes).not.toContain("shadow-edge")
+      }
       expect(classes).not.toContain("border-control-edge")
       expect(classes).not.toContain("bg-input/30")
     }
@@ -156,6 +159,9 @@ describe("control surfaces follow Just Hub's hairline edge", () => {
     expect(menuSurfaceClasses).toContain("border-border")
     expect(menuSurfaceClasses).toContain("bg-popover")
     expect(menuSurfaceClasses).toContain("shadow-float")
+    expect(popoverSurfaceClasses).toContain(menuSurfaceClasses)
+    expect(popoverSurfaceClasses).toContain("max-h-(--radix-popover-content-available-height)")
+    expect(popoverSurfaceClasses).toContain("max-w-(--radix-popover-content-available-width)")
     expect(menuItemClasses).toContain("rounded-lg")
     expect(menuItemClasses).toContain("text-secondary-foreground")
     expect(menuItemClasses).toContain("data-[highlighted]:text-foreground")

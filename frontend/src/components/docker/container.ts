@@ -300,26 +300,19 @@ export function networkRows({
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/**
- * One measurement out of a container's recorded buckets, as the line a tile
- * draws. A bucket with no reading (the first after a start) is left out
- * rather than drawn as a fall to zero.
- */
-export function trendOf(
+// A bucket with no reading contributes nothing, even when it is the only one.
+// Preserve a measured zero so a quiet hour is distinct from missing history.
+export function recordedPeak(
   points: ContainerHistoryPoint[] | undefined,
   read: (point: ContainerHistoryPoint) => number | null | undefined,
-): number[] {
-  const values: number[] = []
+): number | undefined {
+  let highest: number | undefined
   for (const point of points ?? []) {
     const value = read(point)
-    if (typeof value === "number" && Number.isFinite(value)) values.push(value)
+    if (typeof value !== "number" || !Number.isFinite(value)) continue
+    if (highest === undefined || value > highest) highest = value
   }
-  return values
-}
-
-/** The busiest of a recorded series, for "peaked at" under a reading that has stopped. */
-export function peak(values: number[]): number | undefined {
-  return values.length > 0 ? Math.max(...values) : undefined
+  return highest
 }
 
 /**

@@ -6,13 +6,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { get } from "@/lib/api"
 import {
   diagnosticCompatible,
@@ -60,17 +54,15 @@ export function RunComparison({ run, runs }: { run: DiagnosticRun; runs: Diagnos
                 setError(undefined)
               }}
               disabled={busy}
+              aria-label="Baseline run"
+              className="w-full"
+              placeholder="Choose a compatible run"
             >
-              <SelectTrigger aria-label="Baseline run" className="w-full">
-                <SelectValue placeholder="Choose a compatible run" />
-              </SelectTrigger>
-              <SelectContent>
-                {candidates.map((candidate) => (
-                  <SelectItem key={candidate.id} value={candidate.id}>
-                    {candidate.name} · {new Date(candidate.createdAt).toLocaleString()}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {candidates.map((candidate) => (
+                <SelectItem key={candidate.id} value={candidate.id}>
+                  {candidate.name} · {new Date(candidate.createdAt).toLocaleString()}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Button variant="outline" onClick={compare} disabled={!selected || busy} pending={busy}>

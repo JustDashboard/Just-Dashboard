@@ -18,7 +18,8 @@ import { Field } from "@/components/form"
 import { Meter, utilisationTone } from "@/components/meter"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
+import { WindowPicker } from "@/components/window-picker"
 import { useConfirm } from "@/components/confirm-dialog"
 
 import {
@@ -44,20 +45,12 @@ export function WindowToggle({
   onChange: (next: HistoryWindow) => void
 }) {
   return (
-    <ToggleGroup
-      type="single"
+    <WindowPicker
+      label="How far back the trend reaches"
       value={value}
-      onValueChange={(next) => next && onChange(next as HistoryWindow)}
-      variant="outline"
-      size="sm"
-      aria-label="How far back the trend reaches"
-    >
-      {HISTORY_WINDOWS.map((w) => (
-        <ToggleGroupItem key={w} value={w} className="px-2.5 text-hint">
-          {w}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      onChange={onChange}
+      windows={HISTORY_WINDOWS.map((w) => ({ value: w, label: w }))}
+    />
   )
 }
 
@@ -327,20 +320,12 @@ function PeerBudget({
       )}
       <div className="flex flex-wrap items-end gap-2">
         <Field label="Per">
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Budget period"
             value={period}
-            onValueChange={(next) => next && setPeriod(next as typeof period)}
-            variant="outline"
-            size="sm"
-            aria-label="Budget period"
-          >
-            {(["day", "week", "month"] as const).map((p) => (
-              <ToggleGroupItem key={p} value={p} className="px-2.5 text-hint">
-                {p}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            onChange={setPeriod}
+            options={(["day", "week", "month"] as const).map((value) => ({ value, label: value }))}
+          />
         </Field>
         <Field label={q ? "New budget" : "Budget"} htmlFor={`budget-${peer.id}`} error={problem}>
           <Input

@@ -246,7 +246,11 @@ export function PackageOverview({
   came?: string
   essential?: boolean
 }) {
-  const about = detail.description || detail.summary
+  // Some managers include the summary as the description's first line.
+  const about =
+    detail.summary && detail.description && !detail.description.startsWith(detail.summary)
+      ? `${detail.summary}\n${detail.description}`
+      : detail.description || detail.summary
   const facts = Boolean(
     came ||
     essential ||
@@ -320,18 +324,19 @@ export function PackageOverview({
 /** Copies a command, because the next thing anybody does with one is run it. */
 function CommandChip({ command }: { command: string }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
       aria-label={`Copy ${command}`}
       onClick={() => void copyText(command, `Copied ${command}`)}
-      className="group inline-flex min-h-9 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-hairline bg-control px-2 py-1 font-mono text-body focus-ring transition-colors hover:bg-control-hover active:bg-control-active"
+      className="group max-w-full min-w-0 gap-1.5 font-mono has-[>svg]:px-2"
     >
       <Terminal className="size-3 text-muted-foreground" />
       <span className="min-w-0 truncate">
         <ShellWords command={command} />
       </span>
       <Copy className={cn("size-3 text-muted-foreground", ROW_REVEAL)} />
-    </button>
+    </Button>
   )
 }
 

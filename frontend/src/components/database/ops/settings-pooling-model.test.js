@@ -176,7 +176,7 @@ describe("the figures", () => {
   })
 })
 
-describe("the figures as the picture's captions", () => {
+describe("the pooler's current readings", () => {
   const pool = (over = {}) => ({
     database: "shop_main",
     user: "app",
@@ -225,7 +225,7 @@ describe("the figures as the picture's captions", () => {
       wait: "waits 0.4 ms for a connection",
       longest: "the longest now 1 s",
       work: "96 queries · 38 transactions a second",
-      cost: "1.5 ms a query · 1,204,551 queries so far",
+      cost: "1.5 ms a query",
     })
   })
 
@@ -238,7 +238,7 @@ describe("the figures as the picture's captions", () => {
     expect(says.waiting).toBeUndefined()
     expect(says.longest).toBeUndefined()
     expect(says.work).toBe("1 query · 1 transaction a second")
-    expect(says.cost).toBe("1.5 ms a query · 1 query so far")
+    expect(says.cost).toBe("1.5 ms a query")
   })
 
   test("a pooler nothing has used has nothing to say", () => {

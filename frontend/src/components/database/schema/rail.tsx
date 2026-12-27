@@ -334,7 +334,7 @@ function RailGroup({
             <Button
               size="xs"
               variant="ghost"
-              className="mt-1 ml-1 text-muted-foreground"
+              className="mt-1 ml-1 text-muted-foreground pointer-coarse:h-11"
               onClick={() => setLimit((n) => n + GROUP_STEP)}
             >
               Show {Math.min(GROUP_STEP, listed.length - limit)} more of {grouped(listed.length)}
@@ -345,7 +345,7 @@ function RailGroup({
               size="xs"
               variant="ghost"
               aria-expanded={extensions}
-              className="mt-0.5 ml-1 max-w-[calc(100%-0.25rem)] text-muted-foreground"
+              className="mt-0.5 ml-1 max-w-[calc(100%-0.25rem)] text-muted-foreground pointer-coarse:h-11"
               onClick={() => setExtensions(!extensions)}
             >
               <span className="min-w-0 truncate">

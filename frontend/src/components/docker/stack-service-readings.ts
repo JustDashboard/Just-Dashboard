@@ -2,7 +2,6 @@ import type {
   ComposeService,
   Container,
   ContainerPort,
-  ContainerSparkline,
   ContainerStats,
   DockerEvent,
   DockerNetwork,
@@ -103,9 +102,6 @@ export type ServiceReading = {
   containerId?: string
   stat?: ContainerStats
   rate?: NetRate
-  /** The processor's last hour, a bucket a point. */
-  trend?: number[]
-  memoryTrend?: number[]
   /** Running under this project with no service in the compose file. */
   orphan: boolean
   bucket: ServiceBucket
@@ -295,7 +291,6 @@ export function serviceReadings({
   containers,
   stats,
   rates,
-  trends,
   events,
   now,
 }: {
@@ -305,8 +300,6 @@ export function serviceReadings({
   containers: Container[]
   stats: Record<string, ContainerStats>
   rates: Record<string, NetRate>
-  /** Each container's last hour, by container name. */
-  trends: Map<string, ContainerSparkline>
   events: DockerEvent[]
   now: number
 }): ServiceReading[] {
@@ -352,7 +345,6 @@ export function serviceReadings({
         code === 0 &&
         (asked === undefined ? service.finished === true : asked === false)
       const replica = replicas[index]
-      const history = container && trends.get(container.name)
       return {
         key: replica && replica > 1 ? `${service.name} #${replica}` : service.name,
         replica,
@@ -361,8 +353,6 @@ export function serviceReadings({
         containerId,
         stat: up && containerId ? stats[containerId] : undefined,
         rate: up && containerId ? rates[containerId] : undefined,
-        trend: history?.cpu,
-        memoryTrend: history?.mem,
         orphan: orphaned.has(service.name),
         bucket: bucketOf(state, health, code, oomKilled, missing),
         state,
@@ -432,7 +422,7 @@ export function stateDetail(
   now: number,
 ): { text: string; tone?: "danger" | "warning" } | undefined {
   const { container } = reading
-  if (reading.bucket === "missing") return { text: "in the compose file, never created" }
+  if (reading.bucket === "missing") return { text: "Compose only" }
   switch (reading.state) {
     case "running": {
       const started = container?.startedAt ? Date.parse(container.startedAt) : undefined
@@ -875,9 +865,6 @@ export type StackUsage = {
   /** The heaviest service on each measure, where one uses any. */
   busiest?: { key: string; cpu: number }
   heaviest?: { key: string; memory: number; limit?: number; share?: number }
-  /** The stack's processor over the last hour: its services' lines summed, the newest points aligned. */
-  trend: number[]
-  memoryTrend: number[]
   cpuReady: boolean
 }
 
@@ -888,10 +875,7 @@ export type StackUsage = {
  * is it the stack that is heavy, and which of it.
  */
 export function stackUsage(
-  readings: Pick<
-    ServiceReading,
-    "key" | "state" | "stat" | "trend" | "memoryTrend" | "container"
-  >[],
+  readings: Pick<ServiceReading, "key" | "state" | "stat" | "container">[],
 ): StackUsage {
   const running = readings.some((r) => r.state === "running")
   const measured = readings.filter((r) => r.stat)
@@ -926,17 +910,7 @@ export function stackUsage(
     memory,
     busiest,
     heaviest,
-    trend: sumHistory(readings.map((r) => r.trend ?? [])),
-    memoryTrend: sumHistory(readings.map((r) => r.memoryTrend ?? [])),
   }
-}
-
-// Newly created services have fewer buckets. Align the newest samples.
-function sumHistory(lines: number[][]) {
-  const length = Math.max(0, ...lines.map((line) => line.length))
-  return Array.from({ length }, (_, i) =>
-    lines.reduce((total, line) => total + (line[i - (length - line.length)] ?? 0), 0),
-  )
 }
 
 /** A published port of the stack's, as a row of its Ports table: the way in and the service behind it. */

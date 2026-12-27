@@ -26,6 +26,30 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 
+test("the last row can scroll above the bulk commands and Clear returns the space", async ({
+  page,
+}) => {
+  const containers = Array.from({ length: 24 }, (_, i) => box(`app-${i}`, i))
+  await mockBulkHost(page, { containers })
+  await page.goto("/docker/containers")
+  await expect(rows(page)).toHaveCount(containers.length)
+  const frame = page.locator("[data-slot=page]")
+  await expect(frame).toHaveCSS("padding-bottom", "32px")
+  await choose(page, "app-0").click()
+  await expect(bar(page)).toBeVisible()
+  await expect
+    .poll(async () => {
+      await page.locator("[data-workspace-shell-scroll]").evaluate((shell) => {
+        shell.scrollTop = shell.scrollHeight
+      })
+      const last = (await rows(page).last().boundingBox())!
+      return (await bar(page).boundingBox())!.y - last.y - last.height
+    })
+    .toBeGreaterThanOrEqual(7)
+  await bar(page).getByRole("button", { name: "Clear" }).click()
+  await expect(frame).toHaveCSS("padding-bottom", "32px")
+})
+
 test("a Stop past the destructive budget waits it out: one toast, and only the failure stays chosen", async ({
   page,
 }) => {

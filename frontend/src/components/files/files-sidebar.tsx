@@ -89,7 +89,7 @@ export function FilesSidebar({
                     open ? [...folded, section.key] : folded.filter((key) => key !== section.key),
                   )
                 }
-                className="group/heading flex h-7 w-full items-center gap-1 rounded-md px-2 text-left focus-ring"
+                className="group/heading flex h-7 w-full items-center gap-1 rounded-md px-2 text-left focus-ring pointer-coarse:h-11"
               >
                 <span className="eyebrow flex-1 transition-colors group-hover/heading:text-foreground">
                   {section.title}
@@ -119,7 +119,7 @@ export function FilesSidebar({
                             size="icon-xs"
                             label={`Unstar ${row.name}`}
                             tooltip="Unstar"
-                            className="text-muted-foreground [&_svg:not([class*='size-'])]:size-3"
+                            className="text-muted-foreground pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3"
                             reveal
                             revealGroup="row"
                             onClick={(e) => {
@@ -168,7 +168,7 @@ function PlaceRow({
     <li
       {...drop.handlers}
       className={cn(
-        "group/row flex h-8 items-center gap-1 rounded-md pr-1 text-body transition-colors hover:bg-row-hover",
+        "group/row flex h-8 items-center gap-1 rounded-md pr-1 text-body transition-colors hover:bg-row-hover pointer-coarse:h-11",
         active && "bg-accent text-accent-foreground hover:bg-accent",
         drop.over && "bg-wash-brand",
       )}

@@ -1,6 +1,22 @@
 /** The rail key of the connection path investigator. */
 export const PATH_TOOL = "path"
 
+// A link can seed a draft. A choice in the catalogue only selects one,
+// including when the reader returns to a tool they have already edited.
+const PATH_INPUTS = ["target", "port", "protocol", "family", "measure", "container"]
+const PROBE_INPUTS = ["target", "record"]
+
+export function hasToolInputs(params: Pick<URLSearchParams, "has">, tool: string) {
+  return (tool === PATH_TOOL ? PATH_INPUTS : PROBE_INPUTS).some((key) => params.has(key))
+}
+
+export function selectToolHref(url: URL, tool: string) {
+  const query = new URLSearchParams(url.search)
+  query.set("tool", tool)
+  for (const key of [...PATH_INPUTS, ...PROBE_INPUTS]) query.delete(key)
+  return `${url.pathname}?${query}${url.hash}`
+}
+
 /**
  * Where an old `/network/investigate` address lands: the Tools workbench with
  * Connection path chosen and every parameter the investigator read

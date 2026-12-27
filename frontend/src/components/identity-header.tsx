@@ -4,7 +4,7 @@ import { breakpointQuery } from "@/lib/breakpoints"
 import { useIsPhone } from "@/hooks/use-mobile"
 import type { HostInfo } from "@/lib/types"
 import { ProductLogo } from "@/components/product-logo"
-import { Cpu, type Icon } from "@/components/icons"
+import { Servers, type Icon } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,7 @@ type IdentityHeaderProps = {
   mark?: string
   /** A picture that is no product — an account's own — in place of the tile. */
   logo?: React.ReactNode
+  /** Use the section symbol when the product is unknown or its artwork fails. Defaults to a host. */
   fallback?: Icon
   /** What the thing is called. Left out only while `loading`, where a bone holds its place. */
   title?: React.ReactNode
@@ -52,12 +53,6 @@ type IdentityHeaderProps = {
   facts?: React.ReactNode
   /** The right end of the line: the health verdict. */
   aside?: React.ReactNode
-  /**
-   * One compact bar holding the page's own controls as well as the line: the
-   * proxy overview opened on a row of three buttons over the line, a band of
-   * empty ground between them, and the operator asked for one bar.
-   */
-  bar?: boolean
   /**
    * The thing's state, beside its title: a `Status` dot and its word. With
    * `state`, `command` or `menu` the line is laid out as a project's header.
@@ -111,9 +106,8 @@ type IdentityHeaderProps = {
  *
  * The mark is the thing itself (§14): the distribution on the Overview, the
  * processor on Metrics. Inside the facts the hypervisor and the processor are
- * drawn bare at the line's height. A host this cannot name keeps a glyph on
- * the tile, never a guessed logo, and the glyph is drawn at the size a logo
- * would be, so sibling headers carry the same weight.
+ * drawn bare at the line's height. A page without an identifiable product
+ * gets a distinct symbol in the same space as a logo.
  *
  * An account's profile opens on the same line, with its own picture where the
  * tile would be.
@@ -125,11 +119,10 @@ type IdentityHeaderProps = {
 export function IdentityHeader({
   mark,
   logo,
-  fallback = Cpu,
+  fallback = Servers,
   title,
   facts,
   aside,
-  bar,
   state,
   command,
   menu,
@@ -142,27 +135,40 @@ export function IdentityHeader({
 }: IdentityHeaderProps) {
   const lineFacts = loading && facts === undefined ? <FactsBone /> : factRun(facts)
   const lineTitle = loading && title === undefined ? <Bone className="w-28" /> : title
-  if (state !== undefined || command !== undefined || menu !== undefined)
+  const compact = state !== undefined || command !== undefined || menu !== undefined
+  // Only the artwork changes. A missing or failed logo keeps exactly the
+  // same space as a loaded one, including under the phone's 0.8 scale.
+  const tile =
+    logo ??
+    (loading && mark === undefined ? (
+      <Skeleton
+        className={compact ? "size-10 shrink-0 rounded-lg" : "size-12 shrink-0 rounded-xl"}
+      />
+    ) : (
+      <ProductLogo
+        id={mark}
+        fallback={fallback}
+        size={compact ? "md" : "lg"}
+        className={cn(
+          "has-[>svg]:border-transparent [&>svg]:text-brand",
+          compact ? "[&>svg]:size-7" : "[&>svg]:size-8",
+        )}
+      />
+    ))
+  // Adding a region name replaces the div with a section. The footer
+  // wrapper also changes the root. Rebind the size observers to the new
+  // elements so a font change needn't wait for the next data sample.
+  if (compact)
     return (
       <ProjectLine
-        tile={
-          logo ??
-          (loading && mark === undefined ? (
-            <Skeleton className="size-10 shrink-0 rounded-lg" />
-          ) : (
-            <ProductLogo
-              id={mark}
-              fallback={fallback}
-              className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-            />
-          ))
-        }
+        key={`${label ? "section" : "div"}${foot ? "-foot" : ""}`}
+        tile={tile}
         title={lineTitle}
         facts={lineFacts}
         state={loading && state === true ? <Bone className="w-24 text-xs" /> : state}
         command={
           loading && command === true ? (
-            <Skeleton className="h-(--control-compact) w-28 rounded-md max-sm:size-8" />
+            <Skeleton className="h-(--control-compact) w-28 rounded-md max-sm:size-[32px]" />
           ) : (
             command
           )
@@ -180,15 +186,11 @@ export function IdentityHeader({
   return (
     <div
       data-slot={slot}
-      data-bar={bar || undefined}
       aria-label={label}
       aria-busy={loading || undefined}
       role={label ? "region" : undefined}
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between",
-        bar
-          ? "gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3"
-          : "gap-x-10 gap-y-3 border-b border-hairline pb-6",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 border-b border-hairline pb-6",
         className,
       )}
     >
@@ -201,31 +203,9 @@ export function IdentityHeader({
           wide enough to make that happen on a laptop. It keeps 18rem of its
           own, though: with none, a wide aside on a tablet left the facts a
           word wide, one fact to a line, where the aside should go under. */}
-      <div
-        className={cn(
-          "grid min-w-0 grid-cols-start-main items-center gap-y-3 sm:flex sm:flex-[1_1_18rem]",
-          bar ? "gap-x-3" : "gap-x-4",
-        )}
-      >
-        {logo ??
-          (loading && mark === undefined ? (
-            <Skeleton
-              className={cn("shrink-0", bar ? "size-10 rounded-lg" : "size-12 rounded-xl")}
-            />
-          ) : (
-            <ProductLogo
-              id={mark}
-              fallback={fallback}
-              className={
-                bar
-                  ? "size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-                  : "size-12 rounded-xl [&_img]:size-7 [&>svg]:size-6"
-              }
-            />
-          ))}
-        <div
-          className={cn("contents sm:block sm:min-w-0", bar ? "sm:space-y-0.5" : "sm:space-y-1")}
-        >
+      <div className="grid min-w-0 grid-cols-start-main items-center gap-x-4 gap-y-3 sm:flex sm:flex-[1_1_18rem]">
+        {tile}
+        <div className="contents sm:block sm:min-w-0 sm:space-y-1">
           {/* A title that takes the focus (`data-ring-room`, the exposure
               grade after a Retry) is clipped 4px out, so its ring has room
               round the words while the line is still cut at its end. */}
@@ -252,13 +232,10 @@ function factRun(facts: React.ReactNode) {
   // The rows a wrap makes are the line's own 4px apart, the gap its bones
   // wait at, so a line whose facts wrap is as tall loaded as loading. On a
   // phone it takes what the line leaves, so a state leading it keeps its place.
-  // A fact that is a link ("3 sites, 2 on TLS") is a 16px line of words: it
-  // takes `hit-area`, a press box of 24px under a mouse and 44px under a
-  // finger, without growing the line (PGP-19). On a phone a fact is one line
-  // of words: one wider than the room the state leaves is cut at the line's
-  // end, where its words wrapped inside it and the clip showed half of each.
+  // Clip only the leading dot, leaving 44px of vertical reach for links
+  // and buttons in a 16px line (PGP-19).
   return (
-    <FactLine className="w-full max-sm:w-auto max-sm:flex-1 max-sm:[&_[data-slot=fact]]:whitespace-nowrap [&_a]:hit-area [&>span]:gap-y-1">
+    <FactLine className="w-full overflow-visible overflow-x-clip max-sm:w-auto max-sm:flex-1 [&_a]:hit-area [&_button]:hit-area [&>span]:gap-y-1">
       {facts}
     </FactLine>
   )
@@ -332,9 +309,9 @@ function ProjectLine({
       ref={stateRef}
       data-slot="identity-state"
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:shrink-0 max-sm:flex-nowrap max-sm:empty:hidden",
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:shrink-0 max-sm:flex-nowrap max-sm:empty:hidden [&_a]:hit-area [&_button]:hit-area",
         // In the facts' muted line, the state keeps the ink it has beside the name.
-        stateLeadsFacts && "text-foreground",
+        stateLeadsFacts && "max-w-full text-foreground @max-3xs/identity:gap-x-1",
       )}
     >
       {state}
@@ -347,26 +324,28 @@ function ProjectLine({
       data-slot={slot}
       data-layout="project"
       className={cn(
-        "grid min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-2 border-b border-hairline pb-4 sm:gap-y-0.5",
+        "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 border-b border-hairline max-sm:@container/identity max-sm:gap-x-[12px]",
         className,
       )}
     >
       {/* A step smaller on a phone, whatever picture the tile holds. */}
-      <div className="flex max-sm:[zoom:0.8] sm:row-span-2">{tile}</div>
+      <div className="flex max-sm:[zoom:0.8] sm:row-span-2 @max-3xs/identity:[--spacing:4px] @max-3xs/identity:[&_*]:max-h-[40px] @max-3xs/identity:[&_*]:max-w-[40px] @max-3xs/identity:[&_:is(svg,img)]:max-h-[24px] @max-3xs/identity:[&_:is(svg,img)]:max-w-[24px]">
+        {tile}
+      </div>
       <div
         ref={nameRef}
         className={cn(
-          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap",
+          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap max-sm:gap-x-[12px] @max-3xs/identity:min-h-10",
           foot && "sm:@max-2xl:col-span-2",
         )}
       >
         {/* A flex box, so a title that is a link or an address sits on the
             row's centre rather than on the baseline of a taller line box; on
-            a phone a block that truncates, so a name too long for the row
-            ends in an ellipsis rather than running under the verbs. */}
+            a phone keep the verbs clear. Large type gets two lines for a plain
+            name and reserves both before the data arrives (§D11). */}
         <p
           ref={titleRef}
-          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate"
+          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible @max-3xs/identity:text-base/5 @max-3xs/identity:wrap-anywhere @max-3xs/identity:text-clip @max-3xs/identity:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:not-has-[:is(a,button)]:whitespace-normal @max-3xs/identity:[&>span.truncate]:whitespace-normal"
         >
           {title}
         </p>
@@ -378,7 +357,7 @@ function ProjectLine({
           // control's height whatever the line holds: a loading line has no
           // verbs yet, and a tile smaller than 32px (an account's mark) left
           // its row 3px short of the loaded one's.
-          "flex shrink-0 items-center gap-2 max-sm:min-h-8 sm:row-span-2",
+          "flex shrink-0 items-center gap-2 max-sm:min-h-[32px] sm:row-span-2",
           PHONE_VERBS,
           // Important, so the row of its own wins over the line's place for it
           // whichever of the two rules the sheet happens to write last. From
@@ -391,21 +370,21 @@ function ProjectLine({
         {command ? <CommandTip>{command}</CommandTip> : command}
         {menu}
       </div>
-      {/* On a phone one line that never grows: what wraps falls past its
-          foot and is clipped, a whole fact at a time, and is left off for the
-          keyboard too (`useFactsLeftOff`). A `FactLine` is held to the line
-          too, so its own wrapped rows never stand it taller than the state
-          beside it and pull the state off the line's centre. */}
+      {/* Hide whole wrapped facts via useFactsLeftOff. Clipping vertically
+          here would also cut off the press boxes on the visible row. Keep facts
+          at natural width here so a feature-supplied FactLine is measured
+          whole too, even when the state leaves only a few pixels. */}
       <div
         ref={factsRef}
+        data-slot="identity-facts"
         data-one-line={oneLine || undefined}
         className={cn(
-          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2",
+          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground max-sm:gap-x-[12px] sm:col-span-1 sm:col-start-2 max-sm:[&_[data-slot=fact]]:min-w-max max-sm:[&_[data-slot=fact]]:whitespace-nowrap [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
           // A fact wider than the line is cut at its end, as on a phone,
           // rather than wrapping its own words under the clip.
           oneLine
-            ? "h-4 overflow-clip [overflow-clip-margin:2px] [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
-            : "max-sm:h-4 max-sm:overflow-clip max-sm:[overflow-clip-margin:2px] max-sm:[&>[data-slot=fact-line]]:h-4",
+            ? "h-4 overflow-x-clip [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
+            : "max-sm:h-4 max-sm:overflow-x-clip max-sm:[&>[data-slot=fact-line]]:h-4",
         )}
       >
         {stateLeadsFacts && stateBox}
@@ -420,18 +399,18 @@ function ProjectLine({
 
 /**
  * The verbs on a phone: every button a 32px square on the name's row, its
- * press box still 44px under a finger (`hit-area`, 12px apart so no two
+ * press box still 44px under a finger (`hit-area`, 14px apart so no two
  * boxes overlap), and a button with an icon drawn as the icon alone. Its
  * words stay in the button at no size (`font-size: 0`, which is no step of
  * the type scale but the words taking no room), so they are still its
  * accessible name; `CommandTip` says them on hover and focus.
  */
 const PHONE_VERBS = cn(
-  "max-sm:gap-3",
+  "max-sm:gap-[14px] @max-3xs/identity:[&_:is(svg,img)]:max-h-[18px] @max-3xs/identity:[&_:is(svg,img)]:max-w-[18px]",
   // `data-size` is every `Button`'s, the menu's trigger among them, whose
   // `data-slot` is the dropdown's.
-  "max-sm:[&_[data-size]]:hit-area max-sm:[&_[data-size]]:[--control-h:2rem]",
-  "max-sm:[&_[data-size]:has(svg)]:w-(--control-h) max-sm:[&_[data-size]:has(svg)]:gap-0 max-sm:[&_[data-size]:has(svg)]:px-0 max-sm:[&_[data-size]:has(svg)]:[font-size:0]",
+  "max-sm:[&_[data-size]]:hit-area max-sm:[&_[data-size]]:[--control-h:min(2rem,32px)]",
+  "max-sm:[&_[data-size]:has(:is(svg,img))]:w-(--control-h) max-sm:[&_[data-size]:has(:is(svg,img))]:gap-0 max-sm:[&_[data-size]:has(:is(svg,img))]:px-0 max-sm:[&_[data-size]:has(:is(svg,img))]:[font-size:0]",
 )
 
 /**
@@ -482,13 +461,13 @@ function useStateLeadsFacts(
       observer.disconnect()
       words.disconnect()
     }
-  }, [phone, measure, nameRef, stateRef, titleRef])
+  }, [phone, measure, nameRef, stateRef, titleRef, leads])
   return leads
 }
 
 /**
  * On a phone the facts are one line, and a fact the line has no room for is
- * left off whole: it wraps past the line's foot, where the line clips it. A
+ * left off whole when it would wrap past the line's foot. A
  * link or a button inside it was still a Tab stop, so the focus went where
  * nothing could be seen (Remote Desktop's "over Tailscale" after the count and
  * the ready computers, on a narrow phone). So a fact past the foot is `inert`:
@@ -504,9 +483,14 @@ function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>, always 
   const measure = useCallback(() => {
     const box = boxRef.current
     if (!box) return
-    const foot = box.getBoundingClientRect().bottom
+    const edge = box.getBoundingClientRect()
     for (const fact of factsOf(box)) {
-      const off = (phone || always) && fact.getBoundingClientRect().top >= foot
+      const rect = fact.getBoundingClientRect()
+      // A first fact has no earlier neighbour to wrap behind. Even one
+      // remaining pixel let its first letter show beside a wide status.
+      const off =
+        ((phone || always) && rect.top >= edge.bottom) ||
+        (phone && fact.dataset.slot === "fact" && rect.right > edge.right + 0.5)
       if (fact.inert !== off) fact.inert = off
       // A fact that grows or shrinks moves the ones after it across the
       // line's end without the line changing size. Each is watched once:
@@ -546,7 +530,7 @@ function factsOf(box: HTMLElement): HTMLElement[] {
   )
 }
 
-/** `gap-x-3` between the name and its state. */
+/** The fixed phone gap between the name and its state. */
 const STATE_GAP = 12
 
 /**
@@ -636,7 +620,7 @@ function CommandTip({ children }: { children: React.ReactNode }) {
     }
   }, [])
   return (
-    <span ref={ref} className="relative flex shrink-0 items-center gap-3 sm:contents">
+    <span ref={ref} className="relative flex shrink-0 items-center gap-[14px] sm:contents">
       {children}
       {tip && (
         // Keyed on the button, so the tip opens again on the other half

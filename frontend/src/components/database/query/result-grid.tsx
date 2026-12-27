@@ -42,7 +42,6 @@ export function ResultGrid({
   compact,
   toolbar,
   banner,
-  footer,
 }: {
   label: string
   result: QueryResult
@@ -51,7 +50,6 @@ export function ResultGrid({
   compact?: boolean
   toolbar?: React.ReactNode
   banner?: React.ReactNode
-  footer?: React.ReactNode
 }) {
   const columns = useMemo<GridColumn[]>(
     () =>
@@ -90,18 +88,8 @@ export function ResultGrid({
       onLayoutChange={setLayout}
       columnsMenu={!compact}
       selectable={false}
-      toolbar={
-        compact ? (
-          <>
-            {toolbar}
-            <span className="ml-auto flex shrink-0">
-              <FindAndColumns open={tools} onOpenChange={setTools} find={mine.find} />
-            </span>
-          </>
-        ) : (
-          toolbar
-        )
-      }
+      toolbar={toolbar}
+      compact={compact}
       banner={
         <>
           {compact && tools && (
@@ -116,7 +104,7 @@ export function ResultGrid({
           {banner}
         </>
       }
-      footer={footer}
+      footer={compact && <FindAndColumns open={tools} onOpenChange={setTools} find={mine.find} />}
     />
   )
 }

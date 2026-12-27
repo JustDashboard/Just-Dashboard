@@ -2,6 +2,7 @@ import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { DOCKER_CONTAINERS, DOCKER_DISK, DOCKER_STACKS, dockerStats } from "./docker-fixture"
 import { ENGINE_EVENTS, mockDockerEngine } from "./docker-engine-fixture"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Docker overview: the engine's identity line with its verdict, then the
@@ -864,10 +865,56 @@ test("Activity's Not updating clears when its feed comes back with nothing to re
   })
 })
 
-// The two notes with an action, on the narrowest phone and a finger's 32px
-// button: the words and the button stay inside the note's box.
 test.describe("on a 320px touch phone", () => {
   test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true })
+
+  test("large text keeps the container name, memory and failure in view", async ({ page }) => {
+    await mockDockerEngine(page)
+    await page.goto("/docker")
+    const name = "monitoring-uptime-kuma"
+    const unhealthy = card(page, name)
+    const killed = card(page, "shop-worker")
+    await expect(unhealthy).toContainText("131.0 MB")
+    await risen(page)
+    for (const scale of [150, 200]) {
+      const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+      const version = page.locator("[data-slot=host-identity]").getByText("29.2.0", { exact: true })
+      await version.scrollIntoViewIfNeeded()
+      await expectTextFits(version)
+      await unhealthy.evaluate((row) => row.scrollIntoView({ block: "center" }))
+      await expectTextFits(unhealthy.getByTitle(name))
+      for (const text of ["131.0 MB", "Unhealthy", "for 6h"]) {
+        await expectTextFits(unhealthy.getByText(text, { exact: true }).filter({ visible: true }))
+      }
+      await killed.scrollIntoViewIfNeeded()
+      await expectTextFits(
+        killed.getByText("Out of memory", { exact: true }).filter({ visible: true }),
+      )
+      await large.evaluate((style) => {
+        style.parentNode?.removeChild(style)
+      })
+    }
+  })
+
+  test("large text keeps the container, event and time together in Activity", async ({ page }) => {
+    await mockDockerEngine(page)
+    await page.goto("/docker")
+    const rows = activity(page).locator("[data-slot=row]")
+    await expect(rows).toHaveCount(4)
+    await risen(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    for (const [name, image, event] of [
+      ["shop-worker", "node:22-alpine", "killed for memory · 2 crashes"],
+      ["monitoring-uptime-kuma", "louislam/uptime-kuma:1", "failing its health check"],
+    ]) {
+      const row = rows.filter({ hasText: name })
+      await row.scrollIntoViewIfNeeded()
+      await expectTextFits(row.getByTitle(name))
+      await expectTextFits(row.getByText(image, { exact: true }))
+      await expectTextFits(row.getByText(event, { exact: true }))
+      await expect(row.locator("time")).toBeInViewport({ ratio: 1 })
+    }
+  })
 
   test("a note that is not listening keeps its words and its way on inside its box", async ({
     page,

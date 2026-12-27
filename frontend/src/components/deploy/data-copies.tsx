@@ -519,7 +519,7 @@ function CopyComparison({
       <PopoverContent
         align="end"
         aria-label={`${copy.name}: copy and live`}
-        className="max-h-(--radix-popover-content-available-height) w-[min(36rem,calc(100vw-2rem))] overflow-y-auto"
+        className="w-[min(36rem,calc(100vw-2rem))]"
         // The menu that opened it hands the focus back to its trigger as it
         // closes, which is outside: that is not the reader leaving.
         onFocusOutside={(event) => event.preventDefault()}

@@ -16,13 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { FilterChip } from "@/components/chips"
 import { DiffView } from "@/components/diff-view"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Submodule = {
   name: string
@@ -371,15 +365,11 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                   setMode(value)
                   setBody("")
                 }}
+                aria-label="Patch source"
               >
-                <SelectTrigger aria-label="Patch source">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="staged">Staged changes</SelectItem>
-                  <SelectItem value="working">Unstaged tracked changes</SelectItem>
-                  <SelectItem value="commit">One commit</SelectItem>
-                </SelectContent>
+                <SelectItem value="staged">Staged changes</SelectItem>
+                <SelectItem value="working">Unstaged tracked changes</SelectItem>
+                <SelectItem value="commit">One commit</SelectItem>
               </Select>
             </Field>
             {mode === "commit" && (

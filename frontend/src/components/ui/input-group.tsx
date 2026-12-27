@@ -6,7 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/icons"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { fieldSurface, Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
 
 /**
@@ -45,9 +45,15 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         // the button below and whatever a caller puts in an addon — draw
         // theirs inset: the group says "focus is in this field", the inset
         // ring says which control has it.
-        // Same control face, hairline border and lit top catch `Input` uses.
-        "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-border bg-control shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong sm:h-9 pointer-coarse:h-11",
-        "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive",
+        fieldSurface,
+        // Fields with several commands can give them the line below the
+        // input without losing the shared edge, focus ring or tab order.
+        "@max-3xs/input-actions:grid @max-3xs/input-actions:min-h-[calc(2.75rem+48px)] @max-3xs/input-actions:grid-cols-1 @max-3xs/input-actions:grid-rows-[1fr_48px]",
+        "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg focus-ring-within transition-[background-color,border-color] duration-fast sm:h-9 pointer-coarse:h-11",
+        // Paint over the field on touch screens. A border in the layout
+        // would take two of the toggle's 44px, even at the centre of its edge.
+        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-[inherit] pointer-coarse:after:border pointer-coarse:after:border-inherit",
+        "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive has-[[data-slot=input-group-control][aria-invalid=true]]:hover:border-destructive",
         className,
       )}
       {...props}
@@ -74,7 +80,11 @@ const addonVariants = cva(
         // A hairline, not a gap: the addon is inside the field's edge, and
         // what separates two things inside one surface is a rule (§2).
         "inline-start": "order-first border-r border-hairline",
-        "inline-end": "order-last border-l border-hairline",
+        "inline-end": [
+          "order-last border-l border-hairline",
+          "@max-3xs/input-actions:border-t @max-3xs/input-actions:border-l-0 @max-3xs/input-actions:*:min-w-0 @max-3xs/input-actions:*:flex-1 @max-3xs/input-actions:*:px-0!",
+          "@3xs/input-actions:pointer-coarse:*:min-w-11 @max-sm/input-actions:[&_button[aria-label]_span]:hidden",
+        ],
       },
     },
     defaultVariants: { align: "inline-start" },

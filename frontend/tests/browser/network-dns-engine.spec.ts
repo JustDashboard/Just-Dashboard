@@ -229,11 +229,54 @@ test("an address no engine answers to says so and leads back", async ({ page }) 
   await expect(page).toHaveURL(/\/network\/dns\?tab=services$/)
 })
 
-test("the address above an engine's is the list of them", async ({ page }) => {
-  await mockDNSServicePage(page)
-  await page.goto("/network/dns/services")
-  await expect(page).toHaveURL(/\/network\/dns\?tab=services$/)
-  await expect(page.getByRole("link", { name: "Inspect Fixture DNS", exact: true })).toBeVisible()
+for (const width of [390, 1440]) {
+  test(`the Services shortcut keeps the detected and connected engines together at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockDNSServicePage(page)
+    await page.goto("/network/dns/services")
+    await expect(page).toHaveURL(/\/network\/dns\?tab=services$/)
+    const engineLink = page.getByRole("link", { name: "Inspect Fixture DNS", exact: true })
+    await expect(engineLink).toBeVisible()
+    await page.reload()
+    await expect(page).toHaveURL(/\/network\/dns\?tab=services$/)
+    if (width === 390)
+      await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Services")
+    else
+      await expect(page.getByRole("tab", { name: "Services" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      )
+    await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
+    await expect(engineLink).toHaveCount(1)
+    await expect(engineLink).toBeVisible()
+  })
+}
+
+test("an engine's phone Overview separates management HTTPS from client traffic", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const control = await mockDNSServicePage(page)
+  const snapshot = control.view.snapshot!
+  snapshot.transport = {
+    state: "verified_https",
+    basis: "tls_connection",
+    summary:
+      "Management completed verified TLS against the pinned address and declared server identity.",
+  }
+  await page.goto(HOME)
+  const overview = page.getByRole("region", { name: "Owner and transport" })
+  await expect(header(page)).toContainText("AdGuard Home v0.107.71")
+  await expect(overview).not.toContainText("v0.107.71")
+  await expect(overview.locator("time")).toHaveAttribute("datetime", snapshot.observedAt)
+  await expect(overview.getByText(/generation 1/)).toHaveCount(1)
+  await expect(overview.getByText("Management transport")).toBeVisible()
+  await expect(overview.getByText("Verified HTTPS", { exact: true })).toBeVisible()
+  await expect(overview.getByText(/Management completed verified TLS/)).toBeVisible()
+  await expect(overview.getByText("Client DNS transport")).toBeVisible()
+  await expect(overview.getByText("Unmeasured", { exact: true })).toBeVisible()
 })
 
 test("a first read that fails says so on the line and offers it again", async ({ page }) => {

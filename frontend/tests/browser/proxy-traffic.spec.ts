@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 /**
  * The Traffic page: the edge's last hour across every site, read as a
@@ -140,6 +140,48 @@ test("the hour opens on what it is about and reads in words, with no tile row", 
   await expect(page.getByRole("heading", { name: "Requests" })).toBeVisible()
   await expect(page.locator("[data-slot='traffic-hour']")).toContainText("12 failed")
 })
+
+for (const width of [390, 1440]) {
+  test(`Requests ticks fit on first load and refresh without a resize at ${width}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [
+      hour(
+        "app.example.com",
+        Array.from({ length: 60 }, (_, i) => minute(60 - i, (i % 3) * 90)),
+      ),
+    ])
+    const ticks = page.locator(
+      "[data-slot=traffic-hour] .recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value",
+    )
+    const checkTicks = async () => {
+      await expect
+        .poll(() => ticks.allTextContents())
+        .toEqual(expect.arrayContaining(["0", "90", "180"]))
+      await stillFrame(page)
+      const clipped = await ticks.evaluateAll((labels) =>
+        labels
+          .filter((label) => {
+            const plot = label.closest("svg")!.getBoundingClientRect()
+            const bounds = label.getBoundingClientRect()
+            return bounds.left < plot.left - 0.5 || bounds.right > plot.right + 0.5
+          })
+          .map((label) => label.textContent),
+      )
+      expect(clipped).toEqual([])
+    }
+    await checkTicks()
+    const refresh = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/v1/proxy/traffic",
+    )
+    await page.getByRole("button", { name: "More actions for traffic" }).click()
+    await page.getByRole("menuitem", { name: "Refresh" }).click()
+    await refresh
+    await checkTicks()
+  })
+}
 
 test("the sites are a ranked list, busiest first, and a row opens its page", async ({ page }) => {
   await open(page)

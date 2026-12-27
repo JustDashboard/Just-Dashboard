@@ -50,7 +50,7 @@ export function TunnelEndpoint({ tunnel }: { tunnel: WGInterface }) {
         title="Endpoint"
         actions={
           <>
-            <Explain label="What the endpoint check does">
+            <Explain label="What the endpoint check does" layout="control">
               Resolves the address clients are given and compares it with what this host holds.
               Nothing is sent from outside.
             </Explain>

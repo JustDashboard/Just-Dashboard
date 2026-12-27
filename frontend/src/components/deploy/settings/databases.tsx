@@ -53,13 +53,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
 import { PreviewBranchesForm } from "@/components/deploy/settings/preview-branches"
@@ -550,21 +544,18 @@ function DatabasesBody({
         (dependency) => dependency.resourceId === String(address.connectionId),
       ),
   )
+  // Every name opens the same list. A single link lets the names wrap without
+  // splitting one destination into overlapping targets for short keys.
   const viaOf = (names: string[]) =>
     names.length > 0 ? (
-      <span className="shrink-0">
-        via{" "}
-        {names.map((name, at) => (
-          <span key={name}>
-            {at > 0 && ", "}
-            <Link
-              href={`/deploy/${projectId}/settings/variables`}
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
-            >
-              {name}
-            </Link>
-          </span>
-        ))}
+      <span className="flex max-w-full min-w-0 items-baseline gap-1 whitespace-normal">
+        via
+        <Link
+          href={`/deploy/${projectId}/settings/variables`}
+          className="hit-area flex min-h-6 min-w-0 items-center rounded-sm font-mono text-foreground focus-ring hover:underline pointer-coarse:min-h-11"
+        >
+          <span className="leading-4 wrap-anywhere">{names.join(", ")}</span>
+        </Link>
       </span>
     ) : (
       <span className="shrink-0">no variable names it</span>
@@ -697,13 +688,8 @@ function DatabasesBody({
                   const via = viaOf(carriers.map((variable) => variable.name))
                   return (
                     <DatabaseRowGroup key={`${id}-${index}`}>
-                      {/* One line where the column has room: the variable that
-                          carries the database joins its address under the
-                          name, and whether a dump covers it stands beside
-                          its state at the card's other end. They were a band
-                          under the name, which left the verbs level with it
-                          over an empty corner. Narrow, the state, the carrier
-                          and the dump keep a line under it.
+                      {/* Keep the address together. If the variable names
+                          need a line of their own, they wrap below it.
                           `index` lets a database that was just linked arrive
                           as a card rather than appear; the list re-renders
                           under the links poll without moving. */}
@@ -717,24 +703,22 @@ function DatabasesBody({
                         description={
                           // The engine in words beside its logo. Before the
                           // first deployment binds it there is no address, and
-                          // the status says why. The address gives way, so the
-                          // carrier — a link — is never cut.
+                          // the status says why.
                           (link || wide) && (
-                            <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                               {link && (
-                                <>
+                                <span className="flex min-w-0 items-center gap-1.5 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:gap-1 @max-3xs/choice:[&>[aria-hidden]]:hidden">
                                   <span className="shrink-0">
                                     {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
                                   </span>
                                   <span aria-hidden>·</span>
                                   <span className="shrink-0 font-mono">{link.database}</span>
                                   <span aria-hidden>·</span>
-                                  <span className="min-w-0 truncate font-mono">
+                                  <span className="min-w-0 truncate font-mono @max-3xs/choice:whitespace-normal">
                                     {link.hostname}
                                   </span>
-                                </>
+                                </span>
                               )}
-                              {link && wide && <span aria-hidden>·</span>}
                               {wide && via}
                             </span>
                           )
@@ -811,9 +795,8 @@ function DatabasesBody({
                       leading={<ProductLogo size="sm" id={address.driver} fallback={Database} />}
                       title={address.name}
                       description={
-                        <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                           <span className="min-w-0 truncate font-mono">{address.database}</span>
-                          {wide && <span aria-hidden>·</span>}
                           {wide && via}
                         </span>
                       }
@@ -1210,6 +1193,9 @@ function BackupPolicy({
         ),
       ]
     : []
+  // Preserve the release's evidence when the job has since changed. The
+  // shared job card already shows the latest run when the two agree.
+  const observedRun = observed?.lastStatus !== job?.lastRun?.status && observed?.lastStatus
   const observation = observed && (
     <Status
       tone={
@@ -1221,7 +1207,7 @@ function BackupPolicy({
       }
       label={
         observed.status === "present"
-          ? `Observed${observed.lastStatus ? ` · last run ${observed.lastStatus}` : ""}`
+          ? `Observed${observedRun ? ` · last run ${observedRun}` : ""}`
           : observed.status === "missing"
             ? "Missing from the live release"
             : "Not observed"
@@ -1278,31 +1264,29 @@ function BackupPolicy({
               value={dependency.resourceId ?? ""}
               onValueChange={(resourceId) => onChange({ ...dependency, resourceId })}
               disabled={!canAdmin || !jobs}
+              id={`backup-job-${index}`}
+              className="w-full"
+              placeholder={jobs ? "Choose a backup job" : "Loading…"}
             >
-              <SelectTrigger id={`backup-job-${index}`} className="w-full">
-                <SelectValue placeholder={jobs ? "Choose a backup job" : "Loading…"} />
-              </SelectTrigger>
-              <SelectContent>
-                {missing && (
-                  <SelectItem value={dependency.resourceId!}>
-                    Job #{dependency.resourceId} — not found
-                  </SelectItem>
-                )}
-                {jobs?.map((item) => (
-                  <SelectItem
-                    key={item.id}
-                    value={String(item.id)}
-                    hint={<span aria-hidden>{scheduleLabel(item.schedule)}</span>}
-                  >
-                    {destinationProduct(item) ? (
-                      <ProductGlyph id={destinationProduct(item)!} />
-                    ) : (
-                      <Archive />
-                    )}
-                    {item.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {missing && (
+                <SelectItem value={dependency.resourceId!}>
+                  Job #{dependency.resourceId} — not found
+                </SelectItem>
+              )}
+              {jobs?.map((item) => (
+                <SelectItem
+                  key={item.id}
+                  value={String(item.id)}
+                  hint={<span aria-hidden>{scheduleLabel(item.schedule)}</span>}
+                >
+                  {destinationProduct(item) ? (
+                    <ProductGlyph id={destinationProduct(item)!} />
+                  ) : (
+                    <Archive />
+                  )}
+                  {item.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           {canAdmin && (
@@ -1337,16 +1321,14 @@ function BackupPolicy({
                 // The title is the fact and the button its remedy; why a dump
                 // matters is one press away rather than three lines between
                 // the two.
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0">
-                    {job.name} takes no native dump of {name}
-                  </span>
+                <>
+                  {job.name} takes no native dump of {name}{" "}
                   <Explain label="Why a native dump matters">
                     The release falls back to this database&rsquo;s data directory and refuses if
                     the job does not cover it. A dump is a transaction boundary the engine chose; a
                     copy of its files while it runs is not.
                   </Explain>
-                </span>
+                </>
               }
               className="animate-rise"
             >
@@ -1355,11 +1337,12 @@ function BackupPolicy({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="mt-1"
+                  className="mt-1 h-auto min-h-(--control-h) max-w-full py-1 whitespace-normal"
                   pending={busy === `dump-${job.id}-${database.resourceId}`}
                   onClick={() => onAddDump(job, Number(database.resourceId))}
                 >
-                  <Database className="size-3.5" /> Add the dump to {job.name}
+                  <Database className="size-3.5" />
+                  <span className="min-w-0 wrap-anywhere">Add the dump to {job.name}</span>
                 </Button>
               )}
             </Notice>
@@ -1460,37 +1443,35 @@ function VolumeRow({
   const volume = items.find((item) => item.name === value)
   const status = observed ? MOUNT_STATUS[observed.status] : undefined
   return (
-    <li className="grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-3 py-4 first:pt-0">
+    <li className="@container grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-3 py-4 first:pt-0">
       <MountMark source={value} product={product} className="mb-0.5" />
-      <Field label="Volume" htmlFor={`volume-${index}`}>
+      <Field className="@max-3xs:col-span-full" label="Volume" htmlFor={`volume-${index}`}>
         <Select
           value={value}
           onValueChange={(resourceId) => onChange({ ...dependency, resourceId })}
           disabled={!canAdmin || volumes.loading}
+          id={`volume-${index}`}
+          className="w-full"
+          placeholder={volumes.loading ? "Loading…" : "Choose a volume"}
         >
-          <SelectTrigger id={`volume-${index}`} className="w-full">
-            <SelectValue placeholder={volumes.loading ? "Loading…" : "Choose a volume"} />
-          </SelectTrigger>
-          <SelectContent>
-            {value && !volume && <SelectItem value={value}>{value}</SelectItem>}
-            {items.map((item) => (
-              <SelectItem
-                key={item.name}
-                value={item.name}
-                hint={
-                  <span aria-hidden>
-                    {item.size > 0 ? `${bytes(item.size)} · ` : ""}
-                    {item.inUse ? "in use" : "unused"}
-                  </span>
-                }
-              >
-                {item.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {value && !volume && <SelectItem value={value}>{value}</SelectItem>}
+          {items.map((item) => (
+            <SelectItem
+              key={item.name}
+              value={item.name}
+              hint={
+                <span aria-hidden>
+                  {item.size > 0 ? `${bytes(item.size)} · ` : ""}
+                  {item.inUse ? "in use" : "unused"}
+                </span>
+              }
+            >
+              {item.name}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
-      <span className="flex gap-0.5">
+      <span className="flex gap-0.5 @max-3xs:col-start-3 @max-3xs:row-start-1">
         {value && (
           <IconAction label="Open the volume" asChild>
             <Link href={`/docker/volumes/${encodeURIComponent(value)}`}>
@@ -1511,7 +1492,7 @@ function VolumeRow({
       {/* The readings take the status's 12px, so the size and the live
           release's detail sit on one baseline with it rather than a step
           under it. */}
-      <div className="col-[2/-1] flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+      <div className="col-[2/-1] flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs @max-3xs:col-span-full">
         <OwnershipSelect
           value={dependency.ownership}
           onChange={(ownership) => onChange({ ...dependency, ownership })}
@@ -1523,7 +1504,7 @@ function VolumeRow({
             key={observed?.status}
             tone={status.tone}
             label={status.label}
-            className="animate-rise"
+            className="animate-rise @max-3xs:whitespace-normal"
           />
         )}
         {observed?.target && <Tag mono>{observed.target}</Tag>}

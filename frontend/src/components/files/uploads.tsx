@@ -683,10 +683,13 @@ export function UploadStrip({
 
   return (
     <div
-      className={cn("shrink-0 border-t border-hairline bg-surface-header", className)}
+      className={cn(
+        "@container/transfers shrink-0 border-t border-hairline bg-surface-header",
+        className,
+      )}
       data-transfers
     >
-      <div className="flex items-center gap-3 px-3 py-1.5 text-hint text-muted-foreground">
+      <div className="flex shrink-0 items-center gap-3 px-3 py-1.5 text-hint text-muted-foreground">
         <span className="min-w-0 flex-1 truncate" role="status">
           {live.length > 0
             ? [
@@ -707,7 +710,7 @@ export function UploadStrip({
             value={(sent / total) * 100}
             size="thin"
             label="Transfer progress"
-            className="w-32"
+            className="w-32 @max-sm/transfers:w-16"
           />
         )}
         {live.length === 0 && (
@@ -723,7 +726,7 @@ export function UploadStrip({
           return (
             <li
               key={item.id}
-              className="flex h-8 items-center gap-3 px-3 text-xs"
+              className="flex h-8 items-center gap-3 px-3 text-xs pointer-coarse:h-11 pointer-coarse:gap-1 pointer-coarse:px-2"
               data-transfer={item.name}
               data-status={item.status}
             >
@@ -740,7 +743,7 @@ export function UploadStrip({
                   value={(item.sent / item.size) * 100}
                   size="thin"
                   label={`${item.name} progress`}
-                  className="hidden w-24 sm:block"
+                  className="hidden w-24 @xl/transfers:block"
                 />
               )}
               <span
@@ -759,7 +762,7 @@ export function UploadStrip({
               {item.pieces && !item.remote && (moving || item.status === "paused") && (
                 <IconAction
                   label={item.status === "paused" ? "Resume" : "Pause"}
-                  className="size-6"
+                  className="size-6 pointer-coarse:size-11"
                   disabled={item.status === "finishing"}
                   onClick={() =>
                     item.status === "paused" ? onResume?.(item.id) : onPause?.(item.id)
@@ -774,7 +777,7 @@ export function UploadStrip({
                     ? "Cancel"
                     : "Dismiss"
                 }
-                className="size-6"
+                className="size-6 pointer-coarse:size-11"
                 onClick={() =>
                   moving || item.status === "paused" || item.status === "stopped"
                     ? onCancel(item.id)

@@ -1,34 +1,33 @@
 "use client"
 
 import { useState } from "react"
+import { Bone } from "@/components/bone"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
-import type { FlowCoverageHour } from "@/lib/network/flows"
+import type { FlowReport } from "@/lib/network/flows"
+import { plural } from "@/lib/format"
+import { hasStorage, RetainedSize } from "@/components/network/flows/flows-kept"
 import { ObserverQualityReading } from "@/components/network/kernel-observer"
 import { UTCTime, dayWords } from "@/components/network/flows/marks"
+import { incompleteHour } from "@/components/network/flows/views"
 
-const troubled = (hour: FlowCoverageHour) =>
-  hour.failedSources + hour.truncatedSources + hour.omittedSources + hour.discardedIntervals > 0
+// Use whole rows of the day. A single row fits much sooner with a mouse.
+const HOUR = "block h-11 w-full rounded-sm @2xl/hours:pointer-fine:h-7"
 
 /**
  * The twenty-four hours of the day being read, a block each: recorded,
  * recorded with a source that failed, was capped or was left out, or not
  * recorded. The line under the strip reads the chosen hour, at one height
- * whichever it is. An hour with no block was not sampled, which says nothing
- * about what happened in it.
+ * whichever it is. Capped coverage cannot tell us whether a missing hour
+ * was sampled.
  */
-export function FlowsHours({
-  day,
-  hours,
-  loading,
-}: {
-  day: string
-  hours: FlowCoverageHour[]
-  loading: boolean
-}) {
+export function FlowsHours({ day, data }: { day: string; data?: FlowReport }) {
+  const loading = !data
+  const hours = data?.coverageHours ?? []
+  const truncated = Boolean(data?.coverageTruncated)
   const byHour = new Map(hours.map((hour) => [new Date(hour.hour).getUTCHours(), hour]))
   const latest = hours.length ? Math.max(...byHour.keys()) : 0
   const [picked, setPicked] = useState<{ day: string; hour: number }>()
@@ -39,56 +38,67 @@ export function FlowsHours({
     <Panel plain id="flow-hours" aria-label="Recorded hours" className="scroll-mt-6">
       <PanelHeader
         title="Recorded hours"
-        actions={
-          !loading && (
-            <span className="numeric text-hint text-muted-foreground">
-              {hours.length} of 24 · {dayWords(day)} UTC
+        count={
+          loading ? (
+            <Bone className="w-72" />
+          ) : hasStorage(data) ? (
+            <span data-slot="flow-storage">
+              Retained across all days · {plural(data.retainedRows, "row")} ·{" "}
+              <RetainedSize data={data} />
             </span>
-          )
+          ) : undefined
         }
       />
-      <PanelBody className="space-y-2">
-        {loading ? (
-          <Skeleton className="h-7 w-full rounded-sm max-sm:h-[3.75rem]" />
-        ) : (
-          <ol
-            aria-label={`Hours of ${dayWords(day)}, UTC`}
-            className="grid grid-cols-12 gap-1 sm:grid-cols-[repeat(24,minmax(0,1fr))]"
-          >
-            {Array.from({ length: 24 }, (_, hour) => {
-              const recorded = byHour.get(hour)
-              const label = `${String(hour).padStart(2, "0")}:00`
+      <PanelBody flush className="@container/hours space-y-2">
+        <ol
+          aria-hidden={loading || undefined}
+          aria-label={`Hours of ${dayWords(day)}, UTC`}
+          className="grid grid-cols-4 gap-1 @xs/hours:grid-cols-6 @xl/hours:grid-cols-12 @6xl/hours:grid-cols-24 @2xl/hours:pointer-fine:grid-cols-24"
+        >
+          {Array.from({ length: 24 }, (_, hour) => {
+            if (loading)
               return (
                 <li key={hour}>
-                  <button
-                    type="button"
-                    aria-pressed={chosen === hour}
-                    aria-label={
-                      recorded
-                        ? `${label} UTC, ${recorded.samples} samples${troubled(recorded) ? ", incomplete" : ""}`
-                        : `${label} UTC, not recorded`
-                    }
-                    title={`${label} UTC`}
-                    onClick={() => setPicked({ day, hour })}
-                    className={cn(
-                      "block h-7 w-full rounded-sm focus-ring transition-opacity hover:opacity-80",
-                      !recorded && "bg-meter-track",
-                      recorded && !troubled(recorded) && "bg-success/70",
-                      recorded && troubled(recorded) && "bg-warning/80",
-                      chosen === hour && "outline-2 outline-offset-2 outline-foreground/60",
-                    )}
-                  />
+                  <Skeleton className={HOUR} />
                 </li>
               )
-            })}
-          </ol>
-        )}
+            const recorded = byHour.get(hour)
+            const label = `${String(hour).padStart(2, "0")}:00`
+            return (
+              <li key={hour}>
+                <button
+                  type="button"
+                  aria-pressed={chosen === hour}
+                  aria-label={
+                    recorded
+                      ? `${label} UTC, ${recorded.samples} samples${incompleteHour(recorded) ? ", incomplete" : ""}`
+                      : `${label} UTC, ${truncated ? "coverage unknown" : "not recorded"}`
+                  }
+                  title={`${label} UTC`}
+                  onClick={() => setPicked({ day, hour })}
+                  className={cn(
+                    HOUR,
+                    "focus-ring transition-opacity hover:opacity-80",
+                    !recorded && "bg-meter-track",
+                    recorded && !incompleteHour(recorded) && "bg-success/70",
+                    recorded && incompleteHour(recorded) && "bg-warning/80",
+                    chosen === hour && "outline-2 outline-offset-2 outline-foreground/60",
+                  )}
+                />
+              </li>
+            )
+          })}
+        </ol>
         <div
           data-slot="flow-hour-reading"
           className="flex h-[4.75rem] min-w-0 flex-wrap content-start items-center gap-x-4 text-hint text-muted-foreground sm:h-8 sm:flex-nowrap"
         >
           {loading ? (
             <Skeleton className="h-3 w-72" />
+          ) : truncated && !reading ? (
+            <span className="sm:truncate">
+              Coverage was capped. This hour’s recording is unknown.
+            </span>
           ) : hours.length === 0 ? (
             <span className="sm:truncate">
               No retained samples for this period. Recorder downtime and missing hours remain
@@ -97,7 +107,7 @@ export function FlowsHours({
           ) : (
             <>
               <span className="shrink-0 font-mono text-foreground">
-                <UTCTime value={stamp} form="short" />
+                <UTCTime value={stamp} form="hour" /> UTC
               </span>
               {reading ? (
                 <>

@@ -195,6 +195,7 @@ export function planGroups({
           : buildMethodProduct(build.method, {
               recipe: build.recipe,
               packageManager: build.packageManager,
+              railpackProvider: build.railpackProvider,
             })
 
   const sourceRow: PlanRow = {

@@ -6,13 +6,7 @@ import { Field } from "@/components/form"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ApiError, del, put } from "@/lib/api"
 import {
   observedSSHKeys,
@@ -103,17 +97,12 @@ export function SSHTrustActions({
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Key type">
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger className="w-52" aria-label="Key type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {sshKeyTypes.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {value}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select value={type} onValueChange={setType} className="w-52" aria-label="Key type">
+            {sshKeyTypes.map((value) => (
+              <SelectItem key={value} value={value}>
+                {value}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field

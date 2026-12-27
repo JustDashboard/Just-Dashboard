@@ -1,12 +1,11 @@
 /**
- * A rail row's height: 28px, and 36px below `sm`, where a row is pressed by
- * a finger. Every rail's rows, its group heads that fold and its skeleton
- * are drawn at it, so a rail holds its shape while it is read.
+ * A touch screen needs a full row under a finger even at tablet widths.
+ * The list, its skeleton and Redis's window of keys share this pitch.
  */
-export const RAIL_ROW = "h-7 max-sm:h-9"
+export const RAIL_ROW = "h-7 max-sm:h-9 pointer-coarse:min-h-11"
 
 /** The same heights in pixels, for a list drawn in a window of rows (the Redis keys). */
-export const RAIL_ROW_PX = { base: 28, phone: 36 } as const
+export const RAIL_ROW_PX = { base: 28, phone: 36, touch: 44 } as const
 
 /** A figure at a rail row's end: a count, a size, a word that tells it apart. */
 export type RailFigure = {

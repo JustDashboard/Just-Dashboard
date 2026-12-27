@@ -14,7 +14,6 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 
 import { ChartPanel } from "@/components/chart-panel"
 import type { Series } from "@/components/metrics/metric-chart"
-import { Sparkline } from "@/components/sparkline"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
@@ -32,7 +31,6 @@ import {
 } from "@/components/ui/table"
 import { HistoryRange } from "@/components/database/home/activity"
 import { highest, roundTicks } from "@/components/database/home/charts"
-import { statementVerb } from "@/components/database/home/kinds"
 import { DEFAULT_RETENTION_HOURS, HISTORY_RANGES } from "@/components/database/home/use-samples"
 import { EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
@@ -48,7 +46,6 @@ import {
   isHistorySort,
   partlyRecorded,
   spanWords,
-  trendValues,
   windowWords,
   type HistoryRow,
 } from "@/components/database/ops/performance-recorded"
@@ -85,21 +82,9 @@ export function useHistoryHours(id: number) {
 }
 
 /**
- * The statement list over time: what each statement cost over the last hour,
- * day or week, from what the recorder read every five minutes, with each
- * one's trend across the window.
- *
- * The Statements view answers "what has cost the most since the counters
- * started", which on a server that has run for a month is a month. This
- * answers "what is costing the most now, and since when": a statement whose
- * calls doubled this afternoon is near the bottom of a month's totals and at
- * the top of the last hour's, and its trend shows when it started.
- *
- * The window is the one the Overview's charts are drawn over, held for the
- * database, so the two views read the same hours. A row is one line: its
- * trend is a column beside its text, where it hung under it until 0.8.7, and
- * it opens the statement's own page on its history. The text is a shape, as
- * the Statements view shows it.
+ * Statements ranked by what they cost in the selected window. The server's
+ * running totals can hide a recent spike. Open a row to see when it happened
+ * in that statement's full history.
  */
 export function StatementHistoryView() {
   const { id, engine, param, select } = useDatabase()
@@ -123,8 +108,7 @@ export function StatementHistoryView() {
       ? list.filter((entry) => oneLine(entry.query).toLowerCase().includes(needle))
       : list
   }, [data, filter])
-  // The trend has a column of its own now, so each figure gives way a little
-  // sooner than it did.
+  // Keep the query, its share of recorded time and the mean visible first.
   const roomy = width >= 520
   const counted = width >= 600
   const percentiles = width >= 700 && Boolean(data?.percentiles)
@@ -187,8 +171,8 @@ export function StatementHistoryView() {
               )}
             </TitleFact>
             <Explain label="How these figures are made">
-              A row&apos;s trend is its time across the window, and its share is of all the
-              statement time recorded in it. {historyMethod(engine, listed).join(" ")}
+              Share compares the time spent on a statement with all statement time recorded in the
+              window. {historyMethod(engine, listed).join(" ")}
             </Explain>
           </TitleAside>
         )}
@@ -231,7 +215,7 @@ export function StatementHistoryView() {
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
                         <TableHead>Statement</TableHead>
-                        <TableHead className="px-2">Trend</TableHead>
+                        {roomy && <TableHead className="px-2 text-right">Time</TableHead>}
                         {head("total", "px-2")}
                         {counted && head("calls", "px-2")}
                         {head("mean", "px-2")}
@@ -259,16 +243,11 @@ export function StatementHistoryView() {
                               <StatementLine text={entry.query} />
                             </Link>
                           </TableCell>
-                          <TableCell className="px-2 py-2">
-                            <Sparkline
-                              values={trendValues(entry.trend)}
-                              color={statementVerb(entry.query)?.color}
-                              width={roomy ? 96 : 56}
-                              height={20}
-                              className={roomy ? "block h-5 w-24" : "block h-5 w-14"}
-                              label={`Its time over ${windowWords(answer.hours)}`}
-                            />
-                          </TableCell>
+                          {roomy && (
+                            <TableCell className="numeric px-2 py-2 text-right">
+                              {millis(entry.totalMs)}
+                            </TableCell>
+                          )}
                           <TableCell className="numeric px-2 py-2 text-right font-medium">
                             {shareWords(entry.share)}
                           </TableCell>
@@ -375,8 +354,8 @@ const AXIS_WIDTH = 56
  * its calls, its time per call and its rows, a point for every bucket of the
  * window. It was a sheet of nine tiles over the list until 0.8.7.
  *
- * The read is the page's, since the page draws its trends from the same
- * points; the window is the database's (`useHistoryHours`).
+ * The page also reads the statement's share for its heading. The database
+ * keeps the selected window (`useHistoryHours`).
  */
 export function StatementRecorded({
   detail,

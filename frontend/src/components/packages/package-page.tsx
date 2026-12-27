@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { Fact, FactLine } from "@/components/fact-line"
-import { ArrowCircleUp, ArrowRight, Download, Puzzle, Trash } from "@/components/icons"
+import { Fact } from "@/components/fact-line"
+import { ArrowCircleUp, Download, Puzzle, Trash } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -29,7 +29,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { PACKAGE_TABS, packageHref, type PackageTab } from "@/components/packages/inventory"
 import { PackageLogView } from "@/components/packages/lazy-log-view"
 import {
-  VersionTo,
+  PackageVersions,
   managerProduct,
   packageProduct,
   sectionGlyph,
@@ -374,7 +374,7 @@ function PackageMain({
                   <Status
                     verdict={detail.installed ? "ok" : "notice"}
                     label={detail.installed ? "Installed" : "Not installed"}
-                    className="text-body"
+                    className={upgradable ? "text-body max-sm:sr-only" : "text-body"}
                   />
                   {upgradable && (
                     <Status
@@ -412,58 +412,29 @@ function PackageMain({
             }
             menu={verbs.length > 0 && <VerbMenu verbs={verbs} label={`Actions on ${name}`} />}
             facts={
-              // The same rows whatever a package says about itself, so the views
-              // under the line do not move when it lands. One line from `sm`: the
-              // version it is at and the one an update lands on, its size, then
-              // what it is, which gives way. On a phone the description goes
-              // under the figures.
-              <span className="flex w-full min-w-0 flex-col gap-y-1 sm:flex-row sm:items-center sm:gap-x-3">
-                <FactLine nowrap className="sm:shrink-0">
-                  {/* A flex row, as the line it was: the version in mono and the
-                      update's arrow stand on one centre line. */}
-                  <Fact className="flex items-center">
-                    <span className="flex max-w-full min-w-0 items-center gap-x-3">
-                      {detail ? (
-                        <span
-                          className="min-w-0 truncate font-mono text-foreground"
-                          title={detail.installedVersion ?? detail.version}
-                        >
-                          {detail.installedVersion ?? detail.version ?? "—"}
-                        </span>
-                      ) : (
-                        <span>&nbsp;</span>
-                      )}
-                      {upgradable && (
-                        <span
-                          className="inline-flex shrink-0 items-center gap-1.5"
-                          title={`${security ? "A security update" : "An update"} to ${upgradable} is waiting`}
-                        >
-                          <ArrowRight aria-hidden className="size-3" />
-                          <span className="sr-only">update to</span>
-                          <VersionTo
-                            from={detail?.installedVersion}
-                            to={upgradable}
-                            security={security}
-                          />
-                        </span>
-                      )}
-                    </span>
+              <>
+                <Fact className="max-sm:overflow-x-auto">
+                  {detail ? (
+                    <PackageVersions
+                      from={
+                        detail.installedVersion ??
+                        (upgradable ? row?.version : detail.version) ??
+                        "—"
+                      }
+                      to={upgradable}
+                      security={security}
+                      className="text-foreground max-sm:whitespace-nowrap"
+                    />
+                  ) : (
+                    <span>&nbsp;</span>
+                  )}
+                </Fact>
+                {detail?.size ? (
+                  <Fact className="numeric">
+                    {bytes(detail.size)} {detail.installed ? "on disk" : "once installed"}
                   </Fact>
-                  {detail?.size ? (
-                    <Fact className="numeric shrink-0">
-                      {bytes(detail.size)} {detail.installed ? "on disk" : "once installed"}
-                    </Fact>
-                  ) : null}
-                </FactLine>
-                {detail?.summary && (
-                  <span aria-hidden className="text-faint max-sm:hidden">
-                    ·
-                  </span>
-                )}
-                <span className="min-w-0 truncate" title={detail?.summary}>
-                  {detail?.summary || "\u00a0"}
-                </span>
-              </span>
+                ) : null}
+              </>
             }
           />
           <PackageConsole

@@ -302,3 +302,13 @@ so each is the project's own artwork, fetched from its own site and resized to
 96px WebP the way docker-compose.webp was: gorm.webp is gorm.io's
 apple-touch-icon.png and diesel.webp is diesel.rs's diesel_logo_favicon.png.
 Kysely and MikroORM publish no mark in any of them and keep their language's.
+
+The following framework and language marks come from devicon v2.17.0
+(https://github.com/devicons/devicon/tree/v2.17.0/icons) under the MIT License
+reproduced above. adonisjs, cakephp, clojure, drupal, gleam, hugo, meteor,
+qwik, trpc, waku, webpack and yii use each project's -original.svg file.
+codeigniter.svg uses codeigniter-plain.svg. The artwork is unchanged.
+
+bitwarden.svg comes from homarr-labs/dashboard-icons
+(https://github.com/homarr-labs/dashboard-icons/blob/main/svg/bitwarden.svg)
+under the Apache License 2.0 in this directory.

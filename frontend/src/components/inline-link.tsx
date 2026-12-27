@@ -10,8 +10,9 @@ import { ArrowRight } from "@/components/icons"
  * colour or has no pointer (WCAG 1.4.1, axe's `link-in-text-block`). It was
  * spelled about fifty ways — `underline underline-offset-2`, `-4`,
  * `text-brand hover:underline`, `text-foreground hover:underline` — and two
- * in three had no focus ring. The class is for a `Link` that cannot be a
- * `TextLink`, a Radix `asChild` one.
+ * in three had no focus ring. Use the class directly when the element owns
+ * the interaction, such as a command in a sentence, a jump to a field, or a
+ * Link that replaces the current view without scrolling.
  */
 export const INLINE_LINK =
   "rounded-sm underline decoration-1 underline-offset-2 focus-ring hover:decoration-2"

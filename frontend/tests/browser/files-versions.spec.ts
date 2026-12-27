@@ -304,10 +304,12 @@ test("an unsaved draft is still there after a look at the history", async ({ pag
   await editor.click()
   await page.keyboard.press("Control+End")
   await page.keyboard.insertText("MY DRAFT")
-  await expect(page.getByText("unsaved", { exact: true }).first()).toBeVisible()
+  const savedState = page.getByRole("region", { name: "File editor" }).getByText("Unsaved changes")
+  await expect(savedState).toBeVisible()
 
   await page.getByRole("button", { name: "History" }).click()
   await expect(page).toHaveURL(/view=history/)
+  await expect(page.locator("[data-workbench-header]").getByText("Unsaved changes")).toBeVisible()
   // Moving into the history is not leaving: nothing asks.
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
   await versionList(page).getByRole("link").nth(1).click()
@@ -317,7 +319,7 @@ test("an unsaved draft is still there after a look at the history", async ({ pag
   await page.getByRole("button", { name: "History" }).click()
   await expect(page).not.toHaveURL(/view=history/)
   await expect(page.locator(".monaco-editor").first()).toContainText("MY DRAFT")
-  await expect(page.getByText("unsaved", { exact: true }).first()).toBeVisible()
+  await expect(savedState).toBeVisible()
 })
 
 test.describe("on a phone", () => {

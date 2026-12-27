@@ -140,6 +140,26 @@ describe("watching an occupant", () => {
     }
   })
 
+  test("only a nested bar follows the keyboard when its pane moves without resizing it", () => {
+    const browser = fakeBrowser()
+    try {
+      const viewport = (window.visualViewport = new EventTarget())
+      let measured = 0
+      const stop = watchOccupant({}, "bar", () => measured++, true)
+      const stopFixed = watchOccupant({}, "bar", () => measured++)
+      viewport.dispatchEvent(new Event("resize"))
+      viewport.dispatchEvent(new Event("scroll"))
+      expect(measured).toBe(2)
+      stop()
+      viewport.dispatchEvent(new Event("resize"))
+      viewport.dispatchEvent(new Event("scroll"))
+      expect(measured).toBe(2)
+      stopFixed()
+    } finally {
+      browser.restore()
+    }
+  })
+
   test("the stack's top follows the upper bar once its lifted reach is measured", () => {
     // Before the lift is measured the save bar reports 72 and the top is 16px
     // over the bottom bar; measured again, the top is the save bar's.

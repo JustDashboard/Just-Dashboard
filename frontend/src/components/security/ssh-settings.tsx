@@ -1,8 +1,8 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useEffect } from "react"
-import Link from "next/link"
 import { plural } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
 import type { SSHDConfig, SSHSetting } from "@/lib/types"
@@ -32,13 +32,7 @@ import {
 } from "@/components/security/ssh-model"
 import { Notice } from "@/components/state"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 
 /**
@@ -173,10 +167,7 @@ export function SSHSettings({
         <SaveBarProvider inline>
           {count.known && count.accounts === 0 && (
             <Notice tone="warning" icon={Key} title="No account holds an SSH key">
-              Passwords stay on until one does.{" "}
-              <Link href="/system-users" className="underline underline-offset-2">
-                Add a key
-              </Link>
+              Passwords stay on until one does. <TextLink href="/system-users">Add a key</TextLink>
             </Notice>
           )}
 
@@ -259,13 +250,14 @@ export function SSHSettings({
 const sectionId = (title: string) => `ssh-section-${title.toLowerCase().replace(/\W+/g, "-")}`
 
 /** The width a row's control and the line under it share. */
-const CONTROL = "w-44 sm:w-52"
+const CONTROL = "sm:w-52"
 
 /**
  * One directive on a hairline, as two lines on two columns: its name, its
  * risk in a word and why behind the ⓘ, beside its control on the same axis;
  * under them its key in mono, beside what sshd still runs while a value is
- * staged. The second line is always there, so every row is one height.
+ * staged. On a phone a field takes its own line. The key and live value
+ * always have space reserved so that staging a change moves no other row.
  */
 function SettingRow({
   setting,
@@ -297,8 +289,13 @@ function SettingRow({
       data-edited={changed || undefined}
       className="grid min-h-[4.25rem] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5"
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <label htmlFor={id} className="min-w-0 truncate text-sm leading-snug font-medium">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2",
+          control !== "switch" && "max-sm:col-span-2",
+        )}
+      >
+        <label htmlFor={id} className="min-w-0 text-sm leading-snug font-medium sm:truncate">
           {setting.label}
         </label>
         {risk && (
@@ -323,7 +320,13 @@ function SettingRow({
         </Explain>
       </div>
 
-      <div className={cn("flex h-8 items-center justify-end", CONTROL)}>
+      <div
+        className={cn(
+          "flex min-h-8 min-w-0 items-center justify-end pointer-coarse:min-h-11",
+          CONTROL,
+          control !== "switch" && "max-sm:col-span-2 max-sm:my-1",
+        )}
+      >
         {control === "switch" ? (
           <Switch
             id={id}
@@ -341,17 +344,19 @@ function SettingRow({
             fill
           />
         ) : control === "select" ? (
-          <Select value={value} onValueChange={onChange}>
-            <SelectTrigger id={id} size="sm" className="w-full" aria-label={setting.label}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {setting.options?.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {option}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={value}
+            onValueChange={onChange}
+            id={id}
+            size="sm"
+            className="w-full"
+            aria-label={setting.label}
+          >
+            {setting.options?.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
           </Select>
         ) : (
           <Input
@@ -374,7 +379,7 @@ function SettingRow({
       {/* Always there, so a row is one height whatever it has to say. */}
       <p
         className={cn(
-          "numeric h-4 max-w-full truncate text-right text-hint leading-4 text-muted-foreground",
+          "numeric h-4 max-w-full truncate text-right text-hint leading-4 text-muted-foreground max-sm:max-w-36",
           CONTROL,
         )}
       >

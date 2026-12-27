@@ -8,7 +8,7 @@ import type {
   VHost,
 } from "@/lib/types"
 import { agentProduct } from "@/lib/clients"
-import { imageProduct, portProduct, processProduct, unitProduct } from "@/components/product-logo"
+import { listenerProduct } from "@/components/proxy/site-apps"
 import type { DotTone } from "@/components/status-dot"
 import { FEATURE_LABEL } from "@/components/proxy/site-details"
 
@@ -215,14 +215,8 @@ export function upstreamOwner(
 ): UpstreamOwner | undefined {
   const listener = upstreamListener(raw, site, listeners)
   if (!listener) return undefined
-  const unit = listenerUnit(listener)
-  const product = listener.container
-    ? imageProduct(listener.container.image)
-    : (processProduct(listener.displayName || listener.process || "") ??
-      (unit ? unitProduct(unit) : undefined) ??
-      portProduct(listener.port))
   return {
-    product,
+    product: listenerProduct(listener),
     name: listener.container?.name ?? listener.displayName ?? listener.process,
     pid: listener.container ? undefined : listener.pid || undefined,
     projectId: listener.container?.deployment?.projectId,

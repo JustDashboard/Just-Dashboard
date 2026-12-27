@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils"
 
-/** One segment of a `StripGroup`: the group draws the edge, the segment only its hover. */
-export const STRIP_SEGMENT = "h-full w-8 min-w-8 rounded-none px-0 focus-ring-inset"
+// Joined buttons have no gap to share. Give each finger its own full width.
+export const STRIP_SEGMENT =
+  "h-full min-w-8 rounded-none px-0 focus-ring-inset pointer-coarse:min-w-11"
 
 /**
  * Controls that are one idea, inside one edge — the same shape as the Git
@@ -17,7 +18,8 @@ export function StripGroup({ className, ...props }: React.ComponentProps<"div">)
     <div
       role="group"
       className={cn(
-        "flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-border bg-control shadow-edge [&>*+*]:border-l [&>*+*]:border-hairline",
+        // Round the ends without clipping the compact buttons' 44px hit areas.
+        "flex h-(--control-compact) shrink-0 items-stretch rounded-lg border border-border bg-control shadow-edge [&>*+*]:border-l [&>*+*]:border-hairline [&>:first-child]:rounded-l-md [&>:last-child]:rounded-r-md",
         className,
       )}
       {...props}

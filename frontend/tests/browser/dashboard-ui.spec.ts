@@ -1,7 +1,9 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The dashboard's own two pages — Settings (its version) and Configuration —
@@ -376,7 +378,7 @@ test("the version page is the history, with the update in the header", async ({ 
   await expect(notices.getByRole("listitem")).toHaveCount(2)
   await expect(notices.getByText("0.7.0 needs something done by hand")).toBeVisible()
   await expect(notices.getByText("1 uncommitted change")).toBeVisible()
-  await expect(notices).toContainText("/opt/just-dashboard")
+  await expect(notices.getByText("/opt/just-dashboard", { exact: true })).toBeVisible()
   const heights = await notices
     .getByRole("listitem")
     .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height))
@@ -424,6 +426,13 @@ test("a build that is not a release shows the commit it was made from", async ({
   await expect(
     page.getByTitle("Built from commit 98c9349, which is not the 0.6.7 release"),
   ).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 770 })
+  const identity = page.locator("[data-slot=host-identity]")
+  for (const size of ["150%", "200%"]) {
+    await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+    await expectTextFits(identity.getByText("0.6.7", { exact: true }))
+    await expectTextFits(identity.getByText("+98c9349", { exact: true }))
+  }
 })
 
 test("a release shows its version and no commit", async ({ page }) => {
@@ -578,12 +587,25 @@ test("the configuration page edits in place and says where it lives", async ({ p
 
   // The restart record says what happened without a tinted banner, and its
   // transcript is the whole file rather than the tail the report carries.
-  const record = page.locator("[data-slot=setting]", { hasText: "Last restart" })
+  const record = page.getByRole("region", { name: "Last restart" })
   await expect(record.locator(".bg-wash-warning, .bg-wash-success")).toHaveCount(0)
-  await record.getByRole("button", { name: /Transcript/ }).click()
+  const details = record.getByRole("button", { name: /Transcript/ })
+  await expect(details).toHaveAttribute("aria-expanded", "false")
+  await expect(record.getByText("New settings applied")).toBeVisible()
+  await expect(record.getByText("Write the settings")).toBeHidden()
+  await details.press("Enter")
+  await expect(details).toHaveAttribute("aria-expanded", "true")
+  await expect(record.getByText(/started .* by operator · took/)).toBeVisible()
+  await expect(record.getByText("Write the settings")).toBeVisible()
   const transcript = record.getByRole("list", { name: "Apply transcript" })
   await expect(transcript.getByText("Applying Just Dashboard requested by operator")).toBeVisible()
   await expect(transcript.getByText("earlier output trimmed")).toHaveCount(0)
+  const search = record.getByLabel("Find in the transcript")
+  await search.fill("operator")
+  await details.press("Space")
+  await expect(search).toBeHidden()
+  await details.press("Space")
+  await expect(search).toHaveValue("operator")
 
   // The one pointer to linking the server to an account; the page itself is account-link.spec.ts.
   await expect(page.getByRole("link", { name: "Settings → Connect" })).toHaveAttribute(
@@ -599,6 +621,72 @@ test("the configuration page edits in place and says where it lives", async ({ p
 
   expect(await framedPanels(page)).toEqual([])
 })
+
+test("a changed address and certificate caveat stay above the folded restart history", async ({
+  page,
+}) => {
+  await mockApi(page)
+  const note = "The tailnet could not issue a certificate."
+  await page.route("**/api/v1/dashboard/config", (route) =>
+    json(route, {
+      ...config,
+      run: { ...config.run, endpoint: config.endpoint, note },
+    }),
+  )
+  await page.goto("/dashboard/configuration")
+  const record = page.getByRole("region", { name: "Last restart" })
+  await expect(record.getByRole("button", { name: /Transcript/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await expect(record.getByRole("link", { name: "Open the new address" })).toHaveAttribute(
+    "href",
+    config.endpoint,
+  )
+  await expect(record.getByText(note)).toBeVisible()
+  const dismissals: string[] = []
+  await page.route("**/api/v1/dashboard/config/run", (route) => {
+    dismissals.push(route.request().method())
+    return route.fulfill({ status: 204 })
+  })
+  await record.getByRole("button", { name: "Dismiss" }).click()
+  await expect.poll(() => dismissals).toEqual(["DELETE"])
+})
+
+for (const status of ["running", "failed", "rolled_back"] as const) {
+  test(`a ${status} configuration run keeps its safety information above the fields`, async ({
+    page,
+  }) => {
+    await mockApi(page)
+    const error = "The dashboard did not answer."
+    await page.route("**/api/v1/dashboard/config", (route) =>
+      json(route, {
+        ...config,
+        run: {
+          ...config.run,
+          status,
+          ...(status === "running" ? { phase: "waiting", finishedAt: undefined } : { error }),
+        },
+      }),
+    )
+    await page.goto("/dashboard/configuration")
+    const record = page.locator("[data-slot=setting]").first()
+    await expect(record.getByText("Write the settings")).toBeVisible()
+    const transcript = record.getByRole("list", { name: "Apply transcript" })
+    if (status === "running") {
+      await expect(record.getByText(/Keep this tab open/)).toBeVisible()
+      await expect(record.getByRole("button", { name: "Dismiss" })).toHaveCount(0)
+      await expect(page.getByLabel("Port", { exact: true })).toBeDisabled()
+    } else {
+      await expect(record.getByText(error)).toBeVisible()
+    }
+    if (status === "rolled_back") {
+      await expect(record.getByText(/the previous one was put back/)).toBeVisible()
+      await record.getByRole("button", { name: "Transcript" }).press("Enter")
+    }
+    await expect(transcript).toBeVisible()
+  })
+}
 
 test("the stack is the path a request takes, and the allowlist is its networks", async ({
   page,
@@ -658,11 +746,17 @@ test("the settings are one centred column, a switch is one line, and nothing exp
   page,
 }) => {
   await mockApi(page)
-  for (const width of [1920, 1280, 390]) {
+  for (const width of [1920, 1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/dashboard/configuration")
     const column = page.locator("[data-slot=settings-column]")
     await expect(column.getByRole("heading", { name: "Certificate" })).toBeVisible()
+    const pending = column.getByRole("region", { name: "Settings not running yet" })
+    await expect(pending.getByText("8443", { exact: true })).toBeVisible()
+    await expect(pending.getByText("9443", { exact: true })).toBeVisible()
+    await expect(pending).toContainText(/Dashboard port\s*8443\s*→\s*9443\s*Restart/)
+    await expect(pending.getByRole("button", { name: "What differs" })).toHaveCount(0)
+    await expect(column.getByRole("button", { name: /Transcript/ })).toBeVisible()
     await risen(page)
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
@@ -673,9 +767,21 @@ test("the settings are one centred column, a switch is one line, and nothing exp
         return { x: Math.round(box.x), y: box.y, bottom: box.bottom, width: Math.round(box.width) }
       }),
     )
-    // The last restart is the column's first section now, on the same edge as the rest (PGW-25).
+    const identity = page.getByRole("region", { name: "About configuration" })
+    await expect(identity.getByText("Configuration", { exact: true })).toBeVisible()
+    await expect(identity.getByRole("link")).toHaveAttribute("href", config.endpoint)
+    await expect(identity.getByRole("link")).toBeInViewport()
+    // Even with a pending change and a restart record, the settings start on screen.
+    await expect(column.getByRole("heading", { name: "Certificate", exact: true })).toBeInViewport()
+    const history = column.getByRole("region", { name: "Last restart" })
+    await expect(history.getByRole("button", { name: "Dismiss" })).toBeVisible()
+    await expect(history.getByText("New settings applied")).toBeVisible()
+    expect((await history.boundingBox())!.height).toBeLessThanOrEqual(80)
     expect(sections).toHaveLength(8)
-    await expect(column.locator("[data-slot=setting]").first()).toContainText("Last restart")
+    const settings = column.locator("[data-slot=setting]")
+    await expect(settings.first()).toContainText("Certificate")
+    await expect(settings.nth(-2)).toContainText("Stack")
+    await expect(settings.last()).toContainText("Danger zone")
     for (const [index, section] of sections.entries()) {
       expect(section.x).toBe(sections[0].x)
       expect(section.width).toBe(sections[0].width)
@@ -686,13 +792,7 @@ test("the settings are one centred column, a switch is one line, and nothing exp
     await expectSettingsColumn(column, frame)
 
     // No sentence under a field or a switch: the reasons are behind each name's ⓘ.
-    // The restart's record keeps its line of when and by whom: that is a fact, not an explanation.
-    await expect(
-      column
-        .locator("[data-slot=setting]")
-        .filter({ hasNotText: "Last restart" })
-        .locator("p.text-hint"),
-    ).toHaveCount(0)
+    await expect(settings.locator("p.text-hint")).toHaveCount(0)
     const rows = column.locator("[data-slot=switch-row]")
     await expect(rows).toHaveCount(4)
     const heights = await rows.evaluateAll((nodes) =>
@@ -715,6 +815,89 @@ test("the settings are one centred column, a switch is one line, and nothing exp
   }
 })
 
+test("reading switch help or selecting its name leaves the setting alone", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/dashboard/configuration")
+  const row = page.locator("[data-slot=switch-row]", { hasText: "Web terminal" })
+  const toggle = row.getByRole("switch", { name: "Web terminal" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  await expect(toggle).toBeChecked()
+
+  // React carries a press on the explanation back through the row from the portal.
+  const explain = row.getByRole("button", { name: "What this setting does" })
+  await explain.click()
+  const help = page.getByRole("dialog", { name: "What this setting does" })
+  await help.getByText(/A root shell in the browser/).click()
+  await expect(toggle).toBeChecked()
+  await expect(bar).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(help).toBeHidden()
+  // The closing fade hides the dialog before the trigger takes back focus.
+  await expect(explain).toBeFocused()
+
+  // End a selection over the spare space between the label and switch.
+  const title = row.getByText("Web terminal", { exact: true })
+  const surface = row.locator(":scope > div")
+  // selectText follows the label to its associated switch, which has no text.
+  await title.evaluate((words) => window.getSelection()!.selectAllChildren(words))
+  await surface.dispatchEvent("click")
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("Web terminal")
+  await expect(toggle).toBeChecked()
+  await expect(bar).toHaveCount(0)
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+  await surface.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(bar.getByText("1 unsaved change")).toBeVisible()
+  await title.click()
+  await expect(toggle).toBeChecked()
+  await expect(bar).toHaveCount(0)
+})
+
+test.describe("configuration by touch", () => {
+  test.use({ hasTouch: true })
+
+  test("enlarged text keeps release notes, pending settings and stack values in reach", async ({
+    page,
+  }) => {
+    await mockApi(page)
+    await page.setViewportSize({ width: 320, height: 770 })
+    const zoom = { content: "html { font-size: 200% !important }" }
+    await page.goto("/dashboard")
+    await page.addStyleTag(zoom)
+    const change = page.getByText("Configuration is edited from the browser", { exact: true })
+    await expect(change).toBeVisible()
+    expect(await change.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+    await page.goto("/dashboard/configuration")
+    await page.addStyleTag(zoom)
+    await expect(
+      page.getByText(".env differs from what is running", { exact: true }),
+    ).toBeInViewport({ ratio: 0.99 })
+    const stack = page.locator("[data-slot=stack-facts]")
+    await expect(stack).toContainText("127.0.0.1")
+    expect(await stack.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+
+  test("the running address and the first field's help have separate targets", async ({ page }) => {
+    await mockApi(page)
+    await page.goto("/dashboard/configuration")
+    const address = page.locator("[data-slot=setting]", { hasText: "Listening interface" })
+    const live = address.getByRole("link", { name: "Open current address" })
+    const help = address.getByRole("button", { name: "What this setting does" }).first()
+    for (const width of [320, 768, 1024, 1366]) {
+      await page.setViewportSize({ width, height: 820 })
+      await live.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(live)
+      await expectPressBox(help)
+    }
+    const top = await inColumn(page, "#cfg-site")
+    await page.getByLabel("Port", { exact: true }).fill("9443")
+    await expect(address.getByText("will answer at")).toBeVisible()
+    expect(await inColumn(page, "#cfg-site")).toBe(top)
+  })
+})
+
 test("an edit raises the floating bar, and Apply asks what it always asked and sends what it always sent", async ({
   page,
 }) => {
@@ -735,6 +918,8 @@ test("an edit raises the floating bar, and Apply asks what it always asked and s
 
   // Editing does not move the field being typed in, or anything under it.
   const port = page.getByLabel("Port", { exact: true })
+  const live = page.getByRole("link", { name: "Open current address" })
+  await expect(live).toHaveAttribute("href", config.endpoint)
   const features = page.locator("[data-slot=setting]", { hasText: "Features" })
   await risen(page)
   const placed = {
@@ -749,7 +934,9 @@ test("an edit raises the floating bar, and Apply asks what it always asked and s
   expect(await inColumn(page, "#cfg-idle")).toBe(placed.idle)
   const address = page.locator("[data-slot=setting]", { hasText: "Listening interface" })
   await expect(address.getByText("Edited")).toBeVisible()
+  await expect(live).toHaveCount(0)
   await expect(address.getByText("will answer at")).toBeVisible()
+  await expect(address).toContainText("https://atlas.tail1234.ts.net:9443")
 
   // The bar's command is the question, not the write.
   await bar.getByRole("button", { name: /^Apply and restart/ }).click()
@@ -825,28 +1012,23 @@ test("the configuration page opens where it will stand, and an install nobody ca
     })
   })
   await page.goto("/dashboard/configuration")
-  // The identity line's outline: a card's ghost where the page draws one, a bare skeleton before.
-  const outline = page.locator("[data-slot=choice-list-skeleton], [data-slot=skeleton]").first()
-  await expect(outline).toBeVisible()
-  const waiting = await outline.boundingBox()
+  const line = page.getByRole("region", { name: "About configuration" })
+  await expect(line.getByText("Configuration", { exact: true })).toBeVisible()
+  await expect(line).toHaveAttribute("aria-busy", "true")
+  const waiting = await line.boundingBox()
   const frame = page.locator("[data-slot=page]")
   const placeholders = frame.locator(":scope > [data-slot=skeleton]")
   await expect(placeholders).toHaveCount(2)
   for (const placeholder of await placeholders.all()) await expectSettingsColumn(placeholder, frame)
   release()
-  const line = page.locator("[data-slot=host-identity]")
-  await expect(line).toBeVisible()
+  await expect(line.getByText("Read-only")).toBeVisible()
   await risen(page)
   expect((await line.boundingBox())!.y).toBe(waiting!.y)
 
   // Read-only, said once in the line; one line says why, and nothing can be pressed.
-  await expect(line.getByText("Read-only")).toBeVisible()
-  const notice = page
-    .locator("[data-slot=panel-body]")
-    .filter({
-      has: page.locator("[data-slot=stack-facts]"),
-    })
-    .locator("[data-slot=notice-lines]")
+  const notice = frame.locator("[data-slot=notice-lines]").filter({ hasText: "Configured by hand" })
+  const column = frame.locator("[data-slot=settings-column]")
+  expect((await notice.boundingBox())!.y).toBeLessThan((await column.boundingBox())!.y)
   await expectSettingsColumn(notice, frame)
   await expect(notice).toContainText("Configured by hand")
   await expect(notice).toContainText("The dashboard is not running under Docker Compose.")
@@ -907,6 +1089,15 @@ test("the version page fits a phone, its two commands on the line's first row", 
   await expect(page.getByRole("button", { name: "Update to 0.7.0" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Check now" })).toBeVisible()
   await expect(page.getByText("Just Dashboard", { exact: true }).first()).toBeVisible()
+  const notices = page.locator("[data-slot=notice-lines]")
+  await expect(notices.getByText("1 uncommitted change")).toBeVisible()
+  await expect(notices.getByText(/kept by the update/)).toBeVisible()
+  await expect(notices.getByText("/opt/just-dashboard", { exact: true })).toBeHidden()
+  await notices.getByRole("button", { name: "Show" }).click()
+  const files = page.getByRole("dialog")
+  await expect(files.getByText("/opt/just-dashboard", { exact: true })).toBeVisible()
+  await expect(files.getByText("M Caddyfile")).toBeVisible()
+  await page.keyboard.press("Escape")
   expect(await scrollsSideways(page)).toBe(false)
   await page.screenshot({ path: "test-results/dashboard-version-390.png", fullPage: true })
 })

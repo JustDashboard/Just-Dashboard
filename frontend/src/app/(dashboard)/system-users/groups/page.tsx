@@ -182,7 +182,14 @@ function SystemGroups() {
             />
             <ChipStrip>
               <FilterChip selected={scope === "all"} onClick={() => setScope("all")}>
-                All {data && <ChipCount>{listed.length}</ChipCount>}
+                All{" "}
+                {data && (
+                  <ChipCount>
+                    {listed.length < figures.total
+                      ? `${listed.length} of ${figures.total}`
+                      : listed.length}
+                  </ChipCount>
+                )}
               </FilterChip>
               <FilterChip selected={scope === "root"} onClick={() => setScope("root")}>
                 Reach root {data && <ChipCount>{figures.reachRoot}</ChipCount>}

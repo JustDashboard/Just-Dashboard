@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { Fact } from "@/components/fact-line"
-import { External, LockOpen, MoreHorizontal, ShieldCheck } from "@/components/icons"
+import { External, LockOpen, ShieldCheck } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
-import { calendarDate, plural, relativeTime } from "@/lib/format"
+import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DashboardConfigReport, DashboardSettings, TailscaleIdentity } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -39,18 +41,11 @@ import {
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { MenuItemText } from "@/components/ui/menu-item-text"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { ChoiceListSkeleton } from "@/components/choice-row"
+import { VerbMenu } from "@/components/verbs"
 
 /**
  * The dashboard's own configuration: where it listens, how it is trusted, who
@@ -66,9 +61,9 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * the rule is that **the page shows state and controls; the prose is one line
  * each, and the reasoning lives behind the ⓘ next to the label**.
  *
- * It opens on **the install's identity line** — the address it answers at as
- * its name, the checkout and the two files that configure it as its facts, and
- * whether it is running at the far end — the shape the Version page opens on.
+ * The page names the configuration and the live state together. The address
+ * stays tied to the running install, even while an edit previews a different
+ * address further down the page.
  *
  * **The stack** is the path a request takes to reach it, one row each in
  * order: this browser, the network it arrives on, Caddy with the
@@ -77,7 +72,8 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * until 13 Dec 2026, when every such diagram went. The two commands that
  * recreate it are the identity line's `⋯`, each with the Compose or Docker
  * command it runs and what it costs: they were two framed cards beside the
- * path, the loudest things on a page they are rarely pressed on. The restart they start is watched under the path.
+ * path, the loudest things on a page they are rarely pressed on. The restart
+ * stays above the settings, while the path follows them.
  *
  * **The settings** are one centred column of sections, as a project's
  * settings are (`components/settings/setting-card.tsx`), the certificate first
@@ -89,14 +85,14 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * modified colour while it holds a change that is not applied. The allowlist
  * is drawn as the networks it lets in, each as where its addresses are
  * (`config/allowlist.tsx`). What `.env` holds that the running stack does
- * not is the strip at the column's head. An edit raises the settings pages'
+ * not is the strip at the column's head. A successful restart folds
+ * only its history. An edit raises the settings pages'
  * one floating bar, whose command here is *Apply and restart*; it asks the
  * same question, with the same list of changes, that it always asked.
  *
- * **Four readings used to sit under the title** — Answers at, Certificate,
- * Port, Two-factor — and §15 pass 2 is dropped here the way `/git` drops it,
- * by naming where each went. The address is the identity line's name and the
- * Address section's head, beside the field that sets it. The certificate's
+ * The four former headline readings now sit beside their controls (§15
+ * pass 2). The live address is the identity line's first fact. Address
+ * previews a changed destination beside its fields. The certificate's
  * state is the Certificate section's head, with its issuer's mark, and the
  * issuer again on the proxy's row of the stack. The port is on the proxy's
  * row, with the two loopback ports on the services that listen on them.
@@ -254,10 +250,10 @@ function Configuration() {
       <PageState
         title="Configuration"
         error={error ?? undefined}
-        // The identity line, the path and the column, at about their heights.
+        // Keep the page title above the column while its state is read.
         skeleton={
           <>
-            <ChoiceListSkeleton rows={1} mark={false} aside={false} />
+            <ConfigurationIdentity />
             <Skeleton className="settings-column h-64 rounded-xl" />
             <Skeleton className="settings-column h-96 rounded-xl" />
           </>
@@ -356,29 +352,8 @@ function Configuration() {
       {dialog}
       <PageContext title="Configuration" />
 
-      {/* The install's identity line, laid out as a project's: the address
-          it answers at is the name with its state beside it, the checkout it
-          runs from and the files that configure it are the facts, and the
-          two commands that recreate the stack are its `⋯`. */}
-      <IdentityHeader
-        logo={
-          <span
-            aria-hidden
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-          >
-            <LogoGlyph className="h-5 w-auto text-brand" />
-          </span>
-        }
-        title={
-          <a
-            href={report.endpoint}
-            title={report.endpoint}
-            className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
-          >
-            <EndpointText url={report.endpoint} />
-            <External aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          </a>
-        }
+      <ConfigurationIdentity
+        report={report}
         state={
           <>
             {removing ? (
@@ -402,30 +377,6 @@ function Configuration() {
             )}
             <ReadOnlyNote supported={report.supported} admin={admin} running={running} />
           </>
-        }
-        facts={
-          report.dir ? (
-            <>
-              <Fact product="docker-compose">
-                <span className="font-mono text-foreground">{report.dir}</span>
-              </Fact>
-              {report.compose && (
-                <Fact className="font-mono">{within(report.dir, report.compose)}</Fact>
-              )}
-              {report.envPath && (
-                <Fact className="font-mono">{within(report.dir, report.envPath)}</Fact>
-              )}
-              {run && !running && (
-                <Fact>
-                  restarted {relativeTime(run.finishedAt ?? run.updatedAt)} by {run.actor}
-                </Fact>
-              )}
-            </>
-          ) : (
-            <span>
-              No compose project · settings read from <span className="font-mono">.env</span>
-            </span>
-          )
         }
         menu={
           commands ? (
@@ -456,26 +407,20 @@ function Configuration() {
         </Panel>
       )}
 
-      <Panel plain hidden={removing} className="settings-column">
-        <PanelHeader title="Stack" />
-        <PanelBody>
-          <StackFacts report={report} restarting={running} />
-          {!report.supported && !removing && (
-            <NoticeLines className="mt-2 md:mt-2">
-              <NoticeLine
-                tone="warning"
-                title="Configured by hand"
-                detail={
-                  <>
-                    {report.reason ?? "No compose project was found for this install."} Edit{" "}
-                    <code className="font-mono">.env</code> over SSH to change these settings.
-                  </>
-                }
-              />
-            </NoticeLines>
-          )}
-        </PanelBody>
-      </Panel>
+      {!removing && !report.supported && (
+        <NoticeLines className="settings-column">
+          <NoticeLine
+            tone="warning"
+            title="Configured by hand"
+            detail={
+              <>
+                {report.reason ?? "No compose project was found for this install."} Edit{" "}
+                <code className="font-mono">.env</code> over SSH to change these settings.
+              </>
+            }
+          />
+        </NoticeLines>
+      )}
 
       {/* One centred column, a section to a row, as a project's settings
           are. The certificate is first because picking one fills the
@@ -487,64 +432,27 @@ function Configuration() {
             // .env over ssh and never restarted. Saved and not in force, which
             // is what the strip at a settings column's head is for.
             drift.length > 0 && (
-              <PendingStrip
-                label="Settings not running yet"
-                fold="What differs"
-                headline={<Status tone="warning" label=".env differs from what is running" />}
-                detail={
-                  commands && !running ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => startRestart(false)}
-                        className="rounded-sm text-foreground underline underline-offset-4 focus-ring"
-                      >
-                        Restart
-                      </button>{" "}
-                      adopts these.
-                    </>
-                  ) : (
-                    "A restart adopts these."
-                  )
-                }
-                items={drift.map((change) => ({
-                  name: (
-                    <>
-                      {change.label}{" "}
-                      <span className="font-mono text-hint text-muted-foreground line-through">
-                        {change.from || "—"}
-                      </span>{" "}
-                      →{" "}
-                      <span className="font-mono text-hint text-foreground">
-                        {change.to || "—"}
-                      </span>
-                    </>
-                  ),
-                  state: "changed",
-                }))}
+              <PendingSettings
+                drift={drift}
+                onRestart={commands && !running ? () => startRestart(false) : undefined}
               />
             )
           }
         >
-          {/* Keep the restart on the same edges as the Stack and the fields
-              it put into effect. */}
           {run && (
-            <SettingSection title={running ? "Restarting" : "Last restart"}>
-              <RestartProgress
-                run={run}
-                log={report.log}
-                restarting={restarting}
-                onDismiss={
-                  admin
-                    ? () => {
-                        dismiss().catch((err) =>
-                          notify.error("Could not dismiss", errorMessage(err)),
-                        )
-                      }
-                    : undefined
-                }
-              />
-            </SettingSection>
+            <RestartProgress
+              key={run.id}
+              run={run}
+              log={report.log}
+              restarting={restarting}
+              onDismiss={
+                admin
+                  ? () => {
+                      dismiss().catch((err) => notify.error("Could not dismiss", errorMessage(err)))
+                    }
+                  : undefined
+              }
+            />
           )}
           <SettingSection
             title="Certificate"
@@ -563,7 +471,7 @@ function Configuration() {
                 logo={<ProductLogo id="tailscale" />}
                 description={
                   tailnetIssues
-                    ? "A real Let's Encrypt certificate for your MagicDNS name."
+                    ? "Let's Encrypt for your MagicDNS name."
                     : tailnet.running && tailnet.hostname
                       ? "Self-signed until your tailnet issues certificates."
                       : (tailnet.detail ?? "This machine is not on a tailnet.")
@@ -577,7 +485,7 @@ function Configuration() {
                 verb="Use a self-signed certificate"
                 title="Self-signed"
                 logo={<ProductLogo id="caddy" />}
-                description="Caddy's own CA — encrypted, and browsers warn once."
+                description="Encrypted. Browsers may warn about Caddy’s CA."
                 trailing={<ModeReading>any address · HTTPS</ModeReading>}
                 index={1}
                 selected={draft.tls === "internal"}
@@ -588,8 +496,8 @@ function Configuration() {
                 verb="Serve plain HTTP on localhost"
                 title="Plain HTTP"
                 logo={<ProductLogo fallback={LockOpen} />}
-                description="Localhost only — an SSH tunnel is the encryption."
-                trailing={<ModeReading>localhost · HTTP</ModeReading>}
+                description="An SSH tunnel provides encryption."
+                trailing={<ModeReading>localhost only · HTTP</ModeReading>}
                 index={2}
                 selected={draft.tls === "off"}
                 disabled={!editable}
@@ -615,16 +523,16 @@ function Configuration() {
               // What it answers at once these settings are running: the
               // draft's address, a link only while it is the live one. One
               // height either way, so the first keystroke moves no field.
-              <span className="flex h-5 min-w-0 items-center">
+              <span className="flex h-5 min-w-0 items-center pointer-coarse:h-11">
                 {draft.site === saved!.site &&
                 draft.port === saved!.port &&
                 draft.tls === saved!.tls ? (
                   <a
                     href={report.endpoint}
                     title={report.endpoint}
-                    className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
+                    className="hit-area inline-flex items-center gap-1 rounded-sm focus-ring transition-colors hover:text-foreground"
                   >
-                    <EndpointText url={report.endpoint} />
+                    Open current address
                     <External aria-hidden className="size-3 shrink-0" />
                   </a>
                 ) : (
@@ -817,6 +725,10 @@ function Configuration() {
 
           {admin && <UsagePingSection />}
 
+          <SettingSection title="Stack">
+            <StackFacts report={report} restarting={running} />
+          </SettingSection>
+
           {admin && removal.report?.supported && !running && (
             <SettingSection title="Danger zone" tone="danger">
               <UninstallRow onUninstall={() => setUninstalling(true)} />
@@ -832,6 +744,123 @@ function Configuration() {
         />
       )}
     </Page>
+  )
+}
+
+function ConfigurationIdentity({
+  report,
+  state,
+  menu,
+}: {
+  report?: DashboardConfigReport
+  state?: React.ReactNode
+  menu?: React.ReactNode
+}) {
+  return (
+    <IdentityHeader
+      loading={!report}
+      label="About configuration"
+      title="Configuration"
+      logo={
+        <span
+          aria-hidden
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
+        >
+          <LogoGlyph className="h-5 w-auto text-brand" />
+        </span>
+      }
+      state={report ? state : true}
+      facts={
+        report && (
+          <>
+            <Fact className="max-sm:min-w-0!">
+              <a
+                href={report.endpoint}
+                title={report.endpoint}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
+              >
+                <EndpointText url={report.endpoint} />
+                <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              </a>
+            </Fact>
+            {report.dir ? (
+              <>
+                <Fact product="docker-compose">
+                  <span className="font-mono text-foreground">{report.dir}</span>
+                </Fact>
+                {report.compose && (
+                  <Fact className="font-mono">{within(report.dir, report.compose)}</Fact>
+                )}
+                {report.envPath && (
+                  <Fact className="font-mono">{within(report.dir, report.envPath)}</Fact>
+                )}
+              </>
+            ) : (
+              <Fact>
+                No compose project · settings read from <span className="font-mono">.env</span>
+              </Fact>
+            )}
+          </>
+        )
+      }
+      menu={menu}
+    />
+  )
+}
+
+/** A single change fits before Restart, including on phones where a list folds. */
+function PendingSettings({
+  drift,
+  onRestart,
+}: {
+  drift: NonNullable<DashboardConfigReport["drift"]>
+  onRestart?: () => void
+}) {
+  const items = drift.map((change) => ({
+    name: (
+      <>
+        {change.label}{" "}
+        <span className="font-mono text-hint text-muted-foreground line-through">
+          {change.from || "—"}
+        </span>{" "}
+        → <span className="font-mono text-hint text-foreground">{change.to || "—"}</span>
+      </>
+    ),
+    state: "changed",
+  }))
+  const single = items.length === 1
+  return (
+    <PendingStrip
+      label="Settings not running yet"
+      fold="What differs"
+      headline={
+        <Status
+          tone="warning"
+          className="whitespace-normal"
+          label=".env differs from what is running"
+        />
+      }
+      detail={
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+          {single && <span className="min-w-0 wrap-anywhere">{items[0].name}</span>}
+          <span>
+            {onRestart ? (
+              <button
+                type="button"
+                onClick={onRestart}
+                className={cn(INLINE_LINK, "hit-area text-foreground")}
+              >
+                Restart
+              </button>
+            ) : (
+              "A restart"
+            )}{" "}
+            {single ? "applies this change." : "applies these changes."}
+          </span>
+        </span>
+      }
+      items={single ? [] : items}
+    />
   )
 }
 
@@ -857,12 +886,7 @@ function sectionsOf(changes: { key: keyof DashboardSettings }[]) {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 }
 
-/**
- * The two commands that recreate the stack, behind the identity line's `⋯`:
- * each is its verb, the Compose or Docker command it runs and what it costs,
- * with the mark of what does the work. Neither can be pressed while a restart
- * is in flight; the line's state says which phase that restart is at.
- */
+/** Both commands recreate the stack. Show their cost before asking for confirmation. */
 function StackMenu({
   running,
   onRestart,
@@ -873,44 +897,36 @@ function StackMenu({
   onRebuild: () => void
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Restart or rebuild"
-          className="[&_svg:not([class*='size-'])]:size-3.5"
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
-        <DropdownMenuItem disabled={running} onSelect={onRestart} className="items-start">
-          <MenuItemText
-            hint={
-              <>
-                <span className="font-mono">docker compose up -d --force-recreate</span>
-                <span className="block">seconds · sessions survive</span>
-              </>
-            }
-          >
-            Restart the dashboard
-          </MenuItemText>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={running} onSelect={onRebuild} className="items-start">
-          <MenuItemText
-            hint={
-              <>
-                <span className="font-mono">docker compose build</span>
-                <span className="block">minutes · after editing the code</span>
-              </>
-            }
-          >
-            Rebuild and restart
-          </MenuItemText>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <VerbMenu
+      label="Restart or rebuild"
+      contentClassName="w-80 max-w-[calc(100vw-2rem)]"
+      verbs={[
+        {
+          key: "restart",
+          label: "Restart the dashboard",
+          disabled: running,
+          run: onRestart,
+          hint: (
+            <>
+              <span className="font-mono">docker compose up -d --force-recreate</span>
+              <span className="block">seconds · sessions survive</span>
+            </>
+          ),
+        },
+        {
+          key: "rebuild",
+          label: "Rebuild and restart",
+          disabled: running,
+          run: onRebuild,
+          hint: (
+            <>
+              <span className="font-mono">docker compose build</span>
+              <span className="block">minutes · after editing the code</span>
+            </>
+          ),
+        },
+      ]}
+    />
   )
 }
 
@@ -962,12 +978,7 @@ function TailnetReading({ tailnet }: { tailnet: TailscaleIdentity }) {
   return (
     <span className="flex min-w-0 flex-col gap-1 pt-1">
       <span className="truncate font-mono text-hint text-foreground">{tailnet.hostname}</span>
-      {tailnet.httpsEnabled ? (
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          <ProductGlyph id="lets-encrypt" className="size-3" />
-          issues Let&rsquo;s Encrypt certificates
-        </span>
-      ) : (
+      {!tailnet.httpsEnabled && (
         <Status tone="warning" label="HTTPS off in your tailnet" className="text-hint" />
       )}
     </span>
@@ -1043,7 +1054,7 @@ function TailnetAction({
           href="https://login.tailscale.com/admin/dns"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 rounded-sm text-foreground underline underline-offset-2 focus-ring"
+          className={cn(INLINE_LINK, "inline-flex items-center gap-1 text-foreground")}
         >
           login.tailscale.com/admin/dns
           <External aria-hidden className="size-3" />

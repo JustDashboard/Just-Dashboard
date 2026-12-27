@@ -182,7 +182,6 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                     <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                       ({reference.columns.join(", ")}) → ({reference.refColumns.join(", ")})
                     </span>
-                    <ArrowRight className="ml-auto size-3 shrink-0 text-muted-foreground" />
                   </Link>
                 </li>
               ))}

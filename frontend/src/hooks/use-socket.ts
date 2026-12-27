@@ -78,7 +78,6 @@ export function useSocket(path: string, options: SocketOptions = {}) {
     if (!enabled) return
     let attempt = 0
     let openedAt = 0
-    let closedByUs = false
     let retryTimer: ReturnType<typeof setTimeout> | undefined
 
     const connect = () => {
@@ -104,11 +103,7 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       ws.onerror = () => setState("error")
       ws.onclose = () => {
         socketRef.current = null
-        handlers.current.onClose?.({ byUs: closedByUs })
-        if (closedByUs) {
-          setState("closed")
-          return
-        }
+        handlers.current.onClose?.({ byUs: false })
         setState("closed")
         if (openedAt > 0 && Date.now() - openedAt >= STABLE_OPEN_MS) attempt = 0
         openedAt = 0
@@ -119,10 +114,17 @@ export function useSocket(path: string, options: SocketOptions = {}) {
 
     connect()
     return () => {
-      closedByUs = true
       if (retryTimer) clearTimeout(retryTimer)
-      socketRef.current?.close()
+      const ws = socketRef.current
+      if (!ws) return
+      // A new filter can open its stream before the old close handshake
+      // finishes. Retire the old handlers and notify their own subscriber
+      // now, so no late frame or close can change the replacement stream.
       socketRef.current = null
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null
+      ws.close()
+      setState("closed")
+      handlers.current.onClose?.({ byUs: true })
     }
   }, [path, enabled, queryKey])
 

@@ -13,9 +13,7 @@ export const metadata: Metadata = { title: "Page not found · Just Dashboard" }
 export default function NotFound() {
   return (
     <StandaloneState
-      eyebrow="Not found"
       title="Page not found"
-      description="There is nothing at this address. It may have moved in an update, or the link may be mistyped."
       actions={
         <Button size="sm" variant="outline" asChild>
           <Link href="/">Back to the Overview</Link>

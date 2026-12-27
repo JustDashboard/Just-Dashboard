@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Clock, Inbox, LockClosed, Question, Warning } from "@/components/icons"
+import { Clock, Inbox, LockClosed, Question } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { asSentence, plural, sentenceCase } from "@/lib/format"
+import { MessageMark } from "@/components/message-mark"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Tone } from "@/components/tone"
@@ -59,7 +60,7 @@ export function EmptyNote({
       {children}
       {action && (
         <span className={cn("flex justify-center", dense ? "mt-1.5" : "mt-2")}>
-          <Button size="xs" variant="ghost" onClick={action.onClick}>
+          <Button type="button" size="xs" variant="ghost" onClick={action.onClick}>
             {action.label}
           </Button>
         </span>
@@ -201,7 +202,7 @@ const THROTTLE_GRACE_MS = 1_500
  * drawn as calmly. An item that is not there (404): an old link to a project,
  * a job or a drawing that was since removed used to open on a red box reading
  * "not found". And a server that asked for a pause (429), which is the most
- * retryable answer there is: the box says so, offers Try again, and asks again
+ * retryable answer there is: the message offers Try again and asks again
  * by itself when the wait the server named is over. Try again pressed before
  * then is pending until that same moment rather than asking at once.
  *
@@ -221,6 +222,7 @@ export function ErrorState({
 }: Omit<React.ComponentProps<"div">, "children"> & {
   error: Error
   /**
+   * Reads only. A 429 schedules this without a press. Keep mutations on their own button.
    * Offered when the server said the failure is worth trying again, when the
    * read names itself with `what`, or when `retryable` says so.
    */
@@ -238,7 +240,6 @@ export function ErrorState({
   const throttled = !absent && api?.status === 429
   const kind = missing ? "missing" : throttled ? "throttled" : "failed"
   const calm = kind !== "failed"
-  const Glyph = missing ? Question : throttled ? Clock : Warning
 
   // The pause ends by itself. The latest `onRetry` is kept beside the timer so
   // that a parent drawing again does not start the wait over.
@@ -262,6 +263,7 @@ export function ErrorState({
     (throttled || (retryable ?? (what !== undefined || api?.retryable === true)))
   const again = offered && (
     <Button
+      type="button"
       size={absent ? "sm" : "xs"}
       variant="outline"
       pending={asked === error}
@@ -291,107 +293,75 @@ export function ErrorState({
           ? sentenceCase(api.message)
           : "Something went wrong"
 
+  // The server sometimes sends the same words in two fields. Keep one
+  // readable explanation and preserve distinct tool output for inspection.
+  const message = (api?.operation || !api || what) && error.message ? asSentence(error.message) : ""
+  const explanation = api?.reason
+    ? asSentence(api.reason)
+    : missing
+      ? "It may have been removed or renamed."
+      : ""
+  const reason = explanation !== message && explanation !== asSentence(headline) ? explanation : ""
+  const detail = api?.raw && api.raw !== api.message && api.raw !== api.reason ? api.raw : ""
+  const repeat = again && !throttled ? every : undefined
+  const hasDetails = message || reason || detail || throttled || repeat
   return (
-    <div
-      role="alert"
+    <Notice
+      live={calm ? "status" : "alert"}
+      tone={calm ? "default" : "danger"}
+      icon={missing ? Question : throttled ? Clock : undefined}
       data-slot="error-state"
       data-kind={kind}
       {...props}
-      className={cn(
-        // A notice's anatomy (§14): the fence step, and the glyph on the
-        // banner's own ground — the tinted plate it stood on was a fourth
-        // object in the one hue, on a box that already had a wash and a rule.
-        "flex min-w-0 items-start gap-2.5 rounded-lg border p-3",
-        calm ? "border-hairline bg-card" : "border-rule-danger bg-wash-danger",
-        className,
-      )}
+      title={headline}
+      className={className}
+      action={!hasDetails && again}
     >
-      <Glyph
-        aria-hidden
-        className={cn(
-          "mt-0.5 size-4 shrink-0",
-          calm ? "text-muted-foreground" : "text-destructive",
-        )}
-      />
-      <div className="min-w-0 flex-1 space-y-1">
-        {/*
-          "Something went wrong" is the fallback, not the headline. Where the
-          server said what was being attempted and why it failed, that is what
-          is shown — and the subsystem's own words go behind a disclosure so
-          they are available without being the first thing read.
-        */}
-        <p className="text-body font-medium">{headline}</p>
-        {(api?.operation || !api || what) && error.message && (
-          <p className="text-xs leading-relaxed break-words text-muted-foreground">
-            {asSentence(error.message)}
-          </p>
-        )}
-        {api?.reason && (
-          <p className="text-xs leading-relaxed break-words text-muted-foreground">
-            {asSentence(api.reason)}
-          </p>
-        )}
-        {missing && (
-          <p className="text-xs leading-relaxed break-words text-muted-foreground">
-            It may have been removed or renamed since this link was made.
-          </p>
-        )}
-        {throttled && (
-          <p className="text-xs leading-relaxed break-words text-muted-foreground">
-            {onRetry
-              ? `The server asked for a pause. This is asked again by itself in ${plural(Math.ceil(wait / 1000), "second")}.`
-              : "The server asked for a pause. It answers again in a moment."}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3 pt-0.5">
-          {api?.raw && api.raw !== api.message && (
-            <details className="min-w-0 basis-full text-xs">
-              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+      {hasDetails && (
+        <div className="space-y-1">
+          {message && <p>{message}</p>}
+          {reason && <p>{reason}</p>}
+          {throttled && (
+            <p>
+              {onRetry
+                ? `Retrying in ${plural(Math.ceil(wait / 1000), "second")}.`
+                : `Wait ${plural(Math.ceil(wait / 1000), "second")} before trying again.`}
+            </p>
+          )}
+          {detail && (
+            <details className="min-w-0">
+              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
                 What the server said
               </summary>
               <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {api.raw}
+                {detail}
               </pre>
             </details>
           )}
-          {again}
-          {again && every && !throttled && (
-            <span className="text-hint text-muted-foreground">
-              It is asked again by itself every {every}.
-            </span>
+          {again && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+              {again}
+              {repeat && <span>Retries every {repeat}.</span>}
+            </div>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </Notice>
   )
 }
 
 /**
- * A short banner for a fact the operator needs before acting on the page —
- * lockout protection, an editor that validates before it saves, a shell that
- * runs as root. Deliberately quieter than ErrorState: it is context, not a
- * failure, and a page that shouts everything says nothing.
+ * One message, in the flow of the page. Its mark shares the title's first
+ * line. A short action fits beside it and longer actions follow the reason.
+ * Leave the frame to the surrounding page, panel or dialog.
  *
- * **The glyph is a mark, not a plate.** This was the last 28px tinted square
- * with an icon inside it left in the product: §14 took the prop off
- * `PanelHeader`, `Modal`, `SidePanel`, `Section`, `ChartPanel` and `StatTile`,
- * and a `Notice` kept one because its glyph is allowed — a severity is a thing
- * a shape can say. What is not allowed is the plate around it, and on a tinted
- * banner it was the fourth tinted object in a box that needed one: a wash, a
- * rule, a plate and the glyph on it, all the same hue, for a sentence saying
- * the certificate was fine. The glyph stands on the banner's own ground now,
- * at the size of the title's own line, and `rounded-lg` puts the banner on
- * §9's fence step beside `Group`, which is what it is, rather than on the
- * block step beside `Panel`, which it is not.
- *
- * `live` makes the banner its own live region — `status` for news that can
- * wait for a pause, `alert` for a failure the reader has to hear now — so a
- * caller no longer wraps it in a `<div role="alert">` or puts a role inside
- * its title. Other props reach the root, which carries `data-slot="notice"`.
+ * Use `live` only for news. A warning that is already on the page when
+ * someone opens it should not interrupt whatever a screen reader is reading.
  */
 export function Notice({
   title,
-  icon: Icon,
+  icon,
+  action,
   tone = "default",
   live,
   children,
@@ -399,7 +369,9 @@ export function Notice({
   ...props
 }: Omit<React.ComponentProps<"div">, "title"> & {
   title: React.ReactNode
+  /** Optional context for a neutral message. Other tones supply their own mark. */
   icon?: Glyph
+  action?: React.ReactNode
   tone?: Tone
   live?: "status" | "alert"
 }) {
@@ -409,39 +381,23 @@ export function Notice({
       data-slot="notice"
       data-tone={tone}
       {...props}
-      className={cn(
-        "flex min-w-0 items-start gap-2.5 rounded-lg border p-3",
-        tone === "default" && "border-hairline bg-card",
-        tone === "warning" && "border-rule-warning bg-wash-warning",
-        tone === "danger" && "border-rule-danger bg-wash-danger",
-        tone === "success" && "border-rule-success bg-wash-success",
-        className,
-      )}
+      className={cn("min-w-0 space-y-1 py-1 wrap-anywhere", className)}
     >
-      {Icon && (
-        <Icon
-          aria-hidden
-          className={cn(
-            // No nudge: the title is `leading-tight`, a 16px line box, so a
-            // 16px glyph at the top edge already shares its centre. The
-            // `mt-0.5` this carried dropped the glyph two pixels below it.
-            "size-4 shrink-0",
-            tone === "default" && "text-muted-foreground",
-            tone === "warning" && "text-warning",
-            tone === "danger" && "text-destructive",
-            tone === "success" && "text-success",
-          )}
-        />
-      )}
-      {/* The notice's width, not its words': content laid out across it —
-          a title with a reading at its end, two lists side by side — had the
-          width of its longest line and hugged the left of a wide box. */}
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-body leading-tight font-medium">{title}</p>
-        {children && (
-          <div className="text-xs leading-relaxed text-muted-foreground">{children}</div>
+      <div
+        className={cn(
+          "min-w-0",
+          action && "flex flex-wrap items-center justify-between gap-x-3 gap-y-1",
         )}
+      >
+        <p className="min-w-0 text-body font-medium text-foreground">
+          <MessageMark tone={tone} icon={icon} />
+          {title}
+        </p>
+        {action}
       </div>
+      {children && (
+        <div className="min-w-0 text-hint leading-relaxed text-muted-foreground">{children}</div>
+      )}
     </div>
   )
 }

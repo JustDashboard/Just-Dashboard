@@ -1590,6 +1590,25 @@ test("individual line staging sends only the selected line and snapshot", async 
     .toEqual({ file: "a.txt", staged: false, version: "patch-0", lines: [5] })
 })
 
+test.describe("line staging on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("a tap near the bottom of a checkbox stages its own line", async ({ page }) => {
+    const seen = await fixture(page, false, "partial")
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await page.locator("[data-workspace-item='unstaged:a.txt']").tap()
+    const line = page.getByRole("checkbox", { name: "Select added line 2" })
+    await expect(line).toBeVisible()
+    // A locator tap retries when the next checkbox overlaps this one.
+    const box = (await line.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 3)
+    await page.getByRole("button", { name: "Stage selected (1)", exact: true }).tap()
+    await expect
+      .poll(() => seen.find((r) => r.path === "/git/patch/stage")?.body)
+      .toEqual({ file: "a.txt", staged: false, version: "patch-0", lines: [5] })
+  })
+})
+
 test("a chunk can be selected for unstaging", async ({ page }) => {
   const seen = await fixture(page, false, "staged")
   await page.goto("/git?repo=%2Fsrv%2Fapp")

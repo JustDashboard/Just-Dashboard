@@ -75,7 +75,7 @@ export function RoutingIdentity({
                   <span>default</span>{" "}
                   {way.gateway && (
                     <>
-                      <span>via</span>{" "}
+                      <span className="max-sm:sr-only">via</span>{" "}
                       <span className="min-w-0 font-mono break-all text-foreground">
                         {way.gateway}
                       </span>{" "}
@@ -83,7 +83,7 @@ export function RoutingIdentity({
                   )}
                   {way.device && (
                     <>
-                      <span>on</span>{" "}
+                      <span className="max-sm:sr-only">on</span>{" "}
                       <span className="font-mono text-foreground">{way.device}</span>
                     </>
                   )}

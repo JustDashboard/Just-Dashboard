@@ -111,7 +111,7 @@ export function DriftRepairs({
           </p>
         ))}
         {plan.items.length ? (
-          <ul data-slot="repair-list" className="min-w-0 space-y-2">
+          <ul data-slot="repair-list" className="@container/repairs min-w-0 space-y-2">
             {plan.items.map((item) => (
               <RepairRow
                 key={item.id}
@@ -158,7 +158,7 @@ function RepairRow({
         checked && "border-rule-brand",
       )}
     >
-      <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+      <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/repairs:flex-wrap @max-3xs/repairs:gap-y-1">
         <Checkbox
           id={id}
           aria-label={`Select repair for ${item.resource}`}
@@ -167,9 +167,9 @@ function RepairRow({
           onCheckedChange={(value) => onChange(value === true)}
         />
         {row && <DriftMark row={row} />}
-        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer @max-3xs/repairs:basis-full">
           <span
-            className="block font-mono text-body font-medium break-all sm:truncate"
+            className="block font-mono text-body font-medium break-all sm:truncate @max-3xs/repairs:break-normal @max-3xs/repairs:wrap-anywhere"
             title={name}
           >
             {name}
@@ -184,8 +184,8 @@ function RepairRow({
           </span>
         </label>
       </div>
-      <div className="min-w-0 max-sm:pl-7 sm:w-48 sm:shrink-0">
-        <p className="truncate text-xs font-medium first-letter:uppercase">
+      <div className="min-w-0 max-sm:pl-7 sm:w-48 sm:shrink-0 @max-3xs/repairs:pl-0">
+        <p className="truncate text-xs font-medium first-letter:uppercase @max-3xs/repairs:whitespace-normal">
           {actionWords(item.action)}
         </p>
         <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">

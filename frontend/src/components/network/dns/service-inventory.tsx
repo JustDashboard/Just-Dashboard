@@ -88,7 +88,13 @@ function ReadingFact({ label, value }: { label: string; value: DNSNativeReading 
   return (
     <Line label={label}>
       <span className="inline-flex items-center gap-1.5">
-        <span className="font-medium">{value.state}</span>
+        <span className="font-medium">
+          {value.state === "verified_https"
+            ? "Verified HTTPS"
+            : value.state === "loopback_http"
+              ? "Loopback HTTP"
+              : value.state.replaceAll("_", " ")}
+        </span>
         <Explain label={`What the ${label.toLowerCase()} reading rests on`}>{value.basis}</Explain>
       </span>
       <span className="block text-hint text-muted-foreground">{value.summary}</span>
@@ -181,18 +187,20 @@ export function DNSEngineReadings({
         <>
           <InventorySection title="Owner and transport">
             <dl className="min-w-0 divide-y divide-hairline">
-              <Line label="Connection">
-                {view.connection.ownership}, generation {view.connection.generation}
-              </Line>
-              <Line label="Version">
-                {snapshot.version || "not said"}, read{" "}
+              <Line label="Last read">
                 <time dateTime={snapshot.observedAt}>
                   {dayMinuteAt(new Date(snapshot.observedAt))}
-                </time>
+                </time>{" "}
+                · generation {view.connection.generation}
               </Line>
+              <Line label="Ownership">{view.connection.ownership}</Line>
               <Line label="Roles">{snapshot.roles.join(", ") || "none declared"}</Line>
               <ReadingFact label="Runtime" value={snapshot.runtime} />
-              <ReadingFact label="Transport" value={snapshot.transport} />
+              <ReadingFact label="Management transport" value={snapshot.transport} />
+              {(snapshot.transport.state === "verified_https" ||
+                snapshot.transport.state === "loopback_http") && (
+                <Line label="Client DNS transport">Unmeasured</Line>
+              )}
               {snapshot.process && (
                 <Line label="Process">
                   PID {snapshot.process.pid}, started between{" "}

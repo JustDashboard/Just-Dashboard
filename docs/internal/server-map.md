@@ -249,9 +249,14 @@ middle of one keeps it under the pointer.
   not also a step of the canvas. A size whose release brings no click, or one that ends where it
   began, is not taken for a click on the frame, and a size that ends where it began is not saved.
 
-The head's chevron and menu (*More actions for monitoring*) have a column of their own, so they are
-always drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`); hidden,
-they kept their width empty. A phone shows neither, since a phone writes nothing. The head is held
+The head's chevron and menu (*More actions for monitoring*) have a column of their own, always
+drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`). Their glyphs
+scale with the map. As the camera pulls away, each button reserves 24px of screen width for a mouse
+and 44px for touch, up to half the header for both buttons together. Their height stays clear of the
+resize grip. On both editable maps, the inspector's **⋯** menu repeats the same commands
+(`sectionVerbs`) when a system is in focus and no box is selected. Its size stays independent
+of the camera. On a touch screen the trigger and items each reserve a 44px target even when
+a folded frame is smaller than that. A phone shows no frame controls. The head is held
 in the same element in every outline, so a shape chosen or a Reset pressed from the keyboard keeps
 the keyboard on the menu's button. *Drag to move this system* is said over the head's mark, name and
 state, not over its buttons, which have tips of their own. A key pressed in the menu is the menu's:
@@ -269,7 +274,9 @@ moved or sized.
 Nothing runs over the canvas: no toolbar, no search, no minimap. On a desk the rail starts at the top
 of the frame, under the map's mark and its name (`MapBoard.rail.head`, which the databases map
 shares, so both maps' rails are headed level with the inspector's head), the zoom controls float at the bottom left (with *Fit*, *All* and *Tidy up*), and the
-inspector's toggle and full screen float at the top right. A failed save still says so in a toast.
+inspector's toggle and full screen float at the top right. On a touch screen with the rail
+open, those two controls sit at the bottom right so that the top frame's Fold stays reachable.
+The save status sits above them. A failed save still says so in a toast.
 
 At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
 it is kept (`SaveWord`, `map-saved`): *Saving* while it is on its way, *Saved* for a moment once it
@@ -280,16 +287,24 @@ noise. A slide or a zoom of the canvas is kept too, without a word: it is not so
 made. The arrangement was always kept against the account, and nothing said so, so a reader could
 not tell whether it was (29 Nov 2026).
 
-Below `lg` (1024 px) the map is the canvas alone, edge to edge, with no rail, inspector, zoom controls
-or full screen. It opens on the address's or last-read system, drawn across the phone's width, else
-on the dashboard's own system from its head at no less than half size (a system five boxes wide
-across a phone was a fifth of its size), since every system at once is too small to read or tap. A
-finger pans and pinches, and nothing can be dragged. A tap on
-a box or a system's head floats one button, *Open …*, to its page; a tap on open ground takes it away.
-A phone writes nothing to the account's arrangement. A page may ask the canvas for more there
-(`MapCanvas panes`): the rail and the inspector as panes of their own over the canvas, and a bar at
-the foot that picks which of the three is shown (`components/phone-panes.tsx`). The databases map
-asks for it; `/map` does not.
+Below `lg` (1024 px) the map opens on the edge-to-edge canvas. A bar at the foot switches between
+*Systems*, *Map* and *Inspector* (`components/phone-panes.tsx`). The canvas has no zoom controls
+or full screen. A linked or remembered system fits the width and height available below the source
+notices. Without a selection, the map starts at the head of the dashboard's own system at half
+size or larger so names remain readable. A finger pans and pinches. Moving boxes is disabled.
+Tapping a box or system header shows *Open …* above the pane bar. The bar clears the home
+indicator and the button reserves space below notifications and docks. Tapping open ground
+dismisses the button.
+A phone writes nothing to the account's arrangement. Picking a system from the list shows it on
+the canvas.
+
+Both maps use `MapCanvas` with `panes`. The list (*Databases* on the databases map) and inspector
+cover the mounted canvas, which is inert underneath. Opening either adds one history entry
+(`?pane=list` or `?pane=inspector`). Switching between them replaces that entry. Pressing the
+current pane again does nothing. *Map* or Back uncovers the same selection, position and zoom.
+Forward reopens the pane. On a direct link to a pane, *Map* clears `pane` in place so it cannot
+take the reader off the page. `components/map/pane-navigation.ts` preserves the other parameters
+and the fragment.
 
 ## Reading it
 
@@ -326,8 +341,9 @@ asks for it; `/map` does not.
   behind *What the server said*; another failure is "Domains and certificates not read" with its
   reason folded; a kind still being read for the first time is "Still reading …". With the
   inspector put away, and on a phone, the same lines float at the top left of the canvas without
-  the fold. They were one pill per kind over the canvas, each with the daemon's whole error. The
-  databases map (`MapBoard.unread` unset) keeps a line per kind over its canvas.
+  the fold. The databases map (`MapBoard.unread` unset) keeps a line per kind over its canvas.
+  Reports on the canvas scroll within 40% of its height. On phones the inspector scrolls the
+  full explanations with its contents, so expanding a long report leaves every filter reachable.
 - **Keys**: `f` fit the system being read (or every system), `i` the inspector, Enter
   picks the box the keyboard is on and opens a chosen box's page, Shift makes an arrow's step longer, Escape lets it go; the zoom keys are under *Moving it*.
 
@@ -488,9 +504,9 @@ could not be read said over the canvas; both failing is the page's error state.
 Below `lg` it is one pane at a time, *Databases*, *Map* and *Inspector*, picked from a bar at the
 foot. A database picked from the rail is shown on the canvas, and so is a link or a kind picked in
 the inspector; the canvas stays drawn under the other two, so it is where it was left. Like the
-server map's, a phone's view keeps nothing against the account, and it arrives by the server map's
-phone rule: open at a readable size and slid to explore, never fitted to the phone's width (17 Nov,
-PGB-13: one rule for both maps, so `MapBoard` has no arrival option).
+server map's, a phone's view keeps nothing against the account. Both maps use the same opening
+view. A chosen database fits below the notices in either orientation. An automatic choice starts
+at half size or larger and the reader pans to explore it.
 
 What differs from `/map` is a `MapBoard` (`components/map/board.ts`): the rail grouped by engine and
 named *Databases*, a diagram summed up as what it feeds, the sessions open and where it runs, and the
@@ -543,8 +559,9 @@ center's own copy of that picture went at the same time.
   its satellites and its shapes, with images and keys left off; this dashboard's tailnet, address,
   stack, roles and store; choosing a box (its lines named in the inspector, the rest stepped back,
   Escape); a shared database's *Also drawn in* flying to the stack that runs it; the rail flying the
-  canvas; no bar or minimap over the desk's canvas, and its two floating buttons; a phone's bare map,
-  its one *Open* button and a finger sliding the canvas across a box; a drag saved by node id, kept across a reload and
+  canvas; no bar or minimap over the desk's canvas, and its two floating buttons; a phone's pane bar,
+  its full-width list and inspector, its one *Open* button and a finger sliding the canvas across a
+  box; a drag saved by node id, kept across a reload and
   tidied away; a version-1 arrangement read as fresh; every word the same size far out; a trackpad's
   slide, its pinch and the zoom keys; a mouse sliding the canvas from inside a frame; the arrows sliding the canvas, moving a chosen box
   and a frame Enter picked (with its focus ring), and doing nothing from elsewhere on the page; a system carried
@@ -595,5 +612,11 @@ center's own copy of that picture went at the same time.
   `tests/browser/database-control-center.spec.ts` (*the map*): the rail by engine, a diagram's
   columns and shapes, the inspector's link words, a diagram carried and kept under
   `boards.databases`, sent as that part alone and keeping what another tab kept of the server map's
-  arrangement meanwhile, what could not be read, and a phone's
-  three panes with the server map's phone left as it was.
+  arrangement meanwhile, what could not be read, and a phone's three panes.
+- `components/map/pane-navigation.test.js` checks the single history entry and direct links.
+  `components/map/viewport.test.js` checks how a system fits below source notices.
+  `tests/browser/map-panes.spec.ts` zooms about a box on each map using a two-finger pinch in
+  Chromium and the equivalent trackpad event in other engines. It taps the box, checks its
+  position and zoom after *Map*, Back and Forward, and checks that the next Back reaches the
+  previous page.
+  In landscape it checks linked systems, the clearance above *Open* and access to long reports.

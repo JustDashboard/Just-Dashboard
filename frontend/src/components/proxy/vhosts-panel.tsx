@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useBelow } from "@/lib/breakpoints"
 import { useSessionState } from "@/lib/view-state"
 import { ArrowRight, CloudUpload, Download, Globe, Plus, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
@@ -35,43 +36,47 @@ import { ConfirmDialog, useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Modal } from "@/components/modal"
+import { Panel, PanelBody } from "@/components/panel"
+import { NoticeLine, NoticeLines } from "@/components/settings/settings-column"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { ListToolbar } from "@/components/toolbar"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { ProductLogos } from "@/components/product-logo"
+import { ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { PlainActions } from "@/components/icon-action"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { AuthFilesPanel } from "@/components/proxy/auth-files-panel"
 import { AccessListsPanel } from "@/components/proxy/access-lists-panel"
 import { RouteResolver } from "@/components/proxy/route-resolver"
 import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useNewSiteLink } from "@/components/proxy/site-link"
 import { UnknownHostsFact } from "@/components/proxy/default-site"
-import {
-  siteApp,
-  siteTraffic,
-  sitesVerdict,
-  type SiteApp,
-  type SitesVerdict,
-} from "@/components/proxy/site-apps"
+import { siteTraffic, sitesVerdict } from "@/components/proxy/site-apps"
+import { useProjects } from "@/hooks/use-projects"
+import { siteBackend, type Backend } from "@/components/proxy/site-backend"
+import { cardAnswering } from "@/components/proxy/site-card"
 import { SiteRenameDialog } from "@/components/proxy/site-rename"
 import { SiteImportDialog } from "@/components/proxy/site-import"
 import { SiteBackupsPanel } from "@/components/proxy/site-backups"
 import {
   HourWords,
+  destinationMark,
   RouteMark,
   ServingStatus,
   SiteTLS,
@@ -85,8 +90,6 @@ import {
   SORT_LABEL,
   exportBundle,
   isDown,
-  isRedirect,
-  isStatic,
   matchesChip,
   siteCert,
   siteDestination,
@@ -404,7 +407,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const arrived = useArrivals(hosts.map(siteKey))
   const counts = useMemo(
     () => ({
-      all: hosts.length,
       tls: hosts.filter((v) => v.tls).length,
       disabled: hosts.filter(isDisabled).length,
       caddy: hosts.filter((v) => v.kind === "caddy").length,
@@ -415,12 +417,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // of sockets: each row's logo and the identity line's marks are this answer.
   const listeners = portsPoll.error ? undefined : portsPoll.data
   const apps = useMemo(() => {
-    const out = new Map<string, SiteApp | undefined>()
-    for (const v of hosts)
-      out.set(siteKey(v), siteApp(v, listeners, siteUpstreams(v, upstreamPoll.data)))
+    const out = new Map<string, Backend>()
+    for (const v of hosts) out.set(siteKey(v), siteBackend(v, listeners ?? [], upstreamPoll.data))
     return out
   }, [hosts, listeners, upstreamPoll.data])
-  const appOf = (v: VHost) => apps.get(siteKey(v))
+  const projects = useProjects([...apps.values()].some((app) => app.projectId))
+  const appOf = (v: VHost) => apps.get(siteKey(v))!
   // A change nginx did not load waits for a reload; with the engine
   // stopped, the rest are enabled rather than serving, and nothing is live.
   const notLive = (v: VHost) =>
@@ -890,6 +892,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     },
     { enabled: keysFree },
   )
+  const phone = useBelow("sm")
   // j and k walk the list while focus is in it: letters that answer only
   // there are the list's own, so they work with single-key shortcuts off.
   const listRef = useRef<HTMLDivElement>(null)
@@ -928,10 +931,8 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     return (
       <Page>
         {header}
-        {/* The page's own silhouette: the line it opens on and the rows
-            under it, so nothing moves when the sites land. */}
-        {/* It keeps a place for the verdict and the verbs, as the loaded
-            line has them, so on a phone it is as tall as the line it becomes. */}
+        {/* Reserve the verdict and actions while loading to keep the header
+            the same height on a phone. */}
         <IdentityHeader
           loading
           fallback={Globe}
@@ -996,12 +997,18 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
 
   // The line's facts, read over every site rather than the ones a filter
   // leaves, so narrowing the list does not narrow what the host is.
-  const serving = hosts.filter(
-    (v) => v.enabled && !v.broken && !engineStopped(v) && !isUnloaded(v) && !notLive(v),
-  ).length
+  const servingNow = (v: VHost) =>
+    v.enabled && !v.broken && !engineStopped(v) && !isUnloaded(v) && !notLive(v)
+  const serving = hosts.filter(servingNow).length
   const hour = hasTraffic
     ? hosts.reduce((sum, v) => sum + (siteTraffic(v, trafficPoll.data)?.requests ?? 0), 0)
     : undefined
+  const changes =
+    run?.running !== false &&
+    loadKnown(pendingPoll.data) &&
+    (pendingPoll.data.files.length > 0 || pendingPoll.data.problem)
+      ? pendingPoll.data
+      : undefined
   const verdict = sitesVerdict({
     stopped: run?.running === false,
     engine: engineName,
@@ -1014,31 +1021,17 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       name: status?.caddyVersion || (status?.ingressContainer ? "Caddy ingress" : "Caddy"),
     },
   ].filter((e): e is { id: string; name: string } => Boolean(e))
-  // The host's sites as the applications they put a domain on, the commonest
-  // first; a host whose sites proxy nothing it can name is its engines.
-  const fronted = new Map<string, number>()
-  for (const v of hosts) {
-    const product = v.enabled ? appOf(v)?.product : undefined
-    if (product) fronted.set(product, (fronted.get(product) ?? 0) + 1)
-  }
-  const marks = [...fronted.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+  // Docker alone tells us the runtime. Lead with the engines if no app is known.
+  const marks = productsByFrequency(
+    hosts.map((v) => (v.enabled ? destinationMark(appOf(v), projects).named : undefined)),
+  ).filter((id) => id !== "docker")
   const tiles = marks.length > 0 ? marks : engines.map((e) => e.id)
 
   return (
     <Page rise>
       {header}
 
-      {/* What the host serves, as one line: its sites as the applications
-          they front, beside the name the verdict — a press of which narrows
-          the rows to exactly what it counts — then the engines, how many
-          serve and on TLS and the hour's requests, and at its far end the
-          command that adds a site with the rest behind the menu. The rows
-          under it carry each site's hour, certificate and upstream in their
-          columns, and a chip's count says how many need looking at: the
-          three bars that stood between (traffic, certificates, applications)
-          said the same things again and went with BarReading (#722). The
-          marks stand in the line's own 40px tile,
-          so on a phone its row is as tall as the loading line's. */}
+      {/* One total for the host. Only a filtered list adds a matching count. */}
       <IdentityHeader
         className="animate-rise"
         logo={
@@ -1060,14 +1053,16 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                 <span className="text-warning">{disabledHint(disabledServed)}</span>
               </Fact>
             )}
+            {run?.running === false && (
+              <Fact className="numeric">{plural(hosts.length, "site")}</Fact>
+            )}
+            <Fact className="numeric">{serving} serving</Fact>
+            <Fact className="numeric">{counts.tls} on TLS</Fact>
             {engines.map((engine) => (
               <Fact key={engine.id} product={engine.id}>
                 {engine.name}
               </Fact>
             ))}
-            <Fact className="numeric">{plural(counts.all, "site")}</Fact>
-            <Fact className="numeric">{serving} serving</Fact>
-            <Fact className="numeric">{counts.tls} on TLS</Fact>
             {hour !== undefined && (
               <Fact className="numeric">{compactCount(hour)} requests in the hour</Fact>
             )}
@@ -1076,13 +1071,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             )}
           </>
         }
-        state={
-          <Verdict
-            verdict={verdict}
-            pressed={Boolean(verdict.chip) && chip === verdict.chip}
-            onPress={() => verdict.chip && setChip(chip === verdict.chip ? "all" : verdict.chip)}
-          />
-        }
+        state={<Status tone={verdict.tone} label={verdict.label} />}
         // An empty list carries the command in its own empty state.
         command={hosts.length > 0 && newSite}
         menu={listVerbs.length > 0 && <VerbMenu verbs={listVerbs} label="More site actions" />}
@@ -1097,7 +1086,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           <p>The sites below are from the last read, and may be out of date.</p>
           {failure?.raw && (
             <details className="mt-1 min-w-0">
-              <summary className="cursor-pointer hover:text-foreground">
+              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
                 What the server said
               </summary>
               <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
@@ -1133,21 +1122,34 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
         </Notice>
       )}
 
-      {leftovers.length > 0 && (
-        <Leftovers count={leftovers.length} onRemove={admin ? removeLeftovers : undefined} />
-      )}
-
-      {run?.running !== false && pendingPoll.data && (
-        <PendingStrip
-          pending={pendingPoll.data}
-          nginxDir={status?.nginxDir}
-          admin={admin}
-          onChanged={() => {
-            refresh()
-            pendingPoll.refresh()
-          }}
-          onOutput={(title, text) => setOutput({ title, output: text })}
-        />
+      {(leftovers.length > 0 || changes) && (
+        <NoticeLines
+          aria-label="Site warnings"
+          className={cn(
+            "-mb-3 md:-mb-5",
+            leftovers.length > 0 && changes && "lg:grid lg:grid-cols-2 lg:gap-8 lg:divide-y-0",
+          )}
+        >
+          {leftovers.length > 0 && (
+            <Leftovers
+              sites={leftovers}
+              active={leftovers.filter(servingNow).length}
+              onRemove={admin ? removeLeftovers : undefined}
+            />
+          )}
+          {changes && (
+            <PendingStrip
+              pending={changes}
+              nginxDir={status?.nginxDir}
+              admin={admin}
+              onChanged={() => {
+                refresh()
+                pendingPoll.refresh()
+              }}
+              onOutput={(title, text) => setOutput({ title, output: text })}
+            />
+          )}
+        </NoticeLines>
       )}
 
       {hosts.length === 0 ? (
@@ -1163,56 +1165,18 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
         />
       ) : (
         <Panel plain aria-label="Sites">
-          <PanelHeader
-            title="Sites"
-            count={
-              visible.length === hosts.length
-                ? plural(hosts.length, "site")
-                : `${visible.length} of ${plural(hosts.length, "site")}`
-            }
+          <SiteToolbar
+            searchRef={searchRef}
+            query={filter}
+            onQuery={setFilter}
+            matched={visible.length}
+            counts={chipCounts}
+            chip={chip}
+            onChip={setChip}
+            sort={sort}
+            onSort={setSort}
+            hasTraffic={hasTraffic}
           />
-          <PanelToolbar>
-            <ListToolbar
-              search={
-                <SearchInput
-                  ref={searchRef}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Name, domain, upstream, port, file or path"
-                  aria-label="Search sites"
-                  aria-keyshortcuts="/"
-                />
-              }
-              sort={
-                <Select value={sort} onValueChange={(value) => setSort(value as SiteSort)}>
-                  <SelectTrigger size="sm" className="w-40" aria-label="Sort sites">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(SORT_LABEL) as SiteSort[])
-                      .filter((key) => key !== "traffic" || hasTraffic)
-                      .map((key) => (
-                        <SelectItem key={key} value={key}>
-                          {SORT_LABEL[key]}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              }
-              chips={
-                <ChipStrip aria-label="Filter sites">
-                  {(Object.keys(CHIP_LABEL) as SiteChip[])
-                    .filter((key) => key === "all" || key === chip || chipCounts[key] > 0)
-                    .map((key) => (
-                      <FilterChip key={key} selected={chip === key} onClick={() => setChip(key)}>
-                        <span className={CHIP_TONE[key]}>{CHIP_LABEL[key]}</span>
-                        <ChipCount>{chipCounts[key]}</ChipCount>
-                      </FilterChip>
-                    ))}
-                </ChipStrip>
-              }
-            />
-          </PanelToolbar>
           <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
             {chosen.length > 0 && (
               <div
@@ -1266,19 +1230,19 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             {visible.length === 0 ? (
               <EmptyNote className="py-6">
                 {filter.trim()
-                  ? `No site matches “${filter.trim()}”`
-                  : "No site is under this chip"}
-                {filter.trim() && chip !== "all" ? " under this chip." : "."}
+                  ? `No site matches “${filter.trim()}”.`
+                  : "No sites match this filter."}
               </EmptyNote>
             ) : (
               <div ref={listRef} data-site-list className="contents">
                 {groups.map((group) => (
                   <div key={group.key} className="flex min-w-0 flex-col gap-2">
-                    {group.label && <GroupRule label={group.label} count={group.sites.length} />}
+                    {group.label && <GroupRule label={group.label} />}
                     <ChoiceList aria-label={group.label || "Sites"}>
                       {group.sites.map((vhost, index) => (
                         <SiteRow
                           key={siteKey(vhost)}
+                          phone={phone}
                           index={index}
                           vhost={vhost}
                           {...stateOf(vhost.name)}
@@ -1375,6 +1339,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
 }
 
 type CardProps = {
+  phone: boolean
   vhost: VHost
   busy?: string
   /** Changed by a verb, and not read back since: see `ServingStatus`. */
@@ -1392,7 +1357,7 @@ type CardProps = {
   /** Its upstreams as the health check last found them. */
   health: SiteUpstreamHealth[]
   /** What the site hands its requests to, where it proxies. */
-  app?: SiteApp
+  app: Backend
   /** Its last hour, when the traffic summary could read its log. */
   hour?: SiteTrafficReading
   /** New since the last read of the list: it rises in (§11). */
@@ -1421,7 +1386,7 @@ type CardProps = {
 }
 
 /**
- * A site as one line, the same height whatever it holds: what it fronts with
+ * A site at the same height whatever it holds: what it fronts with
  * the engine serving it in the tile's corner, as the overview's Routes list
  * draws it, its name over what it is and where its requests go,
  * then in aligned columns its last hour, the ports it listens on, its TLS
@@ -1433,9 +1398,12 @@ type CardProps = {
  *
  * The state is one word: an upstream that refuses is what its visitors meet,
  * so it takes the place of "serving"; anything the switch or nginx says about
- * the site itself is said first.
+ * the site itself is said first. On a phone the state shares the name's
+ * line, leaving the next for the hour, expiry and route. Below 20rem of
+ * inner width, give a refusal its own line so the domain stays readable.
  */
 function SiteRow({
+  phone,
   vhost,
   busy,
   unread,
@@ -1461,7 +1429,9 @@ function SiteRow({
   const title = siteTitle(vhost)
   const names = vhost.serverNames.join(", ")
   const destination = siteDestination(vhost) || "served by configuration"
-  const kind = app?.name ? `${app.name} · ${siteKind(vhost)}` : siteKind(vhost)
+  const origin = siteKind(vhost)
+  const answering = cardAnswering(app, { kind: origin, destination })
+  const kind = answering ? `${answering} · ${origin}` : origin
   // The title is the first domain. What it leaves unsaid goes before the
   // arrow: the file where that is another word, else the other domains.
   const beside = vhost.name !== title ? vhost.name : names !== title ? names || "Default host" : ""
@@ -1487,13 +1457,102 @@ function SiteRow({
       : tileSaysKind && narrowCert
         ? "max-lg:hidden"
         : "max-sm:hidden"
+  const state = down ? (
+    <UpstreamHealth targets={health} />
+  ) : (
+    <ServingStatus
+      vhost={vhost}
+      busy={busy}
+      unread={unread}
+      stopped={stopped}
+      unloaded={unloaded}
+      notLive={notLive}
+    />
+  )
+  const details = (
+    <span className={cn("flex min-w-0 items-center gap-1.5", phone && "min-h-5 flex-wrap gap-y-0")}>
+      {/* Renewals and failed requests take precedence over the route.
+          The tile already identifies the engine and application. */}
+      {narrowHour && (
+        <HourWords
+          hour={narrowHour}
+          compact
+          className="shrink-0 xl:hidden @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal"
+        />
+      )}
+      {narrowHour && narrowCert && (
+        <span aria-hidden className="shrink-0 lg:hidden @max-xs/site:hidden">
+          ·
+        </span>
+      )}
+      {narrowCert && (
+        <span className="flex max-w-full shrink-0 items-center lg:hidden @max-3xs/choice:*:whitespace-normal">
+          <ExpiryStatus cert={narrowCert} />
+        </span>
+      )}
+      {(narrowHour || narrowCert) && (
+        <span
+          aria-hidden
+          className={cn(
+            "shrink-0",
+            narrowHour ? "xl:hidden" : "lg:hidden",
+            narrowHour && narrowCert && "max-sm:hidden",
+            narrowHour && "@max-xs/site:hidden",
+          )}
+        >
+          ·
+        </span>
+      )}
+      <span className={cn("min-w-0 truncate", !linkOnly && "max-w-1/2", kindHidden)} title={kind}>
+        {kind}
+      </span>
+      {linkOnly && phone && <span className="truncate font-mono">{vhost.linkTarget || kind}</span>}
+      {!linkOnly && (
+        <>
+          <span aria-hidden className={cn("shrink-0", kindHidden)}>
+            ·
+          </span>
+          <span
+            data-slot="site-route"
+            className={cn(
+              "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-mono",
+              narrowHour && narrowCert && "max-sm:hidden",
+              narrowHour && "@max-xs/site:hidden",
+            )}
+            title={`${beside || names || "Default host"} → ${destination}`}
+          >
+            {/* A file name may use the room left by the destination.
+                When the route itself is narrow, retain it in the title. */}
+            {beside && (
+              <span className="flex min-w-0 items-center gap-1.5 max-sm:hidden @max-3xs/route:hidden">
+                <span className={cn("truncate", !names && "font-sans")}>{beside}</span>
+                <ArrowRight aria-hidden className="size-3 shrink-0" />
+              </span>
+            )}
+            <span
+              className={cn(
+                "max-w-full shrink-0 truncate text-foreground",
+                beside && !phone && "@3xs/route:max-w-3/4",
+              )}
+            >
+              {phone && destination.startsWith("http://")
+                ? destination.slice("http://".length)
+                : destination}
+            </span>
+          </span>
+        </>
+      )}
+    </span>
+  )
   return (
     <ChoiceRow
       href={sitePath(vhost.name)}
       verb={`Open ${title}`}
       index={index}
       busy={Boolean(busy)}
+      wrapTitle={phone}
       className={cn(
+        phone && "@container/site gap-2 px-2",
         cursor && "ring-2 ring-ring",
         arrived && "animate-rise",
         !vhost.enabled && "opacity-80",
@@ -1503,124 +1562,61 @@ function SiteRow({
           {cursor && <ScrollHere />}
           {/* One tile on every row, so the names stand on one edge: what
               the site's visitors reach, the engine in its corner. */}
-          <RouteMark
-            vhost={vhost}
-            backend={{
-              kind: isRedirect(vhost)
-                ? "redirect"
-                : isStatic(vhost)
-                  ? "files"
-                  : vhost.upstreams.length > 0
-                    ? "app"
-                    : "config",
-              product: app?.product,
-              projectId: activeOwner(vhost)?.projectId,
-            }}
-          />
+          <RouteMark vhost={vhost} backend={app} />
         </>
       }
-      title={title}
-      description={
-        <span className="flex min-w-0 items-center gap-1.5">
-          {/* Where the hour's and the expiry's columns are off the row, the
-              line under the name says them first, short, in place of a kind
-              the tile already says, and the route takes
-              what is left: a narrow screen still reads each site's traffic
-              and a certificate that wants renewing, which the band over the
-              list said at every width until #722. A phone has room for the
-              two or for one and the route: with both, the route gives way. */}
-          {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
-          {narrowHour && narrowCert && (
-            <span aria-hidden className="shrink-0 lg:hidden">
-              ·
-            </span>
-          )}
-          {narrowCert && (
-            <span className="flex shrink-0 items-center lg:hidden">
-              <ExpiryStatus cert={narrowCert} />
-            </span>
-          )}
-          {(narrowHour || narrowCert) && (
+      title={
+        phone ? (
+          <span className="flex min-w-0 items-center gap-2 @max-xs/site:flex-col @max-xs/site:items-start @max-xs/site:gap-0">
             <span
               aria-hidden
-              className={cn(
-                "shrink-0",
-                narrowHour ? "xl:hidden" : "lg:hidden",
-                narrowHour && narrowCert && "max-sm:hidden",
-              )}
+              className="max-w-full min-w-0 truncate @max-3xs/choice:whitespace-normal"
+              title={title}
             >
-              ·
+              {title}
             </span>
-          )}
-          <span className={cn("shrink-0", kindHidden)}>{kind}</span>
-          {!linkOnly && (
-            <>
-              <span aria-hidden className={cn("shrink-0", kindHidden)}>
-                ·
-              </span>
-              <span
-                data-slot="site-route"
-                className={cn(
-                  "flex min-w-0 items-center gap-1.5 font-mono",
-                  narrowHour && narrowCert && "max-sm:hidden",
-                )}
-                title={`${names || "Default host"} → ${destination}`}
-              >
-                {beside && (
-                  <>
-                    <span className={cn("truncate", !names && "font-sans")}>{beside}</span>
-                    <ArrowRight aria-hidden className="size-3 shrink-0" />
-                  </>
-                )}
-                <span className="truncate text-foreground">{destination}</span>
-              </span>
-            </>
-          )}
-        </span>
+            <span className="flex max-w-full shrink-0 items-center @max-3xs/choice:*:whitespace-normal">
+              {state}
+            </span>
+          </span>
+        ) : (
+          title
+        )
       }
+      description={details}
       trailing={
-        <>
-          {/* The hour's column is there on a host whose traffic summary
+        !phone && (
+          <>
+            {/* The hour's column is there on a host whose traffic summary
               answers, on every row or on none, so the columns after it stand
               in one line down the list. */}
-          {handlers.traffic && (
-            <span className="flex w-36 justify-end max-xl:hidden">
-              {hour && !linkOnly && <HourWords hour={hour} />}
-            </span>
-          )}
-          <span
-            className="w-16 truncate text-right font-mono text-hint text-muted-foreground max-lg:hidden"
-            title={vhost.listen.join(" · ")}
-          >
-            {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
-          </span>
-          <span className="flex w-24 text-hint max-md:hidden">
-            {!linkOnly && <SiteTLS vhost={vhost} />}
-          </span>
-          <span className="flex w-20 text-hint max-lg:hidden">
-            {cert && !linkOnly && <ExpiryStatus cert={cert} />}
-          </span>
-          <span className="flex justify-end sm:w-36">
-            {down ? (
-              <UpstreamHealth targets={health} />
-            ) : (
-              <ServingStatus
-                vhost={vhost}
-                busy={busy}
-                unread={unread}
-                stopped={stopped}
-                unloaded={unloaded}
-                notLive={notLive}
-              />
+            {handlers.traffic && (
+              <span className="flex w-36 justify-end max-xl:hidden">
+                {hour && !linkOnly && <HourWords hour={hour} />}
+              </span>
             )}
-          </span>
-        </>
+            <span
+              className="w-16 truncate text-right font-mono text-hint text-muted-foreground max-lg:hidden"
+              title={vhost.listen.join(" · ")}
+            >
+              {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
+            </span>
+            <span className="flex w-24 text-hint max-md:hidden">
+              {!linkOnly && <SiteTLS vhost={vhost} />}
+            </span>
+            <span className="flex w-20 text-hint max-lg:hidden">
+              {cert && !linkOnly && <ExpiryStatus cert={cert} />}
+            </span>
+            <span className="flex w-36 justify-end">{state}</span>
+          </>
+        )
       }
       actions={
-        <>
+        <PlainActions>
           {/* The box keeps its place on a row that cannot be chosen, so the
-              menus stand in one column. */}
-          <span className="flex size-5 items-center justify-center max-sm:hidden">
+              menus stand in one column. On touch it needs the same slot as
+              the menu so their 44px press boxes meet at the gap. */}
+          <span className="flex size-5 items-center justify-center max-sm:hidden pointer-coarse:size-10">
             {selectable && (
               <Checkbox
                 aria-label={`Select ${title}`}
@@ -1632,42 +1628,93 @@ function SiteRow({
           {verbs.length > 0 ? (
             <VerbMenu verbs={verbs} label={`More actions for ${title}`} />
           ) : (
-            <span aria-hidden className="size-8" />
+            <span aria-hidden className="size-8 pointer-coarse:size-10" />
           )}
-        </>
+        </PlainActions>
       }
     />
   )
 }
 
-/**
- * The routes deleted deployments left, said once over the list with the one
- * thing to do about all of them. Deleting a project keeps its route, so a
- * host that had tried a dozen applications listed a dozen "serving" routes
- * to nothing, each removable only from its own menu.
- */
-function Leftovers({ count, onRemove }: { count: number; onRemove?: () => void }) {
+/** A review names the domains and files before the existing removal confirmation. */
+function Leftovers({
+  sites,
+  active,
+  onRemove,
+}: {
+  sites: VHost[]
+  active: number
+  onRemove?: () => void
+}) {
+  const [review, setReview] = useState(false)
+  const count = sites.length
   return (
-    <Notice
-      data-slot="site-leftovers"
-      tone="warning"
-      icon={Warning}
-      className="items-center"
-      title={
-        <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <span className="min-w-0">
-            {count === 1
-              ? "1 route was left by a deleted deployment and still answers its domain"
-              : `${count} routes were left by deleted deployments and still answer their domains`}
+    <>
+      <NoticeLine
+        tone="warning"
+        title={
+          <span data-slot="site-leftovers" role="status">
+            {plural(count, "leftover route")}
+            {active === count
+              ? count === 1
+                ? " still answers"
+                : " still answer"
+              : active
+                ? ` · ${active} active`
+                : ""}
           </span>
-          {onRemove && (
-            <Button size="xs" variant="outline" onClick={onRemove}>
-              {count === 1 ? "Remove" : "Remove all"}
+        }
+      >
+        <Button
+          size="xs"
+          variant="outline"
+          aria-label="Review leftover routes"
+          aria-haspopup="dialog"
+          onClick={() => setReview(true)}
+        >
+          Review
+        </Button>
+      </NoticeLine>
+      <Modal
+        open={review}
+        onOpenChange={setReview}
+        title={plural(count, "leftover route")}
+        initialFocus="body"
+        bodyClassName="space-y-3 p-4 text-body"
+        footer={
+          onRemove && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setReview(false)
+                onRemove()
+              }}
+            >
+              {count === 1 ? "Remove route" : "Remove all"}
             </Button>
-          )}
-        </span>
-      }
-    />
+          )
+        }
+      >
+        <p className="text-muted-foreground">
+          Deleted or archived deployments can leave routes answering their domains.
+        </p>
+        <ul className="min-w-0 divide-y divide-hairline">
+          {sites.map((site) => (
+            <li key={siteKey(site)} className="flex min-h-11 flex-col gap-1 py-2 break-all">
+              <TextLink
+                href={sitePath(site.name)}
+                className="hit-area w-fit max-w-full font-medium"
+              >
+                {site.serverNames.join(", ") || siteTitle(site)}
+              </TextLink>
+              <span className="text-hint text-muted-foreground">{siteKind(site)}</span>
+              <span className="font-mono text-hint">{site.path || site.name}</span>
+            </li>
+          ))}
+        </ul>
+      </Modal>
+    </>
   )
 }
 
@@ -1681,39 +1728,155 @@ function listenPorts(listen: string[]): string[] {
   return ports
 }
 
-/**
- * The identity line's verdict. A count of sites is a question about which,
- * so a press narrows the cards to exactly them; an all-clear has nothing to
- * press.
- */
-function Verdict({
-  verdict,
-  pressed,
-  onPress,
+/** Keep the most urgent filters and the selected one next to search when they fit.
+ * The menu always has the complete set and takes the sort on a narrow screen. */
+function SiteToolbar({
+  searchRef,
+  query,
+  onQuery,
+  matched,
+  counts,
+  chip,
+  onChip,
+  sort,
+  onSort,
+  hasTraffic,
 }: {
-  verdict: SitesVerdict
-  pressed: boolean
-  onPress: () => void
+  searchRef: React.Ref<HTMLInputElement>
+  query: string
+  onQuery: (query: string) => void
+  matched: number
+  counts: Record<SiteChip, number>
+  chip: SiteChip
+  onChip: (value: SiteChip) => void
+  sort: SiteSort
+  onSort: (value: SiteSort) => void
+  hasTraffic: boolean
 }) {
-  const status = <Status tone={verdict.tone} label={verdict.label} />
-  if (!verdict.chip) return status
+  const compactSort = useBelow("md")
+  const filterSummary = [
+    (query.trim() || chip !== "all") && `${matched} of ${plural(counts.all, "site")}`,
+    chip !== "all" && CHIP_LABEL[chip],
+    sort !== "urgency" && `By ${SORT_LABEL[sort].toLowerCase()}`,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const choices = (Object.keys(CHIP_LABEL) as SiteChip[]).filter(
+    (key) => key === "all" || key === chip || counts[key] > 0,
+  )
+  const quick = choices.slice(0, 4)
+  if (!quick.includes(chip)) quick[quick.length - 1] = chip
+  const sorts = (Object.keys(SORT_LABEL) as SiteSort[]).filter(
+    (key) => key !== "traffic" || hasTraffic,
+  )
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onPress}
-      className={cn(
-        "rounded-md px-1.5 py-1 focus-ring transition-colors",
-        pressed ? "bg-accent" : "hover:bg-row-hover",
+    <>
+      <ListToolbar
+        className="@container/toolbar sm:flex-nowrap"
+        search={
+          <>
+            <SearchInput
+              ref={searchRef}
+              value={query}
+              onChange={(event) => onQuery(event.target.value)}
+              placeholder="Find a site"
+              aria-label="Search sites"
+              aria-keyshortcuts="/"
+              title="Name, domain, upstream, port, file or path"
+              clearable
+              containerClassName="flex-1 max-sm:basis-0 sm:w-auto @max-3xs/toolbar:basis-full"
+            />
+            <ChipStrip aria-label="Filter sites" bleed={false} className="max-xl:hidden">
+              {quick.map((key) => (
+                <FilterChip key={key} selected={chip === key} onClick={() => onChip(key)}>
+                  <span className={CHIP_TONE[key]}>{CHIP_LABEL[key]}</span>
+                  {key !== "all" && <ChipCount>{counts[key]}</ChipCount>}
+                </FilterChip>
+              ))}
+            </ChipStrip>
+          </>
+        }
+        actions={
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className={cn(
+                    "max-sm:h-11 pointer-coarse:h-11",
+                    choices.length === quick.length && "xl:hidden",
+                  )}
+                >
+                  <span className="xl:hidden">Filters</span>
+                  <span className="max-xl:hidden">More filters</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52" aria-label="Site filters">
+                {compactSort && (
+                  <>
+                    <DropdownMenuLabel>Sort sites</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={sort}
+                      onValueChange={(value) => onSort(value as SiteSort)}
+                    >
+                      {sorts.map((key) => (
+                        <DropdownMenuRadioItem key={key} value={key}>
+                          {SORT_LABEL[key]}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                <DropdownMenuLabel>Filter sites</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={chip}
+                  onValueChange={(value) => onChip(value as SiteChip)}
+                >
+                  {choices.map((key) => (
+                    <DropdownMenuRadioItem key={key} value={key}>
+                      <span className={CHIP_TONE[key]}>{CHIP_LABEL[key]}</span>
+                      {key !== "all" && <ChipCount className="ml-auto">{counts[key]}</ChipCount>}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Select
+              value={sort}
+              onValueChange={(value) => onSort(value as SiteSort)}
+              size="sm"
+              className="w-36 max-md:hidden"
+              aria-label="Sort sites"
+            >
+              {sorts.map((key) => (
+                <SelectItem key={key} value={key}>
+                  {SORT_LABEL[key]}
+                </SelectItem>
+              ))}
+            </Select>
+          </>
+        }
+      />
+      {filterSummary && (
+        <div className="mt-2 flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+          <span role="status">{filterSummary}</span>
+          <Button
+            size="xs"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => {
+              onQuery("")
+              onChip("all")
+              onSort("urgency")
+            }}
+          >
+            Reset
+          </Button>
+        </div>
       )}
-    >
-      <span className="flex flex-col items-end gap-0.5 max-sm:items-start">
-        {status}
-        {verdict.detail && (
-          <span className="text-hint text-muted-foreground">{verdict.detail}</span>
-        )}
-      </span>
-    </button>
+    </>
   )
 }
 

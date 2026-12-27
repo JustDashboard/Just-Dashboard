@@ -35,6 +35,9 @@ On **New project → Stacks**, compare presets by service count, memory and disk
 its services and limitations, then expand **Service details and pinned images** to inspect the
 versions. Expand **HTTPS addresses** under the domain to check each app's address before continuing.
 
+On the project's **Stack** page, failed checks appear above the apps. **Repair** runs setup again
+without reinstalling them. Open **Setup → Details** to review completed steps.
+
 ## Releases you can trust
 
 - Immutable releases, one-click rollback and health-gated cutover; each environment keeps the images of its live release and the five before it, and older ones are removed for you, never one a container still uses
@@ -82,7 +85,12 @@ versions. Expand **HTTPS addresses** under the domain to check each app's addres
 
 ## Variables and secrets
 
-- Variables per environment, plus shared ones defined once for the server or a project
+- Define variables per environment or share them across a project or the server. A shared variable's
+  copy button always copies its reference. To copy the value, an administrator chooses **Reveal value**
+  from the row menu, then **Copy value** from the same menu. The dashboard audits the reveal.
+- In **Settings → Variables** on supported phones, Back keeps an unsaved environment variable in
+  this tab's memory. Reopen **Add variable** or edit the same variable to resume with any secret
+  masked. **Cancel** discards the draft.
 - Variables read from HashiCorp Vault, OpenBao, Infisical, Doppler, AWS Secrets Manager or Azure Key Vault, fresh for each run
 
 <table>

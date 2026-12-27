@@ -41,52 +41,36 @@ export function packetWords(point: { rxp?: number; txp?: number } | undefined): 
 /** Past this share of segments sent again, TCP is struggling and the line says so in amber. */
 export const RESENT_WARNING = 0.02
 
-/**
- * TCP's health over the last minute as one sentence and one line of detail:
- * the share of segments sent again and the round trip half of them came back
- * inside, then the rest. The round trip is in the product's words for
- * latency (`lib/latency-words.ts`), never as a median or a percentile.
- */
+/** Counter rates and sampled round trips are independent. A failed counter
+ * read must not hide a good latency sample, or the other way round. */
 export function tcpWords({
   tcp,
   tcpError,
-  latency,
   stepSeconds = 2,
 }: {
   tcp: TCPPoint[]
   tcpError?: string
-  latency?: TCPLatency
   stepSeconds?: number
 }): { reading?: string; hint: string; warning: boolean } {
   if (tcpError) return { hint: `TCP counters unreadable: ${tcpError}`, warning: true }
   const share = retransmitShare(tcp, 30)
   const resets = Math.round(tcp.slice(-30).reduce((n, p) => n + p.resets, 0) * stepSeconds)
-  const timed = latency && !latency.error && latency.sockets > 0 ? latency : undefined
-  // What is missing is said where the reading would be: the line is short on
-  // a phone, and its first words are the ones that are never cut.
-  const untimed = !latency
-    ? "round trip being measured"
-    : latency.error
-      ? latency.error
-      : "no non-loopback TCP socket to time"
-  const hint = [
-    timed ? latencyWords("p90", millis(timed.p90Ms)) : untimed,
-    timed && plural(timed.sockets, "socket"),
-    share !== undefined && plural(resets, "reset"),
-    timed && `read ${relativeTime(timed.at)}`,
-  ]
-    .filter(Boolean)
-    .join(" · ")
-  if (share === undefined) return { hint, warning: false }
+  if (share === undefined) return { hint: "No segments sent in the last minute", warning: false }
   return {
-    reading: [
-      `${shareLabel(share)} resent`,
-      timed && `round trips ${latencyWords("p50", millis(timed.medianMs))}`,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    hint,
+    reading: `${shareLabel(share)} resent`,
+    hint: `${plural(resets, "reset")} in the last minute`,
     warning: share > RESENT_WARNING,
+  }
+}
+
+export function roundTripWords(latency?: TCPLatency) {
+  if (!latency) return { hint: "Measuring live sockets" }
+  if (latency.error) return { hint: latency.error }
+  if (!latency.sockets) return { hint: "No non-loopback TCP sockets" }
+  return {
+    reading: latencyWords("p50", millis(latency.medianMs)),
+    hint: `${latencyWords("p90", millis(latency.p90Ms))} · ${plural(latency.sockets, "socket")}`,
+    age: `read ${relativeTime(latency.at)}`,
   }
 }
 

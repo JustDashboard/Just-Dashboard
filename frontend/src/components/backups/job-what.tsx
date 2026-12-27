@@ -13,6 +13,7 @@ import { SearchInput } from "@/components/search-input"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { FilterChoices } from "@/components/filter-choices"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -43,6 +44,16 @@ import {
 
 type Shown = BackupResourceKind | "all" | "picked"
 
+// Both the flow and the editor need enough room for a source's name,
+// path and coverage note. A second column only fits in a wide panel.
+export const backupChoiceLayout =
+  "@max-lg/backup:[&_[data-slot=choice-grid]]:grid-cols-1 @max-3xs/backup:wrap-anywhere @max-3xs/backup:[&_[data-slot=choice-card]]:grid @max-3xs/backup:[&_[data-slot=choice-card]]:grid-cols-1 @max-3xs/backup:[&_[data-slot=choice-card]]:gap-1 @max-3xs/backup:[&_[data-slot=choice-card]_.truncate]:whitespace-normal"
+
+// At large type the picker can be taller than the visible page. Let a swipe
+// anywhere on either list move the question, including in short landscape.
+const openList =
+  "@max-3xs/backup:max-h-none @max-3xs/backup:overflow-visible sm:@max-lg/backup:max-h-none sm:@max-lg/backup:overflow-visible"
+
 /**
  * What a backup takes, answered by picking: every database, volume, stack,
  * deployment and repository the dashboard already knows is a card, and a pick
@@ -59,6 +70,7 @@ type Shown = BackupResourceKind | "all" | "picked"
  * what it holds while it is shut.
  */
 export function WhatFields({
+  compactFilters,
   draft,
   onPicks,
   resources,
@@ -66,6 +78,8 @@ export function WhatFields({
   connections,
   dockerDown,
 }: {
+  /** Keep the type filters to one control in a settings column. */
+  compactFilters?: boolean
   draft: JobDraft
   onPicks: (picks: ResourcePicks) => void
   resources: BackupResource[]
@@ -85,7 +99,10 @@ export function WhatFields({
   const things = useMemo(() => ordered(pickable(resources), first), [resources, first])
   const inputs = pickedInputs(draft.picks)
   const picked = (resource: BackupResource) => Boolean(draft.picks.picks[resourceKey(resource)])
-  const kinds = RESOURCE_KIND_ORDER.filter((kind) => things.some((r) => r.kind === kind))
+  const kinds = RESOURCE_KIND_ORDER.map((kind) => ({
+    kind,
+    count: things.filter((resource) => resource.kind === kind).length,
+  })).filter(({ count }) => count > 0)
   const pickedCount = things.filter(picked).length
   // The Picked chip is only there while something is picked: taking the last
   // pick away while it is chosen shows everything again rather than nothing.
@@ -115,10 +132,17 @@ export function WhatFields({
     )
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className={cn("flex min-w-0 flex-col gap-5", compactFilters && "@container/backup")}>
       {things.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className={cn("flex min-w-0 flex-col gap-3", compactFilters && backupChoiceLayout)}>
+          <div
+            className={cn(
+              "min-w-0 items-center gap-2",
+              compactFilters
+                ? "grid grid-cols-1 sm:grid-cols-2 sm:@max-lg/backup:grid-cols-1"
+                : "flex flex-wrap",
+            )}
+          >
             <SearchInput
               dense
               clearable
@@ -127,9 +151,18 @@ export function WhatFields({
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Find by name or path"
               aria-label="Find something to back up"
-              containerClassName="w-full sm:w-64"
+              containerClassName={
+                compactFilters ? "w-full sm:w-full" : "w-full sm:w-64 sm:@max-lg/backup:w-full"
+              }
             />
-            <ChipStrip className="min-w-0 flex-1">
+            <ChipStrip
+              className={cn(
+                "min-w-0 flex-1",
+                compactFilters
+                  ? "@max-3xs/backup:flex-wrap"
+                  : "sm:@max-lg/backup:basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden",
+              )}
+            >
               <FilterChip selected={view === "all"} onClick={() => setShown("all")}>
                 All
                 <ChipCount>{things.length}</ChipCount>
@@ -141,18 +174,35 @@ export function WhatFields({
                 </FilterChip>
               )}
               {kinds.length > 1 &&
-                kinds.map((kind) => (
-                  <FilterChip key={kind} selected={view === kind} onClick={() => setShown(kind)}>
-                    {RESOURCE_KIND_GROUP[kind]}
-                    <ChipCount>{things.filter((r) => r.kind === kind).length}</ChipCount>
-                  </FilterChip>
+                (compactFilters ? (
+                  <FilterChoices<Shown>
+                    menuLabel="Source type"
+                    value={view}
+                    onChange={setShown}
+                    options={kinds.map(({ kind, count }) => ({
+                      value: kind,
+                      label: RESOURCE_KIND_GROUP[kind],
+                      count,
+                    }))}
+                  />
+                ) : (
+                  kinds.map(({ kind, count }) => (
+                    <FilterChip key={kind} selected={view === kind} onClick={() => setShown(kind)}>
+                      {RESOURCE_KIND_GROUP[kind]}
+                      <ChipCount>{count}</ChipCount>
+                    </FilterChip>
+                  ))
                 ))}
             </ChipStrip>
           </div>
-          {/* The one list on the screen longer than the room it has, so it
-              scrolls here and the folder field under it stays in reach. The
-              bleed is the cards' lit edge and focus ring. */}
-          <div className="-mx-1 max-h-96 overflow-y-auto px-1 py-1">
+          {/* Leave room for the folder field above Continue on a phone.
+              On a wide flow page the whole question already scrolls. */}
+          <div
+            className={cn(
+              "-mx-1 max-h-64 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
+              openList,
+            )}
+          >
             {visible.length === 0 ? (
               <EmptyNote>Nothing matches.</EmptyNote>
             ) : (
@@ -351,7 +401,7 @@ function Folders({
         htmlFor="job-folder"
         error={problem ?? undefined}
       >
-        <div className="flex min-w-0 gap-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
           <Input
             id="job-folder"
             value={typed}
@@ -364,11 +414,12 @@ function Folders({
             placeholder="/srv/app"
             spellCheck={false}
             autoComplete="off"
-            className="min-w-0 flex-1 font-mono"
+            className="min-w-0 flex-1 basis-32 font-mono"
           />
           <Button
             type="button"
             variant="outline"
+            className="@max-3xs/backup:w-full"
             disabled={!typed.trim() || Boolean(problem)}
             onClick={add}
           >
@@ -382,7 +433,7 @@ function Folders({
           {picks.manual.sources.map((path) => (
             <li
               key={path}
-              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3"
+              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
             >
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{path}</span>
               <IconAction
@@ -404,7 +455,7 @@ function Folders({
           {picks.manual.databaseDumps.map((id) => (
             <li
               key={id}
-              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3"
+              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
             >
               <span className="min-w-0 flex-1 truncate text-xs">
                 {dumpLeftLabel(id, connections)}
@@ -463,11 +514,16 @@ function PauseContainers({
           {chosen.length > 0 && " The job keeps the ones it already names."}
         </FormNote>
       )}
-      <div className="grid max-h-48 gap-x-4 gap-y-0.5 overflow-y-auto sm:grid-cols-2">
+      <div
+        className={cn(
+          "grid max-h-48 grid-cols-1 gap-x-4 gap-y-0.5 overflow-y-auto sm:grid-cols-2",
+          openList,
+        )}
+      >
         {listed.map((container) => (
           <Label
             key={container.name}
-            className="flex min-h-8 items-center gap-2 text-xs font-normal"
+            className="flex min-h-8 items-center gap-2 text-xs font-normal pointer-coarse:min-h-11"
           >
             <Checkbox
               checked={chosen.includes(container.name)}
@@ -480,7 +536,7 @@ function PauseContainers({
               }
               aria-label={`Pause ${container.name}`}
             />
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 truncate @max-3xs/backup:whitespace-normal">
               {container.name}
               <span className="text-muted-foreground"> · {container.state}</span>
             </span>

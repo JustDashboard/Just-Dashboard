@@ -66,6 +66,7 @@ test.describe("Files that know the server", () => {
     const volume = section.getByRole("link", { name: /Postgres volume of shop-db/ })
     await expect(volume).toHaveText("Postgres volume of shop-db, Docker volume shop_pgdata")
     await expect(volume).toHaveAttribute("href", "/docker/volumes/shop_pgdata")
+    await expect(volume.locator("> svg:last-child")).toHaveCount(0)
     await expect(section.getByRole("link", { name: /Not backed up/ })).toBeVisible()
 
     await row(page, "shop").locator("[data-file-name]").click()
@@ -150,7 +151,7 @@ test.describe("Files that know the server, on a phone", () => {
     await mockContextFiles(page)
     await openFolder(page)
     await expect(row(page, "pgdata").locator("[data-context-phrase]")).toBeAttached()
-    await row(page, "pgdata").locator("[data-file-name]").click()
+    await row(page, "pgdata").getByRole("checkbox").tap()
     const bar = page.getByRole("navigation", { name: "Files", exact: true })
     await bar.getByRole("button", { name: "Details", exact: true }).click()
     const section = inspector(page).getByRole("region", { name: "On this server" })

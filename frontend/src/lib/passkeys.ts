@@ -82,7 +82,7 @@ export function passkeyPlace(where: {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) {
     return {
       usable: false,
-      reason: `Passkeys need this dashboard's name, and it is open at the address ${host}. Open it by its host name to use one.`,
+      reason: "Open the dashboard by host name to use a passkey.",
     }
   }
   if (!where.secure) {

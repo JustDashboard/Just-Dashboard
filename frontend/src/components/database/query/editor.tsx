@@ -3,13 +3,13 @@
 import { useEffect, useImperativeHandle, useRef } from "react"
 import { cn } from "@/lib/utils"
 import { CodeEditor } from "@/components/code-editor"
+import { loadMonaco } from "@/components/monaco-runtime"
 import type { SchemaModel, Vocabulary } from "@/components/database/query/completion"
 import type { Dialect } from "@/components/database/query/dialect"
 import { formatSql } from "@/components/database/query/format"
 import {
   adoptDocument,
   completeFrom,
-  loadMonaco,
   provideCompletion,
   provideHover,
   releaseDocument,

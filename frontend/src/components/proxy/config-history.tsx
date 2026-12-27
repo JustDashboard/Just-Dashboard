@@ -24,7 +24,7 @@ import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel, LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { ProxyGrid } from "@/components/proxy/route-path"
 import { relativePath } from "@/components/proxy/config-tree"
 import { refusalOf } from "@/components/proxy/engine-lifecycle"
@@ -225,20 +225,15 @@ function HistoryBody({
 
         <div className="flex min-h-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <ToggleGroup
-              type="single"
+            <Segments
+              label="Compare revision"
               value={compare}
-              onValueChange={(v) => v && setCompare(v as Compare)}
-              variant="outline"
-              size="sm"
-            >
-              <ToggleGroupItem value="previous" className="text-hint">
-                Against the one before
-              </ToggleGroupItem>
-              <ToggleGroupItem value="current" className="text-hint">
-                Against the file now
-              </ToggleGroupItem>
-            </ToggleGroup>
+              options={[
+                { value: "previous", label: "Against the one before" },
+                { value: "current", label: "Against the file now" },
+              ]}
+              onChange={setCompare}
+            />
             <span className="flex-1" />
             <Button
               size="sm"

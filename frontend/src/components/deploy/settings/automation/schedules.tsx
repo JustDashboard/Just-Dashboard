@@ -59,13 +59,7 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -1401,17 +1395,15 @@ export function ScheduleSheet({
                       value={draft.backupJobId}
                       onValueChange={(backupJobId) => patch({ backupJobId })}
                       disabled={jobs.loading}
+                      id="schedule-backup-job"
+                      className="w-full"
+                      placeholder={jobs.loading ? "Loading…" : "Choose a job"}
                     >
-                      <SelectTrigger id="schedule-backup-job" className="w-full">
-                        <SelectValue placeholder={jobs.loading ? "Loading…" : "Choose a job"} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {jobs.data?.map((one) => (
-                          <SelectItem key={one.id} value={String(one.id)} hint={contentsLabel(one)}>
-                            {one.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
+                      {jobs.data?.map((one) => (
+                        <SelectItem key={one.id} value={String(one.id)} hint={contentsLabel(one)}>
+                          {one.name}
+                        </SelectItem>
+                      ))}
                     </Select>
                   </Field>
                 )}
@@ -1441,23 +1433,21 @@ export function ScheduleSheet({
                             ? patch({ otherContainer: true, containerId: "" })
                             : patch({ otherContainer: false, containerId: value })
                         }
+                        id="schedule-container-pick"
+                        className="w-full"
+                        placeholder="Choose a container"
                       >
-                        <SelectTrigger id="schedule-container-pick" className="w-full">
-                          <SelectValue placeholder="Choose a container" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {services.map((service) => (
-                            <SelectItem
-                              key={service.containerId}
-                              value={service.containerId}
-                              hint={service.liveRelease ? "live release" : service.state}
-                            >
-                              <StatusDot state={service.state} />
-                              {service.name}
-                            </SelectItem>
-                          ))}
-                          <SelectItem value={OTHER_CONTAINER}>Another container ID…</SelectItem>
-                        </SelectContent>
+                        {services.map((service) => (
+                          <SelectItem
+                            key={service.containerId}
+                            value={service.containerId}
+                            hint={service.liveRelease ? "live release" : service.state}
+                          >
+                            <StatusDot state={service.state} />
+                            {service.name}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={OTHER_CONTAINER}>Another container ID…</SelectItem>
                       </Select>
                     </Field>
                     {draft.otherContainer && (

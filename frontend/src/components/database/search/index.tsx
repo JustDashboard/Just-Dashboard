@@ -3,7 +3,7 @@
 import { Explain } from "@/components/explain"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { Cross, MagnifyingGlass, StopCircle } from "@/components/icons"
+import { MagnifyingGlass, StopCircle } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -11,7 +11,6 @@ import { useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 
-import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Sweep } from "@/components/loading"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -282,10 +281,10 @@ export function SqlSearch() {
 
   return (
     <SectionFrame section="search">
-      <div className="min-w-0 space-y-3">
+      <div className="@container/search min-w-0 space-y-3">
         <form
           role="search"
-          className="flex min-w-0 items-center gap-2"
+          className="grid min-w-0 items-center gap-2 @3xs/search:flex"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
@@ -295,24 +294,11 @@ export function SqlSearch() {
             value={draft}
             placeholder="An id, an email, an order number…"
             aria-label="The value to find"
-            // On a phone the field gives way to its button, which stays beside it.
-            containerClassName="min-w-0 flex-1 sm:w-[28rem] sm:max-w-full sm:flex-none"
+            containerClassName="sm:w-[28rem] sm:max-w-full"
+            clearable
+            clearLabel="Clear"
             onChange={(event) => setDraft(event.target.value)}
-            trailing={
-              draft && (
-                <IconAction
-                  type="button"
-                  label="Clear"
-                  className="size-6"
-                  onClick={() => {
-                    setDraft("")
-                    select({ q: null })
-                  }}
-                >
-                  <Cross />
-                </IconAction>
-              )
-            }
+            onClear={() => select({ q: null })}
           />
           {/* Two buttons, not one that changes its type: Stop turned into the
               form's submit under the very press that stopped the scan, and the
@@ -347,18 +333,25 @@ export function SqlSearch() {
               visible={CHIPS}
             />
           )}
-          <TablePicker
-            names={tableNames}
-            picked={ticked}
-            loading={oneSchema && outline.loading && !outline.data}
-            what="read"
-            disabledWhy={
-              oneSchema
-                ? undefined
-                : `Pick one ${engine.nouns.container} to choose which of its ${engine.nouns.objects} are read`
-            }
-            onChange={setTicking}
-          />
+          <div className="flex items-center gap-4">
+            <TablePicker
+              names={tableNames}
+              picked={ticked}
+              loading={oneSchema && outline.loading && !outline.data}
+              what="read"
+              disabledWhy={
+                oneSchema
+                  ? undefined
+                  : `Pick one ${engine.nouns.container} to choose which of its ${engine.nouns.objects} are read`
+              }
+              onChange={setTicking}
+            />
+            <Explain label="Search limits">
+              {ticked.length > 0
+                ? `Search checks every column in the selected ${engine.nouns.objects} and shows up to ${PER_TABLE} matching rows from each.`
+                : `Search checks up to 60 ${engine.nouns.objects} and 40 columns per ${engine.nouns.object}. It shows up to ${PER_TABLE} matching rows from each and 200 in all. Views are skipped.`}
+            </Explain>
+          </div>
         </div>
       </div>
 
@@ -388,18 +381,14 @@ export function SqlSearch() {
         <EmptyState
           mark={<EngineMark engine={engine} />}
           title="Find a value anywhere"
-          description={
-            tables.length > 0
-              ? `Every column of the ${plural(tables.length, engine.nouns.object)} ticked is compared as text, so an id and a date are found as readily as a name. At most ${PER_TABLE} rows are shown from each.`
-              : `Every column of every ${engine.nouns.object} in ${scopeWord} is compared as text, so an id and a date are found as readily as a name. Views are left out, and the read is bounded: at most 60 ${engine.nouns.objects}, and ${PER_TABLE} rows from each.`
-          }
+          description={`Search ${whereWord} for text, numbers or dates. Case is ignored.`}
         />
       ) : (
         <div
           key={`${held.q}\u0000${held.scope}\u0000${held.tables}`}
           className="min-w-0 animate-rise space-y-6"
         >
-          <div className="space-y-3">
+          <div className={cn("space-y-3", skipped.length > 0 && "pointer-coarse:space-y-5")}>
             <p role="status" className="text-body">
               {groups.length === 0 ? (
                 <>
@@ -425,20 +414,14 @@ export function SqlSearch() {
                   : `${(held.tookMs / 1000).toFixed(1)} s`}
                 .
               </span>
-              {/* Only where a limit was hit, and as the sentence's own tail: it
-                  was a paragraph in a box over every result, which a search
-                  that found three rows had to be read past. */}
+              {/* A selected table can have more matches even after a complete scan. */}
               {held.result.truncated && (
                 <span
                   data-slot="search-limit"
-                  // A table showing its first rows is not a warning; a search
-                  // that stopped short of the whole scope is.
                   className={held.tables ? "text-muted-foreground" : "text-warning"}
                 >
                   {" "}
-                  {held.tables
-                    ? `At most ${PER_TABLE} are shown from each: open one for every match.`
-                    : `It stops at 60 ${engine.nouns.objects}, ${PER_TABLE} rows from each and 200 in all: open one for every match, or narrow it.`}
+                  {held.tables ? "More matches available." : "Partial results."}
                 </span>
               )}
               {skipped.length > 0 && (
@@ -695,22 +678,22 @@ function TableGroup({
     <section
       aria-label={`${group.table}, ${plural(group.hits.length, "row")}${group.more ? " shown of more" : ""}`}
       data-slot="search-table"
-      className="min-w-0 space-y-2"
+      className="@container/result min-w-0 space-y-2"
     >
       {/* `GroupRule`'s anatomy — a mark, a name, a count, a rule running right
           — drawn here because its name is a small-caps eyebrow, and a table's
           name is somebody's own word: `Mixed Case Table` in capitals is another
           table. So the name is mono, as typed, and the rule ends on the way to
           every match. */}
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2.5 @max-3xs/result:grid @max-3xs/result:grid-cols-start-main-end @max-3xs/result:gap-1.5">
         <span className="flex shrink-0 items-center">
           <KindGlyph kind="table" />
         </span>
-        <h2 className="flex min-w-0 items-baseline font-mono text-xs font-medium">
+        <h2 className="flex min-w-0 items-baseline font-mono text-xs font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
           {qualified && group.schema && (
             <span className="shrink-0 text-muted-foreground">{group.schema}.</span>
           )}
-          <span className="min-w-0 truncate">{group.table}</span>
+          <span className="min-w-0 truncate @max-3xs/result:whitespace-normal">{group.table}</span>
         </h2>
         <span
           className="numeric shrink-0 text-micro text-muted-foreground"
@@ -718,8 +701,13 @@ function TableGroup({
         >
           {countText(group)}
         </span>
-        <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline" />
-        <Button size="xs" variant="outline" asChild>
+        <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline @max-3xs/result:hidden" />
+        <Button
+          size="xs"
+          variant="outline"
+          asChild
+          className="@max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
+        >
           <Link href={everyHref} aria-label={`Every row of ${group.table} that matches`}>
             Every match
           </Link>

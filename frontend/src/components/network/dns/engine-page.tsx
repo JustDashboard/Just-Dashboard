@@ -68,8 +68,9 @@ const BACK = { href: SERVICES, label: "DNS" }
  * tunnel and a process have:
  *
  * - the line it opens on — the engine as the product it is, whether its last
- *   reading is whole, its address, what the connection may do, its version
- *   and when it was read — with Review a change as the one command and
+ *   reading is whole, its address, what the connection may do and its version.
+ *   Overview pairs the time of the reading with its generation. The header
+ *   has Review a change as the one command and
  *   updating the connection or disconnecting it in the `⋯`;
  * - its views as the view list, in the address (`?tab=`): **Overview**
  *   (who owns it, where it listens, what it forwards to), **Clients**,
@@ -410,7 +411,7 @@ function Engine({ account, id }: { account: number; id: string }) {
           onOpenChange={(open) => !open && setEditing(false)}
           title={connection ? `Update ${connection.name}` : "Update connection"}
           description="The connection's address, trust and credential."
-          width="xl"
+          size="xl"
           initialFocus="body"
         >
           {editing && connection && (
@@ -548,10 +549,7 @@ function Identity({
       title={<span className="truncate">{connection.name}</span>}
       state={
         // A flex box, so the word's line is the height it has while it waits.
-        <span
-          className="flex"
-          title={snapshot ? `read ${new Date(snapshot.observedAt).toLocaleString()}` : undefined}
-        >
+        <span className="flex">
           <Status
             tone={whole ? "running" : "warning"}
             label={whole ? "Connected" : view.state.replaceAll("_", " ")}

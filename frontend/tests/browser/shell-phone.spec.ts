@@ -1,10 +1,11 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 
 /**
  * The shell on a phone, and what the shell owes a keyboard and a screen
  * reader at any width.
  *
- * Below `md` the rail is a drawer and a strip across the top is the only thing
+ * Below `xl` the rail is a drawer and a strip across the top is the only thing
  * that opens it. Three things were wrong with that at once: a link tapped in
  * the drawer changed the page and left the drawer over it, the drawer's rows
  * and the strip's three controls were 32px under a finger, and the strip sat
@@ -61,10 +62,14 @@ async function mockShell(page: Page) {
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Sidebar", exact: true })
 const rail = (page: Page) => page.getByRole("navigation", { name: "Sidebar" })
 const strip = (page: Page) => page.getByRole("banner")
+// The modal hides the strip from the accessibility tree while open.
+const opener = (page: Page) => page.locator('header [data-slot="sidebar-trigger"]')
 
 async function openDrawer(page: Page) {
+  await expect(opener(page)).toHaveAttribute("aria-expanded", "false")
   await strip(page).getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
   await expect(drawer(page)).toBeVisible()
+  await expect(opener(page)).toHaveAttribute("aria-expanded", "true")
 }
 
 /** The smaller side of each control's box, by name. A finger needs 44. */
@@ -102,6 +107,26 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/account\/security$/)
   })
 
+  test("pinning and unpinning stay separate from Search and the shortcut", async ({ page }) => {
+    await mockShell(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/docker/containers")
+    await openDrawer(page)
+    const pin = drawer(page).getByRole("button", { name: "Pin current page", exact: true })
+    await expectPressBox(drawer(page).getByRole("button", { name: "Search", exact: true }))
+    await expectPressBox(pin)
+    await pin.tap()
+    await rail(page).getByRole("button", { name: "Back to All pages" }).tap()
+    const shortcut = rail(page).getByRole("link", { name: "Containers", exact: true })
+    const remove = rail(page).getByRole("button", { name: "Unpin Containers" })
+    await expectPressBox(shortcut)
+    await expectPressBox(remove)
+    await remove.tap()
+    await expect(shortcut).toHaveCount(0)
+    await expect(pin).toBeVisible()
+    await expect(drawer(page)).toBeVisible()
+  })
+
   test("a row that only drills into a panel leaves the drawer open", async ({ page }) => {
     await mockShell(page)
     await page.goto("/account")
@@ -135,25 +160,115 @@ test.describe("on a phone", () => {
     await expect(drawer(page)).toHaveCount(0)
   })
 
-  test("the strip's controls and the drawer's rows are a finger tall", async ({ page }) => {
+  test("Pause stays in the menu and choosing the current Profile closes the drawer", async ({
+    page,
+  }) => {
     await mockShell(page)
     await page.goto("/account")
-    await expect(strip(page)).toBeVisible()
-
-    const controls = await boxes(page, "header button")
-    expect(controls.map((control) => control.name)).toEqual(["Toggle the sidebar", "Search"])
-    for (const control of controls)
-      expect(control.side, `${control.name} in the strip`).toBeGreaterThanOrEqual(44)
-
     await openDrawer(page)
-    const rows = await boxes(
-      page,
-      '[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"], nav > div > button, [aria-label="Search"], [aria-haspopup="menu"])',
-    )
-    // The way back out, the account's six pages, and the drawer's own three controls.
-    expect(rows.length).toBeGreaterThanOrEqual(10)
-    for (const row of rows) expect(row.side, `${row.name} in the drawer`).toBeGreaterThanOrEqual(44)
+    await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+    const menu = page.getByRole("menu", { name: "Account", exact: true })
+    const pause = menu.getByRole("menuitemcheckbox", { name: "Pause animations" })
+    await pause.tap()
+    await expect(pause).toHaveAttribute("aria-checked", "true")
+    await expect(opener(page)).toHaveAttribute("aria-expanded", "true")
+    await menu.getByRole("menuitem", { name: "Profile", exact: true }).tap()
+    await expect(menu).toHaveCount(0)
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(opener(page)).toHaveAttribute("aria-expanded", "false")
+    await expect(page).toHaveURL(/\/account$/)
   })
+
+  test("Escape gives the keyboard back to the strip", async ({ page }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    await opener(page).press("Enter")
+    await expect(drawer(page)).toBeVisible()
+    await expect(opener(page)).toHaveAttribute("aria-expanded", "true")
+    await page.keyboard.press("Escape")
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(opener(page)).toHaveAttribute("aria-expanded", "false")
+    await expect(opener(page)).toBeFocused()
+
+    // A control that took focus during the exit slide keeps it.
+    await openDrawer(page)
+    await page.keyboard.press("Escape")
+    const search = page.locator('header button[aria-label="Search"]')
+    await search.focus()
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(search).toBeFocused()
+  })
+
+  test("Back dismisses the drawer before retracing the page, leaving Forward intact", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    test.skip(!(await page.evaluate(() => "navigation" in window)), "requires the Navigation API")
+    await openDrawer(page)
+    await rail(page).getByRole("link", { name: "Account security", exact: true }).tap()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await expect(drawer(page)).toHaveCount(0)
+    await openDrawer(page)
+    await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+    const menu = page.getByRole("menu", { name: "Account", exact: true })
+    await expect(menu).toBeVisible()
+    // The overlay consumes the traversal, so there is no navigation to await.
+    await page.evaluate(() => history.back())
+    await expect(menu).toHaveCount(0)
+    await expect(drawer(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await page.evaluate(() => history.back())
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await expect(opener(page)).toBeFocused()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/account$/)
+    await page.goForward()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await expect(drawer(page)).toHaveCount(0)
+  })
+
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [820, 1000],
+  ]) {
+    test(`the strip's controls and the drawer's rows are a finger tall at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockShell(page)
+      await page.goto("/account")
+      await expect(strip(page)).toHaveCSS("height", "48px")
+
+      const controls = await boxes(page, "header:has([data-slot=sidebar-trigger]) button")
+      expect(controls.map((control) => control.name)).toEqual(["Toggle the sidebar", "Search"])
+      for (const control of controls)
+        expect(control.side, `${control.name} in the strip`).toBeGreaterThanOrEqual(44)
+
+      await openDrawer(page)
+      const rows = await boxes(
+        page,
+        '[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"], nav > div > button, [aria-label="Search"], [aria-haspopup="menu"])',
+      )
+      // The way back out, the account's six pages, and the drawer's own three controls.
+      expect(rows.length).toBeGreaterThanOrEqual(10)
+      for (const row of rows)
+        expect(row.side, `${row.name} in the drawer`).toBeGreaterThanOrEqual(44)
+
+      await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+      const menu = page.getByRole("menu", { name: "Account", exact: true })
+      const choices = menu.locator('[role^="menuitem"]')
+      await expect(choices).toHaveCount(8)
+      const heights = await choices.evaluateAll((items) => items.map((item) => item.clientHeight))
+      for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
+      await menu.getByRole("menuitem", { name: "Sign out", exact: true }).scrollIntoViewIfNeeded()
+      await expect(menu.getByRole("menuitem", { name: "Sign out", exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+    })
+  }
 
   test("the strip is the phone's banner, beside the main content and not in it", async ({
     page,

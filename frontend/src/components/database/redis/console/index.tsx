@@ -113,6 +113,7 @@ export function RedisConsole() {
           !helper.beside &&
           view === "console" && (
             <PaneBar<"console" | "commands">
+              until="measured"
               label="Console"
               active={helperVisible ? "commands" : "console"}
               onPick={(pane) => setHelperOver(pane === "commands")}
