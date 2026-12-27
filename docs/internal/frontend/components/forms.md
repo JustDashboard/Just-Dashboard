@@ -456,8 +456,9 @@ a press, a tap or Enter pins it until Escape or a press outside, so it opens on 
 box is 24px, 44 on a touch screen, without the glyph growing. A `Tooltip` is only the name of an
 icon control, and a `HoverCard` only a decorative preview: neither opens for a finger.
 Hovering another mark cannot replace a pinned explanation, even if the page scrolls
-under the pointer. Escape returns focus to its mark without reopening the tip.
-Tabbing away and back opens it again. A reader who has moved to another control keeps focus
+under the pointer. Escape returns focus to its mark without reopening the tip. If the pointer
+has already opened a neighbouring tip during the fade, that tip stays open when focus returns.
+Tabbing away and back opens the original tip again. A reader who has moved to another control keeps focus
 there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
 side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
 and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.

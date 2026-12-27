@@ -25,6 +25,36 @@ test("hovering another mark leaves the pinned explanation open", async ({ page }
   await expect(page.getByRole("tooltip")).toBeVisible()
 })
 
+test("focus returning after Escape leaves the next explanation under the pointer open", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await page.goto("/deploy/7/settings/runtime")
+  const marks = page.locator('button[data-slot="explain"]:visible')
+  const first = marks.first()
+  const pinned = marks.nth(1)
+  await expect(first).toBeInViewport()
+  await expect(pinned).toBeInViewport()
+
+  // Hold the exit until the next hover has opened, even on a slow worker.
+  await page.addStyleTag({
+    content: '[data-slot="explain-content"][data-state="closed"] { animation-play-state: paused }',
+  })
+  await pinned.click()
+  const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
+  await dialog.press("Escape")
+  await expect(dialog).toHaveAttribute("data-state", "closed")
+  await first.hover()
+  const tip = page.getByRole("tooltip")
+  await expect(tip).toBeVisible()
+  await dialog.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+  await expect(pinned).toBeFocused()
+  await expect(tip).toBeVisible()
+  await expect(first).toHaveAttribute("aria-expanded", "true")
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+})
+
 test.describe("touch help", () => {
   test.use({ hasTouch: true })
 

@@ -98,6 +98,11 @@ const CLOSE_MS = 150
 /** A deliberate press holds its place across incidental pointer movement. */
 let current: { key: string; pinned: boolean; close: () => void } | null = null
 
+// Radix returns focus after the exit animation. By then the pointer may
+// already be reading another explanation. Both marks need to recognise
+// that single focus event so it neither reopens one tip nor closes the other.
+const returningFocus = new WeakSet<HTMLElement>()
+
 export function Explain(props: ExplainProps) {
   const { label, entry, side = "top", align = "center", className, contentClassName } = props
   const face = props.face ?? "icon"
@@ -112,7 +117,6 @@ export function Explain(props: ExplainProps) {
   // The pointer of the press in progress. A focus during a press is the press,
   // not the keyboard, and a wrapped control opens only for a finger's.
   const pointer = React.useRef<string | null>(null)
-  const returning = React.useRef(false)
 
   const close = React.useCallback(() => {
     clearTimeout(timer.current)
@@ -178,7 +182,7 @@ export function Explain(props: ExplainProps) {
       pointer.current = event.pointerType
     },
     onFocus: (event: React.FocusEvent<HTMLElement>) => {
-      if (opened || returning.current) return
+      if (opened || returningFocus.has(event.currentTarget)) return
       // A wrapped control has its focus handed back when its own list closes,
       // which is not the reader asking, so only a visible focus opens it.
       const keyboard =
@@ -296,13 +300,16 @@ export function Explain(props: ExplainProps) {
           onCloseAutoFocus={(event) => {
             if (how.current !== "press" || face === "wrap") return event.preventDefault()
             keepMovedFocus(event)
-            if (event.defaultPrevented) return
-            // Radix returns focus to the mark in this same event. Reopening
-            // on that focus would put the tip straight back over its neighbor.
-            returning.current = true
-            queueMicrotask(() => {
-              returning.current = false
-            })
+            const trigger = mark.current
+            if (event.defaultPrevented || !trigger) return
+            returningFocus.add(trigger)
+            queueMicrotask(() => returningFocus.delete(trigger))
+          }}
+          onFocusOutside={(event) => {
+            if (opened !== "hover") return
+            if (event.target instanceof HTMLElement && returningFocus.has(event.target)) {
+              event.preventDefault()
+            }
           }}
           onInteractOutside={(event) => {
             // A press on the mark is the mark's toggle, not a press outside.
