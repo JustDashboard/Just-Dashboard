@@ -124,6 +124,9 @@ export function WorkbenchFrame({
           // puts it below the head's usual 28rem breakpoint. Measure only
           // these short workbenches so the strips can keep their touch sizes.
           shortTouch && "sm:@container/short-db",
+          // When the columns fit side by side the pane bar no longer owns the
+          // home indicator. Diagram keeps its own bar inside the canvas.
+          !bar && section !== "diagram" && "pb-(--safe-bottom)",
           className,
         )}
       >

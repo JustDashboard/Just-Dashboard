@@ -2819,6 +2819,14 @@ test.describe("short touch Data", () => {
       await toFoot()
       const next = page.getByRole("button", { name: "Next page" })
       await expectPressBox(next)
+      if (width === 844) {
+        // Both columns fit. There is no pane bar to provide the safe inset.
+        await page.addStyleTag({ content: ":root { --safe-bottom: 21px }" })
+        await toFoot()
+        await expect
+          .poll(() => next.evaluate((el) => el.getBoundingClientRect().bottom))
+          .toBeLessThanOrEqual(height - 21)
+      }
       await next.tap()
       await expect(foot(page)).toContainText("101–200")
       await grid(page).evaluate((el) => el.scrollTo(0, 0))

@@ -314,6 +314,9 @@ On short touch screens Data and Schema keep actions beside the database when the
 has 28rem or the screen reaches `sm`. From `sm` up, if enlarged text leaves less than
 36rem in the workbench, the header, rail controls and grid use tighter spacing. Icon
 buttons keep their accessible names and column menus stay clear of the first row.
+When the columns fit side by side and the pane bar disappears, the workbench itself
+keeps the last rail and grid controls above the home indicator. Diagram handles that
+inset inside its canvas.
 In Schema, **Details** holds the table comment, figures and size breakdown. The reading
 can scroll with its controls if a warning or the keyboard takes space. In SQL Data,
 Query results and MongoDB Documents, the compact `DataGrid` keeps 108px for its column
