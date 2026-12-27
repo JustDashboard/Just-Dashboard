@@ -666,6 +666,16 @@ async function mockWork(page: Page, options: WorkMock = {}) {
 }
 
 const editor = (page: Page) => page.locator("[data-slot=sql-editor] .monaco-editor").first()
+
+// Monaco picks its shortcuts from the emulated browser. Playwright resolves
+// ControlOrMeta on the host, which can be Linux even for Desktop Safari.
+function editorKey(key: "Enter" | "Shift+Enter" | "Home" | "End" | "Shift+End" | "S" | "Z") {
+  const mac = test.info().project.use.userAgent?.includes("Macintosh")
+  if (key === "Home") return mac ? "Meta+ArrowUp" : "Control+Home"
+  if (key === "End") return mac ? "Meta+ArrowDown" : "Control+End"
+  if (key === "Shift+End") return mac ? "Meta+Shift+ArrowRight" : "Shift+End"
+  return `${mac ? "Meta" : "Control"}+${key}`
+}
 const commands = (page: Page) => page.locator("[data-slot=query-commands]")
 const results = (page: Page) => page.locator("[data-slot=query-results]")
 const runButton = (page: Page) => commands(page).getByRole("button", { name: "Run", exact: true })
@@ -723,7 +733,7 @@ test("Ctrl+Enter runs the statement under the cursor as one statement", async ({
   await openEditor(page)
   await write(page, "select 1;\nselect * from customers;")
   // The cursor rests after the last semicolon: on the statement it closed.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   await expect(results(page).getByRole("grid", { name: "Query result" })).toBeVisible()
   expect(sent.query).toHaveLength(1)
@@ -747,7 +757,7 @@ test("a selection is what runs, and several statements go as one script with a r
     page,
     "select count(*) from orders;\nselect * from customers;\nselect * from nope;\nselect 2;",
   )
-  await page.keyboard.press("ControlOrMeta+Shift+Enter")
+  await page.keyboard.press(editorKey("Shift+Enter"))
 
   const chips = results(page).getByRole("group", { name: "Statements of this run" })
   await expect(chips.getByRole("button")).toHaveCount(4)
@@ -780,9 +790,9 @@ test("a selection is what runs, and several statements go as one script with a r
 
   // A selection is what runs.
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+Home")
-  await page.keyboard.press("Shift+End")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Home"))
+  await page.keyboard.press(editorKey("Shift+End"))
+  await page.keyboard.press(editorKey("Enter"))
   await expect.poll(() => sent.query.length).toBe(1)
   expect(sent.query[0].query).toBe("select count(*) from orders;")
 })
@@ -798,7 +808,7 @@ test("a statement that destroys is classified as it is run, and asked about with
   await expect(commands(page).getByText("reads", { exact: true })).toBeVisible()
   // The text changes and Run is pressed at once: before any advice about the new text.
   await write(page, "drop table customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const dialog = page.getByRole("dialog")
   await expect(dialog).toBeVisible()
@@ -825,7 +835,7 @@ test("a classification that does not come back is a run that does not happen", a
   const { sent } = await mockWork(page, { classifyFails: true })
   await openEditor(page)
   await write(page, "delete from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const refusal = results(page).locator("[data-slot=query-refusal]")
   await expect(refusal).toContainText("Not run")
@@ -847,7 +857,7 @@ test("a role without the destructive capability is told why Run is refused, and 
   await expect(why).toContainText("drops a database object")
   await expect(runButton(page)).toBeDisabled()
   // The key is refused the same way, in place.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText("Not run")
   expect(sent.query).toHaveLength(0)
 
@@ -869,12 +879,12 @@ test("a protected connection runs what reads and says why it refuses the rest", 
     "This connection is protected, so only statements that read are run. This one inserts rows.",
   )
   await expect(runButton(page)).toBeDisabled()
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText("protected")
   expect(sent.query).toHaveLength(0)
 
   await write(page, "select * from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).getByRole("grid", { name: "Query result" })).toBeVisible()
 })
 
@@ -894,7 +904,7 @@ test("a role that may not run statements has no Run, and can still read a plan",
   )
   await expect(commands(page).getByRole("button", { name: /^Save/ })).toHaveCount(0)
   await expect(commands(page).getByRole("button", { name: "More ways to explain" })).toHaveCount(0)
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText(
     "may not run statements",
   )
@@ -925,7 +935,7 @@ test("a result the server cut says so, fetches more on request and exports every
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "select many from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const notice = results(page).locator("[data-slot=result-truncated]")
   await expect(notice).toContainText("These are the first 500 rows. The statement returns more.")
@@ -961,7 +971,7 @@ test("Cancel pressed while the result export's ending is still being asked saves
   page.on("download", (download) => downloads.push(download.suggestedFilename()))
   await openEditor(page)
   await write(page, "select many from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   await results(page).getByRole("button", { name: "Export" }).click()
   await page.getByRole("menuitem", { name: /CSV/ }).click()
@@ -993,7 +1003,7 @@ test("a statement that changes data is not run again to fetch more of what it re
   )
   await openEditor(page)
   await write(page, "insert into t select many returning *")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   const notice = results(page).locator("[data-slot=result-truncated]")
   await expect(notice).toContainText("It changes data, so it is not run again for them.")
   await expect(notice.getByRole("button")).toHaveCount(0)
@@ -1071,7 +1081,7 @@ test("completion offers this connection's schema, and another connection's after
   const suggestions = page.locator(".suggest-widget .monaco-list-row")
 
   await write(page, "select * from ")
-  await page.keyboard.press("ControlOrMeta+Space")
+  await page.keyboard.press("Control+Space")
   await expect(suggestions.first()).toBeVisible()
   const first = await suggestions.allInnerTexts()
   expect(first.some((row) => row.startsWith("customers"))).toBe(true)
@@ -1084,10 +1094,12 @@ test("completion offers this connection's schema, and another connection's after
   await expect.poll(() => editorText(page)).toBe('select * from "Mixed Case Table"')
 
   // After an alias and a dot: that table's columns.
-  await write(page, "select o. from orders o")
-  await page.keyboard.press("ControlOrMeta+Home")
-  for (let i = 0; i < "select o.".length; i++) await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ControlOrMeta+Space")
+  // write leaves the cursor at the end. Move back over the suffix because
+  // Monaco in WebKit can ignore Control+Home and stay on the final alias.
+  const suffix = " from orders o"
+  await write(page, "select o." + suffix)
+  for (let i = 0; i < suffix.length; i++) await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("Control+Space")
   await expect(suggestions.first()).toBeVisible()
   const columns = (await suggestions.allInnerTexts()).map((row) => row.split("\n")[0])
   expect(columns.slice(0, 4).sort()).toEqual(["customer_id", "id", "status", "total_cents"])
@@ -1096,7 +1108,7 @@ test("completion offers this connection's schema, and another connection's after
   // Another connection: its tables, and none of the last one's.
   await openEditor(page, "/databases/7/query")
   await write(page, "select * from ")
-  await page.keyboard.press("ControlOrMeta+Space")
+  await page.keyboard.press("Control+Space")
   await expect(suggestions.first()).toBeVisible()
   const second = await suggestions.allInnerTexts()
   expect(second.some((row) => row.startsWith("notes"))).toBe(true)
@@ -1112,7 +1124,7 @@ test("Cancel takes Run's place while a statement is out, and stops it by its nam
   const { sent } = await mockWork(page, { slowHeld: slow.until })
   await openEditor(page)
   await write(page, "select slow from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
 
   const cancel = commands(page).getByRole("button", { name: "Stop", exact: true })
   await expect(cancel).toBeVisible()
@@ -1199,10 +1211,10 @@ test("a statement is saved under a name, saved again, renamed and deleted", asyn
 
   // An edit is a change not yet kept; Ctrl+S keeps it.
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+End")
+  await page.keyboard.press(editorKey("End"))
   await page.keyboard.insertText(" limit 5")
   await expect(openTabs(page).first()).toContainText("changed since it was saved")
-  await page.keyboard.press("ControlOrMeta+S")
+  await page.keyboard.press(editorKey("S"))
   await expect.poll(() => sent.saves.length).toBe(2)
   expect(sent.saves[1]).toMatchObject({
     method: "PUT",
@@ -1724,9 +1736,9 @@ test("the run key pressed twice before the statement has been classified sends i
   await openEditor(page)
   await write(page, "insert into audit_log (actor) values ('twice')")
   // A remote server's round trip is long enough for a second press, and a third.
-  await page.keyboard.press("ControlOrMeta+Enter")
-  await page.keyboard.press("ControlOrMeta+Enter")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
+  await page.keyboard.press(editorKey("Enter"))
+  await page.keyboard.press(editorKey("Enter"))
   // The button says the statement is being checked, and takes no press meanwhile.
   await expect(runButton(page)).toBeDisabled()
   classify.release()
@@ -1737,7 +1749,7 @@ test("the run key pressed twice before the statement has been classified sends i
   expect(sent.query).toHaveLength(1)
   expect(sent.script).toHaveLength(0)
   // Once it has come back the tab runs again.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect.poll(() => sent.query.length).toBe(2)
 })
 
@@ -1747,12 +1759,12 @@ test("a confirmation the reader declines leaves the tab free to run, with the ke
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "drop table customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
   await expect(page.getByRole("dialog")).toBeHidden()
   await expect.poll(() => focusIsInEditor(page)).toBe(true)
   // The key works at once: nothing has to be clicked first.
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await page.getByRole("dialog").getByRole("button", { name: "Run statement" }).click()
   await expect.poll(() => sent.query.length).toBe(1)
   await expect.poll(() => focusIsInEditor(page)).toBe(true)
@@ -1764,7 +1776,7 @@ test("fetching more of one statement of a script keeps the other statements' res
   const { sent } = await mockWork(page)
   await openEditor(page)
   await write(page, "select count(*) from orders;\nselect many from customers;\nselect 3;")
-  await page.keyboard.press("ControlOrMeta+Shift+Enter")
+  await page.keyboard.press(editorKey("Shift+Enter"))
 
   const chips = results(page)
     .getByRole("group", { name: "Statements of this run" })
@@ -1891,7 +1903,7 @@ test("a tab keeps its undo while another is looked at, and closing one hands the
   await openTabs(page).nth(1).click()
   await expect.poll(() => editorText(page)).toBe("select 2 -- typed")
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+Z")
+  await page.keyboard.press(editorKey("Z"))
   await expect.poll(() => editorText(page)).not.toBe("select 2 -- typed")
   expect(await editorText(page)).toContain("select 2")
 
@@ -2014,12 +2026,12 @@ test("a table made from the editor is known to the tree and the completion witho
   await openEditor(page)
   await expect.poll(() => sent.outline.length).toBeGreaterThan(0)
   await write(page, "select * from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).getByRole("grid", { name: "Query result" })).toBeVisible()
   // A statement that reads changes nothing the schema holds.
   const before = sent.outline.length
   await write(page, "create table a4_new (id int)")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page)).toContainText("rows changed")
   await expect.poll(() => sent.outline.length).toBeGreaterThan(before)
 })
@@ -2030,7 +2042,7 @@ test("a failed statement is marked at the word the engine names, where it names 
   await mockWork(page)
   await openEditor(page)
   await write(page, "select id, email from nope where id = 1")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page).locator("[data-slot=query-refusal]")).toContainText(
     'relation "nope" does not exist',
   )
@@ -2070,7 +2082,7 @@ test("series of different magnitudes are not drawn on one axis; each measure is 
   )
   await openEditor(page)
   await write(page, "select day, count(*) as orders, sum(total) as revenue from orders group by 1")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await results(page).getByRole("tab", { name: "Chart" }).click()
 
   const measures = results(page).getByRole("group", { name: "Measures drawn" })
@@ -2361,7 +2373,7 @@ for (const [label, viewport] of [
       page,
       "select count(*) from orders;\nselect many from customers;\nselect * from nope;",
     )
-    await page.keyboard.press("ControlOrMeta+Shift+Enter")
+    await page.keyboard.press(editorKey("Shift+Enter"))
     await expect(results(page).locator("[data-slot=query-refusal]")).toBeVisible()
     await keepsTheRules(page, "a failed statement")
     await results(page)
@@ -2444,7 +2456,7 @@ test("an expired streamed export rechecks once and returns to sign-in", async ({
   await mockWork(page)
   await openEditor(page)
   await write(page, "select * from customers")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect(results(page)).toContainText("3 rows")
   await page.route("**/api/v1/auth/session", async (route) => {
     if (!expired) return route.fallback()
@@ -3174,7 +3186,7 @@ test("Run is the page's one command: the row limit is in its menu, Format and Sa
   // that loses the editor's focus to the button, and Ctrl+Enter opens the menu.
   await expect(page.getByRole("menu")).toHaveCount(0)
   await editor(page).click()
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await expect.poll(() => sent.query.at(-1)?.maxRows).toBe(1000)
 
   // What is done to the statement besides running it, and the rail, are
@@ -3216,7 +3228,7 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
   // Running shows what it returned, with the commands still over it.
   await write(page, "select count(*) from orders")
-  await page.keyboard.press("ControlOrMeta+Enter")
+  await page.keyboard.press(editorKey("Enter"))
   await selected("Results")
   await expect(results(page).getByRole("gridcell").first()).toBeVisible()
   await expect(editor(page)).toBeHidden()
@@ -3310,7 +3322,7 @@ test("the query page, state by state @shots", async ({ page }) => {
     await shot("run-menu")
     await page.keyboard.press("Escape")
     await editor(page).click()
-    await page.keyboard.press("ControlOrMeta+Shift+Enter")
+    await page.keyboard.press(editorKey("Shift+Enter"))
     await results(page)
       .getByRole("group", { name: "Statements of this run" })
       .getByRole("button")

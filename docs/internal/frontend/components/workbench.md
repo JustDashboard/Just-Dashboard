@@ -149,7 +149,9 @@ with `ShortcutList` and ends with the single-key switch (`SingleKeySwitch`). The
 message, the palette read from the theme's tokens through a probe (xterm understands neither
 `oklch()` nor `var()`), and WebGL contexts rationed so a hidden pane falls back to the DOM renderer.
 `CodeEditor` is Monaco on the dashboard's palette, its ground the container's (`.monaco-host`), with
-one schema-aware completion provider per language.
+one schema-aware completion provider per language. Both the editor and the read-only file comparison
+use `EditorLoading` while the browser loads the React component and then Monaco. The same spinner
+and **Loading editor** status stay in place until the text is ready.
 
 ## Canvases
 

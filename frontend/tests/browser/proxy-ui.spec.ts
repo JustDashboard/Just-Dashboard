@@ -461,10 +461,28 @@ test("the raw editor reads its file afresh on every opening", async ({ page }) =
     await card.getByRole("button", { name: "More actions for app.example.com" }).click()
     await page.getByRole("menuitem", { name: "Raw config" }).click()
   }
-  await openRaw()
+  // The React chunk can be ready while the browser is still fetching Monaco.
+  // Hold that second stage open so the loading status is observable even locally.
+  const loader = "**/monaco/*/vs/loader.js"
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(loader, async (route) => {
+    await gate
+    await route.continue()
+  })
   const sheet = page.getByRole("dialog")
+  const pending = sheet.getByRole("status").filter({ hasText: "Loading editor" })
+  try {
+    await Promise.all([page.waitForRequest(loader), openRaw()])
+    await expect(pending).toBeAttached()
+  } finally {
+    release()
+  }
   const lines = sheet.locator(".monaco-editor .view-lines")
-  await expect(lines).toContainText("revision-1")
+  await expect(lines).toContainText("revision-1", { timeout: 20_000 })
+  await expect(pending).toHaveCount(0)
   await lines.click()
   await page.keyboard.press("End")
   await page.keyboard.type("typed-then-closed")

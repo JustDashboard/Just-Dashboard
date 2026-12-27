@@ -26,9 +26,10 @@ fails when two routes share a page module or one reaches another's. An index ove
 `(dashboard)/layout.tsx` owns `CommandPaletteProvider`, `SelfUpdateProvider`, `NavScopeProvider`,
 `SidebarProvider` + `AppSidebar`, `MetricsStream` — which renders nothing and exists to hold the
 metrics socket open for the whole shell, so Overview's charts keep filling from other pages — and
-`SavedFolderColours` around the page, which shares `/files/places` with Files, Trash
-and the connection form for file databases. Changes to paths, bookmarks and colours refresh that
-reading for all its readers. The layout also owns
+`SavedFolderColours` around the page. Its read in `files/file-places.tsx` shares `/files/places`
+with Files, Trash and the connection form for file databases. Changes to paths, bookmarks and
+colours refresh it for all readers. The picker lives in `files/folder-colour.tsx` so loading the
+shell does not load its menu and swatches. The layout also owns
 `HeldSessionsProvider` with `HeldSessionsHost` after the page, which draw Remote Desktop's sessions
 so they stay connected across pages (the session page only names which one is shown). Its
 redirect to `/login` is convenience, not a control; every API call behind it is authenticated server-side.
@@ -677,8 +678,9 @@ See [`patterns/keyboard-and-place.md`](patterns/keyboard-and-place.md) for the p
 
 ## The editor is served from here, not from a CDN
 
-`components/code-editor.tsx` wraps Monaco, and the line that matters is
-`loader.config({ paths: { vs: MONACO_VS } })`, this origin's `/monaco/<version>/vs`. `@monaco-editor/react` otherwise fetches the editor from
+`components/monaco-runtime.tsx` configures the lazy loader for `CodeEditor`, file comparisons,
+Markdown and SQL completions. It sets `paths.vs` to this origin's `/monaco/<version>/vs` before
+initialization. `@monaco-editor/react` otherwise fetches the editor from
 `cdn.jsdelivr.net` at runtime — third-party JavaScript in the same origin as a session that drives the
 Docker socket and a root shell, and a permanent spinner for an operator whose workstation has no egress,
 which is the workstation this is meant to be reached from. `scripts/sync-monaco.mjs` copies
