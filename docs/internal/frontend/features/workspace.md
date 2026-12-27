@@ -551,7 +551,8 @@ under chips that count and narrow (All, Used this week, Never used and Expiring 
 while it has a match or is selected) and the revoked or expired ones as the same cards behind a
 folded history. In each card the name leads and the prefix stays visible. The next two columns
 pair the owner with last use and the key's scope with its expiry. Below `lg` those pairs move to
-full-width lines. **You** marks the signed-in owner. The example request is formatted as a command.
+full-width lines. Below 16rem of card width the prefix, owner, scope and expiry each have
+their own line so larger type fits. **You** marks the signed-in owner. The example request is formatted as a command.
 The create dialog groups its role options and shows the key's mark beside its name. The list has search over name, prefix, role and owner, an
 administrator's Yours filter, newest/last-used/expiry/name order, and chips for use older than 30
 days or no expiry. The shared verb menu distinguishes Revoke from Delete record (an administrator's
@@ -575,7 +576,9 @@ cannot close while creation is pending. With no keys the empty state says what o
 or password-only access according to policy. Press it to show the affected accounts. Counts and
 the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
 name and menu. Below `xl`, two-factor status and recent sign-in share a line. The role picker and
-labelled sign-in switch have their own row below. On a desktop these readings and controls align
+labelled sign-in switch have their own row below. When large text leaves less than 16rem for a
+card, put the name below the face and menu and the sign-in switch below the role.
+On a desktop these readings and controls align
 in columns. The chips filter by role,
 Enrollment required or Password only according to policy, Never signed in and Disabled. The menu
 keeps two-factor reset guidance and the ordinary deletion confirmation. On touch screens the editor makes room for the full role name and

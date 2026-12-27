@@ -92,6 +92,10 @@ those links and Enter follows one. TLS tools and Assistant use this form. The ph
 pane bar already includes Settings. Below `lg` the chat passes `hideControls` to unmount
 the chooser and its open popover together, leaving the conversation mounted.
 
+A compact page picker can share its line with a related control in `trailing`, as Traffic
+does with its chart device. If the two labels need more room, the second control wraps.
+The view name stays visible and a screen reader can still read the View prefix.
+
 Keep a workbench's full width. When page-level choices belong in an existing 40px header,
 use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and
 Aggregations and the Redis console. Its 36px button uses `hit-area` for a 44px touch
@@ -374,6 +378,9 @@ Only `Segments` owns a single-choice `ToggleGroup`.
 How far back a chart reaches. `WindowPicker` uses one scrollable `Segments` at `sm` across
 Metrics, Database Activity, Network Traffic, VPN history and Docker events. The default label is
 "How far back the charts reach". A single chart can give its group a more specific name.
+Use `fill` when a phone gives the range a row of its own, as Metrics and Network Traffic do.
+The track shares the width evenly. When the labels no longer fit, the track scrolls with
+the choices and each retains at least 44px.
 
 ```tsx
 <WindowPicker windows={WINDOWS} value={zoomed ? "" : window} onChange={setWindow} />

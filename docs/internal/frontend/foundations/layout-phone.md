@@ -30,6 +30,10 @@ any rule that would otherwise have to subtract a rail's width.
 | `@container/detail` | the detail column | the same scale |
 | `@container` | a row, a band's half, a form card | `@xl` 36rem, `@2xl` 42rem, and `--container-stack` 38rem for "this row stacks" |
 
+The page, detail and security frames share `page-inset`. Below `md` the gutter stops growing
+at 20px when text is enlarged. Edge-to-edge controls and panels read `--page-inset` so their
+edges keep lining up. From `md` the gutter is 2rem.
+
 ## Layers
 
 Named utilities, never a raw `z-` number.

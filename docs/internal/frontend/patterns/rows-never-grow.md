@@ -15,7 +15,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 | `Row`, a thing you read | one pitch, with or without its second line reserved by the list | `components/row-list.tsx` |
 | `RailRow` | 48px (`railRowClass`) | `components/rail.tsx` |
 | A table row | one line; a cell truncates, it does not wrap | `components/ui/table.tsx` |
-| `ReadingLine` | `readingLineHeight`, each of its rows one line tall whatever it holds (an address in the mono face grew a row a pixel) | `components/reading-line.tsx` |
+| `ReadingLine` | `readingLineHeight` with one line per row. When enlarged text leaves a [read-only group](../components/readings.md#readingline-and-readingmark) less than `16rem` on a phone, `reflow` reserves `9rem` per reading including its loading state. | `components/reading-line.tsx` |
 
 ## Where the rest goes
 

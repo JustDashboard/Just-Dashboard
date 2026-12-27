@@ -47,7 +47,7 @@ describe("IdentityHeader", () => {
     // The tile a step smaller, the verbs 32px squares with a 44px press box.
     expect(html).toContain("max-sm:[zoom:0.8]")
     expect(html).toContain("max-sm:[&amp;_[data-size]]:hit-area")
-    expect(html).toContain("max-sm:[&amp;_[data-size]]:[--control-h:2rem]")
+    expect(html).toContain("max-sm:[&amp;_[data-size]]:[--control-h:min(2rem,32px)]")
     // A command with an icon is drawn as the icon alone; its words stay its name.
     expect(html).toContain("max-sm:[&amp;_[data-size]:has(svg)]:[font-size:0]")
     // Hide whole facts without clipping vertical presses on those still shown.

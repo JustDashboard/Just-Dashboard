@@ -410,6 +410,9 @@ function PageViewControls<T extends string>({
         compact
           ? "h-11 min-w-0 items-center"
           : "sticky top-0 z-raised max-h-[min(100%,calc(100svh-10rem))] w-44 flex-col self-start xl:in-[[data-detail-scroll]]:max-h-[100cqh]",
+        // A companion picker can share this line until text scaling leaves
+        // too little room for both labels.
+        compact && !workbench && trailing && "@container/view-controls h-auto min-h-11 flex-wrap",
         workbench && "h-10",
         workbench && className,
       )}
@@ -427,7 +430,7 @@ function PageViewControls<T extends string>({
                 workbench && "hit-area h-9 px-2",
               )}
             >
-              <span className="text-muted-foreground">View:</span>
+              <span className="text-muted-foreground @max-3xs/view-controls:sr-only">View:</span>
               <span className="truncate">{current?.label ?? label}</span>
               <ViewCount count={current?.count} room={current?.countRoom} />
               {current?.dot && (

@@ -57,7 +57,12 @@ Overview's core bars) is held to the words' height. A reading with no line acros
 trend goes: a named `Meter` at the trend's height, what a tile's `meter` was, so the line keeps
 its place when the trend lands.
 
-**Phone.** The trend hides below `sm`; the words wrap no further than the line's three rows.
+**Phone.** The trend hides below `sm`. Keep the three rows for linked and interactive
+readings. On a group of read-only measurements, `<ReadingLines reflow>` can give the values
+more space when enlarged type leaves less than `16rem` for the group. The mark and name
+share one line. The reading and its detail can wrap across the full width below. Reserve
+`9rem` per reading from the first frame. Metrics and Traffic use this for both waiting
+and populated readings.
 
 **Accessibility.** The link's or button's name is `label`; the mark and the trend are decoration
 (the trend carries its own `label` as an image). A named link is laid over the line as the button
@@ -417,6 +422,8 @@ series.
 - `chart-panel.tsx` — the header/chart/legend shape and the empty state. A series with no numbers anywhere
   in the window is **dropped rather than drawn flat at zero**, which is what makes a kernel without PSI
   say so instead of reporting three healthy zeroes.
+- `ChartPanel` keeps its title as a heading even when `titleHidden` is set. Only hide it when
+  a nearby selector visibly names the chart, as on a phone with several traffic devices.
 - `series-legend.tsx` — Min, Mean, Max and Now. Max reads the peak column where available so a
   spike survives averaging. For a recorded interval, pass `lastLabel="Last average"` to
   `ChartPanel`, as the interface and container traffic charts do. This names the final reading

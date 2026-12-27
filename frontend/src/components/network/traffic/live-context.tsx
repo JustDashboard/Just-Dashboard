@@ -16,8 +16,8 @@ import { packetWords, roundTripWords, tcpWords } from "./words"
  * host's live sockets. Every figure is something the kernel measured on real
  * traffic; nothing here is a probe.
  *
- * Each measure has a fixed line for the reading and one for its context.
- * Never append a second measurement to a line that can truncate.
+ * Each measure has its own reading and context. Enlarged text on a
+ * narrow phone can use the full width beneath the mark for both.
  */
 export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: string | undefined }) {
   const points = uplink ? live.series[uplink] : undefined
@@ -32,7 +32,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
   return (
     <section className="min-w-0 border-t border-hairline pt-5">
       <PanelHeader plain level={3} title="Live on this server" />
-      <ReadingLines aria-label="Live context" role="group" className="xl:grid-cols-1">
+      <ReadingLines reflow aria-label="Live context" role="group">
         <ReadingLine
           mark={
             <WireMark size="md" hue="var(--chart-1)">
@@ -91,6 +91,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
               <Stopwatch />
             </WireMark>
           }
+          className="xl:col-span-full"
           name={<>Round trips{trips.age && ` · ${trips.age}`}</>}
           hint={waiting ? undefined : trips.hint}
         >

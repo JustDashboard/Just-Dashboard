@@ -7,12 +7,13 @@ import type { ContainerTraffic, NetworkLink } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
 import { Page, PageContext } from "@/components/page"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { TRAFFIC_TABS, tabFromParams, type TrafficTab } from "./address"
 import { Bandwidth } from "./bandwidth"
+import { useChartDevices } from "./interface-charts"
 import { TrafficBudgets } from "./budgets"
 import { EBPFPrograms } from "./ebpf"
 import { TrafficIdentity } from "./identity"
@@ -54,6 +55,7 @@ export function TrafficPage() {
   const range = coveringWindow(span, Math.floor(now / 1000))
   const live = useLiveTraffic(true, 2000, true)
   const links = usePoll<NetworkLink[]>((signal) => get("/network/links", undefined, signal), 30_000)
+  const charts = useChartDevices(links.data, tab === "bandwidth" ? span : "live")
   // Read here and not in the view that draws them: the same answer says
   // whether the server keeps any history, which is the identity line's.
   const containers = usePoll<ContainerTraffic>(
@@ -100,7 +102,7 @@ export function TrafficPage() {
             label="Views of the traffic"
             views={TRAFFIC_TABS.map((view) => ({ key: view.key, label: view.label }))}
             value={tab}
-            trailing={<WorkspaceHelp />}
+            trailing={tab === "bandwidth" && charts.picker}
           />
           {/* One view is mounted at a time: each polls for itself, and a view
             nobody is looking at must not keep the server busy. */}
@@ -108,6 +110,7 @@ export function TrafficPage() {
             <Bandwidth
               live={live}
               links={links}
+              charts={charts}
               containers={containers}
               range={range}
               span={span}

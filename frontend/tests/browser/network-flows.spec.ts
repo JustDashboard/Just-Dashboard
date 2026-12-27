@@ -94,11 +94,26 @@ test("full tuple and container proof keep UDP bytes and loss unknown", async ({ 
   await loaded(page)
   const table = page.getByRole("region", { name: "Socket hours" })
   const tcp = table.getByRole("row").filter({ hasText: "worker" })
-  await expect(tcp).toContainText("192.0.2.1:443")
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Hour (UTC)",
+    "Owner",
+    "Socket",
+    "Local → observed peer",
+    "Measured by",
+    "Sent",
+    "Received",
+  ])
+  await expectTextFits(tcp.getByText("192.0.2.1:443", { exact: true }))
   await expect(tcp.getByText("128.0 KiB", { exact: true })).toBeVisible()
   const udp = table.getByRole("row").filter({ hasText: "resolved · PID 412" })
   await expect(udp).toContainText("Native UDP")
-  await expect(udp.getByText("Unavailable for UDP", { exact: true })).toHaveCount(2)
+  await expectTextFits(udp.getByText("UNCONN", { exact: true }))
+  await expectTextFits(udp.getByText("172.18.0.2:1234", { exact: true }))
+  await expectTextFits(udp.getByText("192.0.2.53:53", { exact: true }))
+  const unavailable = udp.getByText("Unavailable", { exact: true })
+  await expect(unavailable).toHaveCount(2)
+  await expectTextFits(unavailable.first())
+  await expectTextFits(unavailable.last())
   await expect(table.getByText("Displayed rows are capped", { exact: false })).toBeVisible()
   await expect(table).toContainText("At least 0 of 24 hours")
   await expect(table).toContainText("Coverage capped · gaps unknown")
@@ -113,7 +128,14 @@ test("full tuple and container proof keep UDP bytes and loss unknown", async ({ 
   await expect(fact(reading(page), "How its owner is known")).toContainText(containerId)
   await expect(fact(reading(page), "Most counted lost at once")).toContainText("Unknown")
   await expect(fact(reading(page), "Retransmits")).toContainText("Unknown")
-  await udp.getByRole("button", { name: "resolved · PID 412" }).click()
+  const lastSeen = fact(reading(page), "Seen, UTC").locator("time").last()
+  await expect(lastSeen).toHaveText("12:00:30")
+  await expect(lastSeen).toHaveAttribute("datetime", row.lastSeen)
+  // One keyboard stop per row. The owner selects the same evidence as the row.
+  await tcp.getByRole("button").focus()
+  await page.keyboard.press("Tab")
+  await expect(udp.getByRole("button", { name: "resolved · PID 412" })).toBeFocused()
+  await page.keyboard.press("Enter")
   await expect(fact(reading(page), "Sent")).toContainText("Unavailable for UDP")
   await expect(fact(reading(page), "Received")).toContainText("Unavailable for UDP")
   await expect(fact(reading(page), "Most counted lost at once")).toContainText("Unknown")
@@ -158,7 +180,9 @@ test("period filters send UTC boundaries and full container identity", async ({ 
   await expect(page.getByRole("region", { name: "Socket hours" }).getByRole("heading")).toHaveText(
     "7 Oct 2026 UTC",
   )
-  await expect(page.getByRole("region", { name: "Recorded hours" })).toContainText("7 Oct 2026")
+  const hours = page.getByRole("region", { name: "Recorded hours" })
+  await expect(hours.getByRole("list", { name: "Hours of 7 Oct 2026, UTC" })).toBeVisible()
+  await expect(hours).not.toContainText("7 Oct 2026")
 })
 
 test("the period is exported from the table that shows it", async ({ page }) => {
@@ -324,6 +348,10 @@ test.describe("recorded hours on touch screens", () => {
     await expect(rows).toHaveCount(2)
     await expect(rows.last()).toBeInViewport({ ratio: 1 })
     await expectTextFits(table.getByRole("heading"))
+    await expectTextFits(rows.last().getByText("192.0.2.53:53", { exact: true }))
+    await expectTextFits(rows.last().getByText("UDP UNCONN", { exact: true }))
+    await expectTextFits(rows.last().getByText("Bytes unavailable", { exact: true }))
+    await expectTextFits(rows.last().locator("time"))
     await expectPressBoxes(table.getByRole("button"))
     const inline = async (filter: Locator) => {
       const dateBox = await top(page, day)
@@ -364,14 +392,55 @@ test.describe("recorded hours on touch screens", () => {
   }
 })
 
+test("storage includes cycles and pruning even without retained socket rows", async ({ page }) => {
+  const data: FlowReport = {
+    ...recordingReport,
+    rows: [],
+    retainedRows: 0,
+    retainedFrom: null,
+    retainedBytes: 2048,
+  }
+  await install(page, [], data)
+  await page.goto("/network/flows")
+  await loaded(page)
+  const storage = page.locator('[data-slot="flow-storage"]')
+  const kept = page.locator('[data-slot="flows-kept"]')
+  await expect(storage).toHaveText("Retained across all days · 0 rows · 2.0 KiB")
+  await view(page, "Latest sample")
+  await expect(kept).toContainText("0 rows")
+  await expect(kept).toContainText("2.0 KiB")
+  await expect(kept.getByRole("button", { name: "Go to the socket hours" })).toHaveCount(0)
+
+  // The pruning count can outlast the last stored cycle.
+  data.coverageHours = []
+  data.retainedBytes = 0
+  data.prunedRows = 3
+  await recorderMenu(page, "Inspect again")
+  await expect(kept).toContainText("0 B · 3 pruned")
+  await view(page, "Socket hours")
+  await expect(storage).toHaveText("Retained across all days · 0 rows · 0 B · 3 pruned")
+  data.prunedRows = 0
+  await recorderMenu(page, "Inspect again")
+  await expect(storage).toHaveCount(0)
+  await view(page, "Latest sample")
+  await expect(kept).toContainText("Nothing kept yet")
+  await expect(kept).not.toContainText("0 B")
+})
+
 test("the day's recorded hours are a strip that reads one hour at a time", async ({ page }) => {
-  await install(page, [], recordingReport)
+  await install(page, [], {
+    ...recordingReport,
+    retainedRows: 57,
+    retainedBytes: 8192,
+    prunedRows: 3,
+  })
   await page.goto("/network/flows")
   await loaded(page)
   const hours = page.getByRole("region", { name: "Recorded hours" })
   const coverage = page.getByRole("button", { name: "Go to the recorded hours" })
   await expect(coverage).toContainText("8 of 24 hours")
   await expect(hours).not.toContainText("8 of 24")
+  await expect(hours).toContainText("Retained across all days · 57 rows · 8.0 KiB · 3 pruned")
   await coverage.press("Enter")
   await expect(hours).toBeInViewport()
   await expect(hours.getByRole("listitem")).toHaveCount(24)
@@ -419,7 +488,13 @@ test("the latest sample reads each source on a line", async ({ page }) => {
 test.describe("mobile socket evidence", () => {
   test.use({ viewport: { width: 390, height: 844 } })
   test("coverage, the first sockets and unmeasured UDP bytes stay together", async ({ page }) => {
-    await install(page, [], recordingReport)
+    const earlier = {
+      ...udpRow,
+      hour: udpRow.hour.replace("T12:", "T11:"),
+      firstSeen: udpRow.firstSeen.replace("T12:", "T11:"),
+      lastSeen: udpRow.lastSeen.replace("T12:", "T11:"),
+    }
+    await install(page, [], { ...recordingReport, rows: [row, earlier] })
     await page.goto("/network/flows")
     await loaded(page)
     await risen(page)
@@ -432,8 +507,17 @@ test.describe("mobile socket evidence", () => {
     await expect(sockets).toHaveCount(2)
     await expect(sockets.first()).toBeInViewport({ ratio: 1 })
     await expect(sockets.last()).toBeInViewport({ ratio: 1 })
-    await expect(sockets.last()).toContainText("n/a ↑ n/a ↓")
-    await sockets.last().getByRole("button").click()
+    await expect(sockets.first()).toContainText("Native · 12:00 UTC")
+    await expect(sockets.first()).toContainText("128.0 KiB sent · 4.0 KiB received")
+    await expect(sockets.last()).toContainText("Native · 11:00 UTC")
+    await expect(sockets.last()).toContainText("Bytes unavailable")
+    await expect(sockets.last()).not.toContainText("n/a")
+    const second = sockets.last().getByRole("button")
+    await sockets.first().getByRole("button").focus()
+    await page.keyboard.press("Tab")
+    await expect(second).toBeFocused()
+    await expect(second).toHaveCSS("outline-offset", /^-/)
+    await second.click()
     await expect(reading(page)).toContainText("Native UDP samples")
     await expect(fact(reading(page), "Sent")).toContainText("Unavailable for UDP")
     const filters = page.getByRole("button", { name: "Filters", exact: true })
@@ -664,6 +748,15 @@ test("kernel subtotals keep TCP channels separate, show UDP bytes and retain dat
   await expect(total("Kernel received")).toContainText("Unknown")
   await expect(total("Byte gaps")).toContainText("2 sent · 2 received")
   await expect(table.getByRole("cell", { name: "Kernel payload", exact: true })).toHaveCount(2)
+  // A single owner can have the same endpoints on different protocols or channels.
+  for (const channel of ["Native TCP", "Kernel TCP", "Kernel UDP"]) {
+    await expect(
+      table.getByRole("button", {
+        name: `worker · 12:00 UTC · ${channel} · 172.18.0.2:1234 to 192.0.2.1:443`,
+        exact: true,
+      }),
+    ).toHaveCount(1)
+  }
   const udp = table.getByRole("row").filter({ hasText: "UDP" })
   await expect(udp.getByText("257 B", { exact: true })).toBeVisible()
   await expect(udp.getByText("Unknown", { exact: true })).toBeVisible()
@@ -739,7 +832,8 @@ for (const width of [390, 1280, 1720]) {
   })
 }
 
-for (const width of [1280, 390]) {
+for (const width of [1366, 1280, 900, 390]) {
+  const phone = width === 390
   test(`socket hours keep one height whatever measured them at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     // A native TCP row, a UDP row with no bytes, and two kernel rows with their gaps.
@@ -752,11 +846,24 @@ for (const width of [1280, 390]) {
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
     const table = page.getByRole("region", { name: "Socket hours" })
-    const lines =
-      width >= 1024
-        ? table.locator("tbody tr")
-        : table.getByRole("list", { name: "Socket hours" }).getByRole("listitem")
+    const lines = phone
+      ? table.getByRole("list", { name: "Socket hours" }).getByRole("listitem")
+      : table.locator("tbody tr")
     await expect(lines).toHaveCount(rows.length)
+    await expectTextFits(lines.nth(1).getByText("192.0.2.53:53", { exact: true }))
+    if (!phone) {
+      await expectTextFits(lines.nth(1).getByText("UNCONN", { exact: true }))
+      if (width === 900) {
+        // In the compact table the source moves under the socket state.
+        await expect(table.getByRole("columnheader")).toHaveCount(6)
+        await expect(table.getByRole("columnheader", { name: "Measured by" })).toHaveCount(0)
+        await expectTextFits(lines.nth(1).getByText("Native", { exact: true }))
+        await expectTextFits(lines.last().getByText("Kernel", { exact: true }))
+      }
+    } else {
+      await expect(lines.last()).toContainText("Kernel · 12:00 UTC")
+      await expect(lines.last()).toContainText("257 B sent · Unknown received")
+    }
     const boxes = await lines.evaluateAll((items) =>
       items.map((item) => item.getBoundingClientRect()).map((b) => ({ y: b.y, height: b.height })),
     )
@@ -781,13 +888,17 @@ for (const width of [1280, 390]) {
     const identity = page.getByRole("region", { name: "About socket history" })
     const table = page.getByRole("region", { name: "Socket hours" })
     const coverage = table.locator('[data-slot="flow-coverage"]')
-    const first = table.locator(width >= 1024 ? "tbody tr" : "li").first()
+    const first = table.locator(phone ? "li" : "tbody tr").first()
+    const stripHeader = page
+      .getByRole("region", { name: "Recorded hours" })
+      .locator('[data-slot="panel-header"]')
     await expect(coverage).toHaveAttribute("data-loading", "true")
     const before = {
       identity: await top(page, identity),
       coverage: await top(page, coverage),
       first: await top(page, first),
       table: await top(page, table),
+      header: await top(page, stripHeader),
     }
     release()
     await loaded(page)
@@ -796,11 +907,14 @@ for (const width of [1280, 390]) {
       coverage: await top(page, coverage),
       first: await top(page, first),
       table: await top(page, table),
+      header: await top(page, stripHeader),
     }
     expect(after.identity).toEqual(before.identity)
     expect(after.coverage.y).toBe(before.coverage.y)
     expect(after.coverage.height).toBe(before.coverage.height)
     expect(after.first.y).toBe(before.first.y)
     expect(after.table.y).toBe(before.table.y)
+    expect(after.first.height).toBe(before.first.height)
+    expect(after.header.height).toBe(before.header.height)
   })
 }

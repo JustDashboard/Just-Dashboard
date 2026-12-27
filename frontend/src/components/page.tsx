@@ -102,7 +102,7 @@ export function Page({
         // loads its views. Only the side and bottom insets grow on a desk.
         fill === "workspace"
           ? "h-full min-h-0 max-w-none overflow-hidden"
-          : "max-w-[1640px] gap-6 px-(--page-inset) py-6 [--page-inset:1.25rem] md:px-(--page-inset) md:[--page-inset:2rem]",
+          : "max-w-[1640px] gap-6 px-(--page-inset) py-6 page-inset",
         !fill
           ? "pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]"
           : fill !== "workspace" && "md:pb-8",

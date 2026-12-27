@@ -46,6 +46,27 @@ export function FlowCoverage({
   )
 }
 
+/** Sampling cycles take space even without socket rows. Pruning can leave a count alone. */
+export function hasStorage(data: FlowReport) {
+  return data.retainedRows > 0 || data.retainedBytes > 0 || data.prunedRows > 0
+}
+
+/** Store-wide, independent of the selected day and row filters. */
+export function RetainedSize({ data }: { data: FlowReport }) {
+  return (
+    <span className="numeric">
+      {flowBytes(BigInt(data.retainedBytes))}
+      {data.prunedRows > 0 && ` · ${data.prunedRows} pruned`}
+      {data.retainedFrom && (
+        <>
+          {" "}
+          · from <UTCTime value={data.retainedFrom} form="date" />
+        </>
+      )}
+    </span>
+  )
+}
+
 /** The record as a whole, omitting the observer when it is already in view. */
 export function FlowsKept({
   data,
@@ -65,6 +86,7 @@ export function FlowsKept({
   const waiting = loading && !data
   const settings = data?.settings
   const rows = data?.retainedRows ?? 0
+  const storage = data && hasStorage(data) ? <RetainedSize data={data} /> : null
   const hours = data?.coverageHours.length ?? 0
   const observer = data ? observerReading(data.kernelObserver.status) : undefined
   const press = (anchor: FlowAnchor, label: string, when: boolean) =>
@@ -75,26 +97,11 @@ export function FlowsKept({
         {...press("flow-rows", "Go to the socket hours", rows > 0)}
         mark={<ReadingMark glyph={Layers} hue={rows > 0 ? "var(--chart-1)" : undefined} />}
         name="Socket hours"
-        hint={
-          rows > 0 && data ? (
-            <span className="numeric">
-              {flowBytes(BigInt(data.retainedBytes))}
-              {data.prunedRows > 0 && ` · ${data.prunedRows} pruned`}
-              {data.retainedFrom && (
-                <>
-                  {" "}
-                  · from <UTCTime value={data.retainedFrom} form="date" />
-                </>
-              )}
-            </span>
-          ) : (
-            "a row for each socket and hour"
-          )
-        }
+        hint={storage ?? "a row for each socket and hour"}
       >
         {waiting ? (
           <NoReading>Reading…</NoReading>
-        ) : rows > 0 ? (
+        ) : storage ? (
           <span className="numeric">{plural(rows, "row")}</span>
         ) : (
           <NoReading>{settings?.enabled ? "Nothing kept yet" : "None kept"}</NoReading>

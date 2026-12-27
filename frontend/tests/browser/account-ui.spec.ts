@@ -955,4 +955,23 @@ test("a long account name and sign-in controls have their own space", async ({ p
       ).toBeLessThan(2)
     }
   }
+
+  // Enlarged text must leave an actual target for the name, with the role below it.
+  await page.setViewportSize({ width: 320, height: 900 })
+  for (const scale of [150, 200]) {
+    const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+    await account.evaluate((card) => card.scrollIntoView({ block: "center" }))
+    await expectTextFits(account.getByText(name, { exact: true }))
+    await expectTextFits(account.getByText("@maria", { exact: true }))
+    await expectPressBox(account.getByRole("button", { name: `Edit ${name}` }))
+    const role = account.getByRole("combobox")
+    await expectTextFits(role.getByText("Administrator", { exact: true }))
+    const toggle = account.getByRole("switch")
+    await expectPressBox(toggle, 24)
+    const box = (await role.boundingBox())!
+    expect((await toggle.boundingBox())!.y).toBeGreaterThan(box.y + box.height)
+    await large.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
+  }
 })

@@ -1,12 +1,15 @@
 "use client"
 
 import { useState } from "react"
+import { Bone } from "@/components/bone"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
-import type { FlowCoverageHour } from "@/lib/network/flows"
+import type { FlowReport } from "@/lib/network/flows"
+import { plural } from "@/lib/format"
+import { hasStorage, RetainedSize } from "@/components/network/flows/flows-kept"
 import { ObserverQualityReading } from "@/components/network/kernel-observer"
 import { UTCTime, dayWords } from "@/components/network/flows/marks"
 import { incompleteHour } from "@/components/network/flows/views"
@@ -21,17 +24,10 @@ const HOUR = "block h-11 w-full rounded-sm @2xl/hours:pointer-fine:h-7"
  * whichever it is. Capped coverage cannot tell us whether a missing hour
  * was sampled.
  */
-export function FlowsHours({
-  day,
-  hours,
-  truncated,
-  loading,
-}: {
-  day: string
-  hours: FlowCoverageHour[]
-  truncated: boolean
-  loading: boolean
-}) {
+export function FlowsHours({ day, data }: { day: string; data?: FlowReport }) {
+  const loading = !data
+  const hours = data?.coverageHours ?? []
+  const truncated = Boolean(data?.coverageTruncated)
   const byHour = new Map(hours.map((hour) => [new Date(hour.hour).getUTCHours(), hour]))
   const latest = hours.length ? Math.max(...byHour.keys()) : 0
   const [picked, setPicked] = useState<{ day: string; hour: number }>()
@@ -42,11 +38,18 @@ export function FlowsHours({
     <Panel plain id="flow-hours" aria-label="Recorded hours" className="scroll-mt-6">
       <PanelHeader
         title="Recorded hours"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">{dayWords(day)} UTC</span>
+        count={
+          loading ? (
+            <Bone className="w-72" />
+          ) : hasStorage(data) ? (
+            <span data-slot="flow-storage">
+              Retained across all days · {plural(data.retainedRows, "row")} ·{" "}
+              <RetainedSize data={data} />
+            </span>
+          ) : undefined
         }
       />
-      <PanelBody className="@container/hours space-y-2">
+      <PanelBody flush className="@container/hours space-y-2">
         <ol
           aria-hidden={loading || undefined}
           aria-label={`Hours of ${dayWords(day)}, UTC`}
@@ -104,7 +107,7 @@ export function FlowsHours({
           ) : (
             <>
               <span className="shrink-0 font-mono text-foreground">
-                <UTCTime value={stamp} form="short" />
+                <UTCTime value={stamp} form="hour" /> UTC
               </span>
               {reading ? (
                 <>

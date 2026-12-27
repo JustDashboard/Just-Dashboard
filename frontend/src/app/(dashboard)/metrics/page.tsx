@@ -4,7 +4,17 @@ import { useMemo, useState } from "react"
 import { Explain } from "@/components/explain"
 import { Fact, FactLine } from "@/components/fact-line"
 import { cpuModes } from "@/components/metrics/cpu-modes"
-import { Connection, Cpu, Database, Download, Gauge, Layers, Pause, Play } from "@/components/icons"
+import {
+  Connection,
+  Cpu,
+  Database,
+  Download,
+  Gauge,
+  Information,
+  Layers,
+  Pause,
+  Play,
+} from "@/components/icons"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import type { MetricEvent, Snapshot } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
@@ -305,8 +315,12 @@ export default function MetricsPage() {
         skeleton={
           <>
             <IdentityHeader loading state command />
-            <Resources controls={controls} span={span.head}>
-              <ReadingLines aria-hidden>
+            <Resources
+              controls={controls}
+              span={span.head}
+              pause={live && <Skeleton className="size-8 rounded-md pointer-coarse:size-10" />}
+            >
+              <ReadingLines reflow aria-hidden>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <ReadingLine
                     key={i}
@@ -729,10 +743,11 @@ function ProcessorName({ processor, facts }: { processor: string; facts: React.R
       face="term"
       label="Machine details"
       align="start"
-      className="block max-w-full text-left"
+      className="flex max-w-full items-center gap-1 text-left no-underline"
       entry={{ title: processor, body: <FactLine>{facts}</FactLine> }}
     >
-      <span className="block truncate">{processor}</span>
+      <span className="truncate">{processor}</span>
+      <Information aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
     </Explain>
   )
 }
@@ -751,18 +766,23 @@ function Resources({
   children: React.ReactNode
 }) {
   const phone = useIsPhone()
-  const picker = <RangePicker controls={controls} />
+  // A preset already gives its duration. Live needs its span, and a
+  // zoomed window needs both ends beside the picker's duration.
+  const showSpan = controls.zoomed || controls.window.key === "live"
+  const picker = <RangePicker controls={controls} fill={phone} />
   return (
     <Section
       title="Resources"
       count={
-        <span className="flex items-center gap-3">
-          {span}
-          {pause}
-        </span>
+        showSpan && (
+          <span className="flex items-center gap-3">
+            {span}
+            {pause}
+          </span>
+        )
       }
       actions={!phone && picker}
-      className="max-sm:gap-3 max-sm:[&>header]:pb-0"
+      className="gap-2 [&>header]:pb-0"
     >
       {phone && picker}
       {children}
@@ -923,7 +943,7 @@ function Readings({
   const gpuShown = gpuTileShown(graphics.cards)
 
   return (
-    <ReadingLines data-testid="metrics-readings">
+    <ReadingLines reflow data-testid="metrics-readings">
       <ReadingLine
         mark={<ReadingMark tone={cpuTone} hue={HUE.cpu} glyph={Cpu} />}
         name="CPU"
@@ -950,7 +970,7 @@ function Readings({
         busy
         {/* Every core from the same frame, on the reading's own line, held to
             the words' height so the line stays one. */}
-        <span className="ml-2 inline-flex align-[-2px] [&>span]:h-3.5">
+        <span className="ml-2 inline-flex align-[-2px] @max-3xs/readings:max-w-[calc(100%-0.5rem)] [&>span]:h-3.5 @max-3xs/readings:[&>span]:min-w-0">
           <CoreBars cores={snapshot.cpu.perCore} color={HUE.cpu} />
         </span>
       </ReadingLine>

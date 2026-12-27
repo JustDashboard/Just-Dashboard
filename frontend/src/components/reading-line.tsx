@@ -107,7 +107,7 @@ export function ReadingLine({
   const body = (
     <>
       {mark}
-      <span className="block min-w-0 flex-1">
+      <span className="block min-w-0 flex-1 @max-3xs/readings:contents">
         <span
           id={measure}
           aria-hidden={overlaid || undefined}
@@ -115,8 +115,12 @@ export function ReadingLine({
         >
           {name}
         </span>
-        <span id={reading} aria-hidden={described || undefined} className="block min-w-0">
-          {/* Each row is one line tall whatever it holds: an address set in
+        <span
+          id={reading}
+          aria-hidden={described || undefined}
+          className="block min-w-0 @max-3xs/readings:col-span-full @max-3xs/readings:[&>span]:h-auto @max-3xs/readings:[&>span]:whitespace-normal"
+        >
+          {/* Normally each row is one line tall: an address set in
               the mono face sits on its own baseline and grew the row a pixel,
               so a line with one stood taller than its bone and than a line
               without. */}
@@ -139,7 +143,15 @@ export function ReadingLine({
       {action && <span className="flex shrink-0 items-center gap-2">{action}</span>}
     </>
   )
-  const shape = cn("flex min-w-0 items-center gap-3.5 rounded-lg px-2 py-2.5", readingLineHeight)
+  const shape = cn(
+    "flex min-w-0 items-center gap-3.5 rounded-lg px-2 py-2.5",
+    readingLineHeight,
+    // With enlarged text the mark shares a row with the name. Give the
+    // words the full width below it and reserve room for the same wraps
+    // while waiting for the first reading and between samples.
+    "@max-3xs/readings:grid @max-3xs/readings:grid-cols-start-main @max-3xs/readings:gap-1 @max-3xs/readings:wrap-anywhere",
+    "@max-3xs/readings:min-h-36 @max-3xs/readings:content-center",
+  )
   if (action)
     return (
       <div data-slot="reading-line" className={cn(shape, className)}>
@@ -245,11 +257,22 @@ export function NoReading({ children }: { children: React.ReactNode }) {
  * A run of reading lines: two columns from `xl`, out by the lines' own inset
  * so their marks stand on the page's edge and only the hover wash passes it.
  */
-export function ReadingLines({ className, ...props }: React.ComponentProps<"div">) {
+export function ReadingLines({
+  className,
+  reflow,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** Let read-only measurements wrap when enlarged text leaves too little room on a phone. */
+  reflow?: boolean
+}) {
   return (
     <div
       data-slot="reading-lines"
-      className={cn("-mx-2 grid min-w-0 gap-x-6 xl:grid-cols-2", className)}
+      className={cn(
+        "-mx-2 grid min-w-0 gap-x-6 xl:grid-cols-2",
+        reflow && "max-sm:@container/readings",
+        className,
+      )}
       {...props}
     />
   )

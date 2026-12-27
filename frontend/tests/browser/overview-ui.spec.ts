@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 import { fleet, mockOverview, selfUpdate } from "./overview-fixture"
 import { host, iso, json, now, snapshot, storageBox, user } from "./host-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The host Overview, against a server with something in every place: the
@@ -902,6 +904,47 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
   await cards.filter({ hasText: "New drawing" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/9$/)
   expect(created).toEqual({ name: "Untitled drawing" })
+})
+
+test.describe("Overview shortcuts on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+
+  test("names fit in pairs and larger text keeps the shortcut details", async ({ page }) => {
+    await page.goto("/")
+    const cards = page.locator("[data-slot=shortcut]")
+    await expect(cards).toHaveCount(4)
+    await expect(cards.nth(1)).toContainText("3 open · operator")
+    await page.evaluate(() => document.fonts.ready)
+    for (const scale of [100, 150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      const head = page.locator('[data-slot="host-identity"]')
+      await head.scrollIntoViewIfNeeded()
+      await expectTextFits(head.getByText("Ubuntu 24.04", { exact: true }))
+      await expectPressBox(head.getByRole("link", { name: "Open terminal" }))
+      await expectPressBox(head.getByRole("button", { name: "Server actions" }))
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      )
+      const columns = await cards.evaluateAll(
+        (all) => new Set(all.map((card) => card.getBoundingClientRect().left)).size,
+      )
+      expect(columns).toBe(scale === 100 ? 2 : 1)
+      for (const [name, detail] of [
+        ["New project", "6 projects"],
+        ["New terminal", "3 open · operator"],
+        ["New drawing", "1 drawing"],
+        ["Browse files", "atlas"],
+      ]) {
+        const card = cards.filter({ hasText: name })
+        await card.scrollIntoViewIfNeeded()
+        await expectPressBox(card)
+        await expectTextFits(card.getByText(name, { exact: true }))
+        if (scale > 100) await expectTextFits(card.getByText(detail, { exact: true }))
+      }
+    }
+  })
 })
 
 test("a new terminal opens in the account's home, and is a link the whole way across", async ({

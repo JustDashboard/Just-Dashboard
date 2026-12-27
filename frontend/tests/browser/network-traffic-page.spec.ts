@@ -17,6 +17,7 @@ import {
   reader,
 } from "./network-traffic-page-fixture"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -80,6 +81,9 @@ for (const viewport of [
       await expect(identity).toContainText("Reading the devices…")
       await expect(identity).toContainText("waiting for the first reading")
       await expect(context).toContainText("Reading the uplink…")
+      await expect(
+        devices.locator("[data-slot=device-chart] [data-slot=skeleton]").first(),
+      ).toBeVisible()
       await risen(page)
       const before = {
         identity: await identity.boundingBox(),
@@ -464,7 +468,7 @@ test.describe("at a phone's width", () => {
     await page.goto("/network/traffic")
     const devices = page.getByRole("region", { name: "Bandwidth by device" })
     const chart = devices.locator("[data-slot=device-chart]")
-    const picker = devices.getByRole("combobox", { name: "Chart device" })
+    const picker = page.getByRole("combobox", { name: "Chart device" })
     await expect(chart).toHaveCount(1)
     await expect(picker).toContainText("ens3")
     await expect(chart.getByRole("columnheader", { name: "Now" })).toBeVisible()
@@ -475,6 +479,7 @@ test.describe("at a phone's width", () => {
       await picker.click()
       await page.getByRole("option", { name: new RegExp(`^${name}`) }).click()
       await expect(picker).toContainText(name)
+      await expectTextFits(picker.getByText(name, { exact: true }))
       await expect(chart).toHaveCount(1)
       await expect(chart.getByLabel(`${name} throughput spread`)).toContainText("19 in 20")
       await expect(chart.getByRole("columnheader")).toHaveText([
@@ -485,7 +490,7 @@ test.describe("at a phone's width", () => {
         "Last average",
       ])
       await expect(rates.getByText(name, { exact: true })).toHaveCount(0)
-      await expect(rates).toContainText(/↓ [\d.]+ [KM]B\/s ↑ [\d.]+ [KM]B\/s/)
+      await expect(rates).toContainText(/↓ [\d.]+ [KM]B\/s\s*↑ [\d.]+ [KM]B\/s/)
       await expect(rates).toContainText("No samples")
       await expect(range).toBeChecked()
       await expect(page).toHaveURL(/\?window=6h$/)

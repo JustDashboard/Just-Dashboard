@@ -29,8 +29,10 @@ import { WindowPicker } from "@/components/window-picker"
 export function RangePicker({
   controls,
   ranges = RANGES,
+  fill,
 }: {
   controls: WindowControls
+  fill?: boolean
   /** Narrower list for charts with no live feed to offer. */
   ranges?: RangeSpec[]
 }) {
@@ -83,6 +85,7 @@ export function RangePicker({
       )}
       <WindowPicker
         label="Chart time range"
+        fill={fill}
         value={zoomed ? "" : win.key}
         windows={ranges.map(({ key, label }) => ({ value: key, label }))}
         onChange={setRange}

@@ -165,7 +165,9 @@ shape while it loads and nothing under the line moves when the words land (D11).
   with a 44px press box (`hit-area`), 14px apart so no two boxes overlap, and the row does not grow
   for them. The name stays whole when it fits; it is the last thing to give way, and truncates only
   when it is too long for the row on its own (MOB-13: "View deployment" beside the address cut it to
-  eleven characters on every deploy project page).
+  eleven characters on every deploy project page). When enlarged type leaves less than 16rem
+  for the row, reserve two lines for a plain name. Cap the mark and icon buttons at their
+  ordinary phone sizes and keep the full press boxes. A linked name keeps its own press box.
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
   measures that before it paints, so it never shows the state in one place and then the other.
 - `identity-rows` separates the title from its facts and keeps wrapped controls apart, including

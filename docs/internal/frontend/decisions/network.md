@@ -46,9 +46,12 @@ table where it is read:
   record's newest entry is not that time: it can be a hold, a verify or a simulation.
 - **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
   each the last check's outcome (`external-services.tsx`).
-- **Socket history**: The applied day heads the rows. Coverage links to the hour strip, and the
-  recorder facts link to the observer. Storage totals belong with the sample and observer,
-  after their own readings (`flows-kept.tsx`).
+- **Socket history**: The applied day heads the rows. The UTC hour stays visible at every
+  width and each socket has one keyboard stop. Its accessible name includes the hour, source,
+  protocol and endpoints so several rows for the same owner stay distinguishable.
+  Coverage links to the hour strip and recorder
+  facts link to the observer. Storage totals across all days sit with the strip and follow
+  the sample and observer readings on the other views (`flows-kept.tsx`).
 - **Gateway**: `gateway/picture.tsx` (removed); the forwards table says where traffic goes.
 - **An interface**: `device-picture.tsx` (removed) is `device-ends.tsx`, what the device leads to and what is
   on this server as two panels of reading lines.

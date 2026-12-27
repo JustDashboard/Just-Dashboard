@@ -1,14 +1,13 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useBelow } from "@/lib/breakpoints"
 import type { ContainerTraffic, NetworkLink } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import type { LiveTraffic } from "@/components/network/use-live-traffic"
-import { InterfaceCharts, TrafficRangePicker } from "./interface-charts"
+import { InterfaceCharts, TrafficRangePicker, type ChartDevices } from "./interface-charts"
 import { LiveContext } from "./live-context"
 import type { RecordedWindow, TrafficSpan } from "./span"
 import { TrafficWorkloads } from "./workloads"
@@ -26,6 +25,7 @@ import { TrafficWorkloads } from "./workloads"
 export function Bandwidth({
   live,
   links,
+  charts,
   containers,
   range,
   span,
@@ -33,20 +33,20 @@ export function Bandwidth({
 }: {
   live: LiveTraffic
   links: PollState<NetworkLink[]>
+  charts: ChartDevices
   containers: PollState<ContainerTraffic>
   range: RecordedWindow
   span: TrafficSpan
   onSpan: (next: TrafficSpan) => void
 }) {
-  const uplink = links.data?.find((l) => l.role === "uplink")?.name
-  const phone = useBelow("sm")
+  const { phone, uplink } = charts
   const health = <LiveContext live={live} uplink={uplink} />
   const period = <TrafficRangePicker value={span} onChange={onSpan} />
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <Panel plain aria-label="Bandwidth by device">
         {phone ? (
-          <div className="flex min-w-0 flex-col gap-3 pb-3">
+          <div className="min-w-0">
             <h2 className="sr-only">Devices</h2>
             {period}
           </div>
@@ -78,7 +78,7 @@ export function Bandwidth({
           ) : (
             <InterfaceCharts
               health={health}
-              links={links.data}
+              charts={charts}
               live={live.series}
               span={span}
               onSpan={onSpan}

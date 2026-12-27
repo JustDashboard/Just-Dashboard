@@ -192,13 +192,15 @@ function KeyRow({
   const wide = useBreakpoint("lg")
   const usage = token.lastUsedAt ? `used ${relativeTime(token.lastUsedAt)}` : "never used"
   const job = scopeWords(token)
+  const accessClass =
+    "@max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @max-3xs/choice:wrap-anywhere"
   const spent = token.revoked || expired(token, now)
   const readings = (
     <span className="grid min-w-0 gap-2 text-hint lg:grid-cols-[11rem_11rem] lg:gap-6 xl:grid-cols-[14rem_13rem]">
-      <span className="flex min-w-0 items-center justify-between gap-x-2 lg:flex-col lg:items-start">
+      <span className="flex min-w-0 items-center justify-between gap-x-2 lg:flex-col lg:items-start @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-y-1">
         <span className="inline-flex min-w-0 items-center gap-1.5">
           {owner && <UserAvatar user={owner} scope="admin" size="xs" />}
-          <span className="truncate">
+          <span className="truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
             {mine ? "You" : owner ? displayNameOf(owner) : `User #${token.userId}`}
           </span>
         </span>
@@ -209,10 +211,16 @@ function KeyRow({
           {usage}
         </span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 lg:flex-col lg:items-start lg:gap-y-0 lg:border-0 lg:pt-0">
-        {job ? <Tag hue={ROLE_HUE[token.role]}>{job}</Tag> : <RoleTag role={token.role} />}
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 lg:flex-col lg:items-start lg:gap-y-0 lg:border-0 lg:pt-0 @max-3xs/choice:flex-col @max-3xs/choice:items-start">
+        {job ? (
+          <Tag className={accessClass} hue={ROLE_HUE[token.role]}>
+            {job}
+          </Tag>
+        ) : (
+          <RoleTag className={accessClass} role={token.role} />
+        )}
         <span
-          className="flex"
+          className="flex @max-3xs/choice:*:whitespace-normal"
           title={token.expiresAt ? new Date(token.expiresAt).toLocaleString() : undefined}
         >
           {keyStatus(token, now)}
@@ -224,7 +232,7 @@ function KeyRow({
     <ChoiceRow
       disabled
       verb={token.name}
-      wrapTitle={!wide}
+      wrapTitle={!wide && "stack"}
       leading={
         <ProductLogo
           id={keyProduct(token.name)}
@@ -236,7 +244,7 @@ function KeyRow({
       title={token.name}
       description={
         <span className="inline-flex max-w-full min-w-0 items-center gap-2">
-          <span className="shrink-0 font-mono">{token.prefix}…</span>
+          <span className="shrink-0 font-mono @max-3xs/choice:shrink">{token.prefix}…</span>
           <span className="hidden shrink-0 sm:inline">made {calendarDate(token.createdAt)}</span>
           {/* Which deployments is the first thing asked of a deploy key that
               leaked, so the row answers it without opening anything. */}

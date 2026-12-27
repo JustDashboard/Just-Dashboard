@@ -249,7 +249,12 @@ export function MemoryPanel({
         : "default"
 
   return (
-    <ReadingLines aria-label="Memory by what holds it" role="group" className="xl:grid-cols-1">
+    <ReadingLines
+      reflow
+      aria-label="Memory by what holds it"
+      role="group"
+      className="xl:grid-cols-1"
+    >
       <ReadingLine
         mark={<ReadingMark glyph={Gauge} hue={color} tone={tone} />}
         name="Available"

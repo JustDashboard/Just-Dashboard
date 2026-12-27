@@ -64,10 +64,19 @@ type RowsProps = {
 
 // The menu owns one column. On a phone the readings take the full line below
 // it. With room for all three, compare the readings down the middle instead.
-const NARROW_ROW =
-  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 sm:h-16 sm:grid-cols-[minmax(0,1fr)_17rem_auto] lg:grid-cols-[minmax(0,1fr)_24rem_auto] pointer-coarse:h-28 sm:pointer-coarse:h-18"
-const FACTS =
-  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 lg:grid-cols-[minmax(0,1fr)_12rem]"
+// At enlarged text sizes the entire list can be narrower than the two
+// readings side by side. Keep room for both rates, even before a bridge
+// reports, and let long names and addresses add lines.
+const NARROW_ROW = cn(
+  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 sm:h-16 sm:grid-cols-[minmax(0,1fr)_17rem_auto] lg:grid-cols-[minmax(0,1fr)_24rem_auto] pointer-coarse:h-28 sm:pointer-coarse:h-18",
+  "@max-3xs/network-list:h-auto! @max-3xs/network-list:min-h-44 @max-3xs/network-list:gap-x-2 @max-3xs/network-list:py-1.5 @max-3xs/network-list:wrap-anywhere",
+)
+const NARROW_MENU =
+  "col-start-2 row-start-1 grid size-11 place-items-center sm:col-start-3 @max-3xs/network-list:w-8 @max-3xs/network-list:self-start @max-3xs/network-list:[&>button]:size-8"
+const FACTS = cn(
+  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 lg:grid-cols-[minmax(0,1fr)_12rem]",
+  "@max-3xs/network-list:row-auto @max-3xs/network-list:grid-cols-1 @max-3xs/network-list:grid-rows-[auto_2rem] @max-3xs/network-list:justify-items-start @max-3xs/network-list:gap-1",
+)
 const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
 
 /**
@@ -85,7 +94,7 @@ const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
  * more than one is entered, as the containers table argued when it went back
  * to a table (§16). Below `xl` the same row is drawn down, nothing dropped.
  *
- * A row is one height in both, whatever it has: a network nothing is on and
+ * A row holds its height as traffic changes: a network nothing is on and
  * one carrying megabytes take the same lines, so the row under the pointer
  * does not move when a bridge starts or stops carrying.
  */
@@ -101,13 +110,13 @@ export function NetworkRows(
         aria-label="Networks"
         data-network-list=""
         data-network-ghosts={props.loading || undefined}
-        className="divide-y divide-hairline px-4"
+        className="@container/network-list divide-y divide-hairline px-4"
       >
         {props.loading
           ? WAITING.map((width, index) => (
               <li key={index} aria-hidden className={NARROW_ROW}>
                 <WaitingPair width={width} />
-                <div className="col-start-2 row-start-1 size-11 sm:col-start-3" />
+                <div className={NARROW_MENU} />
                 <div className={FACTS}>
                   <WaitingPair width="w-28" />
                   <Skeleton className="h-6 w-16 justify-self-end" />
@@ -251,7 +260,7 @@ function NetworkNarrowRow({
     >
       <NetworkTitle network={network} />
       {verbs.length > 0 && (
-        <div className="col-start-2 row-start-1 grid size-11 place-items-center sm:col-start-3">
+        <div className={NARROW_MENU}>
           <VerbMenu
             label={`More actions for ${network.name}`}
             verbs={verbs}
@@ -260,7 +269,7 @@ function NetworkNarrowRow({
         </div>
       )}
       <div data-slot="network-facts" className={FACTS}>
-        <div className="grid h-9 min-w-0 grid-rows-[1.25rem_1rem] items-center">
+        <div className="grid h-9 min-w-0 grid-rows-[1.25rem_1rem] items-center @max-3xs/network-list:h-auto @max-3xs/network-list:grid-rows-none">
           <SubnetReading network={network} inline />
           <MembersReading network={network} containers={containers} inline />
         </div>
@@ -284,8 +293,8 @@ function NetworkTitle({ network }: { network: DockerNetwork }) {
         ? "no network"
         : network.driver
   return (
-    <div className="min-w-0 pointer-coarse:-mt-2">
-      <div className="flex min-w-0 items-center gap-2 pointer-coarse:items-baseline">
+    <div className="min-w-0 @max-3xs/network-list:contents pointer-coarse:-mt-2">
+      <div className="flex min-w-0 items-center gap-2 @max-3xs/network-list:contents pointer-coarse:items-baseline">
         <Link
           data-workspace-primary
           href={networkHref(network.name)}
@@ -293,18 +302,23 @@ function NetworkTitle({ network }: { network: DockerNetwork }) {
           // The row's own press already opens it for the pointer; this is the
           // link, and must not open it twice.
           onClick={(event) => event.stopPropagation()}
-          className="max-w-full min-w-6 truncate rounded-sm text-body leading-6 font-medium focus-ring hover:underline pointer-coarse:min-w-11 pointer-coarse:pt-4 pointer-coarse:leading-7"
+          className={cn(
+            "max-w-full min-w-6 truncate rounded-sm text-body leading-6 font-medium focus-ring hover:underline pointer-coarse:min-w-11 pointer-coarse:pt-4 pointer-coarse:leading-7",
+            "@max-3xs/network-list:flex @max-3xs/network-list:min-h-11 @max-3xs/network-list:items-center @max-3xs/network-list:pt-0! @max-3xs/network-list:leading-5! @max-3xs/network-list:whitespace-normal",
+          )}
         >
           {network.name}
         </Link>
-        {network.internal && (
-          <Tag className="shrink-0" title="Containers on it reach each other and nothing beyond">
-            no internet
-          </Tag>
+        {(network.internal || network.ipv6) && (
+          <span className="contents @max-3xs/network-list:col-span-full @max-3xs/network-list:flex @max-3xs/network-list:flex-wrap @max-3xs/network-list:gap-2">
+            {network.internal && (
+              <Tag title="Containers on it reach each other and nothing beyond">no internet</Tag>
+            )}
+            {network.ipv6 && <Tag>IPv6</Tag>}
+          </span>
         )}
-        {network.ipv6 && <Tag className="shrink-0">IPv6</Tag>}
       </div>
-      <p className="truncate text-hint text-muted-foreground">
+      <p className="truncate text-hint text-muted-foreground @max-3xs/network-list:col-span-full @max-3xs/network-list:whitespace-normal">
         {owner.label}
         {driver && ` · ${driver}`}
         {network.name === "bridge" && " · the default bridge"}
@@ -325,12 +339,14 @@ function SubnetReading({ network, inline }: { network: DockerNetwork; inline?: b
   }
   const subnet = (
     <span
-      className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-body"
+      className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-body @max-3xs/network-list:items-baseline"
       title={network.subnets.join(", ")}
     >
-      <Cidr cidr={first} className="truncate" />
+      <Cidr cidr={first} className="truncate @max-3xs/network-list:whitespace-normal" />
       {more.length > 0 && (
-        <span className="numeric text-hint text-muted-foreground">+{more.length}</span>
+        <span className="numeric text-hint text-muted-foreground @max-3xs/network-list:shrink-0">
+          +{more.length}
+        </span>
       )}
     </span>
   )
@@ -449,7 +465,7 @@ function TrafficReading({
       rx={rate.rx}
       tx={rate.tx}
       trend={trend ? rate.points : undefined}
-      className="justify-end whitespace-nowrap [&>.numeric]:text-hint [&>.numeric]:leading-4"
+      className="justify-end whitespace-nowrap [&>.numeric]:text-hint [&>.numeric]:leading-4 @max-3xs/network-list:[&>.numeric]:text-left"
     />
   )
 }

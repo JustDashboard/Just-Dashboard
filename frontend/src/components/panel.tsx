@@ -61,7 +61,7 @@ export function Panel({
         // card, because the card is what you press.
         !isPlain &&
           !interactive &&
-          "in-data-[slot=page]:max-sm:-mx-5 in-data-[slot=page]:max-sm:rounded-none in-data-[slot=page]:max-sm:border-x-0",
+          "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)] in-data-[slot=page]:max-sm:rounded-none in-data-[slot=page]:max-sm:border-x-0",
         interactive && !isPlain && "transition-colors hover:border-border-strong",
         className,
       )}

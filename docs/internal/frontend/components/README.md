@@ -612,6 +612,8 @@ dashboard. Anything outside the app — the README, a slide — uses those files
 lockup with the version as small muted text beside it: the lettering is the brand's own, outlined, not
 "Dashboard" set in Source Sans beside a glyph, because the lockup fixes how large the mark is against
 the words. It is one colour, `text-brand`, as `just-dashboard-on-dark.svg` draws it on this ground.
+When large text leaves too little room, the version stays accessible off the visible line
+and the complete lockup scales between the sidebar trigger and Search.
 `LogoStacked` is the stacked lockup, for the start-up splash where the composition is centred.
 `LogoGlyph` is the mark alone and `LogoMark` the mark as the collapsed rail's home link. All of them
 are inline `<svg>` on `currentColor` — the same paths as the files, no raster — so they tint with the

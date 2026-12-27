@@ -73,9 +73,15 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-full max-w-44 text-xs xl:w-36 xl:pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs xl:w-36 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs xl:pointer-coarse:w-44"
       aria-label={label}
-      leading={<Mark aria-hidden className="size-3.5" style={{ color: ROLE_HUE[value] }} />}
+      leading={
+        <Mark
+          aria-hidden
+          className="size-3.5 @max-3xs/choice:hidden"
+          style={{ color: ROLE_HUE[value] }}
+        />
+      }
       contentClassName="w-72"
     >
       {ROLES.map((r) => (
@@ -133,7 +139,7 @@ function UserCard({
   )
   const signIn = (
     <label
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:justify-between"
       htmlFor={`account-sign-in-${user.id}`}
     >
       <span aria-hidden>Sign-in</span>
@@ -150,6 +156,7 @@ function UserCard({
     <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:gap-x-5">
       <span className="flex xl:w-36">
         <Status
+          className="@max-3xs/choice:whitespace-normal"
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
           label={
             user.totpEnabled ? "two-factor on" : require2fa ? "enrolment required" : "password only"
@@ -167,9 +174,9 @@ function UserCard({
       verb={`Edit ${name}`}
       onSelect={onEdit}
       leading={<UserAvatar user={user} scope="admin" size="md" />}
-      wrapTitle={!wide}
+      wrapTitle={!wide && "stack"}
       title={
-        <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+        <span className="inline-flex max-w-full min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap">
           {/* An account that cannot sign in is said in words on the line
               under it and set in the faint ink here — not faded, which took
               its readings under 4.5:1. */}
@@ -210,7 +217,7 @@ function UserCard({
       {!wide && (
         <>
           {security}
-          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2">
+          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
             {access}
             {signIn}
           </div>

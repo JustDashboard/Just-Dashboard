@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { deployment, mockProject, project } from "./deploy-fixture"
+import { expectPressBoxes } from "./press-box"
 
 /**
  * The sidebar is the navigation, and it is the only navigation.
@@ -175,6 +176,60 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   await expect(drawer).toBeVisible()
   await drawer.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
   await expect(drawer).toHaveCount(0)
+})
+
+test.describe("the narrow dashboard strip", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+
+  test("the wordmark fits between the controls even with enlarged text", async ({ page }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    const strip = page.getByRole("banner")
+    const open = strip.getByRole("button", { name: "Toggle the sidebar" })
+    const search = strip.getByRole("button", { name: "Search", exact: true })
+    const logo = strip.getByRole("img", { name: "Just Dashboard" })
+    const version = strip.getByText(/^\d+\.\d+\.\d+$/)
+    await expect(logo).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    for (const [width, scale] of [
+      [390, 100],
+      [320, 100],
+      [320, 150],
+      [320, 200],
+    ]) {
+      await page.setViewportSize({ width, height: 760 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await expectPressBoxes(open.or(search))
+      const left = (await open.boundingBox())!
+      const right = (await search.boundingBox())!
+      const mark = (await logo.boundingBox())!
+      expect(mark.x).toBeGreaterThanOrEqual(left.x + left.width)
+      expect(mark.x + mark.width).toBeLessThanOrEqual(right.x)
+      expect(await strip.ariaSnapshot()).toMatch(/\d+\.\d+\.\d+/)
+      if (scale === 100) {
+        expect(mark.height).toBe(28)
+        expect(mark.width).toBeCloseTo((28 * 1131) / 256, 0)
+        await expect(version).toHaveCSS("font-size", "12px")
+        await expect(version).toBeInViewport({ ratio: 1 })
+        const number = (await version.boundingBox())!
+        expect(number.x + number.width).toBeLessThanOrEqual(right.x)
+      } else {
+        await expect(version).not.toBeInViewport()
+        expect(mark.width).toBeGreaterThan(0.9 * (right.x - left.x - left.width))
+      }
+    }
+
+    await open.tap()
+    const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
+    const home = drawer.getByRole("link", { name: /Just Dashboard/ })
+    const close = drawer.getByRole("button", { name: "Toggle the sidebar" })
+    await expect(home).toHaveAccessibleName(/Just Dashboard.*\d+\.\d+\.\d+/)
+    await expectPressBoxes(home.or(close))
+    const mark = (await home.getByRole("img", { name: "Just Dashboard" }).boundingBox())!
+    expect(mark.x + mark.width).toBeLessThanOrEqual((await close.boundingBox())!.x)
+  })
 })
 
 for (const layout of ["expanded", "mobile"] as const) {

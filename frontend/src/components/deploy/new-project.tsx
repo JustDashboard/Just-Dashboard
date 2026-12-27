@@ -421,7 +421,7 @@ export function NewProject({
                 mode="buttons"
                 size="lg"
                 label="Project source"
-                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-5 max-sm:px-5"
+                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-(--page-inset) max-sm:px-(--page-inset)"
                 value={tab}
                 onValueChange={setTab}
                 views={TABS.map((option) => ({

@@ -24,6 +24,7 @@ export function WindowPicker<W extends string>({
   onChange,
   onReselect,
   label = "How far back the charts reach",
+  fill,
   className,
 }: {
   windows: readonly SegmentOption<W>[]
@@ -33,6 +34,8 @@ export function WindowPicker<W extends string>({
   onReselect?: (value: W) => void
   /** The group's name, when a page has one chart: "How far back the trend reaches". */
   label?: string
+  /** When the range has its own row, share it evenly down to a 44px target. */
+  fill?: boolean
   className?: string
 }) {
   return (
@@ -40,6 +43,7 @@ export function WindowPicker<W extends string>({
       label={label}
       size="sm"
       scrollable
+      fill={fill}
       value={value}
       options={windows}
       onChange={onChange}

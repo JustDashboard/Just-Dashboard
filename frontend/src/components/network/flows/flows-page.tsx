@@ -66,8 +66,8 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * The recorder owns the state and commands. With no record yet, the three
  * readings explain what starting it will keep. Otherwise the chosen view
  * leads with its evidence. The day’s coverage belongs to the table, the
- * observer state to the recorder, and the whole record’s storage totals
- * follow the kernel observer and latest sample in their respective views.
+ * observer state to the recorder, and storage totals across all days to
+ * the hour strip and the retained history on the other views.
  * Each reading still reaches its block across views without a Back step.
  */
 const VIEW = "flex min-w-0 flex-col gap-8 focus-ring"
@@ -420,12 +420,7 @@ export function SocketHistoryPage() {
                     onSelect={setSelectedKey}
                   />
                   {selected && <FlowRowReading row={selected} />}
-                  <FlowsHours
-                    day={filters.day}
-                    hours={data?.coverageHours ?? []}
-                    truncated={Boolean(data?.coverageTruncated)}
-                    loading={loading}
-                  />
+                  <FlowsHours day={filters.day} data={data} />
                 </>
               )}
             </TabsContent>

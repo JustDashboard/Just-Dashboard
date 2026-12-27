@@ -115,7 +115,7 @@ export function Segments<T extends string>({
       size={sized.group}
       spacing={presets ? 1 : 0}
       {...named}
-      scrollable={scrollable}
+      scrollable={scrollable && fill ? "fill" : scrollable}
       value={value}
       disabled={disabled}
       onValueChange={(next) => {
@@ -125,7 +125,8 @@ export function Segments<T extends string>({
       className={cn(
         sized.track,
         presets && "flex-wrap gap-1.5",
-        fill && "w-full",
+        fill && (scrollable ? "min-w-full" : "w-full"),
+        fill && scrollable && "gap-0 p-0.5",
         fill === "auto" && !scrollable && "max-sm:flex-wrap max-sm:pointer-coarse:gap-y-3",
         className,
       )}
@@ -145,6 +146,7 @@ export function Segments<T extends string>({
             presets &&
               "px-2 text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground pointer-coarse:min-w-11",
             fill && "flex-1",
+            fill && scrollable && "min-w-11 px-0.5",
             // Split the spare space after the words fit. "Through nginx" needs
             // more of a narrow track than "DNS" does.
             fill === "auto" && "max-sm:flex-none max-sm:grow max-sm:px-px",

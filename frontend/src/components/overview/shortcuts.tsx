@@ -58,9 +58,13 @@ export function Shortcuts({ shortcuts }: { shortcuts: Shortcut[] }) {
     <Section title="Shortcuts">
       {/* Measured against the content's own width, not the window's: the sidebar
           takes a different share at every breakpoint, and four across is right
-          exactly when each card still holds its label on one line. */}
-      <div className="@container min-w-0">
-        <div data-slot="shortcuts" className="grid grid-cols-2 gap-2 @2xl:grid-cols-4 @2xl:gap-3">
+          exactly when each card still holds its label on one line. Enlarged
+          text can leave less than 16rem for the whole run on a phone. */}
+      <div className="@container/shortcuts min-w-0">
+        <div
+          data-slot="shortcuts"
+          className="grid grid-cols-2 gap-2 @max-3xs/shortcuts:grid-cols-1 @2xl:grid-cols-4 @2xl:gap-3"
+        >
           {shortcuts.map((shortcut) => (
             <ShortcutCard
               key={shortcut.key}
@@ -108,11 +112,15 @@ function ShortcutCard({
         // fallback is, they read as the two cards that had not loaded yet.
         className="@4xl:size-10 [&>img]:@4xl:size-5.5 [&>svg]:size-4.5 [&>svg]:text-foreground [&>svg]:@4xl:size-5"
       />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-body font-medium @4xl:text-title">{shortcut.label}</span>
-        {/* Held open while its count is read, so the card does not grow under
-            the pointer when the answer arrives. */}
-        <span className="truncate text-hint text-muted-foreground">{shortcut.detail ?? " "}</span>
+      <span className="flex min-w-0 flex-1 flex-col @max-3xs/shortcuts:contents">
+        <span className="text-body font-medium @3xs/shortcuts:truncate @4xl:text-title">
+          {shortcut.label}
+        </span>
+        {/* Keep the count's place while it loads. With enlarged text it has
+            the full width below the mark and name, as on a reading line. */}
+        <span className="text-hint text-muted-foreground @max-3xs/shortcuts:col-span-full @3xs/shortcuts:truncate">
+          {shortcut.detail ?? " "}
+        </span>
       </span>
       {shortcut.verb === "new" && (
         <Plus
@@ -129,7 +137,8 @@ function ShortcutCard({
   )
   const shape = cn(
     "group/shortcut flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left focus-ring",
-    "sm:gap-3 sm:px-3",
+    "sm:gap-3 sm:px-3 @max-xs/shortcuts:gap-x-1.5 @max-xs/shortcuts:px-1.5",
+    "@max-3xs/shortcuts:grid @max-3xs/shortcuts:grid-cols-start-main @max-3xs/shortcuts:gap-y-0.5 @max-3xs/shortcuts:wrap-anywhere",
     idle && "pointer-events-none opacity-50",
   )
   return (

@@ -7,7 +7,7 @@ import { Pane } from "@/components/panel"
 import { TabsContent } from "@/components/ui/tabs"
 
 /** The page's gutter: 20px on a phone, 32px from `md`. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
+const GUTTER = "px-(--page-inset) page-inset"
 
 export const HEAD_LINE = "border-b-0 pb-0"
 

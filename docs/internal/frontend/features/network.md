@@ -79,12 +79,17 @@ keeps the exact chart span, even when the container read needs a wider named win
 Bandwidth leads with the device chart and its window. **Live on this server** follows that
 first chart, before any other devices. Its three readings keep traffic on the uplink, TCP
 retransmissions and round-trip times separate. Their labels make clear that they describe the
-server now, even when the chart is showing a different device or a past window.
+server now, even when the chart is showing a different device or a past window. Read the
+uplink’s packet rates here and its errors and drops below the plot. Other devices show
+both rates and faults below their plots.
 The window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
 its throughput spread in words with (admin) change/incident marks. Below `sm`, **Chart device**
-switches a single chart between devices when several qualify. The tab remembers the choice,
-falling back to the uplink or first device. The other rates use the same window and flag missing
-readings. The legend's **Now** becomes **Last average** for a recorded window and **At cursor**
+sits beside **View** when several devices qualify. The window uses the row below.
+On a fine pointer, the `?` for keyboard shortcuts closes the identity line.
+The selector names the single plot. It disappears if the recorded window is unavailable,
+and restores the choice on returning to Live. When a device goes away, the plot falls back
+to the uplink or first device. The other devices stack their two rates, use the same window
+and flag missing readings. The legend's **Now** becomes **Last average** for a recorded window and **At cursor**
 when inspecting a point. A container's **Latest sample** shows its age and a rate from the two
 newest samples. Help explains why a stale or lone sample can give zero.
 Devices carry alert-only transfer budgets set in a sheet. The programs moving bytes now and the
@@ -224,9 +229,15 @@ none has a `StatGrid`:
   touch screens. Its loading state reserves the same rows. Gaps are
   unknown when coverage is capped. Choose a day in the toolbar or
   open **Filters** for the observed peer IP and container identity. **Apply filters** reads the
-  selection and **Cancel** discards the edits. The selected socket hour opens below the rows.
-  Totals keep native counters separate from kernel payload observations. Native UDP byte counts
-  are unavailable. The recorder facts link to the kernel observer. The other views lead with
+  selection and **Cancel** discards the edits. Wide tables lead with the UTC hour and place
+  the endpoints together. A compact table moves the measurement source under the socket
+  state. Narrow lists keep the hour beside the owner, give the endpoints
+  their own line and say **Bytes unavailable** once for native UDP. The owner opens the
+  selected socket hour below the rows. Totals keep native counters separate from kernel
+  payload observations. The 24-hour strip also gives retention totals across all days.
+  Even with no socket rows, stored sampling cycles can take space or a pruning count
+  can remain. Show those figures while there is still storage or a count to report.
+  The recorder facts link to the kernel observer. The other views lead with
   their own evidence, followed by storage totals across the record (`flows-kept.tsx`).
   Sampling policy is a sheet, Erase is in the menu, and the opt-in kernel observer keeps its own
   reviewed activation. Latest sample includes the measurement limits (`network-flows.spec.ts`).

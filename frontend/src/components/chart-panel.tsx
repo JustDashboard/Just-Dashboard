@@ -33,6 +33,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
  */
 export const ChartPanel = memo(function ChartPanel({
   title,
+  titleHidden,
   actions,
   rows,
   series,
@@ -56,6 +57,8 @@ export const ChartPanel = memo(function ChartPanel({
   footer,
 }: {
   title: string
+  /** A nearby device selector already names the chart. */
+  titleHidden?: boolean
   actions?: React.ReactNode
   rows: ChartRowLike[]
   series: Series[]
@@ -100,7 +103,11 @@ export const ChartPanel = memo(function ChartPanel({
 
   return (
     <Panel plain={plain} className={className}>
-      <PanelHeader title={title} actions={actions} />
+      {titleHidden ? (
+        <h3 className="sr-only">{title}</h3>
+      ) : (
+        <PanelHeader title={title} actions={actions} />
+      )}
       {/* Tighter than a panel's default padding, and deliberately so: a chart
           brings its own margins — recharts reserves a gutter for the axis and
           a strip under it for the ticks — so the body's `p-4` was drawing a

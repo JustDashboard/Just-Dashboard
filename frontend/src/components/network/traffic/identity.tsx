@@ -6,6 +6,7 @@ import { ChartActivity } from "@/components/icons"
 import { useNow } from "@/hooks/use-now"
 import { IdentityHeader } from "@/components/identity-header"
 import { Status } from "@/components/status-dot"
+import { WorkspaceHelp } from "@/components/workspace/workspace"
 import type { LiveTraffic } from "@/components/network/use-live-traffic"
 import { FactGroups } from "./facts"
 import { carryingWords } from "./words"
@@ -57,6 +58,7 @@ export function TrafficIdentity({
       fallback={ChartActivity}
       title="Traffic"
       state={state}
+      menu={<WorkspaceHelp />}
       facts={
         <FactGroups
           groups={[

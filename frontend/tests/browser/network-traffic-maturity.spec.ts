@@ -48,7 +48,8 @@ test("the page says how old its reading is, with packets and TCP's health in wor
   await expect(context).toContainText("Round trips")
   await expect(context).toContainText("half inside 23 ms")
   await expect(context).toContainText("9 in 10 inside 118 ms · 37 sockets")
-  await expect(page.getByLabel("ens3 packets")).toContainText("packets in")
+  await expect(context).toContainText(/\/s in · [\d.kM]+\/s out/)
+  await expect(page.getByLabel("ens3 packets")).not.toContainText("packets in")
   await expect(page.getByLabel("ens3 packets")).toContainText("3 drops in 15 min")
   expect(requests.some((u) => u.includes("latency=1"))).toBe(true)
 })
@@ -76,20 +77,88 @@ test.describe("traffic chart layout", () => {
       await expect(windows).toHaveCount(6)
       for (const option of await windows.all()) await expectPressBox(option)
       const chart = (await plot.boundingBox())!
-      expect(chart.y).toBeLessThan(width < 640 ? 350 : 260)
+      expect(chart.y).toBeLessThan(width < 640 ? 300 : 260)
       expect((await health.boundingBox())!.y).toBeGreaterThan(chart.y + chart.height)
-      const latency = health.getByText(/9 in 10 inside 118 ms/)
-      await latency.scrollIntoViewIfNeeded()
-      await expectTextFits(latency)
       if (width < 640) {
         const device = page.getByRole("combobox", { name: "Chart device" })
+        const views = page.locator("[data-slot=page-view-picker]")
+        await expectPressBox(device)
+        await expectTextFits(views.getByText("Bandwidth", { exact: true }))
+        await expectTextFits(device.getByText("ens3", { exact: true }))
+        const viewBox = (await views.boundingBox())!
+        const deviceBox = (await device.boundingBox())!
+        expect(
+          Math.abs(deviceBox.y + deviceBox.height / 2 - viewBox.y - viewBox.height / 2),
+        ).toBeLessThan(2)
         await device.click()
         await page.getByRole("option", { name: /^wg0/ }).click()
         await expect(device).toContainText("wg0")
+        await expect(page.getByLabel("wg0 packets")).toContainText("packets in")
         await expect(health).toContainText("Packets on ens3")
+        await device.click()
+        await page.getByRole("option", { name: /^tailscale0/ }).click()
+        await expectTextFits(device.getByText("tailscale0", { exact: true }))
       }
+      const latency = health.getByText(/9 in 10 inside 118 ms/)
+      await latency.scrollIntoViewIfNeeded()
+      await expectTextFits(latency)
     })
   }
+
+  test("large text gives both pickers room and keeps the whole track behind the last preset", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 760 })
+    await open(page, [])
+    await visit(page, "/network/traffic")
+    const device = page.getByRole("combobox", { name: "Chart device" })
+    await device.click()
+    await page.getByRole("option", { name: /^tailscale0/ }).click()
+    const track = page.getByRole("radiogroup", { name: "How far back the charts reach" })
+    const last = track.getByRole("radio", { name: "Range", exact: true })
+    for (const scale of [150, 200]) {
+      const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+      await expectTextFits(
+        page.locator("[data-slot=page-view-picker]").getByText("Bandwidth", { exact: true }),
+      )
+      await expectTextFits(device.getByText("tailscale0", { exact: true }))
+      await last.scrollIntoViewIfNeeded()
+      await expect(last).toBeInViewport({ ratio: 1 })
+      const line = (await track.boundingBox())!
+      const end = (await last.boundingBox())!
+      expect(end.x + end.width).toBeLessThanOrEqual(line.x + line.width)
+      const health = page.getByRole("group", { name: "Live context" })
+      for (const words of [/packets a second/, /9 in 10 inside 118 ms · 37 sockets/]) {
+        const reading = health.getByText(words)
+        await reading.scrollIntoViewIfNeeded()
+        await expectTextFits(reading)
+      }
+      await large.evaluate((style) => {
+        style.parentNode?.removeChild(style)
+      })
+      await device.scrollIntoViewIfNeeded()
+    }
+  })
+
+  test("when recording is off the live device choice comes back with the chart", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, [])
+    await page.route("**/api/v1/network/traffic/history**", (route) =>
+      json(route, { recording: false, interfaces: {} }),
+    )
+    await visit(page, "/network/traffic")
+    const device = page.getByRole("combobox", { name: "Chart device" })
+    await device.click()
+    await page.getByRole("option", { name: /^wg0/ }).click()
+    await page.getByRole("radio", { name: "1h", exact: true }).click()
+    await expect(page.getByText("Nothing is recorded", { exact: true })).toBeVisible()
+    await expect(device).toHaveCount(0)
+    await page.getByRole("button", { name: "Show live", exact: true }).click()
+    await expect(device).toContainText("wg0")
+    await expect(page.getByLabel("wg0 packets")).toBeVisible()
+  })
 })
 
 test("a stopped sampler reads as stale, not as a quiet link", async ({ page }) => {

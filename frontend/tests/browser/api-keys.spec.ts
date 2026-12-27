@@ -654,6 +654,28 @@ for (const width of [1280, 390, 320]) {
   })
 }
 
+test("large text leaves the key, prefix and owner readable below the menu", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  await mockKeys(page)
+  await page.goto("/account/keys")
+  const key = rows(page).filter({ hasText: "grafana" })
+  await expect(key).toBeVisible()
+  await risen(page)
+  for (const scale of [150, 200]) {
+    const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+    await key.evaluate((card) => card.scrollIntoView({ block: "center" }))
+    for (const text of ["grafana", "vpsd_ef56ab12…", "Maria Rusu"]) {
+      await expectTextFits(key.getByText(text, { exact: true }))
+    }
+    await expect(key.getByRole("button", { name: "More actions for grafana" })).toBeInViewport({
+      ratio: 1,
+    })
+    await large.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
+  }
+})
+
 test("the keys page stands where it will while the keys are read, and says so when they cannot be", async ({
   page,
 }) => {

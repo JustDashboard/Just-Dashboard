@@ -409,9 +409,11 @@ ten-minute window even when a worker loaded the events earlier in the run. See
 
 The machine identity line (§15) pairs the processor with the socket's live status. The hardware
 facts include cores, memory, swap, hypervisor, distribution and recording cadence. A phone keeps
-the details behind the processor control. The header offers Export and, for administrators, the
-alert count with a path to Alerts. **Resources** groups the current span, pause and range. The
-range occupies a separate phone row. The five reading lines use the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
+the details behind the processor control, marked with an information icon. The header offers
+Export and, for administrators, the alert count with a path to Alerts. **Resources** groups
+the window and live pause control. The selected preset gives the duration. A caption adds
+the span for Live and the endpoints while zoomed in. The range fills a separate phone row.
+The five reading lines use the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
 with a bar per core, memory free, load a core, network in and disk I/O with how busy the disks are
 — each figure gliding to every frame in its sentence, its glyph on its measure's hue, the window on
 screen as its trend at the line's end (a `ReadingLevel` meter where there is no trend yet) and, on a
@@ -562,6 +564,8 @@ phone **Filters** shows each owner and the unused inventory with counts. **All n
 filter. One menu beside each network name contains Attach and Remove with the reason for any
 refusal. The subnet, member count and live rates share the full width below the name. From `sm` to
 `xl` they sit between the name and menu. The loading rows reserve the same columns and heights.
+Below 16rem of list width, allow extra lines for long names and subnets, put labels below the
+name and reserve space for the rates under the member count even before traffic arrives.
 The container chips wrap. **Remove unused** appears in the page header's `⋯` menu
 for accounts with `destructive` when there are unused networks. Attach a container, Remove
 and Remove unused each preview what they would affect (`network-dialogs.tsx`, `network-conflicts.tsx`

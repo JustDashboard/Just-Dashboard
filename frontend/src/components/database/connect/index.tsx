@@ -108,7 +108,7 @@ export function AddDatabase() {
         mode="buttons"
         size="lg"
         label="Where the database is"
-        className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline max-sm:-mx-5 max-sm:px-5 [&::-webkit-scrollbar]:hidden"
+        className="flex shrink-0 [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline max-sm:-mx-(--page-inset) max-sm:px-(--page-inset) [&::-webkit-scrollbar]:hidden"
         value={mode}
         onValueChange={(next) => {
           setWorking(false)

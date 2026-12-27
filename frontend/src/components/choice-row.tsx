@@ -100,8 +100,12 @@ export function ChoiceRow({
    * value on another, as long as the row's edge is the same width on each row.
    */
   columns?: boolean
-  /** A name can take a second line when the menu leaves little room. */
-  wrapTitle?: boolean
+  /**
+   * Allow a second line for the name. With "stack", give the name and
+   * description the full width below the mark and actions when the row
+   * is too narrow to fit all three, as with enlarged text on a phone.
+   */
+  wrapTitle?: boolean | "stack"
   trailing?: React.ReactNode
   /**
    * A second thing you can do to this row — discard it, rename it — drawn
@@ -153,14 +157,16 @@ export function ChoiceRow({
   const nameClass = cn(
     CHOICE_ROW_TITLE,
     "block max-w-full min-w-0",
-    wrapTitle ? "line-clamp-2 wrap-anywhere" : "truncate",
+    wrapTitle ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none" : "truncate",
   )
+  const lineClass =
+    "items-center gap-3 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end @max-3xs/choice:gap-y-1"
   const line = (
     <>
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span
         className={cn(
-          "min-w-0 flex-1",
+          "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full",
           columns && "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3",
         )}
       >
@@ -212,7 +218,7 @@ export function ChoiceRow({
           // ghost keep. An inline box the line opens with (a key beside a
           // face) is held to the line's top for the same reason: at the
           // baseline, the shorter mono inside it lifted it 1.5px.
-          <span className="block truncate text-hint text-muted-foreground [&_.font-mono]:leading-none [&>.inline-flex]:align-top">
+          <span className="block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-mono]:leading-none [&>.inline-flex]:align-top">
             {description}
           </span>
         )}
@@ -257,14 +263,15 @@ export function ChoiceRow({
           // brightens with the row the way it does in a table.
           "group group/choice text-left",
           CHOICE_ROW_BOX,
+          "@max-3xs/choice:px-1.5",
           !disabled && "cursor-pointer",
-          children ? "flex-col gap-2.5" : "items-center gap-3",
+          children ? "flex-col gap-2.5" : lineClass,
           className,
         )}
       >
         {children ? (
           <>
-            <div className="flex min-w-0 items-center gap-3">{line}</div>
+            <div className={cn("flex min-w-0", lineClass)}>{line}</div>
             {children}
           </>
         ) : (
@@ -281,7 +288,10 @@ export function ChoiceRow({
     <SpotlightBorder>{body}</SpotlightBorder>
   )
   return (
-    <li data-slot="choice-row" className="min-w-0">
+    <li
+      data-slot="choice-row"
+      className={cn("min-w-0", wrapTitle === "stack" && "@container/choice")}
+    >
       {/* Capped, so the rows past the first screen arrive together rather
           than a list of forty taking over a second to finish landing. */}
       {index === undefined ? card : <BlurFade delay={Math.min(index, 11) * 0.03}>{card}</BlurFade>}

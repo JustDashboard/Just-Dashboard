@@ -322,26 +322,28 @@ function ProjectLine({
       data-slot={slot}
       data-layout="project"
       className={cn(
-        "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 border-b border-hairline",
+        "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 border-b border-hairline max-sm:@container/identity max-sm:gap-x-[12px]",
         className,
       )}
     >
       {/* A step smaller on a phone, whatever picture the tile holds. */}
-      <div className="flex max-sm:[zoom:0.8] sm:row-span-2">{tile}</div>
+      <div className="flex max-sm:[zoom:0.8] sm:row-span-2 @max-3xs/identity:[&_:is(svg,img)]:max-h-[24px] @max-3xs/identity:[&_:is(svg,img)]:max-w-[24px] @max-3xs/identity:[&>*]:max-h-[40px] @max-3xs/identity:[&>*]:max-w-[40px]">
+        {tile}
+      </div>
       <div
         ref={nameRef}
         className={cn(
-          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap",
+          "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap max-sm:gap-x-[12px] @max-3xs/identity:min-h-10",
           foot && "sm:@max-2xl:col-span-2",
         )}
       >
         {/* A flex box, so a title that is a link or an address sits on the
             row's centre rather than on the baseline of a taller line box; on
-            a phone a block that truncates, so a name too long for the row
-            ends in an ellipsis rather than running under the verbs. */}
+            a phone keep the verbs clear. Large type gets two lines for a plain
+            name and reserves both before the data arrives (§D11). */}
         <p
           ref={titleRef}
-          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible"
+          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible @max-3xs/identity:text-base/5 @max-3xs/identity:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:not-has-[:is(a,button)]:whitespace-normal @max-3xs/identity:[&>span.truncate]:whitespace-normal"
         >
           {title}
         </p>
@@ -373,7 +375,7 @@ function ProjectLine({
         data-slot="identity-facts"
         data-one-line={oneLine || undefined}
         className={cn(
-          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2 [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
+          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground max-sm:gap-x-[12px] sm:col-span-1 sm:col-start-2 [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
           // A fact wider than the line is cut at its end, as on a phone,
           // rather than wrapping its own words under the clip.
           oneLine
@@ -400,10 +402,10 @@ function ProjectLine({
  * accessible name; `CommandTip` says them on hover and focus.
  */
 const PHONE_VERBS = cn(
-  "max-sm:gap-3.5",
+  "max-sm:gap-[14px] @max-3xs/identity:[&_svg]:max-h-[18px] @max-3xs/identity:[&_svg]:max-w-[18px]",
   // `data-size` is every `Button`'s, the menu's trigger among them, whose
   // `data-slot` is the dropdown's.
-  "max-sm:[&_[data-size]]:hit-area max-sm:[&_[data-size]]:[--control-h:2rem]",
+  "max-sm:[&_[data-size]]:hit-area max-sm:[&_[data-size]]:[--control-h:min(2rem,32px)]",
   "max-sm:[&_[data-size]:has(svg)]:w-(--control-h) max-sm:[&_[data-size]:has(svg)]:gap-0 max-sm:[&_[data-size]:has(svg)]:px-0 max-sm:[&_[data-size]:has(svg)]:[font-size:0]",
 )
 
@@ -524,7 +526,7 @@ function factsOf(box: HTMLElement): HTMLElement[] {
   )
 }
 
-/** `gap-x-3` between the name and its state. */
+/** The fixed phone gap between the name and its state. */
 const STATE_GAP = 12
 
 /**

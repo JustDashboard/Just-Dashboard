@@ -1212,6 +1212,15 @@
   }
 }
 
+/* Enlarging text should give the words more room than the margins.
+ * Anything running to the page edge reads this same inset. */
+@utility page-inset {
+  --page-inset: min(1.25rem, 20px);
+  @variant md {
+    --page-inset: 2rem;
+  }
+}
+
 /* A press target bigger than what is drawn: 24px at least under a mouse
  * (WCAG 2.5.8) and 44px under a finger, for an inline text button, a checkbox
  * or a verb in a row, without growing the row it sits in. The box is an

@@ -451,6 +451,56 @@ test.describe("network row touch targets", () => {
     }
   })
 
+  test("enlarged text gives long network names, subnets and live rates room", async ({ page }) => {
+    const network = NETWORKS.find((n) => n.name === "shop_backend")!
+    const name = "production_private_database_network_386"
+    const cidr = "fd00:abcd:0123:aaaa:bbbb:cccc:dddd:ee00/120"
+    await mockNetworks(page, {
+      networks: [{ ...network, name, ipv6: true, subnets: [cidr, ...network.subnets] }],
+    })
+    await page.goto("/docker/networks")
+    const row = page.locator(`[data-workspace-name="${name}"]`)
+    const title = row.getByRole("link", { name, exact: true })
+    const menu = row.getByRole("button", { name: `More actions for ${name}` })
+    const subnet = row.getByText(cidr, { exact: true })
+    const members = row.getByText("4 containers", { exact: true })
+    const down = row.getByText(/↓ .*\/s/)
+    const up = row.getByText(/↑ .*\/s/)
+    await expect(down).toBeVisible({ timeout: 10_000 })
+    await expect(row.getByText("no internet")).toBeVisible()
+    await expect(row.getByText("IPv6")).toBeVisible()
+    await expect(row.getByText("+1")).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+
+    for (const scale of [150, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await expect(title).toHaveCSS("font-size", `${(14 * scale) / 100}px`)
+      await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBoxes(title.or(menu))
+      const cut = await row.evaluate((el) =>
+        [el, ...el.querySelectorAll("a, div, span, p")]
+          .filter(
+            (part) =>
+              part.clientWidth > 0 &&
+              (part.scrollWidth > part.clientWidth + 1 ||
+                part.scrollHeight > part.clientHeight + 1),
+          )
+          .map((part) => part.textContent),
+      )
+      expect(cut, `network row at ${scale}%`).toEqual([])
+      const link = (await title.boundingBox())!
+      expect(link.x + link.width).toBeLessThanOrEqual((await menu.boundingBox())!.x)
+      let bottom = link.y + link.height
+      for (const item of [subnet, members, down, up]) {
+        const box = (await item.boundingBox())!
+        expect(box.y).toBeGreaterThanOrEqual(bottom - 1)
+        bottom = box.y + box.height
+      }
+    }
+  })
+
   test("the menu explains a refusal and opens only the requested dialog", async ({ page }) => {
     const mocks = await mockNetworks(page)
     await page.goto("/docker/networks")

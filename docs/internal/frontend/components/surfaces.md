@@ -62,7 +62,8 @@ holds a count, a retention note or one verb.
 </Panel>
 ```
 
-**The phone.** A framed panel inside a `Page` runs to the screen's edges below `sm`. It drops its
+**The phone.** A framed panel inside a `Page` runs to the screen's edges below `sm`, extending by
+`--page-inset` on either side even with larger text. It drops its
 side borders and radius and keeps its ground and its top and bottom hairlines. Its own 20px
 padding is then the page's gutter, so its rows line up with everything above them instead of
 sitting 20px of gutter, a border and 16px of padding in from the edge (318 of 390px, MOB-19). An

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { history, host, mockHost, snapshot, storageBox } from "./host-fixture"
 import { expectPressBoxes } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { risen } from "./risen"
 import { gpus, mockGpuHost } from "./gpu-fixture"
 
@@ -53,7 +54,9 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   for (const name of ["CPU", "Memory", "Load", "Network", "Disk I/O"]) {
     await expect(page.getByRole("img", { name: `${name} over the last hour` })).toBeVisible()
   }
-  await expect(page.getByText("Last hour", { exact: true })).toBeVisible()
+  const range = page.getByRole("radiogroup", { name: "Chart time range" })
+  await expect(range.getByRole("radio", { name: "1h" })).toBeChecked()
+  await expect(page.getByText("Last hour", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("img", { name: "4 cores, the busiest at 31%" })).toBeVisible()
 
   // Nothing draws a frame: the readings, the charts and the interfaces are all
@@ -255,6 +258,10 @@ test("an incident is the signals that came together, and pins or zooms the chart
   await expect(page).toHaveURL(/[?&]from=\d+&to=\d+/)
   await expect(page.getByText(/^\d+[smhd] window$/)).toBeVisible()
   await expect(page.getByRole("button", { name: "Copy link to this window" })).toBeVisible()
+  const resources = page.locator("[data-slot=panel-header]", {
+    has: page.getByRole("heading", { name: "Resources" }),
+  })
+  await expect(resources.locator("[data-slot=panel-count]")).toContainText(/\d.*→.*\d/)
   await expect(page.getByRole("link", { name: "Logs around this moment" })).toBeVisible()
   await expect(incident).toHaveAttribute("aria-pressed", "true")
 
@@ -366,6 +373,25 @@ test.describe("touch process rankings", () => {
 test.describe("the Metrics controls on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
 
+  test("enlarged readings keep the busy share and the full disk detail", async ({ page }) => {
+    await page.goto("/metrics")
+    const readings = page.getByTestId("metrics-readings")
+    const disk = readings.locator("[data-slot=reading-line]").filter({ hasText: "Disk I/O" })
+    await expect(disk).toContainText("12% busy")
+    for (const scale of [150, 200]) {
+      const large = await page.addStyleTag({ content: `html {font-size:${scale}% !important}` })
+      await disk.scrollIntoViewIfNeeded()
+      await expectTextFits(disk.getByText(/12% busy/))
+      await expectTextFits(disk.getByText(/reads · .*writes/))
+      const cores = readings.getByRole("img", { name: /4 cores/ })
+      await cores.scrollIntoViewIfNeeded()
+      await expectTextFits(cores)
+      await large.evaluate((style) => {
+        style.parentNode?.removeChild(style)
+      })
+    }
+  })
+
   test("a firing count, export and the full machine details stay in reach", async ({ page }) => {
     await page.route("**/api/v1/system/alerts", (route) =>
       route.fulfill({
@@ -378,10 +404,11 @@ test.describe("the Metrics controls on touch", () => {
     const alerts = line.getByRole("link", { name: "Alerts, 12 firing" })
     const csv = line.getByRole("button", { name: "Export CSV" })
     const resources = page.getByRole("heading", { name: "Resources" })
-    const span = page.getByText("Last hour", { exact: true })
+    const range = page.getByRole("radiogroup", { name: "Chart time range" })
     await expect(csv).toBeEnabled()
     await expect(alerts.getByText("12", { exact: true })).toBeVisible()
     await expectPressBoxes(name.or(alerts).or(csv))
+    await expect(name).toHaveCSS("text-decoration-line", "none")
     const centres = await name
       .or(alerts)
       .or(csv)
@@ -392,8 +419,13 @@ test.describe("the Metrics controls on touch", () => {
         }),
       )
     expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1)
-    const offset = (await span.boundingBox())!.y - (await resources.boundingBox())!.y
-    expect(Math.abs(offset)).toBeLessThan(4)
+    await expect(page.getByText("Last hour", { exact: true })).toHaveCount(0)
+    await expect(range.getByRole("radio")).toHaveCount(5)
+    await expectPressBoxes(range.getByRole("radio"))
+    const track = (await range.boundingBox())!
+    const header = (await line.boundingBox())!
+    expect(Math.abs(track.x - header.x)).toBeLessThan(1)
+    expect(Math.abs(track.width - header.width)).toBeLessThan(1)
 
     await name.tap()
     const details = page.getByRole("dialog", { name: "Machine details" })
@@ -402,7 +434,12 @@ test.describe("the Metrics controls on touch", () => {
     await expect(details).toContainText("sampled every 15s, kept 7d")
     await page.keyboard.press("Escape")
     await expect(details).toBeHidden()
-    await page.getByRole("radio", { name: "Live", exact: true }).tap()
+    await range.getByRole("radio", { name: "Live", exact: true }).tap()
+    const span = page.getByText("Last 5 minutes", { exact: true })
+    await expect(span).toBeVisible()
+    const caption = (await span.boundingBox())!
+    const title = (await resources.boundingBox())!
+    expect(Math.abs(caption.y + caption.height / 2 - title.y - title.height / 2)).toBeLessThan(4)
     const pause = page.getByRole("button", { name: "Pause live feed" })
     await expectPressBoxes(pause)
     await pause.tap()
@@ -423,6 +460,14 @@ test("the controls stay reachable beside the machine facts on a phone", async ({
     ),
   ).toBe(false)
   await page.screenshot({ path: "test-results/metrics-phone.png", fullPage: true })
+
+  const name = page.getByRole("button", { name: host.cpuModel })
+  await name.press("Enter")
+  const details = page.getByRole("dialog", { name: "Machine details" })
+  await expect(details).toContainText("sampled every 15s, kept 7d")
+  await page.keyboard.press("Escape")
+  await expect(details).toBeHidden()
+  await expect(name).toBeFocused()
 })
 
 test("workspace: a pinned moment has readings, adjacent samples and a precise log handoff", async ({

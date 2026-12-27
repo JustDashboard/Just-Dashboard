@@ -72,15 +72,21 @@ export function Logo({
   version?: boolean
   className?: string
 }) {
+  // Wrap the version as a whole when it no longer fits next to the mark.
+  // Only the first line is painted. The version stays in the accessible
+  // name and the SVG can scale to fit between the strip's two controls.
+  const height = size === "sm" ? "h-7" : "h-8"
   return (
-    <span className={cn("flex min-w-0 items-center gap-2", className)}>
+    <span
+      className={cn("flex min-w-0 flex-wrap items-center gap-2 overflow-clip", height, className)}
+    >
       <svg
         viewBox="0 0 1131 256"
         fill="currentColor"
         role="img"
         aria-label="Just Dashboard"
         focusable="false"
-        className={cn("w-auto shrink-0 text-brand", size === "sm" ? "h-7" : "h-8")}
+        className={cn("w-auto min-w-0 text-brand", height)}
       >
         <path d={MARK} />
         <path d={WORDMARK} />

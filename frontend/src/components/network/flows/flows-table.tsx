@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
+  ROW_NAME,
   Table,
   TableBody,
   TableCell,
@@ -44,6 +45,13 @@ function channelWord(row: FlowRow, detail = false) {
   if (row.socket.protocol === "tcp") return detail ? "Native TCP counter deltas" : "Native TCP"
   if (row.socket.protocol === "udp") return detail ? "Native UDP samples" : "Native UDP"
   return "Unknown"
+}
+
+/** When the protocol has its own place in a narrow row, name just its source. */
+function sourceWord(row: FlowRow) {
+  if (flowIsKernelRow(row)) return "Kernel"
+  if (row.evidence) return "Unknown"
+  return row.socket.protocol === "tcp" || row.socket.protocol === "udp" ? "Native" : "Unknown"
 }
 
 /** The bytes one direction of a row measured, in the channel that measured them. */
@@ -105,7 +113,12 @@ export function FlowsTable({
   const observed = flowKernelTotals(rows)
   return (
     // The column headings stay with the table as its rows scroll inside this frame.
-    <Panel framed id="flow-rows" aria-label="Socket hours" className="scroll-mt-6">
+    <Panel
+      framed
+      id="flow-rows"
+      aria-label="Socket hours"
+      className="@container/sockets scroll-mt-6"
+    >
       <PanelHeader
         title={`${dayWords(day)} UTC`}
         count={!loading && rows.length > 0 ? plural(rows.length, "row") : undefined}
@@ -249,16 +262,23 @@ export function FlowsTable({
         </EmptyNote>
       ) : (
         <>
-          <Table className="table-fixed" containerClassName="max-h-[25rem] max-lg:hidden">
+          {/* The outside edges keep the panel gutter. The inside cells share
+              that much space so the peer and both byte readings fit. */}
+          <Table
+            className="table-fixed [&_tr>:not(:first-child)]:pl-2 [&_tr>:not(:last-child)]:pr-2"
+            containerClassName="max-h-[25rem] @max-3xl/sockets:hidden"
+          >
             <TableHeader className={stickyTableHeader}>
               <TableRow>
-                <TableHead className="w-[18%]">Owner</TableHead>
-                <TableHead className="w-24">Socket</TableHead>
+                <TableHead className="w-16">
+                  Hour<span className="sr-only"> (UTC)</span>
+                </TableHead>
+                <TableHead className="w-38">Owner</TableHead>
+                <TableHead className="w-30">Socket</TableHead>
                 <TableHead>Local → observed peer</TableHead>
-                <TableHead className="w-28">Measured by</TableHead>
-                <TableHead className="w-32">Sent</TableHead>
-                <TableHead className="w-32">Received</TableHead>
-                <TableHead className="w-16">Hour</TableHead>
+                <TableHead className="w-27 @max-4xl/sockets:hidden">Measured by</TableHead>
+                <TableHead className="w-22 text-right">Sent</TableHead>
+                <TableHead className="w-24 text-right">Received</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -280,6 +300,9 @@ export function FlowsTable({
                     onActivate={() => onSelect(key)}
                     className="h-11"
                   >
+                    <TableCell className="font-mono text-hint text-muted-foreground">
+                      <UTCTime value={row.hour} form="hour" />
+                    </TableCell>
                     {/* The owner is a 20px body line: on the cell's own 12px
                         padding it filled the 44 by itself, the hairline made
                         a row 45 and the last row, which draws none, 44.5. */}
@@ -287,51 +310,55 @@ export function FlowsTable({
                       <span className="flex min-w-0 items-center gap-2">
                         <OwnerGlyph row={row} />
                         <button
+                          {...ROW_NAME}
                           type="button"
                           aria-pressed={chosen}
                           title={ownerEvidence(row)}
                           onClick={() => onSelect(key)}
                           className="min-w-0 truncate rounded-sm text-body font-medium focus-ring hover:text-primary"
                         >
-                          {flowOwnerName(row.socket.owner)}
+                          <span>{flowOwnerName(row.socket.owner)}</span>
+                          <span className="sr-only">
+                            {" · "}
+                            <UTCTime value={row.hour} form="hour" /> UTC · {sourceWord(row)}{" "}
+                            {row.socket.protocol.toUpperCase()} · {localOf(row)} to {peerOf(row)}
+                          </span>
                         </button>
                       </span>
                     </TableCell>
-                    <TableCell className="truncate font-mono text-hint">
+                    <TableCell
+                      className="truncate font-mono text-hint @max-4xl/sockets:py-1 @max-4xl/sockets:leading-4"
+                      title={`${row.socket.protocol.toUpperCase()} ${row.socket.state} · ${channelWord(row, true)}`}
+                    >
                       {row.socket.protocol.toUpperCase()}{" "}
                       <span className="text-muted-foreground">{row.socket.state}</span>
+                      <span className="block font-sans text-muted-foreground @4xl/sockets:hidden">
+                        {sourceWord(row)}
+                      </span>
                     </TableCell>
-                    <TableCell
-                      className="truncate font-mono text-hint"
-                      title={`${localOf(row)} → ${peerOf(row)}`}
-                    >
-                      {localOf(row)}{" "}
-                      <ArrowRight aria-hidden className="inline size-3 text-muted-foreground" />{" "}
-                      {peerOf(row)}
+                    <TableCell>
+                      <SocketEndpoints row={row} />
                     </TableCell>
-                    <TableCell className="truncate text-hint text-muted-foreground">
+                    <TableCell className="truncate text-hint text-muted-foreground @max-4xl/sockets:hidden">
                       {channelWord(row)}
                     </TableCell>
-                    <TableCell className="numeric truncate text-hint">
+                    <TableCell className="text-right text-hint">
                       <Bytes value={bytesOf(row, "tx")} />
                     </TableCell>
-                    <TableCell className="numeric truncate text-hint">
+                    <TableCell className="text-right text-hint">
                       <Bytes value={bytesOf(row, "rx")} />
-                    </TableCell>
-                    <TableCell className="font-mono text-hint text-muted-foreground">
-                      <UTCTime value={row.hour} form="hour" />
                     </TableCell>
                   </TableRow>
                 )
               })}
             </TableBody>
           </Table>
-          {/* Below `lg` a row is two lines of one height: who and what was
-              measured, then the tuple. */}
-          <ul aria-label="Socket hours" className="divide-y divide-hairline lg:hidden">
+          {/* On a phone the hour stays beside the owner, leaving a full
+              line for the endpoints and one for the socket and its readings. */}
+          <ul aria-label="Socket hours" className="divide-y divide-hairline @3xl/sockets:hidden">
             {loading &&
               [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-16 items-center px-4">
+                <li key={i} aria-hidden className="flex h-20 items-center px-4">
                   <Skeleton className="h-3.5 w-2/3" />
                 </li>
               ))}
@@ -342,26 +369,29 @@ export function FlowsTable({
                 <li
                   key={key}
                   data-state={chosen ? "selected" : undefined}
-                  className="h-16 min-w-0 data-[state=selected]:bg-accent"
+                  className="h-20 min-w-0 data-[state=selected]:bg-accent"
                 >
                   <button
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => onSelect(key)}
-                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring"
+                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring-inset"
                   >
                     <span className="flex w-full min-w-0 items-center gap-2">
                       <OwnerGlyph row={row} />
                       <span className="min-w-0 truncate text-body font-medium">
                         {flowOwnerName(row.socket.owner)}
                       </span>
-                      <span className="numeric ml-auto shrink-0 text-hint">
-                        <Bytes value={bytesOf(row, "tx")} short /> ↑{" "}
-                        <Bytes value={bytesOf(row, "rx")} short /> ↓
+                      <span className="ml-auto shrink-0 text-hint text-muted-foreground">
+                        {sourceWord(row)} · <UTCTime value={row.hour} form="hour" /> UTC
                       </span>
                     </span>
-                    <span className="w-full truncate font-mono text-hint text-muted-foreground">
-                      {row.socket.protocol.toUpperCase()} {localOf(row)} → {peerOf(row)}
+                    <SocketEndpoints row={row} />
+                    <span className="numeric flex w-full min-w-0 items-center justify-between gap-2 text-hint">
+                      <span className="truncate font-mono text-muted-foreground">
+                        {row.socket.protocol.toUpperCase()} {row.socket.state}
+                      </span>
+                      <MobileBytes row={row} />
                     </span>
                   </button>
                 </li>
@@ -432,19 +462,54 @@ function OwnerGlyph({ row }: { row: FlowRow }) {
   return row.socket.owner.status === "verified_container" ? (
     <ProductGlyph id="docker" />
   ) : (
-    <span aria-hidden className="size-3.5 shrink-0" />
+    <span aria-hidden className="hidden size-3.5 shrink-0 @3xl/sockets:block" />
   )
 }
 
 const ownerEvidence = (row: FlowRow) =>
   row.socket.owner.containerId ?? row.socket.owner.reason ?? row.socket.owner.status
 
+/** If an IPv6 pair runs long, keep a share of the line for each address.
+ * The selected reading below always wraps the complete endpoints.
+ */
+function SocketEndpoints({ row }: { row: FlowRow }) {
+  const local = localOf(row)
+  const peer = peerOf(row)
+  return (
+    <span
+      className="flex w-full min-w-0 items-center gap-1.5 font-mono text-hint max-sm:text-muted-foreground"
+      title={`${local} → ${peer}`}
+    >
+      <span className="truncate">{local}</span>
+      <ArrowRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+      <span className="sr-only"> to </span>
+      <span className="truncate">{peer}</span>
+    </span>
+  )
+}
+
+/** Unmeasured bytes are one fact. Kernel UDP can have measured payload. */
+function MobileBytes({ row }: { row: FlowRow }) {
+  const sent = bytesOf(row, "tx")
+  const received = bytesOf(row, "rx")
+  if (sent === "Unavailable for UDP")
+    return <span className="shrink-0 text-muted-foreground">Bytes unavailable</span>
+  if (sent === "Unknown" && received === "Unknown")
+    return <span className="shrink-0 text-muted-foreground">Bytes unknown</span>
+  return (
+    <span className="shrink-0">
+      <Bytes value={sent} /> <span className="text-muted-foreground">sent · </span>
+      <Bytes value={received} /> <span className="text-muted-foreground">received</span>
+    </span>
+  )
+}
+
 /** A figure in ink where it was measured, and stepped back where it was not. */
-function Bytes({ value, short }: { value: string; short?: boolean }) {
+function Bytes({ value }: { value: string }) {
   const known = !/^(Unknown|Unavailable)/.test(value)
   return (
     <span className={cn(!known && "text-muted-foreground")}>
-      {short && value === "Unavailable for UDP" ? "n/a" : value}
+      {value === "Unavailable for UDP" ? "Unavailable" : value}
     </span>
   )
 }
@@ -465,6 +530,9 @@ function Total({ name, value, basis }: { name: string; value: string; basis: str
  */
 export function FlowRowReading({ row }: { row: FlowRow }) {
   const kernel = flowIsKernelRow(row)
+  const sameDay =
+    Math.floor(Date.parse(row.firstSeen) / 86_400_000) ===
+    Math.floor(Date.parse(row.lastSeen) / 86_400_000)
   const facts: [string, React.ReactNode][] = kernel
     ? [
         ["Sent subtotal", flowBytes(row.observedTxBytes)],
@@ -506,7 +574,8 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
     [
       "Seen, UTC",
       <span key="window">
-        <UTCTime value={row.firstSeen} /> → <UTCTime value={row.lastSeen} />
+        <UTCTime value={row.firstSeen} /> →{" "}
+        <UTCTime value={row.lastSeen} form={sameDay ? "clock" : "full"} />
       </span>,
     ],
     [

@@ -16,7 +16,7 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
     <Page
       fill="workspace"
       className={cn(
-        "max-w-[1640px] gap-6 px-(--page-inset) pt-6 [--page-inset:1.25rem] md:[--page-inset:2rem]",
+        "max-w-[1640px] gap-6 px-(--page-inset) pt-6 page-inset",
         "[--focus-inset:0px] has-[[data-page-views=focus][data-focused=true]]:[--focus-inset:var(--page-inset)]",
         "has-[[data-page-views=focus][data-focused=true]]:max-w-none has-[[data-page-views=focus][data-focused=true]]:px-0",
         "[&_[data-slot=page-view-controls]]:px-(--focus-inset)",

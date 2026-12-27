@@ -100,7 +100,7 @@ function useLogLayout(pane: PhonePane) {
     frame: cn(
       "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card lg:flex-row",
       !short &&
-        "rounded-xl border max-md:-mx-5 max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none",
+        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none",
     ),
     rail: cn(
       "relative flex shrink-0 border-hairline",

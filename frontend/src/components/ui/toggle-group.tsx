@@ -35,7 +35,7 @@ const SEGMENT_SIZE = {
 } as const
 
 /** Keep the track and its sliding face together inside one horizontal scroller. */
-function SegmentViewport({ children }: { children: React.ReactNode }) {
+function SegmentViewport({ children, fill }: { children: React.ReactNode; fill: boolean }) {
   const edge = useEdgeFade<HTMLDivElement>()
   return (
     <div
@@ -43,6 +43,7 @@ function SegmentViewport({ children }: { children: React.ReactNode }) {
       data-slot="toggle-group-scroll"
       className={cn(
         "flex w-fit max-w-full min-w-0 scroll-px-8 [scrollbar-width:none] items-center overflow-x-auto overflow-y-hidden pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden",
+        fill && "w-full",
         edge.className,
       )}
     >
@@ -83,7 +84,7 @@ function ToggleGroup({
   VariantProps<typeof toggleVariants> & {
     spacing?: number
     /** Keep a long range of presets on one line in a narrow header. */
-    scrollable?: boolean
+    scrollable?: boolean | "fill"
   }) {
   const field = useField()
   const named = Boolean(rest["aria-label"] || rest["aria-labelledby"])
@@ -193,7 +194,11 @@ function ToggleGroup({
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
   )
-  return scrollable ? <SegmentViewport>{group}</SegmentViewport> : group
+  return scrollable ? (
+    <SegmentViewport fill={scrollable === "fill"}>{group}</SegmentViewport>
+  ) : (
+    group
+  )
 }
 
 // Forced colours (Windows High Contrast) repaint every fill as the page and

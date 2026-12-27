@@ -3625,6 +3625,23 @@ test.describe("the file editor on a phone", () => {
     await expectHeldToTheWindow(page)
   })
 
+  test("tapping a folder menu again closes it without running a command", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openEditor(page)
+    await stop(page, "Files").tap()
+    const explorer = tree(page)
+    const more = explorer.getByRole("button", { name: "More for this folder", exact: true })
+    const checked = page.getByRole("menuitemcheckbox", { name: "Show hidden files" })
+    await more.tap()
+    await expect(checked).toBeVisible()
+    await expect(more).toHaveAttribute("aria-expanded", "true")
+    await more.tap()
+    await expect(checked).toBeHidden({ timeout: 3000 })
+    await expect(more).toHaveAttribute("aria-expanded", "false")
+    await expect(explorer.getByPlaceholder("folder name")).toHaveCount(0)
+    await expect(explorer).toBeVisible()
+  })
+
   test("the file tree keeps folder and file actions clear of the next tap", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 })
     await openEditor(page)

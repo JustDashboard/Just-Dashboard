@@ -991,8 +991,9 @@ on the same verb; the list of sites, read only to count on its card, went with i
 of their own, `ShortcutCard` in `overview/shortcuts.tsx`, rather than `ProductCard`: that is a button
 you pick one of in a form, and these go somewhere, so each is a link across its whole face that opens
 in a new tab like any other. The run is laid out against the content's width by a container query, two
-by two until 42rem and four across after it, because the sidebar makes the window's width no guide to
-what a card has. A card stays about 56px tall on a phone and 60px beside a wide run. The three
+by two until 42rem and four across after it. The sidebar makes the window's width no guide to
+what a card has. Below 20rem the side padding tightens to keep both labels. Below 16rem, as on
+a phone with enlarged text, each link takes a row with its count below the name and mark. A card stays about 56px tall on a phone and 60px beside a wide run. The three
 creation shortcuts show a `Plus` where the label leaves room. Browse files opens without a trailing
 arrow, like every other destination card.
 
@@ -1074,7 +1075,8 @@ same identity line with the processor as its mark.
 **Metrics took the Overview's readings in 0.7.1**, at the operator's request, because beside the
 Overview it read as the dead page of the two: ten grey tiles over still meters, and every chart a
 pale line in the same few hues whatever it measured. Its readings are now the Overview's — a
-`Resources` section headed by the window the trends cover. The live connection state sits
+`Resources` section headed by the range control. A caption spells out the live or zoomed span.
+The selected preset already says how far a recorded window reaches. The live connection state sits
 beside the machine name. Range and pause control the section's five readings (CPU with a bar per core, memory, load, network, disk I/O), each figure a `LiveFigure`
 gliding to every frame, keyed by its line's colour and carrying the window on screen as its
 `TileTrend`, so picking 24h redraws five shapes before a chart is read. A tile with no line yet
