@@ -88,7 +88,7 @@ export const ActivityLines = memo(function ActivityLines({
         <HistoryFact samples={samples} retentionHours={retentionHours} />
       </PanelHeader>
       <PanelBody>
-        <ReadingLines>
+        <ReadingLines reflow>
           {readings.map(({ view, reading }) => {
             const first = view.series[0]
             const Glyph = GLYPH[view.id] ?? Layers

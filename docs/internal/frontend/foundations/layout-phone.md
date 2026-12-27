@@ -110,7 +110,9 @@ commit form scroll together whenever their pane has at most 24rem of height.
 When text enlargement leaves a toolbar less than 18rem, use `compact-toolbar` on the
 strip of controls. It keeps the 4px spacing scale for gutters and marks, while text still
 follows the reader’s preference and buttons keep at least 44px of width. Apply it only to
-the controls. Content and list rows need to grow with their text.
+the controls. Content and list rows need to grow with their text. On short touch screens
+keep compact spacing across the top strip at any width and on the
+[pane bar](../components/tabs-chips-segments.md#panebar) when it fits icons beside labels.
 
 Count the home indicator once. `PaneBar` includes it in the bar's measured height. Without
 a pane bar, the first floating bar or dock clears it directly. `--bottom-stack` reports how

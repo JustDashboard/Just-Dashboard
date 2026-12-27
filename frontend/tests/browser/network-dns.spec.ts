@@ -14,6 +14,7 @@ import {
   type Refusal,
 } from "./network-dns-fixture"
 import { risen, stillFrame } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -112,6 +113,45 @@ async function holdResolver(page: Page) {
 }
 
 test.describe("DNS", () => {
+  test("enlarged resolver addresses stay whole and health readings can wrap", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await open(page, "/network/dns")
+    const identity = page.getByRole("region", { name: "About the resolver" })
+    const status = identity.getByText("Answering", { exact: true })
+    await expect(status).toBeVisible()
+    const address = identity.locator("[data-slot=fact]").filter({ hasText: "127.0.0.53" })
+    await expect(address).toHaveCount(1)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await expect
+      .poll(() =>
+        address.evaluate((el) => el.hasAttribute("inert") || el.scrollWidth <= el.clientWidth + 1),
+      )
+      .toBe(true)
+    const health = page.getByRole("region", { name: "Lookup health" })
+    const reading = health.getByText("11 failed, 3 timed out of 9,631")
+    await expect(reading).toBeVisible()
+    expect(
+      await reading.evaluate((el) => {
+        const line = el.parentElement!
+        return (
+          line.scrollWidth <= line.clientWidth + 1 && line.scrollHeight <= line.clientHeight + 1
+        )
+      }),
+    ).toBe(true)
+    const chain = page.getByRole("region", { name: "Resolver chain" })
+    for (const words of [
+      health.getByText("DNSSEC · set to allow-downgrade"),
+      chain.getByText("tailscale0 · ~ts.net"),
+      chain.getByText("100.100.100.100 · inside the tailnet"),
+    ]) {
+      await words.scrollIntoViewIfNeeded()
+      await expectTextFits(words)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(address).toBeVisible()
+    await expect(status).toBeVisible()
+  })
+
   test("opens on the resolver's identity line and the chain in words, with no tile row", async ({
     page,
   }) => {

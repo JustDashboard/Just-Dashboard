@@ -322,12 +322,14 @@ function Identity({ report, command }: { report: SelfUpdateReport; command: Reac
         </span>
       }
       title={
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate">Just Dashboard</span>
+        <span className="flex min-w-0 items-baseline gap-2 @max-3xs/identity:flex-wrap @max-3xs/identity:gap-y-0">
+          <span className={report.commit ? "truncate @max-3xs/identity:sr-only" : "truncate"}>
+            Just Dashboard
+          </span>
           <span className="numeric shrink-0">{report.version}</span>
           {report.commit && (
             <span
-              className="shrink-0 font-mono text-xs font-normal text-muted-foreground"
+              className="shrink-0 font-mono text-xs font-normal text-muted-foreground @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere"
               title={`Built from commit ${report.commit}, which is not the ${report.version} release`}
             >
               +{report.commit}

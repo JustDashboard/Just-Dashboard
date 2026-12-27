@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import ReactCrop, { centerCrop, makeAspectCrop } from "react-image-crop"
 import "react-image-crop/dist/ReactCrop.css"
@@ -153,11 +153,10 @@ export function ImageEditor({
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const router = useRouter()
+  const [opening, startOpening] = useTransition()
   const { confirm, dialog } = useConfirm()
-  // Read here and forgotten only once this editor is on the page. React may
-  // throw a first render away and render again; a draft deleted while it was
-  // read was gone by the second attempt, and the full editor opened the file
-  // from disk without the edit it had been handed.
+  // Only discard a draft once the destination mounts. React may restart a render
+  // and must still be able to read the handed-off canvas and revision.
   const [handoff] = useState(() => (destination ? imageDrafts.get(path) : undefined))
   useEffect(() => {
     imageDrafts.delete(path)
@@ -174,8 +173,8 @@ export function ImageEditor({
   const [compare, setCompare] = useState(false)
   const [zoom, setZoom] = useState("fit")
   const [aspect, setAspect] = useState("free")
-  const [history, setHistory] = useState<HTMLCanvasElement[]>([])
-  const [loading, setLoading] = useState(true)
+  const [history, setHistory] = useState<HTMLCanvasElement[]>(handoff?.history ?? [])
+  const [loading, setLoading] = useState(!handoff)
   const [error, setError] = useState<string>()
   const [saving, setSaving] = useState(false)
   const saveFlight = useRef<AbortController | null>(null)
@@ -216,13 +215,7 @@ export function ImageEditor({
   }, [dirty, onDirtyChange])
 
   useEffect(() => {
-    if (handoff && loadVersion === 0) {
-      queueMicrotask(() => {
-        setHistory(handoff.history)
-        setLoading(false)
-      })
-      return
-    }
+    if (handoff && loadVersion === 0) return
     const controller = new AbortController()
     const image = new Image()
     let objectUrl: string | undefined
@@ -300,9 +293,7 @@ export function ImageEditor({
     view.height = source.height
     const ctx = view.getContext("2d")
     if (!ctx) return
-    ctx.filter = compare ? "none" : filterFor(adjust)
-    ctx.drawImage(source, 0, 0)
-    ctx.filter = "none"
+    drawAdjusted(ctx, source, compare ? undefined : adjust)
   }, [current, adjust, compare, cropping, original])
 
   const push = useCallback((canvas: HTMLCanvasElement) => {
@@ -389,14 +380,13 @@ export function ImageEditor({
     out.height = current.height
     const ctx = out.getContext("2d")
     if (!ctx) return
-    ctx.filter = filterFor(adjust)
-    ctx.drawImage(current, 0, 0)
+    drawAdjusted(ctx, current, adjust)
     push(out)
     setAdjust({ brightness: 100, contrast: 100, saturate: 100 })
   }
 
   const save = async (asName?: string) => {
-    if (!current || saving || saveFlight.current || !lifetime.current.active) return
+    if (!current || opening || saving || saveFlight.current || !lifetime.current.active) return
     const name = (asName || path.split("/").pop() || "image").trim()
     const finalName = withExtension(name, format)
     if (!finalName || finalName.includes("/") || finalName === "." || finalName === "..") {
@@ -419,8 +409,7 @@ export function ImageEditor({
       output.height = current.height
       const ctx = output.getContext("2d")
       if (!ctx) throw new Error("The browser could not create an image canvas")
-      ctx.filter = filterFor(adjust)
-      ctx.drawImage(current, 0, 0)
+      drawAdjusted(ctx, current, adjust)
       const blob = await toBlob(output, format, quality / 100)
       // Encoding outlives a component or sign-in; never publish its old canvas
       // with the next account's cookie, or announce a departed editor's save.
@@ -521,9 +510,13 @@ export function ImageEditor({
     <Button
       size="sm"
       variant="outline"
+      pending={opening}
+      disabled={saving}
       className="ml-auto max-lg:pointer-coarse:ml-0 max-lg:pointer-coarse:w-10"
       onClick={() => {
-        if (!original || !revision) return
+        if (saveFlight.current || !original || !revision) return
+        // Freeze the sheet during navigation so a later edit or save cannot
+        // leave the destination with a stale snapshot.
         imageDrafts.set(path, {
           revision,
           conflict,
@@ -535,7 +528,7 @@ export function ImageEditor({
           quality,
           adjust,
         })
-        router.push(editorHref(path, root))
+        startOpening(() => router.push(editorHref(path, root)))
       }}
     >
       <External className="size-3.5" />
@@ -543,7 +536,10 @@ export function ImageEditor({
     </Button>
   )
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:pointer-coarse:overflow-y-auto">
+    <div
+      inert={opening}
+      className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:pointer-coarse:overflow-y-auto"
+    >
       {!touch && (
         <PaneHeader className="flex-wrap gap-2 px-3 py-2">
           <FileIcon
@@ -949,12 +945,58 @@ function ImageExport({
   )
 }
 
-function filterFor(adjust: { brightness: number; contrast: number; saturate: number }) {
+function filterFor(adjust: ImageDraft["adjust"]) {
   const parts: string[] = []
   if (adjust.brightness !== 100) parts.push(`brightness(${adjust.brightness}%)`)
   if (adjust.contrast !== 100) parts.push(`contrast(${adjust.contrast}%)`)
   if (adjust.saturate !== 100) parts.push(`saturate(${adjust.saturate}%)`)
   return parts.length ? parts.join(" ") : "none"
+}
+
+/** Live preview, Apply and export must all render the same pixels. */
+function drawAdjusted(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLCanvasElement,
+  adjust?: ImageDraft["adjust"],
+) {
+  const filter = adjust ? filterFor(adjust) : "none"
+  if (!adjust || filter === "none") return ctx.drawImage(source, 0, 0)
+  if (typeof ctx.filter === "string") {
+    ctx.filter = filter
+    ctx.drawImage(source, 0, 0)
+    ctx.filter = "none"
+    return
+  }
+
+  // Some browsers accept assignments to an unknown filter property without
+  // changing the pixels. Match CSS order and clamp between operations.
+  const brightness = adjust.brightness / 100
+  const contrast = adjust.contrast / 100
+  const saturation = adjust.saturate / 100
+  const tone = new Float32Array(256)
+  for (let i = 0; i < tone.length; i++) {
+    const lit = Math.min(255, i * brightness)
+    tone[i] = Math.max(0, Math.min(255, (lit - 127.5) * contrast + 127.5))
+  }
+
+  // Bound the temporary pixel buffer to about 4 MiB even for a large photo.
+  const input = source.getContext("2d")!
+  const rows = Math.max(1, Math.floor(1048576 / source.width))
+  for (let y = 0; y < source.height; y += rows) {
+    const pixels = input.getImageData(0, y, source.width, Math.min(rows, source.height - y))
+    const { data } = pixels
+    for (let i = 0; i < data.length; i += 4) {
+      const r = tone[data[i]]
+      const g = tone[data[i + 1]]
+      const b = tone[data[i + 2]]
+      // CSS saturate mixes each channel with luminance. Leave alpha alone.
+      const gray = (1 - saturation) * (0.213 * r + 0.715 * g + 0.072 * b)
+      data[i] = gray + saturation * r
+      data[i + 1] = gray + saturation * g
+      data[i + 2] = gray + saturation * b
+    }
+    ctx.putImageData(pixels, 0, y)
+  }
 }
 
 /**

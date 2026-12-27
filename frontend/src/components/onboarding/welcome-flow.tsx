@@ -25,7 +25,7 @@ import { Page } from "@/components/page"
 import { Status } from "@/components/status-dot"
 import { displayNameOf } from "@/components/user-avatar"
 import { hideableSections } from "@/components/shell/nav"
-import { ChoiceCard } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { ErrorState } from "@/components/state"
@@ -44,15 +44,20 @@ export function WelcomeFlow() {
   )
   const name = status?.user ? displayNameOf(status.user) : ""
   return (
-    <Page rise register="flow" fill={reviewing && "xl"} className="min-h-full px-4 md:px-8">
-      <div className="flex shrink-0 items-center justify-between gap-4">
+    <Page
+      rise
+      register="flow"
+      fill={reviewing && "xl"}
+      className="@container/welcome min-h-full px-4 md:px-8"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-4 @max-3xs/welcome:compact-toolbar">
         <Logo />
         <Button variant="ghost" size="sm" onClick={() => logout()}>
           <Logout className="size-3.5" />
           Sign out
         </Button>
       </div>
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col justify-center gap-6 py-6 md:gap-8 xl:min-h-0">
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col justify-center gap-6 py-6 wrap-anywhere md:gap-8 xl:min-h-0">
         {!reviewing && (
           <header className="space-y-2 text-center">
             <p className="eyebrow">Welcome{name ? `, ${name}` : ""}</p>
@@ -129,6 +134,8 @@ function Setup({
   }
 
   const count = discovery.found.containers.length
+  const action =
+    "h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
   return (
     <>
       <div className="space-y-2 text-center">
@@ -144,11 +151,7 @@ function Setup({
           You can change these later in Settings → Features.
         </p>
       </div>
-      <div
-        role="group"
-        aria-label="Optional features"
-        className="grid min-w-0 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
-      >
+      <ChoiceGrid role="group" aria-label="Optional features" className="gap-2.5">
         {choices.slice(0, more ? choices.length : limit).map(({ key, title, detail }) => {
           const Icon = offered.find((item) => item.key === key)!.entry.icon
           const on = !draft.has(key)
@@ -159,13 +162,13 @@ function Setup({
               selected={on}
               onClick={() => toggle(key)}
               disabled={saving}
-              className="flex-row items-center gap-3 p-3.5 sm:min-h-28 sm:items-start sm:p-4"
+              className="flex-row items-center gap-3 p-3.5 sm:min-h-28 sm:items-start sm:p-4 @max-3xs/welcome:grid @max-3xs/welcome:grid-cols-main-end @max-3xs/welcome:gap-1 @max-3xs/welcome:p-2"
             >
               <Icon className="size-5 shrink-0 text-muted-foreground" />
-              <span className="grid min-w-0 flex-1 gap-1">
+              <span className="grid min-w-0 flex-1 gap-1 @max-3xs/welcome:col-span-full @max-3xs/welcome:row-start-2">
                 <span className="text-body font-semibold">{title}</span>
                 {reading ? (
-                  <Status tone="running" label={reading} className="text-hint" />
+                  <Status tone="running" label={reading} className="text-hint whitespace-normal" />
                 ) : (
                   <span className="text-hint text-muted-foreground">{detail}</span>
                 )}
@@ -177,12 +180,13 @@ function Setup({
             </ChoiceCard>
           )
         })}
-      </div>
+      </ChoiceGrid>
       <div className="flex flex-col items-center gap-3">
         <div className="flex flex-wrap justify-center gap-2">
           {choices.length > limit && (
             <Button
               variant="ghost"
+              className={action}
               disabled={saving}
               aria-expanded={more}
               onClick={() => setMore(!more)}
@@ -196,6 +200,7 @@ function Setup({
           )}
           <Button
             variant="ghost"
+            className={action}
             disabled={saving}
             onClick={() => setDraft(profileHidden(draft.size === 0 ? "essentials" : "full"))}
           >
@@ -205,6 +210,7 @@ function Setup({
         {operator && (
           <Button
             variant="outline"
+            className={action}
             disabled={saving}
             onClick={() =>
               window.history.pushState({ fromWorkspace: true }, "", "/welcome?step=found")
@@ -215,7 +221,12 @@ function Setup({
               : "Check existing services"}
           </Button>
         )}
-        <Button size="lg" className="min-w-48" pending={saving} onClick={() => commit("/")}>
+        <Button
+          size="lg"
+          className="min-w-[min(12rem,100%)]"
+          pending={saving}
+          onClick={() => commit("/")}
+        >
           Continue <ArrowRight className="size-4" />
         </Button>
         <p className="text-hint text-muted-foreground">

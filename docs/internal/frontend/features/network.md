@@ -58,7 +58,8 @@ Drift adds desired/render/runtime identities, measured activation and reviewed
 selected owned repair with mandatory reconnection. Egress groups (`components/network/egress/`) are
 a list and a page a group: `/network/egress` opens on an identity line (how many of the six slots
 are used, how many carry traffic, how many switch on their own, members proven) over one card a
-group (the carrying member, how many members are down, how it switches, its verbs in a menu), and
+group (the carrying member, how many members are down, how it switches, its verbs in a menu).
+Below 16rem of card width the warning can wrap below the group name so both stay readable.
 `/network/egress/[name]` is the group: the carrying member as its state, **Run simulation** as the
 command, then views in the address (`?tab=`). **Members** shows the measuring cadence, round
 trip, loss, recent samples, advice, readiness and bindings. Each member's state is separate
@@ -77,11 +78,14 @@ separates native TCP deltas from explicitly reviewed kernel TCP/UDP payload subt
 ownership and coverage gaps. Traffic explicitly distinguishes download policing from owned IFB/CAKE
 SQM. The title pairs incoming and outgoing arrows with the chart's receive and send colours.
 The identity line shows the uplink, rates, age of the newest reading and whether history
-is kept. Four views live in the address (`?tab=`: Bandwidth, Budgets,
+is kept. On phones, Traffic and its container and eBPF program pages keep the state
+visible and show only the facts that fit in full beside it.
+Four views live in the address (`?tab=`: Bandwidth, Budgets,
 Shaping, and the eBPF programs, each of which is a page, `/network/traffic/ebpf/[id]`, with
 the type filter in its link back to Traffic). Search the program list by name, type or ID, and
-the container list by name, including quiet containers. Totals and shares still describe the
-whole inventory or window. Both lists remember the search and focused row, and the return link
+the container list by name, including quiet containers. Below 16rem **Show all** gets
+its own line under the container search. Totals and shares still describe the whole inventory
+or window. Both lists remember the search and focused row, and the return link
 keeps the exact chart span, even when the container read needs a wider named window.
 Bandwidth leads with the device chart and its window. **Live on this server** follows that
 first chart, before any other devices. Its three readings keep traffic on the uplink, TCP
@@ -209,13 +213,17 @@ through `IdentityFacts`) whose state is the page's verdict and whose one command
 - **External checks** (`components/network/external/`): this server's approved services are reading
   lines, each the last check's outcome (`external-services.tsx`, `reading.ts`: reached, a measured
   stage refused, partly unknown, in flight, or no measurement, which is never red). On a desktop
-  the selected check opens below the table. On a phone it takes the pane (`?check=`). Back or
+  the selected check opens below the table. A phone row keeps the IP family and port beside
+  the service and shows the age of the check beside its DNS, TCP and TLS stages. The menu
+  button’s accessible name includes the family, port and time. Selecting a check takes
+  the pane (`?check=`). Back or
   **Back to checks** returns focus to its row. **Compare** is on the list when at least two results
   are available. A missing check stays unavailable. Expired or cancelled checks leave unmeasured
   stages **Unknown**. Picking a source opens the check form. Run a check, Enroll a source (the one-use credential
   is shown in the sheet that made it and stays reachable from the source's menu until it expires) and
   Compare are sheets. Revoke needs `destructive` as well as `system.admin` (`network-external.spec.ts`).
-- **Address planning** (`components/network/ipam/`) puts **Preview** beside the prefix. Pools
+- **Address planning** (`components/network/ipam/`) puts **Preview** beside the prefix
+  or below it when the form is narrower than 16rem. Pools
   form a plain list of readings. Each pool shows exact planned, observed and unavailable counts
   with owner logos, or **Blocks
   unknown** without a reading. The active pool and **Reserve a block** share the free-block
@@ -289,7 +297,8 @@ older links carry (`#dns-links`, `#dns-upstreams`) open the view their section m
   shows what programs ask and groups global upstreams by configured DNS transport
   (`resolver-chain.tsx`). It keeps the active global server within eight rows, marks current
   servers **in use** and keeps each TLS name where set. Fallback, link and tunnel servers keep
-  their scopes. The other views summarise transport in the identity line. The view also shows
+  their scopes. Below 16rem, the DNSSEC setting, routing domains and upstream details can wrap.
+  The other views summarise transport in the identity line. The view also shows
   failures and DNSSEC verdicts as two `ReadingLine`s, what answers on port 53 and each link's
   scope. Administrators can temporarily apply split DNS through the link's native profile
   (`link-scopes.tsx`, `split-dns.ts`, unit-tested). Each configured DoT server's certificate is
@@ -378,9 +387,10 @@ pass, as do the [combined reachable checks](../../../audits/2026-10-08-network-c
 Broader P17 acceptance remains open.
 
 **Interfaces** (`app/(dashboard)/network/interfaces/`, `components/network/interfaces/`) opens on one
-line (how many devices, which is the uplink, how many were made here, **New device**), lists the
+line (how many devices, which is the uplink, how many were made here, **New device**). It lists
 devices by what they are for as cards with both rates, a preferred address and a count of the
-others, then the namespaces as cards with their device count
+others. Below 18rem the cards narrow their gaps to keep the first address readable. Below
+16rem a long address can wrap inside the card. The namespace cards follow with a device count
 (a namespace is a page since 0.9.22, `/network/interfaces/namespaces/<named|container>/<name>`,
 `namespace-page.tsx`, showing its devices, resolver and listeners on
 **Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
@@ -431,8 +441,9 @@ to **Policy rules** and a target field (`route-lookup.tsx`). An address or netwo
 narrows the routes to those covering it and the history to the changes touching it. A literal
 address is also put to the kernel
 (`GET /network/routing/lookup`, when the typing pauses and every fifteen seconds after), with the
-packet's source and mark behind the field's sliders. The answer sits under the question. With no
-target it shows this browser's reply path and whether it was evaluated or inferred.
+packet's source and mark behind the field's sliders. Below 16rem the sliders move
+under the target and show the label **Source and mark**. The answer sits under the question.
+With no target it shows this browser's reply path and whether it was evaluated or inferred.
 Routes follow in a framed table
 (`route-tables.tsx`), the routing table a column and a chip, the device and its source on one mono
 line, Edit and Remove on the dashboard's own rows and why a guarded row stays behind an `ⓘ` a
@@ -476,7 +487,8 @@ service state. The pages that moved keep their behaviour:
   the log) and **Defaults** (`?tab=defaults`). Drafts survive a pane change and use one save bar.
   `firewall-rules.tsx` shares search (`q`), the action filter (`ruleAction`) and eligibility
   between the table and phone list. The add-rule link uses `action` separately. Phone rows show
-  destination, direction, source, action and risks. Their `⋯` opens the full match, warnings,
+  destination, direction, source, action and risks. When the list has less than 16rem, the
+  service and port wrap above the verdict and menu. Their `⋯` opens the full match, warnings,
   available history, permitted actions and any restrictions. The unfiltered list ends with the
   read-only inbound default. The editor excludes forwarding and interface-bound rules whose
   scope it cannot preserve. The rule dialog groups policy,
@@ -534,7 +546,9 @@ service state. The pages that moved keep their behaviour:
   IPv4/IPv6 subnet calculator occupy one workbench held to the window (`<Page fill>`), drawn as the Git
   workspace is: a strip across the top of the frame (the server's mark, "sent from this server", Saved
   runs as a quiet link, Every tool), a searchable rail and the chosen tool's pane, each scrolling
-  inside the frame. Every diagnostic has a mark, its glyph on its group's hue (`tools/tool-marks.tsx`:
+  inside the frame. Below 16rem the probe's origin gets its own line under **Tools**,
+  leaving room for **Saved runs**. Every diagnostic has a mark,
+  its glyph on its group's hue (`tools/tool-marks.tsx`:
   the glyphs the DNS, Certificates, SSH and Ports pages already wear). A tool with nothing run opens on
   its mark, what it does in one sentence and an example target as a button, which fills the field and
   sends nothing (`tools/tool-frame.tsx`); the sentence that stood under every tool's title is that

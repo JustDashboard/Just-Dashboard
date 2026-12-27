@@ -24,7 +24,11 @@ export function DecisionMap({
   lookup: RouteLookup
 }) {
   return (
-    <section aria-label="How a packet is routed" data-slot="decision-map" className="min-w-0">
+    <section
+      aria-label="How a packet is routed"
+      data-slot="decision-map"
+      className="@container/decision min-w-0"
+    >
       <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
         <ChipStrip aria-label="Route decision family">
           <FilterChip selected={family === "inet"} onClick={() => onFamily("inet")}>

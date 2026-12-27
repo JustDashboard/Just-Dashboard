@@ -4,6 +4,7 @@ import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The SQL table editor (`/databases/<id>/data`): a rail of what holds rows,
@@ -2623,6 +2624,9 @@ test.describe("touch database pager", () => {
     await page.goto(ITEMS)
     await expect(card(page, 0)).toContainText("Item 1")
     await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    const title = page.getByRole("heading", { name: "public.items", exact: true })
+    await expectTextFits(title)
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     const switcher = page.getByRole("button", { name: /Switch database/ })
     await expect(switcher).toBeInViewport({ ratio: 1 })
     await switcher.tap()
@@ -2632,14 +2636,50 @@ test.describe("touch database pager", () => {
     await expectPressBoxes(paneBar(page).getByRole("button"))
     const first = card(page, 0)
     expect(await first.evaluate((row) => row.scrollHeight <= row.clientHeight)).toBe(true)
-    await first.tap()
+    const last = card(page, 99)
+    await last.scrollIntoViewIfNeeded()
+    await last.tap()
     await expect(paneBar(page).getByRole("button", { name: "Details" })).toHaveAttribute(
       "aria-current",
       "page",
     )
     await showPane(page, "Rows")
+    await expect(last).toBeInViewport({ ratio: 1 })
     await page.getByRole("button", { name: "Next page" }).tap()
     await expect(page.locator("[data-slot=row-cards-foot]")).toContainText("101–")
+    await expect(first).toHaveAccessibleName("Row 101")
+    await expect(first).toBeInViewport({ ratio: 1 })
+    await page.getByRole("button", { name: "Previous page" }).tap()
+    await expect(last).toHaveAccessibleName("Row 100")
+    await expect(last).toBeInViewport({ ratio: 1 })
+  })
+
+  test("a refresh keeps the row in view but a new order starts at its first row", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const items = rowsOf(250)
+    await mockEditor(page, { held: items })
+    const sort = JSON.stringify([{ column: "id", desc: false }])
+    await page.goto(`${ITEMS}&sort=${encodeURIComponent(sort)}`)
+    const first = card(page, 0)
+    const last = card(page, 99)
+    await last.scrollIntoViewIfNeeded()
+    items[99][1] = "Updated item"
+    await headMenu(page, "Read the rows again")
+    await expect(last).toContainText("Updated item")
+    await expect(last).toBeInViewport({ ratio: 1 })
+
+    await page.getByRole("button", { name: "Next page" }).tap()
+    await expect(first).toHaveAccessibleName("Row 101")
+    await page.getByRole("button", { name: "Sort id descending instead" }).tap()
+    await expect(first).toContainText("Item 250")
+    await expect(first).toBeInViewport({ ratio: 1 })
+
+    await last.scrollIntoViewIfNeeded()
+    await page.getByRole("button", { name: "Stop sorting by id" }).tap()
+    await expect(first).toContainText("Item 1")
+    await expect(first).toBeInViewport({ ratio: 1 })
   })
 
   test("the page field keeps both edges and a large total fits at 320px", async ({ page }) => {
@@ -2662,7 +2702,17 @@ test.describe("touch database pager", () => {
     await page.setViewportSize({ width: 320, height: 720 })
     const cards = page.locator("[data-slot=row-cards-foot]")
     await expect(cards).toContainText("of 2,000,000")
-    expect(await cards.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await field.fill("2000000")
+    for (const scale of [100, 200]) {
+      await page.evaluate((n) => (document.documentElement.style.fontSize = `${n}%`), scale)
+      await expect(field).toHaveValue("2000000")
+      // The browser rounds scroll and client widths independently for a field sized in ch.
+      expect(await field.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      expect(await field.evaluate((el) => el.scrollLeft)).toBe(0)
+      expect(await cards.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"))
+    await field.press("Escape")
     await expect(previous).toHaveCSS("width", "44px")
     await field.tap({ position: { x: 2, y: 22 } })
     await expect(field).toBeFocused()
@@ -2673,6 +2723,30 @@ test.describe("touch database pager", () => {
 
 test.describe("short touch Data", () => {
   test.use({ hasTouch: true })
+
+  test("at 200% text a rotated phone keeps the column controls clear of the first rows", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await mockEditor(page)
+    await page.goto(ITEMS)
+    await expect(cell(page, 0, 1)).toHaveText("Item 1")
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await expectCompactHead(page, ["Insert row", "Import", "Export"])
+    await expectPressBox(page.getByRole("button", { name: "Filter", exact: true }))
+    const menu = grid(page).getByRole("button", { name: "id column options" })
+    await expectPressBox(menu)
+    await expect(cell(page, 1, 1)).toBeInViewport({ ratio: 1 })
+    const { y, height } = (await menu.boundingBox())!
+    expect(y + height).toBeLessThanOrEqual((await cell(page, 0, 0).boundingBox())!.y)
+    await grid(page).evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    const next = page.getByRole("button", { name: "Next page" })
+    await expectPressBox(next)
+    await next.tap()
+    await grid(page).evaluate((el) => el.scrollTo(0, 0))
+    await expect(cell(page, 0, 1)).toHaveText("Item 101")
+    await expect(cell(page, 0, 1)).toBeInViewport({ ratio: 1 })
+  })
 
   for (const width of [360, 820]) {
     test(`filters and sort keys give both halves a full touch target at ${width}`, async ({

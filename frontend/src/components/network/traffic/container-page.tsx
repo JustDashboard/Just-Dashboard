@@ -28,7 +28,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { NETWORK_ROW, TRANSFER_TOTALS } from "@/components/network/reading-layout"
 import { containerHref, containerWindow, trafficHref } from "./address"
 import { DetailPage } from "@/components/detail-page"
-import { FactGroups, FactRowHeld } from "./facts"
+import { facts } from "@/components/fact-line"
 import { WINDOW_WORDS, spanFromParams, type RecordedWindow } from "./span"
 import { decodeSegment } from "@/lib/route-params"
 import { axisRate, formatRate, InOut, inOutSeries } from "@/components/in-out"
@@ -146,32 +146,24 @@ function ContainerHeader({
           }
           facts={
             d ? (
-              <FactGroups
-                groups={[
-                  [
-                    <span key="image">
-                      <span className="font-mono">{d.image ?? "image unknown"}</span>
-                    </span>,
-                    <span key="service">
-                      <span className={d.project ? "font-mono" : undefined}>{service}</span>
-                    </span>,
-                  ],
-                  [
-                    d.networks.length > 0 && (
-                      <span key="networks">
-                        on <span className="font-mono">{d.networks.join(", ")}</span>
-                      </span>
-                    ),
-                  ],
-                ]}
-              />
+              facts([
+                <span key="image">
+                  <span className="font-mono">{d.image ?? "image unknown"}</span>
+                </span>,
+                <span key="service">
+                  <span className={d.project ? "font-mono" : undefined}>{service}</span>
+                </span>,
+
+                d.networks.length > 0 && (
+                  <span key="networks">
+                    on <span className="font-mono">{d.networks.join(", ")}</span>
+                  </span>
+                ),
+              ])
             ) : missing ? (
               <span>Nothing recorded in {WINDOW_WORDS[range]}</span>
             ) : (
-              <>
-                <TextShimmer>Reading the recorded traffic…</TextShimmer>
-                <FactRowHeld />
-              </>
+              <TextShimmer>Reading the recorded traffic…</TextShimmer>
             )
           }
           command={

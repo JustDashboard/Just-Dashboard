@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { jobs, mockWorkbench, pickName } from "./workbench-fixture"
 
 /**
@@ -137,7 +138,10 @@ test.describe("picking sources on a touch phone", () => {
     ).toBeLessThanOrEqual(1)
     await search.tap()
     await search.fill("LOL")
-    await pick(page, "LOL").tap()
+    const database = pick(page, "LOL")
+    await database.scrollIntoViewIfNeeded()
+    await expectTextFits(database.getByText("postgres · LOL", { exact: true }))
+    await database.tap()
     await expect(next(page)).toBeEnabled()
     await expect.poll(clearOfOptions).toBe(true)
     await folder.tap()
@@ -159,6 +163,31 @@ test.describe("picking sources on a touch phone", () => {
     await next(page).tap()
     await expect(question(page)).toHaveText(WHEN)
     await create(page).tap({ trial: true })
+  })
+
+  test("double-size text keeps the source type and covered database readable when editing", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/backups/1/edit")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const type = page.getByRole("button", { name: "Source type", exact: true })
+    const grid = page.getByRole("group", { name: "On this server" })
+    const database = grid.getByRole("button", { name: pickName("LOL") })
+    await expect(database).toBeVisible()
+    await risen(page)
+    await type.scrollIntoViewIfNeeded()
+    await expectTextFits(type.getByText("Source type", { exact: true }))
+    await type.tap()
+    await page.getByRole("menuitemradio", { name: /^Databases/ }).tap()
+    await expect(grid.getByRole("button")).toHaveCount(3)
+    await database.scrollIntoViewIfNeeded()
+    for (const text of ["LOL", "postgres · LOL", "in Databases nightly"]) {
+      await expectTextFits(database.getByText(text, { exact: true }))
+    }
+    await database.tap()
+    await expect(database).toHaveAttribute("aria-pressed", "true")
+    await saveBar(page).getByRole("button", { name: "Save", exact: true }).tap({ trial: true })
   })
 
   test("Tab keeps source cards above Continue in portrait and landscape", async ({ page }) => {

@@ -302,7 +302,7 @@ function ChangeRow({ change }: { change: Change }) {
   const tone = CHANGE_TONE[change.change]
   return (
     <li className="min-w-0 space-y-1.5 py-2.5">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-y-1">
         <span
           title={change.change}
           className={cn("w-3 shrink-0 font-mono text-xs font-semibold", tone && GIT_TEXT[tone])}
@@ -312,13 +312,17 @@ function ChangeRow({ change }: { change: Change }) {
         {change.mark}
         <span
           className={cn(
-            "min-w-0 flex-1 truncate",
+            "min-w-0 flex-1 truncate @max-3xs/comparison:basis-1/2 @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal",
             change.mono ? "font-mono text-xs" : "text-body font-medium",
           )}
         >
           {change.name}
         </span>
-        {change.secret && <Tag icon={Key}>digest only</Tag>}
+        {change.secret && (
+          <Tag icon={Key} className="@max-3xs/comparison:ml-5">
+            digest only
+          </Tag>
+        )}
       </div>
       <p
         className="ml-5 rounded-sm px-1.5 py-0.5 font-mono text-hint wrap-anywhere"
@@ -358,7 +362,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
       <ProductLogo id={update.reference ? imageProduct(update.reference) : undefined} size="sm" />
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 truncate font-mono text-xs">
+          <span className="min-w-0 truncate font-mono text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
             {update.reference ?? "Upstream image"}
           </span>
           {update.status !== "available" || !status ? (
@@ -418,7 +422,9 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
               <ProductLogo id={imageProduct(artifact.reference)} size="sm" />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 truncate font-mono text-xs">{artifact.reference}</span>
+                  <span className="min-w-0 truncate font-mono text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+                    {artifact.reference}
+                  </span>
                   <Tag>{artifact.kind}</Tag>
                   <Status
                     tone={

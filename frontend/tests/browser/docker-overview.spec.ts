@@ -896,6 +896,26 @@ test.describe("on a 320px touch phone", () => {
     }
   })
 
+  test("large text keeps the container, event and time together in Activity", async ({ page }) => {
+    await mockDockerEngine(page)
+    await page.goto("/docker")
+    const rows = activity(page).locator("[data-slot=row]")
+    await expect(rows).toHaveCount(4)
+    await risen(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    for (const [name, image, event] of [
+      ["shop-worker", "node:22-alpine", "killed for memory · 2 crashes"],
+      ["monitoring-uptime-kuma", "louislam/uptime-kuma:1", "failing its health check"],
+    ]) {
+      const row = rows.filter({ hasText: name })
+      await row.scrollIntoViewIfNeeded()
+      await expectTextFits(row.getByTitle(name))
+      await expectTextFits(row.getByText(image, { exact: true }))
+      await expectTextFits(row.getByText(event, { exact: true }))
+      await expect(row.locator("time")).toBeInViewport({ ratio: 1 })
+    }
+  })
+
   test("a note that is not listening keeps its words and its way on inside its box", async ({
     page,
   }) => {

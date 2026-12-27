@@ -194,7 +194,7 @@ function AppFacts({
   const app = data.app
   return (
     <div className="space-y-3">
-      <DetailList size="body">
+      <DetailList size="body" stackOnNarrow>
         {app && (
           <Detail label="App" className="wrap-anywhere">
             <a
@@ -203,7 +203,9 @@ function AppFacts({
               rel="noreferrer"
               className="inline-flex max-w-full items-center gap-1 rounded-sm font-medium focus-ring hover:underline"
             >
-              <span className="truncate">{app.name}</span>
+              <span className="truncate @max-3xs/details:wrap-anywhere @max-3xs/details:whitespace-normal">
+                {app.name}
+              </span>
               <External className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </a>
             {/* A creation date is a date, not an age: "53d 23h ago" asked the
@@ -223,7 +225,7 @@ function AppFacts({
         </Detail>
       </DetailList>
       {data.installations.length > 0 && (
-        <RowList aria-label="GitHub App installations">
+        <RowList reflow aria-label="GitHub App installations">
           {data.installations.map((installation) => (
             <InstallationRow
               key={installation.id}

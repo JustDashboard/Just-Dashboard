@@ -61,6 +61,7 @@ export function Fact({
   className,
   children,
   lead,
+  priority,
   dotted,
   ...props
 }: Omit<React.ComponentProps<"span">, "title"> & {
@@ -69,6 +70,8 @@ export function Fact({
   title?: string
   /** Set by `FactLine` on its first fact, which has no dot before it. */
   lead?: boolean
+  /** Keep this fact below the state when an identity header has room for only one. */
+  priority?: boolean
   /**
    * Keeps its dot as the line's first fact too: a fact drawn somewhere other
    * than where it is written (`order`) is not first where it is drawn. Where
@@ -79,6 +82,7 @@ export function Fact({
   return (
     <span
       data-slot="fact"
+      data-priority={priority || undefined}
       // Mono is the whole fact's, not an inline span's: a span in another
       // face inside the line box grew the line a pixel past its 16.
       className={cn("relative max-w-full min-w-0 pl-4", mono && "font-mono", className)}

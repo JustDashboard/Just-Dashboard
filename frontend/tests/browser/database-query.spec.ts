@@ -3,6 +3,7 @@ import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
 import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -1509,6 +1510,24 @@ test("one scan at a time: Enter while it is out starts no second one, and Stop d
 
 test.describe("touch table selection", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  test("enlarged search results keep each table name beside its count", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockWork(page)
+    await page.goto("/databases/1/search?q=pro")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    for (const name of ["customers", "audit_log"]) {
+      const table = page.locator("[data-slot=search-table]").filter({
+        has: page.getByRole("heading", { name, exact: true }),
+      })
+      const heading = table.getByRole("heading", { name, exact: true })
+      await heading.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectTextFits(heading)
+      const every = table.getByRole("link", { name: `Every row of ${name} that matches` })
+      await expectPressBox(every)
+      expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  })
 
   test("the tables not read and the result filters have separate targets", async ({ page }) => {
     await mockWork(page)
@@ -3224,6 +3243,30 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
 test.describe("SQL results on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("enlarged text keeps Export, the last result tab and the first rows reachable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockWork(page)
+    await openEditor(page)
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await write(page, "select * from customers")
+    await runButton(page).tap()
+
+    const panel = results(page)
+    const menu = panel.getByRole("button", { name: "id column options" })
+    await expectPressBox(menu)
+    const first = panel.getByRole("gridcell").first()
+    await expect(first).toBeInViewport({ ratio: 1 })
+    const { y, height } = (await menu.boundingBox())!
+    expect(y + height).toBeLessThanOrEqual((await first.boundingBox())!.y)
+    await expect(panel.locator('[data-row="1"] [data-col="0"]')).toBeInViewport({ ratio: 1 })
+    await expectPressBox(panel.getByRole("button", { name: "Export", exact: true }))
+    const chart = panel.getByRole("tab", { name: "Chart" })
+    await panel.getByRole("tablist").evaluate((el) => el.scrollTo(el.scrollWidth, 0))
+    await expectPressBox(chart)
+  })
 
   test("the result tabs fit their strip through rotation", async ({ page }) => {
     await mockWork(page)

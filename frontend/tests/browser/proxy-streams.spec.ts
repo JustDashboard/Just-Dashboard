@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { carrying, mockCarrying } from "./fixtures/proxy/stream-traffic"
 import {
   dropInPath,
@@ -1046,6 +1047,37 @@ test("the TCP+UDP form fits a phone, errors and all", async ({ page }) => {
 
 test.describe("Stream access by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  for (const width of [320, 390]) {
+    test(`the list shows public access beside a failed listener at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 770 })
+      await mockProxy(page, { included: true })
+      const limited = heldStream({
+        name: "except-db",
+        listen: 5431,
+        protocol: "tcp",
+        upstream: "10.0.0.5:5432",
+        rules: [{ action: "deny", source: "10.0.0.21" }],
+      })
+      await listing(page, { streams: [...carrying, limited] })
+      await page.goto("/proxy/streams")
+      const cards = page.getByRole("list", { name: "Streams" }).locator("[data-slot=choice-row]")
+      for (const size of ["100%", "200%"]) {
+        await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+        for (const [name, scope] of [
+          ["minecraft", "Open to anyone"],
+          ["except-db", "Open with exceptions"],
+        ]) {
+          const card = cards.filter({ hasText: name })
+          await card.evaluate((row) => row.scrollIntoView({ block: "center" }))
+          await expectTextFits(card.getByText(name, { exact: true }))
+          await expectTextFits(card.getByText(scope, { exact: true }))
+          await expectTextFits(card.getByText("not listening", { exact: true }))
+          await expectPressBoxes(card.getByRole("button", { name: `More actions for ${name}` }))
+        }
+      }
+    })
+  }
 
   for (const kind of ["New stream", "Settings"]) {
     test(`${kind} keeps the source readable when reordering access rules`, async ({ page }) => {
@@ -2207,6 +2239,28 @@ test("an old ?stream= link lands on the stream's page, on Settings where it coul
   await page.route("**/api/v1/auth/session", (route) => json(route, viewer))
   await page.goto("/proxy/streams?stream=postgres-replica")
   await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica$/)
+})
+
+test("the listening port and public access warning fit at enlarged text sizes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProxy(page, { included: true })
+  await mockCarrying(page)
+  await page.goto("/proxy/streams/postgres-replica")
+  const identity = page.getByRole("region", { name: "About postgres-replica" })
+  await expect(identity).toBeVisible()
+  for (const size of ["100%", "150%", "200%"]) {
+    await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+    await expectTextFits(identity.getByText("5432", { exact: true }))
+    await expectTextFits(identity.getByText("PostgreSQL to anyone"))
+  }
+
+  // Restricted streams put the allowed network after the upstream on wider screens.
+  await page.goto("/proxy/streams/private-redis")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const restricted = page.getByRole("region", { name: "About private-redis" })
+  await expectTextFits(restricted.getByText("from 10.0.0.0/8", { exact: true }))
 })
 
 test("a stream's page reads what it carried in words, with no tiles and no p-numbers", async ({

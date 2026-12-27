@@ -43,7 +43,7 @@ const STATUS_WORD: Record<ExternalCheck["status"], string> = {
 }
 
 /**
- * Every check kept, newest first, one line each: which source, which
+ * Every check kept, newest first, one row each: which source, which
  * service, how the check stands and what each stage measured. A stage the
  * agent did not report reads "Unknown" — never "Failed" — because a check
  * that expired or was cancelled measured nothing.
@@ -165,8 +165,8 @@ export function ExternalChecks({
               })}
             </TableBody>
           </Table>
-          {/* At large type, give the source and target their own lines so the
-              state and stages cannot push both names out of the button. */}
+          {/* The service has its own line so checks from the same source
+              keep their family and port. The time sits beside the stages. */}
           <ul
             aria-label="Checks"
             data-slot="external-checks"
@@ -174,7 +174,7 @@ export function ExternalChecks({
           >
             {loading &&
               [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-16 items-center px-4">
+                <li key={i} aria-hidden className="flex h-18 items-center px-4">
                   <Skeleton className="h-3.5 w-2/3" />
                 </li>
               ))}
@@ -184,7 +184,7 @@ export function ExternalChecks({
                 <li
                   key={check.id}
                   data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex h-16 items-center gap-3 px-4 data-[state=selected]:bg-accent @max-3xs/checks:h-auto @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
+                  className="flex h-18 items-center gap-3 px-4 data-[state=selected]:bg-accent @max-3xs/checks:h-auto @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
                 >
                   <button
                     type="button"
@@ -198,14 +198,25 @@ export function ExternalChecks({
                       </span>
                       <CheckState check={check} className="ml-auto shrink-0 @max-3xs/checks:ml-0" />
                     </span>
-                    <span className="flex min-w-0 items-center gap-2 text-hint @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
-                      <span className="min-w-0 truncate font-mono text-muted-foreground @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
-                        {checkTarget(check, vantages) ?? "Unknown target"} ·{" "}
+                    <span className="flex min-w-0 items-center gap-2 font-mono text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                      <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                        {checkTarget(check, vantages) ?? "Unknown target"}
+                      </span>
+                      <span className="ml-auto shrink-0 whitespace-nowrap @max-3xs/checks:ml-0">
                         {familyWord(check.request.family)} · {check.request.port}
                       </span>
+                    </span>
+                    <span className="flex flex-wrap items-center justify-between gap-1 text-hint">
+                      <time
+                        dateTime={checkTime(check)}
+                        title={calendarTime(checkTime(check))}
+                        className="numeric text-muted-foreground"
+                      >
+                        {relativeTime(checkTime(check))}
+                      </time>
                       {/* The three stages by name, in the colour of what each
                           measured. The full words are on the selected result. */}
-                      <span className="ml-auto flex shrink-0 gap-2 font-mono @max-3xs/checks:ml-0">
+                      <span className="flex shrink-0 gap-2 font-mono">
                         {STAGES.map((stage) => (
                           <span
                             key={stage}
@@ -331,7 +342,7 @@ function CheckVerbs({
     <VerbActions
       dim
       verbs={verbs}
-      menuLabel={`Actions for ${name}'s check`}
+      menuLabel={`Actions for ${name}'s check · ${familyWord(check.request.family)} · port ${check.request.port} · ${calendarTime(checkTime(check))}`}
       className="justify-end"
     />
   )

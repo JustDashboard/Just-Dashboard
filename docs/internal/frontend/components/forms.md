@@ -82,7 +82,7 @@ glyph with the spinner while it waits. `asChild` keeps the child's contents. Sma
 | A switch in a settings column | `SwitchRow` in `SwitchRows` | `OptionRow` |
 | A switch on a task surface (dialog, sheet, flow) | `OptionRow` in an `OptionList` | `SwitchRow` |
 | An act that cannot be undone | `DangerRow` in `DangerRows`, under a `SettingSection tone="danger"` | a red card per act |
-| A closed set of two to five words | `Segments` | a `Select` |
+| A small fixed set of short labels, usually two to five | `Segments` | a `Select` |
 
 **`SwitchRow` or `OptionRow`.** Both are a switch with its name, and they are kept apart on purpose.
 A settings column is read top to bottom on every visit, so a switch there is one line: a short
@@ -249,7 +249,8 @@ line of its own and pushes no field down.
 **A strip at the head of a settings column arrives for what is stored, never for what is typed.**
 A database's settings draw `PendingStrip` for the one thing a server holds that is not in force: a
 value it reads only when it starts (`database/ops/settings-pending.tsx`). It names each, links it to
-where it is changed, and carries Restart, because here no header owns that command. Unsaved edits
+where it is changed, and carries Restart, because here no header owns that command. Below 16rem
+on a phone, long setting names wrap and their values can move to the next line. Unsaved edits
 are named on it while it is drawn and are otherwise the save bar's and the heads' alone: a strip
 that arrived with the first keystroke would push the field being typed in down a line, which is what
 `settingStatus` at a head's far end exists to avoid. A change that replaces a server's container is
@@ -422,15 +423,14 @@ adding its own `border-l` to the button it puts there gets two pixels where §2 
 is what the environment rows shipped with while the hostname field a section above them drew the
 same divider correctly.
 
-**A closed set of short words is one segmented control.** `components/segments.tsx` is a single
-`ToggleGroup` for two to five words — a Python release, the stage a variable reaches, a health
-check's kind and phase, an HTTP method — which the settings had drawn as a `Select` (a closed set
-asked for as if it were open, behind a press that hid the other answers) or as free text that
-accepted "3.9". The segments not chosen step back to the muted ink, because `bg-accent` on its own
-is one step of ground the reader has to compare against its neighbours rather than a mark; and an
-empty value is ignored, because Radix lets a second press clear the choice and here there is always
-an answer. Use `Segments` for a variable’s Secret or Config choice. A domain’s HTTPS, password
-and tunnel options share an outline `ToggleGroup type="multiple"`.
+**Use one segmented control for a fixed set of short options.** `components/segments.tsx`
+uses a single-choice `ToggleGroup` for choices such as Secret or Config, a health check's kind
+or an HTTP method. Most groups have two to five options. Runtime versions and replica counts
+can have more. Keep these on one scrollable line.
+
+Use muted text for unselected options. Pressing a selected option again keeps it selected.
+Domain settings for HTTPS, password and tunnel access can each be enabled independently.
+Use an outline `ToggleGroup type="multiple"` for these.
 
 **A value the operator stores is not a password field.** Chrome ignores `autocomplete="off"` on a form
 with a `type="password"` field: it offers saved sign-ins there and reads the text field before it as

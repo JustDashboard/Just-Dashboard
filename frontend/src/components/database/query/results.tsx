@@ -352,12 +352,12 @@ export function Results({
       data-slot="query-results"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
     >
-      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 pointer-coarse:h-auto">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
         <ViewTabList
           label="What the statement returned"
           size="sm"
           value={view}
-          className="min-w-0 border-b-0"
+          className="min-w-0 shrink border-b-0"
           views={VIEWS.map((entry) => ({
             key: entry.id,
             label:

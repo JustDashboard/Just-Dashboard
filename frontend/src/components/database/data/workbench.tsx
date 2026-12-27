@@ -955,7 +955,7 @@ export function TableWorkbench({
       <RowCards
         {...presentation}
         source={source}
-        offset={page?.offset ?? 0}
+        position={browse.position}
         active={activeRow}
         onOpenRow={(index) => {
           setActiveRow(index)

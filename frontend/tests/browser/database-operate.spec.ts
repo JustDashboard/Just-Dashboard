@@ -683,6 +683,23 @@ const where = (page: Page) => new URL(page.url()).pathname + new URL(page.url())
 test.describe("backup actions on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
 
+  test("enlarged backup names, schedule and recovery action stay readable", async ({ page }) => {
+    await mockOperate(page)
+    await visit(page, "/databases/1/backups")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    for (const reading of [
+      page.getByText("No scheduled backup job", { exact: true }),
+      page.getByRole("link", { name: "Manage backup schedule" }),
+      page.getByRole("button", { name: "About shop_main-new.dump" }),
+    ]) {
+      await reading.scrollIntoViewIfNeeded()
+      await expectTextFits(reading)
+    }
+    const setup = page.getByRole("button", { name: "Set up point-in-time recovery" })
+    await setup.scrollIntoViewIfNeeded()
+    await expect(setup).toBeInViewport({ ratio: 1 })
+  })
+
   test("the schedule link stays separate from the dump list", async ({ page }) => {
     await mockOperate(page)
     await visit(page, "/databases/1/backups")
@@ -2839,6 +2856,50 @@ test.describe("touch database controls", () => {
       await expectDumpsToHoldTheirPlace(page)
     })
   }
+
+  test("enlarged network facts and exposure choices fit without panning the page", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/settings/network")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const reach = section(page, "reachability")
+    const facts = reach.locator("[data-slot=reach-facts]")
+    const first = facts.getByText(/Programs and linked deployments/)
+    await first.scrollIntoViewIfNeeded()
+    await expectTextFits(first)
+    const group = reach.getByRole("radiogroup", { name: "Where it is reachable from" })
+    const choices = group.getByRole("radio")
+    await expect(choices).toHaveCount(4)
+    for (const choice of await choices.all()) {
+      await choice.evaluate((el) =>
+        el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }),
+      )
+      await expect(choice).toBeInViewport({ ratio: 1 })
+    }
+    const anywhere = group.getByRole("radio", { name: "Anywhere" })
+    await anywhere.tap()
+    await expect(anywhere).toBeChecked()
+    expect(await page.locator("[data-slot=database-pages]").evaluate((el) => el.scrollLeft)).toBe(0)
+    expect(server.sent).toEqual([])
+  })
+
+  test("enlarged parameters name the setting before and after filtering", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockOperate(page)
+    await visit(page, "/databases/1/settings/parameters")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await strip(page).getByRole("button", { name: "What is waiting" }).tap()
+    await expectTextFits(strip(page).getByText("shared_buffers", { exact: true }))
+    const parameters = section(page, "parameters")
+    await parameters.getByLabel("Filter the parameters").fill("shared_buffers")
+    const row = parameters.locator("[data-parameter=shared_buffers]")
+    await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(row.getByText("shared_buffers", { exact: true }))
+    await expect(row.getByLabel("Change shared_buffers")).toBeInViewport()
+    await expect(row.getByRole("button", { name: "About shared_buffers" })).toBeInViewport()
+  })
 
   test("the bottom of Environment keeps its label", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 1024 })

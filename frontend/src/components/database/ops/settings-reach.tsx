@@ -393,6 +393,7 @@ export function ReachabilitySection() {
         <>
           <Field label="Reachable from" info={what}>
             <Segments
+              scrollable
               label="Where it is reachable from"
               value={draft.choice}
               disabled={busy}
@@ -742,6 +743,7 @@ function ReachFacts({
 
   return (
     <DetailList
+      stackOnNarrow
       aria-label="Who can reach it"
       data-slot="reach-facts"
       labelWidth="fixed"
@@ -822,7 +824,7 @@ function ReachFacts({
       )}
       {(wall || (loading && !remote)) && (
         <Detail label="Firewall">
-          {wall ?? <Skeleton className="inline-block h-3 w-48 align-middle" />}
+          {wall ?? <Skeleton className="inline-block h-3 w-48 max-w-full align-middle" />}
         </Detail>
       )}
       {boxed && (

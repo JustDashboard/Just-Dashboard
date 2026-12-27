@@ -129,6 +129,8 @@ const ROW_OVERSCAN = 8
 const COLUMN_OVERSCAN = 2
 const FRAME =
   "flex min-h-0 min-w-0 flex-1 flex-col [--jd-grid-ground:var(--panel-ground,var(--card))]"
+const STRIP =
+  "flex-wrap @max-xl/short-db:compact-toolbar @max-xl/short-db:py-0 @max-xl/short-db:[&_button]:min-h-11"
 const VIEWPORT = "group/grid relative min-h-0 flex-1 overflow-auto overscroll-contain"
 const EMPTY_SORT: GridSort = []
 const indexId = (_row: GridRow, index: number) => String(index)
@@ -1616,7 +1618,7 @@ export function DataGrid({
   return (
     <div data-slot="data-grid" className={cn(FRAME, compact && "overflow-y-auto", className)}>
       {hasStrip && (
-        <PaneHeader className="flex-wrap">
+        <PaneHeader className={STRIP}>
           {(toolbar !== undefined || !findable) && (
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{toolbar}</div>
           )}
@@ -1674,7 +1676,7 @@ export function DataGrid({
             style={style as React.CSSProperties}
             className={cn(
               VIEWPORT,
-              compact && "min-h-24 overscroll-y-auto pointer-coarse:min-h-27",
+              compact && "min-h-24 overscroll-y-auto pointer-coarse:min-h-[108px]",
             )}
             onScroll={syncWindow}
             onFocus={(event) => {

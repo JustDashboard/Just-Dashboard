@@ -12,6 +12,7 @@ import {
   type Mutation,
 } from "./network-fixture"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Interfaces list and a device's own page, against the mocked API: what
@@ -353,6 +354,30 @@ for (const width of [1280, 390]) {
   })
 }
 
+test.describe("device addresses on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+  test("the first address fits beside the extra count and both rates", async ({ page }) => {
+    await mockNetwork(page)
+    await page.goto("/network/interfaces")
+    await loaded(page)
+    const row = page
+      .locator("[data-slot=choice-row]")
+      .filter({ has: page.getByRole("link", { name: "Open tailscale0", exact: true }) })
+    const address = row.getByText("100.110.34.31", { exact: true })
+    for (const large of [false, true]) {
+      if (large) await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 770 })
+        await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+        await expectTextFits(address)
+        for (const word of [/^↓ /, /^↑ /, /^\+1$/]) await expectTextFits(row.getByText(word))
+      }
+    }
+    await address.tap()
+    await expect(page).toHaveURL(/network\/interfaces\/tailscale0$/)
+  })
+})
+
 test.describe("returning to Interfaces", () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -429,6 +454,10 @@ test.describe("returning to Interfaces", () => {
     for (const word of [/^↓ /, /^↑ /, /^\+2$/]) {
       await expect(row.getByText(word)).toBeInViewport({ ratio: 1 })
     }
+    const large = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectTextFits(row.getByText(address))
+    await large.evaluate((el) => el.parentNode?.removeChild(el))
     await row.getByRole("link", { name: "Open ens3", exact: true }).click()
     await loaded(page)
     const header = identity(page, "ens3")

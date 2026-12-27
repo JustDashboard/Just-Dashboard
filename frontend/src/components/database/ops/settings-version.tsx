@@ -450,7 +450,7 @@ function VersionFacts({
 
   return (
     <div data-slot="version-facts" className="space-y-4">
-      <DetailList aria-label="The server and its releases" className="gap-y-2.5">
+      <DetailList stackOnNarrow aria-label="The server and its releases" className="gap-y-2.5">
         {kept && (
           <Detail label="Kept, stopped">
             <span data-slot="kept-server">
@@ -583,6 +583,7 @@ function UpgradeSection({
             <Button
               size="sm"
               variant="outline"
+              className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
               disabled={busy || !upgrade.offered}
               onClick={onCheck}
             >
@@ -593,6 +594,7 @@ function UpgradeSection({
               <Button
                 size="sm"
                 variant="outline"
+                className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
                 disabled={busy || !upgrade.offered}
                 onClick={onUpgrade}
               >
@@ -618,6 +620,7 @@ function UpgradeSection({
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <span className="text-body text-muted-foreground">To</span>
           <Segments
+            scrollable
             label="The release to upgrade to"
             value={to}
             options={upgrade.targets.map((target) => ({

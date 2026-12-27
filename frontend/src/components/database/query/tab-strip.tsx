@@ -132,7 +132,7 @@ export function TabStrip({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-stretch @max-2xs/db:compact-toolbar pointer-coarse:min-h-11">
+    <div className="flex min-w-0 flex-1 items-stretch @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:min-h-11">
       <div
         ref={scroller}
         data-slot="query-tabs"

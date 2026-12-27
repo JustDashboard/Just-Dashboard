@@ -443,7 +443,7 @@ function TLSReport() {
                 aria-invalid={fieldError ? true : undefined}
                 autoComplete="off"
                 inputMode="numeric"
-                className="w-16 flex-none pl-1.5 font-mono sm:text-xs @max-3xs/scan:w-full"
+                className="w-18 flex-none pl-1.5 font-mono sm:text-xs @max-3xs/scan:w-full"
               />
             </InputGroup>
             <Button

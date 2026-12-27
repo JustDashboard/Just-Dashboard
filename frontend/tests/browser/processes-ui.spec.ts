@@ -2454,15 +2454,19 @@ test.describe("with no hover available", () => {
   }) => {
     await page.setViewportSize({ width: 320, height: 770 })
     await mockHost(page)
+    await page.clock.setFixedTime(new Date("2026-12-26T05:55:00Z"))
     await page.goto("/processes/scheduled")
     const timer = page.getByRole("button", { name: "certbot.timer", exact: true })
     // On the smallest phones State and Actions used to leave 16px for the name.
     await timer.scrollIntoViewIfNeeded()
     await expectTextFits(timer)
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const due = page.locator("[data-slot=next-up]")
     const next = page.getByRole("list", { name: "Schedules" }).getByRole("button").first()
     const backup = page.getByRole("row", { name: /nightly backup/ })
     for (const item of [
+      due.getByText("Hourly scripts", { exact: true }),
+      due.getByText("in 22m 00s", { exact: true }),
       next,
       backup.getByRole("button", { name: /nightly backup/ }),
       backup.getByText("/usr/local/bin/backup", { exact: true }),

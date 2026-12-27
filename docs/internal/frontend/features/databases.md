@@ -116,8 +116,9 @@ Home shows what the database runs as and where it is reachable from. Its Backups
 the dump count and total size, the newest dump's age and size, and *Back up now*. The directory
 and tool are on Backups. *Read by* lists each deployment, container or machine linked or seen
 connected, worst link first (`home/readers.tsx`). Activity shows the latest figures, followed by
-the live server log. Each reading opens Performance, which keeps the full charts even for a
-stopped server. It opens on who is connected
+the live server log. Below 16rem on a phone each figure can wrap beneath its label.
+Each reading opens Performance, which keeps the full charts even for a stopped server.
+It opens on who is connected
 right now (`ops/performance-now.tsx`: the four things a session can be doing, each counted and a
 way to the sessions in it, over each client as its program's logo) over the
 recorded activity charts; Redis and MongoDB charts open on the recorder's last hour. Where
@@ -183,7 +184,7 @@ missed), with its line, how long it must hold, a cooldown and whether its recove
 sends a test from the rule's menu. Settings is a group of pages in the rail, as a project's are
 (`shell/settings-pages.ts`), each a centred column with one save bar, headed by a
 strip of what the server has stored and not yet read (a parameter or a library waiting for a
-restart, each named as the way to where it is changed, with Restart beside them for the role that
+restart, each named as the way to where it is changed, with Restart for the role that
 may interrupt the server; `ops/settings-pending.tsx`; unsaved edits join the strip while it is drawn
 and never make it arrive): General (the address as facts — the account it signs in as, the server that answers and whether it
 does, the database it opens — then its
@@ -208,13 +209,13 @@ and processor limits beside their peaks, the machine and the engine's own buffer
 or — to lift one — by replacing the container after asking), Pooling (PostgreSQL's PgBouncer: its
 settings, its figures as four facts — the pooler and where it listens, its clients and the work
 they send, the server connections it holds, how long a client waits for one — where it is
-reached, and its pools one a line. *Pools* keeps the total query count even after the last pool
+reached, and one row per pool. *Pools* keeps the total query count even after the last pool
 closes. Connect shows the pooled string beside the direct one),
 Parameters (every one under the engine's headings, changed in its row — a yes/no and a closed set
 as their words, the rest a field — several at once by the one Save, one request each, with what ran
 shown afterwards; `ops/settings-parameters-edit.ts`), Extensions or Modules (each drawn as the
-product it belongs to, on one line of one height with Update as its button and Disable behind its
-menu, a SQL engine's extensions grouped by category with search and counts on the filters, and on
+product it belongs to, with Update as its button and Disable behind its menu,
+a SQL engine's extensions grouped by category with search and counts on the filters, and on
 PostgreSQL enabled with a version, a schema and CASCADE, updated along a shipped path, disabled
 after listing what depends on it, and — for one whose library has to be loaded at start — load,
 restart and create in one dialog, `ops/extension-preload.tsx`), Version (an administrator's, for a
@@ -255,8 +256,11 @@ CONCURRENTLY` through the schema change dialog, and **Missing indexes** on SQL S
 A statement, a table and a session each open as a page of their own under Performance
 (`/databases/[id]/performance/statements/[key]`, `/tables/[name]`, `/sessions/[pid]`), on the
 shared `DetailPage` (`components/detail-page.tsx`, framed by `ops/performance-detail.tsx`). The
-identity and actions span the page above the selected view (`?tab=`). Back returns
-to Statements with its sort, or to Statement history when the History view is open. Tables
+identity and actions span the page above the selected view (`?tab=`). A change of Performance
+view (`?view=`) writes its history entry immediately. Opening a table, statement or session at
+once still leaves the list it came from one Back away. Back and Forward restore the filter
+from that history entry, even across two visits to the same view. Back returns to Statements
+with its sort, or to Statement history when the History view is open. Tables
 keeps the schema if it still exists and Sessions keeps the selected state. Each list remembers
 its search for the tab. Tables also remembers the sort column and direction and Sessions whether the idle
 group was open (`ops/performance-lists.ts`). A statement
@@ -306,8 +310,10 @@ In Redis Console, **Stop** cancels a Monitor or Pub/Sub feed even while it is op
 If the server closes the feed before its first frame, the view reports the failure and
 leaves the start button available. Cancelling the feed yourself returns to idle.
 
-On short touch screens Data and Schema keep the actions beside the database once the
-header has 28rem. Secondary commands keep their accessible names when shown as icons.
+On short touch screens Data and Schema keep actions beside the database when the header
+has 28rem or the screen reaches `sm`. From `sm` up, if enlarged text leaves less than
+36rem in the workbench, the header, rail controls and grid use tighter spacing. Icon
+buttons keep their accessible names and column menus stay clear of the first row.
 In Schema, **Details** holds the table comment, figures and size breakdown. The reading
 can scroll with its controls if a warning or the keyboard takes space. In SQL Data,
 Query results and MongoDB Documents, the compact `DataGrid` keeps 108px for its column
@@ -318,10 +324,15 @@ its menu stay separate without rewriting a saved width. Resizing with a pointer 
 stops at that minimum. The initial width and **Fit to content** both leave room for the key
 marks, type tag and menu. A drag lands at the nearest edge of the columns on screen.
 Scroll the pane to reach the pager or staged changes. The same gesture reaches the footer
-beneath row cards on a narrow phone. Each row and its loading state use 3.25rem so two
+beneath row cards on a narrow phone. Each card and its loading state use 3.25rem so two
 lines stay separate at larger text sizes. The table views scroll horizontally inside the
-object header. In a narrow workbench the switcher and status stack, import and export keep
-their accessible names on icon buttons, and long command groups scroll horizontally.
+object header. Below 18rem a long object name scrolls independently. Below 16rem it can
+use the full row above the tabs. In a narrow workbench the switcher and status stack,
+import and export keep their accessible names on icon buttons, and long command groups
+scroll horizontally. Refreshing or revisiting a page of row cards keeps its scroll position.
+A new page starts at its first row. Changing the filters, sort order or page size resets
+these positions when the new rows arrive. Below 18rem the SQL commands and result tabs
+use tighter spacing. The tabs scroll horizontally beside **Export**.
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,
@@ -361,8 +372,14 @@ Show more and the extension controls. When a table's actions wrap under the tabs
 Environment field and its four suggestions have separate touch targets even when the
 suggestions wrap. In the database list, scan notes and Scan again have separate press targets.
 
-SQL Data and MongoDB Documents share the pager's 44px touch arrows. A long total can wrap
-without separating the SQL page field from its arrows. On a short screen the Documents pane
+In Settings, long sets of choices scroll within their field. Below 16rem, connection,
+network, pooler and version details show values below their labels. Pending changes and
+parameter names can wrap. Extensions and Modules put names and descriptions below the
+mark and actions.
+
+SQL Data and MongoDB Documents share the pager's 44px touch arrows. The SQL page field
+reserves space for the widest known page number. Without a total it grows as the reader types.
+The total can wrap below the field while the arrows stay on either side. On a short screen the Documents pane
 scrolls the query bar, missing-field note and pager together. The rows scroll within the table.
 In Schema, Edit and the row menu
 each have their own target. Table columns and routine parameters use `ReorderActions` in
@@ -393,6 +410,10 @@ when the engine supports cancellation. In a compact grid the button for finding 
 choosing columns sits beside the row count. A complete single result shows that count once,
 in the grid. The toolbar shows the duration from `sm` up.
 
+On short touch screens from `sm` up, a workbench narrower than 36rem also tightens the
+statement tabs and command strip. Results can shrink below its usual 8rem minimum to fit
+the pane. Its grid still reserves at least 108px for the column header and rows.
+
 With one pane visible, Run and Explain open Results. Opening a statement or inserting text
 from the rail or Assistant reveals Editor, keeping the results for each tab. If the tab limit
 prevents an opening, the current pane stays open. Switching layouts preserves open tabs and
@@ -415,15 +436,16 @@ and Copy value work on read-only documents. Engine capabilities and permissions 
 edits are available. MongoDB edits remain staged until Update. Enter on Cancel leaves the
 editor without staging a change.
 
-Backups puts **Manage backup schedule** on the Schedule line as an onward link with its own
-44px touch target. It lists dumps in a table, switching to two-line cards below 700px of
-available width.
-Each shows the filename, age, size and contents. A card puts the origin on the second line.
-The four loading cards and the loaded dumps share the same row heights. The filename and
-actions take at least 32px with a mouse and 44px on touch. The details take at least 20px
-even without an origin tag. `database-operate.spec.ts` checks that recovery stays in place.
+Backups gives **Manage backup schedule** its own 44px touch target beside the schedule.
+Below 16rem on a phone the link moves to a line beneath the schedule. The dumps table
+switches to cards below 700px of available width. At ordinary text sizes the four loading
+cards and the loaded dumps share two lines, with the filename and actions above the age,
+size, origin and contents. Below 16rem the filename and details can wrap and the actions
+take their own line. The filename and actions take at least 32px with a mouse and 44px on touch.
+The details take at least 20px even without an origin tag. `database-operate.spec.ts` checks
+that recovery stays in place.
 Long names keep their suffix. The name opens the full filename and note, who took the dump,
-the tool and duration. *Download* stays on the row for roles with `service.control`. The `⋯`
+the tool and duration. *Download* stays visible for roles with `service.control`. The `⋯`
 menu offers *Restore* and *Delete* when permitted. Protected connections
 allow dumps but hide *Restore* and *Copy database*. *Restore a dump* shows the
 source above a single-choice grid of destinations when there is a choice. Restoring over existing
@@ -454,8 +476,8 @@ one* or *Only these N* selects the matches, and *Every one* restores the full sc
 SQL Search keeps the scan and row limits in *Search limits* beside the table picker.
 Editing the draft leaves the applied query in the address. **Clear** or Escape in a filled
 field clears both. With less than 16rem available the submit button moves below the field.
-The summary
-counts the rows shown and the tables it could not read, with their names in a popover.
+In narrow results the table name wraps beside its count and *Every match* moves below them.
+The summary counts the rows shown and the tables it could not read, with their names in a popover.
 A truncated search says *Partial results* for a broad scan or *More matches available* when
 only the displayed rows of selected tables were capped. Each table's *Every match* opens the
 full results.

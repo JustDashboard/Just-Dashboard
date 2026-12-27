@@ -169,6 +169,38 @@ test.describe("password actions on touch screens", () => {
     }
   })
 
+  test("enlarged sign-in keeps recovery clear of the password", async ({ page }) => {
+    await mockSignIn(page, signedOut)
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/login")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const password = page.getByLabel("Password", { exact: true })
+    const forgot = page.getByRole("button", { name: "Forgot it?" })
+    await password.fill("example")
+    await page.getByRole("button", { name: "Show password" }).tap()
+    await expect(password).toHaveAttribute("type", "text")
+    await expect(forgot).toHaveAttribute("aria-expanded", "false")
+    const room = await password.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+    })
+    expect(room).toBeGreaterThanOrEqual(120)
+    await expectPressBox(forgot)
+    const field = await password.boundingBox()
+    const username = await page.locator("#username").boundingBox()
+    expect(field!.height).toEqual(username!.height)
+    const reset = await forgot.boundingBox()
+    expect(reset!.y).toBeGreaterThanOrEqual(field!.y + field!.height)
+    await forgot.tap()
+    const command = page.getByText("sudo ./scripts/reset-password.sh USER", { exact: true })
+    await expect(command).toBeVisible()
+    await expect
+      .poll(() => command.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1)
+    await expect(page.getByRole("button", { name: "Copy command" })).toBeVisible()
+    await expect(password).toHaveValue("example")
+  })
+
   test("password visibility and reset have independent targets after rotation", async ({
     page,
   }) => {

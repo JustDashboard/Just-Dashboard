@@ -219,7 +219,7 @@ export function FirewallRules({
         ) : shown.length === 0 ? (
           <EmptyNote>No rules match these filters.</EmptyNote>
         ) : phone ? (
-          <RowList aria-label="Firewall rules">
+          <RowList reflow aria-label="Firewall rules">
             {shown.map((rule, index) => (
               <PhoneRule
                 key={rule.id ?? `${rule.number}-${index}-${rule.raw}`}
@@ -250,7 +250,7 @@ export function FirewallRules({
                     {inbound}
                   </Tag>
                 }
-                className="h-16"
+                className="h-16 @max-3xs/rows:h-auto @max-3xs/rows:min-h-16"
               />
             )}
           </RowList>
@@ -415,9 +415,16 @@ function PhoneRule({
     rule.number !== undefined ? `rule ${rule.number}` : `configured rule for ${rule.to || source}`
   const historyOpen = open === "history" && history
   const heading = (
-    <span className="flex min-w-0 items-baseline gap-1.5">
-      {name && name !== port && <span className="min-w-0 truncate">{name} ·</span>}
-      <span className={cn("truncate", rule.port && "shrink-0")}>
+    <span className="flex min-w-0 items-baseline gap-1.5 @max-3xs/rows:flex-wrap @max-3xs/rows:gap-y-0">
+      {name && name !== port && (
+        <span className="min-w-0 truncate @max-3xs/rows:whitespace-normal">{name} ·</span>
+      )}
+      <span
+        className={cn(
+          "max-w-full truncate @max-3xs/rows:whitespace-normal",
+          rule.port && "shrink-0",
+        )}
+      >
         <Destination to={port} />
       </span>
     </span>
@@ -426,7 +433,7 @@ function PhoneRule({
     <Row
       data-workspace-item={String(rule.number ?? rule.raw)}
       data-workspace-name={`${rule.to} ${rule.comment ?? ""}`}
-      className="h-16 gap-2 py-2"
+      className="h-16 gap-2 py-2 @max-3xs/rows:h-auto @max-3xs/rows:min-h-16"
       title={heading}
       subtitle={
         <>
@@ -436,7 +443,7 @@ function PhoneRule({
       }
       trailing={
         <>
-          <span className="flex flex-col items-end gap-0.5">
+          <span className="flex flex-col items-end gap-0.5 @max-3xs/rows:items-start">
             <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
             {(rule.danger || finding) && (
               <span

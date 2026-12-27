@@ -41,7 +41,7 @@ export function FolderColourSwatches({
       mode="single"
       label="Folder colour"
       className={cn(
-        "flex flex-wrap items-center gap-0.5 self-center max-sm:max-w-60 pointer-coarse:max-w-60",
+        "flex w-full flex-wrap items-center gap-0.5 self-center max-sm:max-w-60 pointer-coarse:max-w-60",
         className,
       )}
     >

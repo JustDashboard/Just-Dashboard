@@ -390,12 +390,12 @@ function OnTheTailnet({
   return (
     <Panel plain aria-label="On your tailnet">
       <PanelHeader title="On your tailnet" count={`${offered.length} not added`} />
-      <ul aria-label="Desktops on the tailnet" className="flex min-w-0 flex-col">
+      <ul aria-label="Desktops on the tailnet" className="@container/peers flex min-w-0 flex-col">
         {offered.map((peer, index) => {
           const os = peerOS(peer.os)!
           return (
             <li key={peer.id} className={index > 0 ? "border-t border-hairline" : undefined}>
-              <div className="flex min-h-14 min-w-0 items-center gap-3 py-2">
+              <div className="flex min-h-14 min-w-0 items-center gap-3 py-2 @max-3xs/peers:flex-wrap @max-3xs/peers:gap-2 @max-3xs/peers:[--spacing:4px]">
                 <span role="img" aria-label={osLabel(os)} title={osLabel(os)}>
                   <ComputerMark
                     os={os}
@@ -408,8 +408,10 @@ function OnTheTailnet({
                   />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-body font-medium">{peerName(peer)}</p>
-                  <p className="truncate text-hint text-muted-foreground">
+                  <p className="truncate text-body font-medium @max-3xs/peers:wrap-anywhere @max-3xs/peers:whitespace-normal">
+                    {peerName(peer)}
+                  </p>
+                  <p className="truncate text-hint text-muted-foreground @max-3xs/peers:wrap-anywhere @max-3xs/peers:whitespace-normal">
                     <span className="font-mono">{peer.address}</span> ·{" "}
                     {peer.online
                       ? peer.direct
@@ -420,7 +422,12 @@ function OnTheTailnet({
                         : "offline"}
                   </p>
                 </div>
-                <Button size="sm" variant="outline" asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  asChild
+                  className="@max-3xs/peers:min-h-11 @max-3xs/peers:basis-full"
+                >
                   <Link
                     href={`${NEW_HREF}?peer=${encodeURIComponent(peer.id)}`}
                     aria-label={`Add ${peerName(peer)}`}

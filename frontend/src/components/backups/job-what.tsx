@@ -44,6 +44,11 @@ import {
 
 type Shown = BackupResourceKind | "all" | "picked"
 
+// Both the flow and the editor need enough room for a source's name,
+// path and coverage note. A second column only fits in a wide panel.
+export const backupChoiceLayout =
+  "@max-lg/backup:[&_[data-slot=choice-grid]]:grid-cols-1 @max-3xs/backup:wrap-anywhere @max-3xs/backup:[&_[data-slot=choice-card]]:grid @max-3xs/backup:[&_[data-slot=choice-card]]:grid-cols-1 @max-3xs/backup:[&_[data-slot=choice-card]]:gap-1 @max-3xs/backup:[&_[data-slot=choice-card]_.truncate]:whitespace-normal"
+
 // At large type the picker can be taller than the visible page. Let a swipe
 // anywhere on either list move the question, including in short landscape.
 const openList =
@@ -127,13 +132,15 @@ export function WhatFields({
     )
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className={cn("flex min-w-0 flex-col gap-5", compactFilters && "@container/backup")}>
       {things.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className={cn("flex min-w-0 flex-col gap-3", compactFilters && backupChoiceLayout)}>
           <div
             className={cn(
               "min-w-0 items-center gap-2",
-              compactFilters ? "grid grid-cols-1 sm:grid-cols-2" : "flex flex-wrap",
+              compactFilters
+                ? "grid grid-cols-1 sm:grid-cols-2 sm:@max-lg/backup:grid-cols-1"
+                : "flex flex-wrap",
             )}
           >
             <SearchInput
@@ -148,7 +155,14 @@ export function WhatFields({
                 compactFilters ? "w-full sm:w-full" : "w-full sm:w-64 sm:@max-lg/backup:w-full"
               }
             />
-            <ChipStrip className="min-w-0 flex-1 sm:@max-lg/backup:basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden">
+            <ChipStrip
+              className={cn(
+                "min-w-0 flex-1",
+                compactFilters
+                  ? "@max-3xs/backup:flex-wrap"
+                  : "sm:@max-lg/backup:basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden",
+              )}
+            >
               <FilterChip selected={view === "all"} onClick={() => setShown("all")}>
                 All
                 <ChipCount>{things.length}</ChipCount>

@@ -674,12 +674,15 @@ function ParameterRow({
   return (
     <li
       data-parameter={parameter.name}
-      className="grid min-w-0 items-center gap-x-4 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_18rem]"
+      className="@container/parameter grid min-w-0 items-center gap-x-4 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_18rem]"
     >
       <div className="min-w-0 space-y-0.5">
         {/* A fixed line: a tag is a pixel taller than the name beside it. */}
-        <p className="flex h-5 min-w-0 items-center gap-x-2">
-          <span className="min-w-0 truncate font-mono text-body font-medium" title={parameter.name}>
+        <p className="flex h-5 min-w-0 items-center gap-x-2 @max-3xs/parameter:h-auto @max-3xs/parameter:flex-wrap @max-3xs/parameter:gap-y-1">
+          <span
+            className="min-w-0 truncate font-mono text-body font-medium @max-3xs/parameter:wrap-anywhere @max-3xs/parameter:whitespace-normal"
+            title={parameter.name}
+          >
             {parameter.name}
           </span>
           {parameter.pending && (
@@ -718,7 +721,7 @@ function ParameterRow({
           </Explain>
         </p>
         <p
-          className="truncate text-xs leading-relaxed text-muted-foreground"
+          className="truncate text-xs leading-relaxed text-muted-foreground @max-3xs/parameter:whitespace-normal"
           title={parameter.description}
         >
           {parameter.description || " "}
@@ -726,9 +729,10 @@ function ParameterRow({
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 sm:items-end">
         {editable ? (
-          <div className="flex h-11 w-full min-w-0 items-center gap-1.5 sm:h-8 sm:justify-end">
+          <div className="flex h-11 w-full min-w-0 items-center gap-1.5 sm:h-8 sm:justify-end @max-3xs/parameter:h-auto @max-3xs/parameter:compact-toolbar">
             {parameter.type === "bool" ? (
               <Segments
+                scrollable
                 label={`Change ${parameter.name}`}
                 value={isOn(shown) ? boolWords(parameter.value).on : boolWords(parameter.value).off}
                 disabled={busy}
@@ -740,6 +744,7 @@ function ParameterRow({
               />
             ) : parameter.type === "enum" && parameter.options && parameter.options.length <= 3 ? (
               <Segments
+                scrollable
                 label={`Change ${parameter.name}`}
                 value={shown}
                 disabled={busy}
@@ -785,10 +790,10 @@ function ParameterRow({
               </>
             )}
             {/* The unit's place and the reset's, kept on every row so the values end on one edge. */}
-            <span className="w-8 shrink-0 truncate text-hint text-muted-foreground">
+            <span className="w-8 shrink-0 truncate text-hint text-muted-foreground @max-3xs/parameter:w-auto">
               {parameter.type !== "bool" && parameter.type !== "enum" ? parameter.unit : ""}
             </span>
-            <span className="flex w-7 shrink-0 justify-center">
+            <span className="flex w-7 shrink-0 justify-center @max-3xs/parameter:w-auto">
               {resets && parameter.changed && !resetting && (
                 <IconAction
                   label={`Reset ${parameter.name} to its default`}
@@ -817,7 +822,7 @@ function ParameterRow({
           role={problem ? "alert" : undefined}
           title={problem ?? facts}
           className={cn(
-            "numeric w-full truncate text-hint sm:text-right",
+            "numeric w-full truncate text-hint sm:text-right @max-3xs/parameter:wrap-anywhere @max-3xs/parameter:whitespace-normal",
             aligned && SLOTS,
             problem ? "text-destructive" : "text-muted-foreground",
           )}

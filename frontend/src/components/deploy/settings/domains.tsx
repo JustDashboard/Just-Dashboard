@@ -2008,15 +2008,19 @@ function RouteRulesForm({
             disabled={!canAdmin}
           />
         )}
-        <HeaderListField
-          id="route-response-headers"
-          label="Response headers"
-          values={rules.responseHeaders}
-          onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
-          hint="Set on every answer, replacing a header of the same name the application sends."
-          error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
-          disabled={!canAdmin}
-        />
+        {/* Two narrow header inputs can each show as little as one letter.
+            Give both fields a line and let the saved pairs wrap too. */}
+        <div className="@container/headers @max-3xs/headers:[&_[data-slot=tag]]:max-w-full @max-3xs/headers:[&_[data-slot=tag]]:wrap-anywhere @max-3xs/headers:[&_[data-slot=tag]]:whitespace-normal @max-3xs/headers:[&_div:has(>input)]:flex-col @max-3xs/headers:[&_div:has(>input)]:items-end">
+          <HeaderListField
+            id="route-response-headers"
+            label="Response headers"
+            values={rules.responseHeaders}
+            onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
+            hint="Set on every answer, replacing a header of the same name the application sends."
+            error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
+            disabled={!canAdmin}
+          />
+        </div>
       </SettingSection>
     </SettingForm>
   )

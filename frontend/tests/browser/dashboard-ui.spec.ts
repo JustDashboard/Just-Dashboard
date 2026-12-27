@@ -3,6 +3,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBox } from "./press-box"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The dashboard's own two pages — Settings (its version) and Configuration —
@@ -425,6 +426,13 @@ test("a build that is not a release shows the commit it was made from", async ({
   await expect(
     page.getByTitle("Built from commit 98c9349, which is not the 0.6.7 release"),
   ).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 770 })
+  const identity = page.locator("[data-slot=host-identity]")
+  for (const size of ["150%", "200%"]) {
+    await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+    await expectTextFits(identity.getByText("0.6.7", { exact: true }))
+    await expectTextFits(identity.getByText("+98c9349", { exact: true }))
+  }
 })
 
 test("a release shows its version and no commit", async ({ page }) => {

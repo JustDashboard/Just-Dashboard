@@ -191,13 +191,14 @@ test.describe("the narrow dashboard strip", () => {
     const version = strip.getByText(/^\d+\.\d+\.\d+$/)
     await expect(logo).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
-    for (const [width, scale] of [
-      [390, 100],
-      [320, 100],
-      [320, 150],
-      [320, 200],
+    for (const [width, height, scale] of [
+      [390, 760, 100],
+      [320, 760, 100],
+      [320, 760, 150],
+      [844, 390, 200],
+      [320, 760, 200],
     ]) {
-      await page.setViewportSize({ width, height: 760 })
+      await page.setViewportSize({ width, height })
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
@@ -208,16 +209,19 @@ test.describe("the narrow dashboard strip", () => {
       expect(mark.x).toBeGreaterThanOrEqual(left.x + left.width)
       expect(mark.x + mark.width).toBeLessThanOrEqual(right.x)
       expect(await strip.ariaSnapshot()).toMatch(/\d+\.\d+\.\d+/)
-      if (scale === 100) {
-        expect(mark.height).toBe(28)
-        expect(mark.width).toBeCloseTo((28 * 1131) / 256, 0)
-        await expect(version).toHaveCSS("font-size", "12px")
+      // A compact strip leaves the work in view. Only its text grows, including
+      // the version when the phone is wide enough to display it after rotation.
+      expect((await strip.boundingBox())!.height).toBe(48)
+      expect(mark.height).toBe(28)
+      expect(mark.width).toBeCloseTo((28 * 1131) / 256, 0)
+      if (scale === 100 || width === 844) {
+        await expect(version).toHaveCSS("font-size", `${(12 * scale) / 100}px`)
         await expect(version).toBeInViewport({ ratio: 1 })
         const number = (await version.boundingBox())!
         expect(number.x + number.width).toBeLessThanOrEqual(right.x)
       } else {
-        await expect(version).not.toBeInViewport()
-        expect(mark.width).toBeGreaterThan(0.9 * (right.x - left.x - left.width))
+        // WebKit counts a screen-reader-only box as intersecting the viewport.
+        await expect(version).toHaveCSS("clip-path", "inset(50%)")
       }
     }
 

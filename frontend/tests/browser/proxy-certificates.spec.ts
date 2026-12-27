@@ -1025,7 +1025,7 @@ test("an active timer whose last run failed reads failing, with certbot's reason
     /^last run (yesterday )?\d\d:\d\d · 1 failed$/,
   )
 
-  const notice = page.getByText("The last renewal failed").locator("..")
+  const notice = page.locator("[data-slot=notice]").filter({ hasText: "The last renewal failed" })
   await expect(notice).toContainText(/certbot\.service exited 1 (yesterday )?at \d\d:\d\d\./)
   await expect(notice).toContainText("app.example.com: Some challenges have failed.")
 
@@ -1460,7 +1460,7 @@ test("a completed renewal retains its hook failure and native output", async ({
   })
   await page.goto("/proxy/certificates?tab=renewal")
   await expect(renewalFact(page)).toHaveText("renewal hook failed")
-  const notice = page.getByText("A renewal hook failed").locator("..")
+  const notice = page.locator("[data-slot=notice]").filter({ hasText: "A renewal hook failed" })
   await expect(notice).toContainText(
     /certbot\.service passed (yesterday )?at \d\d:\d\d, but certbot only warns when a hook it runs fails\./,
   )

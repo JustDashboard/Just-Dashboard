@@ -42,7 +42,7 @@ export {
 // Reserve the press area in the layout. Expanding the compact controls with
 // hit-area alone lets the next action take a press on the previous one.
 const RAIL_CONTROLS =
-  "pointer-coarse:[&>:is(button,a)]:min-h-11 pointer-coarse:[&>:is(button,a)]:min-w-11"
+  "@max-xl/short-db:compact-toolbar pointer-coarse:[&>:is(button,a)]:min-h-11 pointer-coarse:[&>:is(button,a)]:min-w-11"
 
 /** The container and its verbs share a 40px strip, growing to fit touch controls. */
 export function RailHead({ className, ...props }: React.ComponentProps<"div">) {
@@ -162,7 +162,7 @@ export function RailGroupHead({
     </>
   )
   const head =
-    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2 pointer-coarse:min-h-11"
+    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2 pointer-coarse:min-h-11 @max-xl/short-db:compact-toolbar"
   if (!onToggle) {
     return (
       <div data-slot="rail-group-head" className={cn(head, className)}>

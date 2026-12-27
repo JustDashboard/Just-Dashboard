@@ -5,8 +5,8 @@ import { expectPressBox, expectPressBoxes } from "./press-box"
 /**
  * The fleet-level Credentials page (`/deploy/credentials`): a page of its
  * own rather than a project tab, since one token or key is shared by every
- * project that references it. None of its routes exist in the shared
- * fixture yet, so every test stubs `/deploy/credentials` itself.
+ * project that references it. The showcase fixture supplies an installed
+ * GitHub App. The other cases supply the credentials each test needs.
  */
 
 /** One credential's card. The list groups them under In use / Not in use, so a card is found by its slot. */
@@ -156,6 +156,25 @@ for (const touch of [true, false]) {
     })
   })
 }
+
+test("at 200% text the GitHub App name and repository scope stay readable", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/credentials")
+  const accounts = page.getByRole("list", { name: "GitHub App installations" })
+  await expect(accounts).toBeVisible()
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await page.evaluate(() => document.fonts.ready)
+  for (const value of [
+    page.getByText("Just Dashboard (acme)", { exact: true }),
+    accounts.getByText("organization · selected repositories", { exact: true }),
+  ]) {
+    await expect(value).toBeVisible()
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), String(value)).toBe(
+      true,
+    )
+  }
+})
 
 test("an installed GitHub App keeps its scope and projects without setup on a phone", async ({
   page,

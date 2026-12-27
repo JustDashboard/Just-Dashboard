@@ -905,7 +905,15 @@ function ServiceCard({
   const portsInline = wide && ports.length > 0 && ports.length <= 2
   const identity = container ? (
     // A bare digest names nothing, so it is left out rather than truncated.
-    <ContainerIdentity container={container} id={widest} image={!isImageDigest(container.image)} />
+    // At large type the image and the Compose service both lose their
+    // endings. Put each on its own line and drop the separator between them.
+    <span className="contents @max-3xs/choice:[&_.truncate]:wrap-anywhere @max-3xs/choice:[&_.truncate]:whitespace-normal @max-3xs/choice:[&>span]:flex-col @max-3xs/choice:[&>span]:items-start @max-3xs/choice:[&>span]:gap-0.5 @max-3xs/choice:[&>span>span[aria-hidden]]:hidden">
+      <ContainerIdentity
+        container={container}
+        id={widest}
+        image={!isImageDigest(container.image)}
+      />
+    </span>
   ) : (
     <span className="flex min-w-0 items-center gap-1.5">
       {service.stack && (

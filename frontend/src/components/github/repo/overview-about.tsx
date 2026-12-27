@@ -212,13 +212,14 @@ function OnThisServer({
   )
 }
 
-/** The languages' box in every state: the bar, a gap and the line of names. */
-const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between"
+// Reserve the loaded measure in every state. The bar and gap take five
+// steps, each language four, and the gaps between stacked rows one each.
+const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-19"
 
 /**
  * What it is written in: GitHub's bar in Linguist's colours, and under it
- * the largest few by their own logos and shares, on one line so the section
- * is one height whatever the repository holds (the rest on hover). Drawn
+ * the largest few by their own logos and shares. Below 16rem give each
+ * language a line and put the remaining count beside the first. Drawn
  * only for a repository GitHub gave a language (`RepoAbout`), which is one
  * it has measured; should the list come back empty all the same, the
  * language GitHub named stands alone in the same box. A read GitHub refused
@@ -232,12 +233,19 @@ function Languages() {
   useReadAgain(round, read.refresh)
   const shares = languageShares(read.data)
   return (
-    <Section title="Languages" className="animate-rise">
+    <Section title="Languages" className="@container/languages animate-rise">
       <div data-slot="github-languages" className={LANGUAGES_BOX}>
         {read.data && shares.length > 0 ? (
           <>
             <LanguageBar languages={shares} className="h-2" />
-            <LanguageList languages={shares} max={3} />
+            <LanguageList
+              languages={shares}
+              max={3}
+              className={cn(
+                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-3 @max-3xs/languages:gap-y-1",
+                "@max-3xs/languages:[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
+              )}
+            />
           </>
         ) : read.data ? (
           <span className="mt-auto text-xs">

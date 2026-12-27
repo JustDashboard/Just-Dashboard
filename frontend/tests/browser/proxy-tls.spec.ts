@@ -38,6 +38,16 @@ const readOnly = { ...user, capabilities: ["read"], user: { ...user.user, role: 
 test.describe("a TLS scan on a phone", () => {
   test.use({ hasTouch: true })
 
+  test("a five-digit port fits beside the domain on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await mockShowcase(page)
+    await page.goto("/proxy/tls")
+    const port = page.getByLabel("port", { exact: true })
+    await port.fill("65535")
+    await page.evaluate(() => document.fonts.ready)
+    expect(await port.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  })
+
   test("both parts of the target stay editable at double text", async ({ page }) => {
     await mockShowcase(page)
     await page.goto("/proxy/tls")

@@ -18,11 +18,13 @@ under it.
 4. **One brand-faced command, the rest behind `⋯`** (`IdentityVerbs`). No destructive verb takes
    the brand face: Terminate, Kill, Delete and Drop go behind the `⋯` in the destructive ink, and a
    page whose only verbs are destructive draws no command.
-5. **On a phone it is one row and one line of facts.** The command is its icon, with a tooltip and
-   its words as its name. The line clips, so danger and warning facts come first. Below 16rem of
-   available width let a long status wrap before the supporting facts. If the first fact is a
+5. **On a phone it is one row and one line of facts.** The command shows just its icon or product logo, with a tooltip and
+   its words as its name. The line drops whole facts that cannot fit. Order danger and warning
+   facts first. Below 16rem let a long status wrap before the supporting facts. If the first fact is a
    link or button, give it a line below the status so it stays readable and tappable. Keep
-   the command with the title.
+   the command with the title. If losing a detail could change a decision about access, mark
+   that one `Fact` as `priority`. It gets its own line below the state instead of competing with
+   secondary details on headers narrower than 16rem.
 6. **`?` ends the identity line.** It has a row of its own only where it shares that row with a
    back link.
 7. **A section page names the one thing it is about when there is one** (ufw, systemd-resolved),

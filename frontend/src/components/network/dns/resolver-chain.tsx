@@ -57,7 +57,7 @@ export function EncryptionNote({
  * baseline and made that line two pixels taller than its neighbours, so no
  * two nodes were one height.
  */
-const LINE = "block truncate [&>*]:align-top"
+const LINE = "block truncate @max-3xs/readings:whitespace-normal [&>*]:align-top"
 
 /**
  * How a name gets resolved on this server, said as lines (#721; a wiring
@@ -90,7 +90,7 @@ export function ResolverChain({
   const resolvConf = view?.resolvConf
   return (
     <div data-slot="dns-chain" data-loading={view ? undefined : ""} aria-busy={!view || undefined}>
-      <ReadingLines className="xl:grid-cols-1">
+      <ReadingLines reflow className="xl:grid-cols-1">
         <ReadingLine
           mark={<WireHost size="md" />}
           name={
@@ -168,7 +168,7 @@ function UpstreamList({
   grouped?: boolean
 }) {
   return (
-    <ReadingLines role="list" className="grid-cols-1">
+    <ReadingLines reflow role="list" className="grid-cols-1">
       {Array.from({ length: count }, (_, i) => {
         const up = servers?.[i]
         return (
@@ -205,8 +205,8 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
         </WireMark>
       }
       name={
-        <span className={cn("flex min-w-0", up.current && "text-brand")}>
-          <span className="truncate">
+        <span className={cn("flex min-w-0 @max-3xs/readings:inline", up.current && "text-brand")}>
+          <span className="truncate @max-3xs/readings:whitespace-normal">
             {scope}
             {domains}
           </span>

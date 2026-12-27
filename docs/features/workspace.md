@@ -21,7 +21,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - Folders that follow the disk as other programs change them, uploads of any size that pause and carry on after a dropped connection, and links fetched straight onto the server
 - On a phone, tap a folder to open it or check an item to start selecting. In the editor, tap the file name to see and copy its full path. **Find** searches the open file.
 - In Git or Terminal, Ctrl-click or ⌘-click **Open in Files** in the file tree menu to open that folder in another tab.
-- In the phone image editor, tap the format to change export settings or choose **Save as** to keep the original.
+- **Open full editor** carries your image edits over. If the original changes on the server, use **Save as** to keep both versions. On a phone, tap the format for export settings and **Save as**.
 - Trash keeps recoverable items for 30 days. On a phone, **Restore** on the list shows the original path before you confirm. Open **Details** to delete one item permanently.
 - Use **Undo** (or Ctrl+Z) after moving an item to Trash, moving it to another folder, renaming it or copying it.
 - Find that answers from an index of every name on the server, however big the tree

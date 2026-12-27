@@ -85,7 +85,12 @@ export function TargetField({
 }) {
   const set = question.source.trim() || question.mark.trim()
   return (
-    <div className={cn("flex min-w-0 items-center gap-1.5", className)}>
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 @max-3xs/decision:compact-toolbar @max-3xs/decision:flex-wrap @max-3xs/decision:justify-end",
+        className,
+      )}
+    >
       <SearchInput
         aria-label="Target"
         value={question.target}
@@ -106,9 +111,13 @@ export function TargetField({
             variant="outline"
             size="icon-sm"
             aria-label="Source and mark"
-            className={cn("max-sm:size-10", set && "border-border-strong bg-accent")}
+            className={cn(
+              "max-sm:size-10 @max-3xs/decision:min-h-11 @max-3xs/decision:w-auto! @max-3xs/decision:px-3",
+              set && "border-border-strong bg-accent",
+            )}
           >
             <SettingsSliders aria-hidden />
+            <span className="hidden @max-3xs/decision:inline">Source and mark</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="space-y-3">

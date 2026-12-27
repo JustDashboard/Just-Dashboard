@@ -64,6 +64,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { del, downloadUrl, get, post } from "@/lib/api"
 import { bytes, clockMinute, relativeTime, timestamp } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { notify } from "@/lib/toast"
 import type { BackupJob, DbConnection, Job } from "@/lib/types"
 import { useRouter } from "next/navigation"
@@ -84,6 +85,38 @@ const JOB_KEY = ["job"] as const
 
 type Asking =
   { kind: "take" } | { kind: "upload" } | { kind: "copy" } | { kind: "restore"; file: DbBackupFile }
+
+// Keep the frequent action on the title line. Only offer other transfers
+// supported by this connection and available to the signed-in account.
+function transferActions({
+  upload,
+  copy,
+  ready,
+  ask,
+}: {
+  upload: boolean
+  copy: boolean
+  ready: boolean
+  ask: (action: Asking) => void
+}): Verb[] {
+  const actions: Verb[] = []
+  if (upload)
+    actions.push({
+      key: "upload",
+      label: "Upload a dump",
+      icon: CloudUpload,
+      run: () => ask({ kind: "upload" }),
+    })
+  if (copy)
+    actions.push({
+      key: "copy",
+      label: "Copy database",
+      icon: Copy,
+      disabled: !ready,
+      run: () => ask({ kind: "copy" }),
+    })
+  return actions
+}
 
 /**
  * A database's dumps: when it was last backed up and what is kept, the dump,
@@ -330,31 +363,12 @@ export function Backups() {
     ) : undefined
   ) : undefined
 
-  // One command on the title line; the two that are not pressed daily are
-  // words in a menu beside it, which is also what a phone has room for.
-  const more: Verb[] = [
-    ...(mayUpload
-      ? [
-          {
-            key: "upload",
-            label: "Upload a dump",
-            icon: CloudUpload,
-            run: () => setAsking({ kind: "upload" }),
-          },
-        ]
-      : []),
-    ...(mayCopy
-      ? [
-          {
-            key: "copy",
-            label: "Copy database",
-            icon: Copy,
-            disabled: !idle || !answering,
-            run: () => setAsking({ kind: "copy" }),
-          },
-        ]
-      : []),
-  ]
+  const more = transferActions({
+    upload: mayUpload,
+    copy: mayCopy,
+    ready: idle && answering,
+    ask: setAsking,
+  })
 
   const schedule = scheduledDump(scheduled.data ?? [], id)
   return (
@@ -513,16 +527,21 @@ export function Backups() {
             ) : (
               // Too narrow for columns: a dump is a card of two lines, its
               // name with its commands over when, how big and what it holds.
-              // Every card is those two lines, so the list is one height a row.
-              <ul className="space-y-2">
+              // Let the name and commands separate when text is enlarged.
+              <ul className="@container/dumps space-y-2">
                 {files.map((file) => (
                   <li
                     key={file.file}
                     data-slot="dump-card"
                     className="group min-w-0 rounded-xl border bg-choice-surface px-3 py-2 text-xs"
                   >
-                    <div className={DUMP_NAME_ROW}>
-                      <div className="min-w-0 flex-1">
+                    <div
+                      className={cn(
+                        DUMP_NAME_ROW,
+                        "@max-3xs/dumps:flex-wrap @max-3xs/dumps:justify-end",
+                      )}
+                    >
+                      <div className="min-w-0 flex-1 @max-3xs/dumps:basis-full">
                         <DumpName file={file} bare />
                       </div>
                       <VerbActions
@@ -531,13 +550,20 @@ export function Backups() {
                         menuLabel={`Actions for ${file.file}`}
                       />
                     </div>
-                    <p className={DUMP_DETAILS_ROW}>
+                    <p
+                      className={cn(
+                        DUMP_DETAILS_ROW,
+                        "@max-3xs/dumps:flex-wrap @max-3xs/dumps:gap-y-1",
+                      )}
+                    >
                       <span className="numeric shrink-0" title={timestamp(file.takenAt)}>
                         {relativeTime(file.takenAt)} · {bytes(file.size)}
                       </span>
                       {originWord(file.origin) && <Tag>{originWord(file.origin)}</Tag>}
                       {holdsLine(file, engine) && (
-                        <span className="truncate text-foreground">{holdsLine(file, engine)}</span>
+                        <span className="truncate text-foreground @max-3xs/dumps:wrap-anywhere @max-3xs/dumps:whitespace-normal">
+                          {holdsLine(file, engine)}
+                        </span>
                       )}
                     </p>
                   </li>
@@ -724,9 +750,9 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
         <PopoverTrigger
           aria-label={`About ${file.file}`}
           title={file.file}
-          className="hit-area flex min-w-0 rounded-sm font-mono underline-offset-2 focus-ring hover:underline"
+          className="hit-area flex min-w-0 rounded-sm font-mono underline-offset-2 focus-ring hover:underline @max-3xs/dumps:block @max-3xs/dumps:min-h-[44px] @max-3xs/dumps:text-left @max-3xs/dumps:wrap-anywhere"
         >
-          <span className="min-w-0 truncate">{head}</span>
+          <span className="min-w-0 truncate @max-3xs/dumps:whitespace-normal">{head}</span>
           {tail && <span className="shrink-0">{tail}</span>}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 space-y-2 p-3 text-xs">

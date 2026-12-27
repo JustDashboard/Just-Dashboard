@@ -50,7 +50,7 @@ describe("IdentityHeader", () => {
     expect(html).toContain("max-sm:[&amp;_[data-size]]:hit-area")
     expect(html).toContain("max-sm:[&amp;_[data-size]]:[--control-h:min(2rem,32px)]")
     // A command with an icon is drawn as the icon alone; its words stay its name.
-    expect(html).toContain("max-sm:[&amp;_[data-size]:has(svg)]:[font-size:0]")
+    expect(html).toContain("max-sm:[&amp;_[data-size]:has(:is(svg,img))]:[font-size:0]")
     // Hide whole facts without clipping vertical presses on those still shown.
     expect(html).toContain("max-sm:h-4 max-sm:overflow-x-clip")
     expect(html).toContain("[&amp;_[inert]]:invisible")

@@ -155,9 +155,13 @@ export function IdentityHeader({
         )}
       />
     ))
+  // Adding a region name replaces the div with a section. The footer
+  // wrapper also changes the root. Rebind the size observers to the new
+  // elements so a font change needn't wait for the next data sample.
   if (compact)
     return (
       <ProjectLine
+        key={`${label ? "section" : "div"}${foot ? "-foot" : ""}`}
         tile={tile}
         title={lineTitle}
         facts={lineFacts}
@@ -229,11 +233,9 @@ function factRun(facts: React.ReactNode) {
   // wait at, so a line whose facts wrap is as tall loaded as loading. On a
   // phone it takes what the line leaves, so a state leading it keeps its place.
   // Clip only the leading dot, leaving 44px of vertical reach for links
-  // and buttons in a 16px line (PGP-19). On a phone keep a fact at
-  // its natural width, so even a first fact too wide for the space the state
-  // leaves can be measured and left off whole.
+  // and buttons in a 16px line (PGP-19).
   return (
-    <FactLine className="w-full overflow-visible overflow-x-clip max-sm:w-auto max-sm:flex-1 max-sm:[&_[data-slot=fact]]:min-w-max max-sm:[&_[data-slot=fact]]:whitespace-nowrap [&_a]:hit-area [&_button]:hit-area [&>span]:gap-y-1">
+    <FactLine className="w-full overflow-visible overflow-x-clip max-sm:w-auto max-sm:flex-1 [&_a]:hit-area [&_button]:hit-area [&>span]:gap-y-1">
       {facts}
     </FactLine>
   )
@@ -369,13 +371,15 @@ function ProjectLine({
         {menu}
       </div>
       {/* Hide whole wrapped facts via useFactsLeftOff. Clipping vertically
-          here would also cut off the press boxes on the visible row. */}
+          here would also cut off the press boxes on the visible row. Keep facts
+          at natural width here so a feature-supplied FactLine is measured
+          whole too, even when the state leaves only a few pixels. */}
       <div
         ref={factsRef}
         data-slot="identity-facts"
         data-one-line={oneLine || undefined}
         className={cn(
-          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground max-sm:gap-x-[12px] sm:col-span-1 sm:col-start-2 [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
+          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground max-sm:gap-x-[12px] sm:col-span-1 sm:col-start-2 max-sm:[&_[data-slot=fact]]:min-w-max max-sm:[&_[data-slot=fact]]:whitespace-nowrap [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
           // A fact wider than the line is cut at its end, as on a phone,
           // rather than wrapping its own words under the clip.
           oneLine
@@ -402,11 +406,11 @@ function ProjectLine({
  * accessible name; `CommandTip` says them on hover and focus.
  */
 const PHONE_VERBS = cn(
-  "max-sm:gap-[14px] @max-3xs/identity:[&_svg]:max-h-[18px] @max-3xs/identity:[&_svg]:max-w-[18px]",
+  "max-sm:gap-[14px] @max-3xs/identity:[&_:is(svg,img)]:max-h-[18px] @max-3xs/identity:[&_:is(svg,img)]:max-w-[18px]",
   // `data-size` is every `Button`'s, the menu's trigger among them, whose
   // `data-slot` is the dropdown's.
   "max-sm:[&_[data-size]]:hit-area max-sm:[&_[data-size]]:[--control-h:min(2rem,32px)]",
-  "max-sm:[&_[data-size]:has(svg)]:w-(--control-h) max-sm:[&_[data-size]:has(svg)]:gap-0 max-sm:[&_[data-size]:has(svg)]:px-0 max-sm:[&_[data-size]:has(svg)]:[font-size:0]",
+  "max-sm:[&_[data-size]:has(:is(svg,img))]:w-(--control-h) max-sm:[&_[data-size]:has(:is(svg,img))]:gap-0 max-sm:[&_[data-size]:has(:is(svg,img))]:px-0 max-sm:[&_[data-size]:has(:is(svg,img))]:[font-size:0]",
 )
 
 /**
@@ -457,7 +461,7 @@ function useStateLeadsFacts(
       observer.disconnect()
       words.disconnect()
     }
-  }, [phone, measure, nameRef, stateRef, titleRef])
+  }, [phone, measure, nameRef, stateRef, titleRef, leads])
   return leads
 }
 

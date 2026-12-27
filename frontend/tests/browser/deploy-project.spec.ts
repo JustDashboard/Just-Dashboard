@@ -589,6 +589,22 @@ test("a retained release's row compares against the live one", async ({ page }) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
+
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await page.evaluate(() => document.fonts.ready)
+  const retained = comparison.getByRole("region", { name: "Retained artifacts" })
+  for (const value of [
+    variables.getByText("API_TOKEN"),
+    variables.getByText("digest only"),
+    image.getByText("example.test/api:v2"),
+    retained.getByText("example.test/api:v2"),
+  ]) {
+    await expect(value).toBeVisible()
+    expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), String(value)).toBe(
+      true,
+    )
+  }
 })
 
 test("Back returns from a comparison to the filtered deployment list", async ({ page }) => {
@@ -926,6 +942,23 @@ test("the console tab opens the default shell with only actions and fullscreen",
 
 test.describe("the deployment shell on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("at 200% text the shell help identifies the full destination", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockProject(page, { showcase: true })
+    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/exec/, (socket) => {
+      socket.send(Buffer.from("app $ "))
+    })
+    await page.goto("/deploy/7/console")
+    const help = page.getByRole("button", { name: "What this shell reaches" })
+    await expect(help).toBeVisible()
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await help.tap()
+    const detail = page.getByRole("dialog", { name: "What this shell reaches" })
+    await expect(detail).toContainText("Inside api-production-r20 · release #2")
+    await expect(detail).toContainText("not on the host")
+    await expect(detail).toBeInViewport({ ratio: 1 })
+  })
 
   for (const keyboard of ["resized", "panned"] as const) {
     test(`the prompt and keys fit a ${keyboard} viewport`, async ({ page }) => {

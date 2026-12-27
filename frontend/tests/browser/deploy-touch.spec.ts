@@ -3,11 +3,61 @@ import { json, mockNewProject, mockProject } from "./deploy-fixture"
 import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 const PHONE = { width: 390, height: 844 }
 const SETTINGS_SIZES = [{ width: 360, height: 780 }, PHONE, { width: 844, height: 390 }]
 
 test.use({ viewport: PHONE, hasTouch: true })
+
+test.describe("at double text size on a narrow phone", () => {
+  test.use({ viewport: { width: 320, height: 770 } })
+  test.beforeEach(async ({ page }) => {
+    await mockProject(page, { showcase: true })
+  })
+
+  test("the website address and both preview widths fit", async ({ page }) => {
+    await page.goto("/deploy/7")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const tile = page.getByRole("region", { name: "Website preview" })
+    await tile.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectTextFits(tile.getByText("api.example.test", { exact: true }))
+    await expectPressBoxes(tile.getByRole("radio"))
+    await tile.getByRole("radio", { name: "Phone" }).tap()
+    await expect(tile.getByRole("radio", { name: "Phone" })).toHaveAttribute("aria-checked", "true")
+  })
+
+  test("the service shows its full image and Compose name", async ({ page }) => {
+    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
+    await page.goto("/deploy/7/runtime")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const services = page.getByRole("list", { name: "Runtime services" })
+    const stack = services.getByText("api-production/postgres", { exact: true })
+    await stack.scrollIntoViewIfNeeded()
+    await expectTextFits(stack)
+    await expectTextFits(services.getByText("postgres:16-alpine", { exact: true }))
+  })
+
+  test("both response header fields and the added pair fit", async ({ page }) => {
+    await page.goto("/deploy/7/settings/domains")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const access = page.getByRole("form", { name: "Access and headers" })
+    const headerName = access.getByRole("textbox", { name: "Response headers: name" })
+    const headerValue = access.getByRole("textbox", { name: "Response headers: value" })
+    await headerName.scrollIntoViewIfNeeded()
+    for (const input of [headerName, headerValue]) {
+      expect((await input.boundingBox())!.width).toBeCloseTo((await access.boundingBox())!.width, 0)
+    }
+    await headerName.fill("X-Robots-Tag")
+    await headerValue.fill("noindex, nofollow")
+    await access.getByRole("button", { name: "Add to response headers" }).tap()
+    const header = access.getByText("X-Robots-Tag: noindex, nofollow", { exact: true })
+    await header.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expect(header).toBeInViewport({ ratio: 1 })
+    await access.getByRole("button", { name: "Remove X-Robots-Tag" }).tap()
+    await expect(header).toHaveCount(0)
+  })
+})
 
 test("the mount field and its Read only toggle have the full group height", async ({ page }) => {
   await mockProject(page, { normalized: true, showcase: true })

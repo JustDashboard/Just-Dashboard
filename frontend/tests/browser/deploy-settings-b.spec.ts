@@ -14,6 +14,7 @@ import {
   steps,
 } from "./deploy-fixture"
 import { stillFrame } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * Settings part B — Domains, Storage, Databases & backups, Automation, and
@@ -1296,6 +1297,34 @@ test.describe("Databases & backups evidence", () => {
     )
   })
 
+  test("at double text size the preview branch choices fit their own labels", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockLinkedDatabase(page)
+    await page.route("**/api/v1/backups/", (route) => json(route, []))
+    await page.goto("/deploy/7/settings/databases")
+    const masked = page.getByRole("radio", { name: "A masked branch" })
+    const group = page.locator("[data-slot=toggle-group]").filter({ has: masked })
+    await expect(masked).toBeVisible()
+    // Filling the width keeps the same track height as an ordinary small segment group.
+    await expect(group).toHaveCSS("height", "32px")
+    await page.addStyleTag({ content: "html{font-size:200% !important}" })
+    await page.evaluate(() => document.fonts.ready)
+    const choices = group.getByRole("radio")
+    await expect(choices).toHaveCount(3)
+    expect(
+      await choices.evaluateAll((items) =>
+        items.every((item) => item.scrollWidth <= item.clientWidth + 1),
+      ),
+    ).toBe(true)
+    await choices.first().focus()
+    await page.keyboard.press("End")
+    await expect(masked).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(masked).toBeChecked()
+    await expect(masked).toBeInViewport({ ratio: 0.99 })
+    await expect(page.getByRole("textbox", { name: "Columns of orders-db to mask" })).toBeVisible()
+  })
+
   test("what a linked database gives previews is saved apart: a branch, masked by the columns named", async ({
     page,
   }, testInfo) => {
@@ -1502,6 +1531,24 @@ test.describe("Databases & backups evidence", () => {
     await page.getByRole("button", { name: "Actions for orders-db" }).click()
     await page.getByRole("menuitem", { name: "Remove database" }).click()
     await expect(page.getByText("This page finds no variable referencing orders-db")).toBeVisible()
+  })
+})
+
+test.describe("Preview database choices on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("the masked branch choice keeps its press area after scrolling", async ({ page }) => {
+    await mockLinkedDatabase(page)
+    await page.route("**/api/v1/backups/", (route) => json(route, []))
+    await page.goto("/deploy/7/settings/databases")
+    const masked = page.getByRole("radio", { name: "A masked branch" })
+    const group = page.locator("[data-slot=toggle-group]").filter({ has: masked })
+    await expect(group).toHaveCSS("height", "40px")
+    await masked.scrollIntoViewIfNeeded()
+    await expectPressBox(masked)
+    await masked.tap()
+    await expect(masked).toBeChecked()
+    await expect(page.getByRole("textbox", { name: "Columns of orders-db to mask" })).toBeVisible()
   })
 })
 

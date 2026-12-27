@@ -169,7 +169,8 @@ shape while it loads and nothing under the line moves when the words land (D11).
   for the row, reserve two lines for a plain name. Cap the mark and icon buttons at their
   ordinary phone sizes and keep the full press boxes. A linked name keeps its own press box.
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
-  measures that before it paints, so it never shows the state in one place and then the other.
+  measures that before it paints. Reattach the size observers when a loading placeholder gives
+  way to a named region or the state changes lines. A text resize must work before the next poll.
 - `identity-rows` separates the title from its facts and keeps wrapped controls apart, including
   after rotation. On a desktop the 6px gap and 12px bottom padding keep the command on the
   name's line without growing the header (`deploy-header.spec.ts`, `proxy-engine-overview.spec.ts`).
@@ -179,8 +180,8 @@ shape while it loads and nothing under the line moves when the words land (D11).
   the right control. Where facts wrap out of sight, their container passes taps through to
   the next row. `services-ui.spec.ts` checks the view picker below a long header.
   `phone-actions.spec.ts` checks the receiver at each edge on touch and with a mouse.
-- The facts are one line that never wraps. A fact that does not fit is left off whole, at a fact's
-  edge, never cut inside a word, and it is left off for the keyboard and a screen reader too: while
+- Measure each fact at natural width, including a custom `FactLine`. Hide any fact that does
+  not fit in full, including from keyboard and screen reader navigation. While
   the line has no room for it the fact is `inert`, so a link in it (Remote Desktop's "over
   Tailscale") is never a Tab stop the eye cannot see. Write a fact whose link matters early. A fact that only states the expected answer ("Auto-deploy on" when
   it is on) is not on a phone's line at all: it takes `max-sm:hidden` at its call site, so the line

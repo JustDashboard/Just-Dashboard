@@ -465,6 +465,7 @@ No family in `frontend/scripts/tokens-doc.mjs` claims these yet; give each one t
 | `--safe-right` | `env(safe-area-inset-right, 0px)` |  |  |
 | `--safe-bottom` | `env(safe-area-inset-bottom, 0px)` |  |  |
 | `--safe-left` | `env(safe-area-inset-left, 0px)` |  |  |
+| `--container-pane-row` | `512px` | `@pane-row:` |  |
 
 ## Classes
 

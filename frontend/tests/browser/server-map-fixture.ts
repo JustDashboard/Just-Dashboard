@@ -1,5 +1,33 @@
-import type { Page, Route } from "@playwright/test"
+import { expect, type Locator, type Page, type Route } from "@playwright/test"
 import { host, snapshot, user } from "./host-fixture"
+
+/** Zoom about the node so it stays under the fingers as the map scales. */
+export async function pinch(page: Page, node: Locator, browserName: string) {
+  const box = (await node.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  if (browserName === "chromium") {
+    const cdp = await page.context().newCDPSession(page)
+    for (const distance of [18, 22, 26, 30, 34, 38, 42]) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: distance === 18 ? "touchStart" : "touchMove",
+        touchPoints: [
+          { x: x - distance, y, id: 1 },
+          { x: x + distance, y, id: 2 },
+        ],
+      })
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await cdp.detach()
+  } else {
+    // Only Chromium exposes two-finger input. Exercise the map's trackpad
+    // pinch at the same point before testing the same touch navigation.
+    await node.dispatchEvent("wheel", { clientX: x, clientY: y, ctrlKey: true, deltaY: -65 })
+  }
+  await expect
+    .poll(async () => (await node.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(box.width * 1.5)
+}
 
 /**
  * One busy server as the map reads it, built to put every kind of system on

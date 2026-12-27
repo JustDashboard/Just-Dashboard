@@ -153,8 +153,8 @@ export function FoundServices({
         }
       />
       <FlowPanel className="min-h-0 xl:max-h-144 xl:flex-1">
-        <FlowPanelHeader title="Found on this server" />
-        <FlowPanelBody className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+        <FlowPanelHeader title="Found on this server" className="@max-3xs/welcome:px-2" />
+        <FlowPanelBody className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto @max-3xs/welcome:px-2">
           <PortGuidance found={found} />
           {loading.length > 0 && (
             <div role="status" className="space-y-2 text-hint text-muted-foreground">
@@ -177,18 +177,21 @@ export function FoundServices({
               {choices.map(({ href, title, mark: Mark, detail, count }) => (
                 <ChoiceCard
                   key={href}
-                  className="flex-row items-center gap-3"
+                  className="flex-row items-center gap-3 @max-3xs/welcome:grid @max-3xs/welcome:grid-cols-main-end @max-3xs/welcome:gap-1 @max-3xs/welcome:p-2"
                   selected={selected.href === href}
                   onClick={() => setDestination(href)}
                   disabled={saving}
                 >
                   <Mark aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-                  <span className="grid min-w-0 flex-1 gap-1">
+                  <span className="grid min-w-0 flex-1 gap-1 @max-3xs/welcome:col-span-full @max-3xs/welcome:row-start-2">
                     <span className="text-body font-semibold">
                       {title}
                       {count !== undefined && ` · ${count}`}
                     </span>
-                    <span className="truncate text-hint text-muted-foreground" title={detail}>
+                    <span
+                      className="truncate text-hint text-muted-foreground @max-3xs/welcome:whitespace-normal"
+                      title={detail}
+                    >
                       {detail}
                     </span>
                   </span>
@@ -206,6 +209,7 @@ export function FoundServices({
           ) : null}
         </FlowPanelBody>
         <FlowActions
+          className="@max-3xs/welcome:px-2"
           note="Only your workspace is saved. Nothing is imported, restarted or reconfigured."
           secondary={
             <Button variant="ghost" onClick={back} disabled={saving}>
@@ -213,7 +217,11 @@ export function FoundServices({
             </Button>
           }
         >
-          <Button pending={saving} onClick={() => commit(selected.href)}>
+          <Button
+            className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
+            pending={saving}
+            onClick={() => commit(selected.href)}
+          >
             Open {selected.title}
           </Button>
         </FlowActions>

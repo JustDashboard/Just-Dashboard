@@ -174,7 +174,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             {canChooseScope && (
               <Segments
                 label="Edit features for"
-                fill
+                fill="auto"
                 className="sm:w-72"
                 value={scope}
                 options={[
@@ -188,9 +188,11 @@ function Editor({ initial }: { initial: ServerFeatures }) {
                 }}
               />
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Segments
                 label="Starting point"
+                fill="auto"
+                className="sm:w-fit"
                 value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
                 options={[
                   { value: "essentials", label: "Essentials" },

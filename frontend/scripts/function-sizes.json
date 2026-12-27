@@ -66,7 +66,7 @@
       "ManagerBody": 870
     },
     "src/components/files/image-editor.tsx": {
-      "ImageEditor": 729
+      "ImageEditor": 725
     },
     "src/components/git/branches-panel.tsx": {
       "BranchesPanel": 544
@@ -84,7 +84,7 @@
       "MapCanvas": 794
     },
     "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 542
+      "HostAlertsPage": 541
     },
     "src/components/proxy/certbot-panel.tsx": {
       "IssueDialogBody": 736

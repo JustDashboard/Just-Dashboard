@@ -172,6 +172,36 @@ for (const viewport of [
   })
 }
 
+test("enlarged traffic facts fit whole or give the line to its state", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await openTraffic(page)
+  await page.goto("/network/traffic")
+  const identity = page.getByRole("region", { name: "About the traffic" })
+  const facts = identity.locator("[data-slot=identity-facts]")
+  await expect(facts).toContainText("history recorded")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(identity.locator("[data-slot=status]")).toBeVisible()
+  const cut = () =>
+    facts.evaluate((line) => {
+      const edge = line.getBoundingClientRect()
+      return Array.from(line.querySelectorAll<HTMLElement>("[data-slot=fact]:not([inert])"))
+        .filter((fact) => {
+          const rect = fact.getBoundingClientRect()
+          const track = fact.closest("[data-slot=fact-line]")!.getBoundingClientRect()
+          return (
+            rect.bottom > edge.bottom + 1 ||
+            rect.right > track.right + 1 ||
+            fact.scrollWidth > fact.clientWidth + 1
+          )
+        })
+        .map((fact) => fact.textContent)
+    })
+  await expect.poll(cut).toEqual([])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(facts.getByText("ens3", { exact: true })).toBeVisible()
+  await expect.poll(cut).toEqual([])
+})
+
 test("the view and the window are in the address, and survive a reload", async ({ page }) => {
   await openTraffic(page)
   await page.goto("/network/traffic?tab=shaping")

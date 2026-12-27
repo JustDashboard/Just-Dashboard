@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockOnboarding } from "./onboarding-fixture"
 import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The first-run question and what its answer does.
@@ -295,6 +296,43 @@ test.describe("First launch from a home screen", () => {
       )
       .toBeGreaterThanOrEqual(34)
   })
+
+  test("Welcome keeps both steps' choices and commands in reach at 200% text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockOnboarding(page, { profile: "custom:deploy,github" })
+    await page.goto("/welcome")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const fits = async (control: Locator) => {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toBeInViewport({ ratio: 1 })
+      await expectPressBox(control)
+      expect(
+        await control.evaluate((el) =>
+          [el, ...el.querySelectorAll("span")].every(
+            (node) =>
+              node.scrollWidth <= node.clientWidth + 1 &&
+              node.scrollHeight <= node.clientHeight + 1,
+          ),
+        ),
+      ).toBe(true)
+    }
+    const deploy = page.getByRole("button", { name: /Deployments/ })
+    await expect(deploy).toHaveAttribute("aria-pressed", "true")
+    await fits(deploy)
+    await expect(deploy.locator(":scope > svg:last-child")).toBeInViewport({ ratio: 1 })
+    await fits(page.getByRole("button", { name: "Show more · 1 more selected" }))
+    await fits(page.getByRole("button", { name: "Continue" }))
+    const review = page.getByRole("button", { name: /Found on this server/ })
+    await fits(review)
+    await review.tap()
+    const destination = page.getByRole("radio", { name: /Server migration/ })
+    await destination.tap()
+    await expect(destination).toBeChecked()
+    await fits(destination)
+    await fits(page.getByRole("button", { name: "Open Server migration" }))
+    await page.getByRole("button", { name: "Back", exact: true }).tap()
+    await expect(deploy).toHaveAttribute("aria-pressed", "true")
+  })
 })
 
 test("Custom on a phone keeps each feature independent", async ({ page }) => {
@@ -347,6 +385,60 @@ for (const width of [1280, 390]) {
     expect(saved).toEqual([])
   })
 }
+
+test.describe("Feature switches on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("the sidebar title and purpose names fit at 200% text", async ({ page }) => {
+    await mockOnboarding(page, { needsOnboarding: false })
+    await page.goto("/account/workspace")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const choices = page.getByRole("group", { name: "Purposes" })
+    await expect(choices.getByRole("button")).toHaveCount(6)
+    await page.evaluate(() => document.fonts.ready)
+    await expectTextFits(page.getByText("Your sidebar", { exact: true }))
+    await expectPressBox(page.getByRole("link", { name: "Ask me again" }))
+    for (const name of ["Run databases", "Manage containers", "Remote Desktop", "Experimental"]) {
+      const words = choices.getByText(name, { exact: true })
+      await words.scrollIntoViewIfNeeded()
+      await expectTextFits(words)
+    }
+    const databases = choices.getByRole("button", { name: /Run databases/ })
+    await databases.tap()
+    await expect(databases).toHaveAttribute("aria-pressed", "false")
+    await expect(page.getByRole("switch", { name: "Databases", exact: true })).not.toBeChecked()
+  })
+
+  test("enlarged settings keep each scope and switch name clear of its neighbours", async ({
+    page,
+  }) => {
+    await mockOnboarding(page, { needsOnboarding: false })
+    await page.goto("/dashboard/features")
+    await page.addStyleTag({ content: "html{font-size:200% !important}" })
+    const personal = page.getByRole("radio", { name: "My workspace" })
+    const server = page.getByRole("radio", { name: "Server defaults" })
+    await expect(personal).toBeChecked()
+    await page.evaluate(() => document.fonts.ready)
+    const row = page.locator("[data-slot=switch-row]", { hasText: "Deployments" })
+    for (const control of [
+      personal,
+      server,
+      page.getByRole("radio", { name: "Essentials" }),
+      page.getByRole("radio", { name: "Full" }),
+      row.getByText("Deployments", { exact: true }),
+    ]) {
+      await expect(control).toBeVisible()
+      expect(await control.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+    const help = row.getByRole("button", { name: "What this setting does" })
+    await help.scrollIntoViewIfNeeded()
+    await expectPressBox(help)
+    await expectPressBox(row.getByRole("switch"))
+    await server.click()
+    await expect(server).toBeChecked()
+    await expect(page.getByRole("switch", { name: "Index file names" })).toBeVisible()
+  })
+})
 
 for (const width of [1280, 390, 320]) {
   test(`the active feature scope is named once and locked while editing at ${width}`, async ({

@@ -14,11 +14,18 @@ import { cn } from "@/lib/utils"
  * padding, its own hover and its own idea of where the secondary line goes.
  * One list, one row.
  */
-export function RowList({ className, ...props }: React.ComponentProps<"ul">) {
+export function RowList({
+  className,
+  reflow,
+  ...props
+}: React.ComponentProps<"ul"> & {
+  /** Keep the name readable above long actions on narrow lists. For variable-height rows only. */
+  reflow?: boolean
+}) {
   return (
     <ul
       data-slot="row-list"
-      className={cn("min-w-0 divide-y divide-hairline", className)}
+      className={cn("min-w-0 divide-y divide-hairline", reflow && "@container/rows", className)}
       {...props}
     />
   )
@@ -104,18 +111,25 @@ export function Row({
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
         {/* Clip long words horizontally without cutting a title button's press area. */}
-        <span className="block truncate text-body font-medium has-[button]:overflow-x-clip has-[button]:overflow-y-visible">
+        <span className="block truncate text-body font-medium has-[button]:overflow-x-clip has-[button]:overflow-y-visible @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
           {title}
         </span>
         {subtitle && (
           <span
-            className={cn("block truncate text-hint text-muted-foreground", mono && "font-mono")}
+            className={cn(
+              "block truncate text-hint text-muted-foreground @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal",
+              mono && "font-mono",
+            )}
           >
             {subtitle}
           </span>
         )}
       </span>
-      {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
+      {trailing && (
+        <span className="flex shrink-0 items-center gap-2 @max-3xs/rows:basis-full @max-3xs/rows:justify-between">
+          {trailing}
+        </span>
+      )}
       {children}
     </>
   )
@@ -125,7 +139,7 @@ export function Row({
   // row's right edge on every plain list in the product. With the width left
   // auto the box stretches over both margins, which is what the bleed means.
   const face = cn(
-    "flex min-w-0 items-center gap-3 px-5 py-3 text-left",
+    "flex min-w-0 items-center gap-3 px-5 py-3 text-left @max-3xs/rows:flex-wrap @max-3xs/rows:gap-y-1.5",
     ROW_BLEED,
     pressable && "group focus-ring-inset transition-colors hover:bg-row-hover",
     current && "bg-accent hover:bg-accent",

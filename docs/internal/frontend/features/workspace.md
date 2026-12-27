@@ -24,13 +24,15 @@ never retries. The script accepts a local destination with one leading slash and
 One card on plain Ground (`bg-ground`, as Just Hub's sign-in): the form (password, TOTP
 challenge, enrolment where the install requires it, recovery codes, a forced password change that
 signs straight back in, and partial-session states) beside the product orbit from `lg` (on
-`.auth-art`'s one soft pool of signal). On a phone the orbit is a strip. At heights up to 32rem
-that strip disappears and the form closes up to make room for **Continue**. On a touch screen
-that short, Username and Password share a line when the form has at least 28rem of space.
+`.auth-art`'s one soft pool of signal). On a phone the orbit is a strip. It disappears
+below 16rem of available width or at heights up to 32rem, leaving room for **Continue**.
+On a touch screen up to 32rem tall, Username and Password share a line when the form
+has at least 28rem of space.
 The top and bottom insets stay clear of the phone controls. The spine names only
-the steps the account has. *Forgot it?* gives the host's reset command. It stays on the label's
-line, after the field and Show password in keyboard order. The two actions have separate 44px
-targets on touch screens. At an IP address the page
+the steps the account has. *Forgot it?* gives the host's reset command. It sits beside the
+password label. Below 16rem it moves under the field and the command wraps above **Copy command**.
+*Forgot it?* follows the field and **Show password** in keyboard order. The two actions
+have separate 44px touch targets. At an IP address the page
 asks the operator to open the dashboard by host name to use a passkey. A Permissions-Policy that
 blocks passkeys also gives a reason in place of the button. A signed-out browser
 the shell sent here carries the page it asked for as `?next=` and goes back to it once signed in, so
@@ -56,6 +58,7 @@ wider screens. **Show more** reveals the rest and counts hidden custom selection
 collapses the list without changing the choices. **Select all** switches to Full and becomes
 **Use Essentials**.
 New operators can review **Found on this server** and choose a starting page before saving.
+Below 16rem both steps give the name and detail the full width under the mark and check.
 Viewers and accounts returning through Account → Workspace keep the single question.
 `components/onboarding/welcome-flow.tsx`, `components/onboarding/found-services.tsx` and
 `lib/features.ts` drive the page. `lib/server-discovery.test.js` checks the inventory and
@@ -109,12 +112,15 @@ system's mark, the name over the ways in ("Remote Desktop", "Stream and Screen S
 is paired) and `account@address:port` in mono with what is not saved in warning, a state dot and
 word over how long the session has run, when it was last used or when the tailnet last saw it, and
 the round trip over its path; the menu holds the other way in (Open in Control, Open in Stream, or
-Set up Stream), Edit and Remove. On a phone the round trip ends the name's line and the state is
-the line under it. The section's head says how many there are (how many are ready is the verdict's), or
+Set up Stream), Edit and Remove. On a phone or in a card narrower than 32rem the round trip ends
+the name’s line and the state sits below. Under 20rem the account warning or last contact gets
+its own line, so it stays clear of the state at large text sizes. The section's head says how
+many there are (how many are ready is the verdict's), or
 *Not updating* once a later read fails. Beside the computers from `2xl`, and under them below it
 (a column beside them any narrower cut a card's line short), the tailnet's desktops not added
-yet as rows with Add, or, on a server off the tailnet or without Tailscale, that block's
-missing-thing screen with its step; with neither, the computers take the width. An account that is
+yet as rows with **Add**. Below 16rem each name and address can wrap above a full-width
+**Add** button. A server off the tailnet or without Tailscale shows the step to take instead.
+With neither block, the computers take the width. An account that is
 not an administrator is told so and asks nothing, here and at a session's or the add flow's address
 (`remote-desktop/needs-admin.tsx`): the session's socket takes only `terminal`, but every read a
 session makes is the administrator's. In Edit, **Forget it** clears the saved password on save
@@ -174,7 +180,9 @@ and how far behind it is as the facts, *Check now* and a brand-faced *Update to 
 what the update needs said first as a line each under it (that it wants something done by hand, with
 *Read the notes* going to that release's own note; that the checkout carries uncommitted edits the
 update keeps, with *Show* listing them in a popover), the current or last upgrade, and the release
-history as a searchable timeline. On a phone the install directory appears inside *Show* alongside
+history as a searchable timeline. A build between releases shows its commit after the version.
+Below 16rem of header width the commit can take its own line and the product name remains
+available to screen readers. On a phone the install directory appears inside *Show* alongside
 the changed paths. Wider screens show it in the notice. Upgrade progress includes the pre-update
 database copy path or the reason the copy failed. A successful upgrade can still carry that warning.
 The building phase covers both pulling verified images and compiling locally. The sidebar and
@@ -243,7 +251,8 @@ visible even when the local key is missing.
 The account can choose Essentials, Full or individual optional sections, show all tabs and
 reach the detailed Workspace editor. The header records the scope, preset and count of
 optional pages. Scope and **Starting point** share a line where space allows. **Compare
-starting points** explains the presets. One list groups the switches. The help beside the
+starting points** explains the presets. On narrow phones the shared `Segments` control
+reserves room for each label and wraps the scope choices if needed. One list groups the switches. The help beside the
 section heading explains what hiding a feature keeps available.
 A local administrator can set defaults for new accounts,
 control background file indexing and open package searches for optional host tools. The scope
@@ -509,11 +518,14 @@ lists the same destinations. **Dashboard users** requires `system.admin`.
 **Workspace** lets the operator revisit the first-run choices. It starts with
 the number of visible sections and active purposes. *Ask me again* opens `/welcome`.
 Purpose cards toggle groups of sections. **Route the network** is experimental.
-Each card keeps its first logo, affected sections and selection tick on a phone. A switch
+On a phone the sliders open *Ask me again*. Each card keeps its first logo, affected sections
+and selection tick. At large text sizes the words wrap below the logo and tick. A switch
 for each section follows in rail order. One floating Save bar commits the draft.
 The lists, chips and verdicts share the readings in `components/account/access.ts`.
 
 **Profile** identifies the account by picture, @username, role and two-factor status.
+The role moves below the username when they no longer fit together. On narrow lines the
+role uses sentence case so the full label stays visible at larger text sizes.
 `IdentityHeader` also shows when the user joined and last signed in, their browser and
 network, and for administrators a link to Dashboard users. The display name supplies the
 page context and is editable in **Profile**. The section header offers the picture controls.
@@ -672,7 +684,8 @@ and who set it up as a line of facts, the picker at its end), Providers (a `Choi
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and **Where it works**, a `ChoiceList` of eight `ChoiceRow` links,
 then Ask about a deployment ([the deployment
-assistant](../../deployments/operator.md#providers)). `?about=`
+assistant](../../deployments/operator.md#providers)). In a provider card narrower than 16rem
+the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
 unit-tested), begin a new chat told which page it came from, with a chip back to it;
 `tests/browser/assistant.spec.ts`, `tests/browser/assistant-settings.spec.ts` and
@@ -711,7 +724,8 @@ The path shares the tabs' edge fade where more folders
 can be scrolled into view. An empty folder offers **Upload files** to writers.
 Quick Open keeps **Cancel** in the search header and results above the keyboard.
 Below 16rem, **Clear** and **Cancel** move under the input. In Details, the folder colour
-swatches share one tab stop and the arrow keys move the choice.
+swatches share one tab stop and the arrow keys move the choice. Each swatch keeps a 44px
+touch target as the group wraps.
 
 The selection and clipboard actions float above the folder. The destination follows the browser
 address as soon as a folder opens, including a paste immediately after Enter. On touch the footer shows
@@ -793,8 +807,8 @@ The Trash (`trash-view.tsx`) is the last entry in Places (`trash-place.tsx`) and
 `lg` a table lists each item's name, original folder, deletion time and user, retention and size as
 space allows. Below `lg` the bar offers Places, Trash and Details. Each `ChoiceRow` in Trash opens
 its details (`?item=`). Below `xl` these open in a sheet. **Done** returns to the same place in
-the list and **Details** can reopen the last item. At larger text sizes the toolbar
-makes room for the item name and its actions. Wider screens keep details beside the table.
+the list and **Details** can reopen the last item. Names occupy one line above the deletion time.
+In a card under 16rem, a long name wraps below the actions. Wider screens keep details beside the table.
 
 **Restore** needs `file.write` and a recorded original path. The phone list's **Restore** button
 shows that path for confirmation first. If the destination is taken, the conflict dialog offers
@@ -823,6 +837,12 @@ The editor and Terminal use the same tree, including its folder controls.
 On touch screens below `lg`, **Mode** and **Save as** open their fields in popovers.
 When space is tight the popover fields take a full line. The editor keeps the file name,
 commands and **Save** within reach as text grows.
+**Open full editor** carries the edited image and its original revision from the sheet.
+The sheet stops accepting edits and saves while the page opens. If the original has changed
+on the server, a save keeps the edits and offers a copy or a confirmed reload.
+The image preview, **Apply** and both save commands use the same brightness, contrast and
+saturation settings. Where the browser lacks canvas filters, the editor adjusts the pixels
+in strips and preserves transparency.
 In the image editor the format button opens the export options and **Save as**. The canvas
 fits the space left by the commands. In landscape **Save** sits beside the commands when
 the pane is wide enough. The full editor and Terminal use `lib/workspace-viewport.ts` to

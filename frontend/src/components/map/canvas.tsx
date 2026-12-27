@@ -60,6 +60,16 @@ const FIT_PADDING = 0.06
 /** A system flown to fills the canvas, but a small one is not blown up past its own size. */
 const FLY = { padding: 0.04, maxZoom: 1 }
 
+// The atlas measures boxes, ports and paths in pixels. Keep the diagram's
+// type and spacing in those same units so React Flow scales them together.
+// Pane controls, the inspector and floating actions still use the page scale.
+const DRAWING = cn(
+  "text-title leading-6 tracking-normal focus-ring-inset [--radius:8px] [--spacing:4px]",
+  "[--text-micro--line-height:14px] [--text-micro:11px] pointer-coarse:[--text-micro--line-height:15px]",
+  "[--text-hint--line-height:16px] [--text-hint:12px]",
+  "[--text-body:14px] [--text-sm:15px] [--text-title:16px]",
+)
+
 // The inspector and the diagram share a frame's current look, including
 // a resize in progress, and agree on when Reset is available.
 function frameState(
@@ -789,7 +799,7 @@ export function MapCanvas({
                 // A stop of its own, so the arrows reach it: a click on open
                 // ground puts the keyboard here, and Tab does.
                 tabIndex={0}
-                className="focus-ring-inset"
+                className={DRAWING}
               />
             </SectionActionsContext.Provider>
           )}

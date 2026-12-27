@@ -95,8 +95,9 @@ its head, per account (the arrows move what Enter or a click picked, and the ins
 buttons move the chosen box or system for a pointer that cannot drag). When the inspector
 shows a system on an editable map, its **⋯** menu offers the frame actions at full size
 at every zoom. The canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
-mouse drags open ground) and nothing on it changes size but by the zoom. No bar runs over the
-canvas. Below `lg` the bar at the foot offers **Systems**, **Map** and **Inspector**. A tap on a
+mouse drags open ground). Names and states scale with their boxes, including when the reader
+enlarges the surrounding text. The inspector and controls still follow the reader's text size.
+No bar runs over the canvas. Below `lg` the bar at the foot offers **Systems**, **Map** and **Inspector**. A tap on a
 box shows **Open** for its page. Systems and Inspector share one history step above the mounted
 canvas (`?pane=list` or `?pane=inspector`). Switching between them replaces that step. **Map** or
 browser Back uncovers the selection at the same position and zoom. Forward reopens the pane.
@@ -192,9 +193,10 @@ the operator called intimidating.
 
 **A job's settings are a page** (`/backups/[job]/edit`, `components/backups/edit-backup.tsx`): the
 saved job's identity line gives its name, state, schedule, destination and encryption status.
-Below it the three groups share one settings column and save bar. **All** and **Picked** stay
-beside a **Source type** menu so the list starts close to its controls. The new-job flow
-keeps its own source picker. Each heading summarises
+Below it the three groups share one settings column and save bar. In a narrow editor
+**All**, **Picked** and the **Source type** menu can wrap below the search field. The
+new-job flow keeps its own filters. Both pickers show one column of sources below 32rem.
+Below 16rem the name, path and coverage note can wrap under the mark. Each heading summarises
 the original values as *Saved*, or *Saved when opened* during a revision conflict. The same field
 differences drive the save bar count and the unsaved or refused state on changed sections.
 The job is saved whole with the revision it was opened at; a save the server
@@ -418,7 +420,8 @@ a `PaneBar` switches between Volume, Folder and Details. Fixture:
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
 `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts`, `docker-events.spec.ts` and
 `docker-ui.spec.ts`. The Events tests use the fixture clock so the restart loop stays within its
-ten-minute window even when a worker loaded the events earlier in the run. See
+ten-minute window even when a worker loaded the events earlier in the run. The volume list
+also tests backup age against the instant its coverage report was prepared. See
 [`host.md`](host.md#docker-panels) and
 [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md)
 
@@ -498,8 +501,9 @@ that cannot be judged saying why on its own line, and beside them what was told 
 reached, pending and failed, shared with proxy alerts) and a test
 per channel (a channel no enabled rule tells says *No rule tells it*); a rule's menu also sends its own test. With no rule the kinds are offered as cards, a
 name and one fact each; with no channel the section shows the services a channel can be and the way
-to add one. The page has its shape while the rules are read. An account that is not an administrator
-is told the page is one's, and the server is not asked.
+to add one. The **Firing** placeholder and its all-clear share a minimum height, so **Rules** stays
+in place as the page loads. A longer message can still wrap. Only administrators can view Alerts.
+Other accounts see an explanation without a request to the server.
 
 The Server heartbeat panel shows the independent monitor's last ping attempt, last successful response
 and any error. A direct administrator can set up or replace the write-only URL in a side panel, send
@@ -1037,9 +1041,10 @@ and a switch for every process in it, and its memory, processor and task limits 
 scrolls as a whole. Reload unit files (`daemon-reload`) is also on the table's identity line.
 Scheduled: the machine's identity line (its distribution as its mark, the account's jobs and how
 many are disabled, timers armed, the system cron lines, and the server's zone when it is not the
-browser's — the shared timeline uses the server's clock)
-with what fires next across cron and the timers, its clock time and a countdown to the second at its
-end, then **Next 24 hours** (`procs/schedule-band.tsx` over `lib/schedule.ts`): a chart of the next
+browser's — the shared timeline uses the server's clock) shows what fires next across cron and
+the timers, with the clock time on hover and a countdown that shows seconds in the final hour.
+On phones with less than 16rem of header width, the schedule name wraps below **Next run** and
+the countdown. Then **Next 24 hours** (`procs/schedule-band.tsx` over `lib/schedule.ts`): a chart of the next
 24 hours an hour to a column, each schedule that runs in an hour one block in its kind's hue,
 stacked, the hours named under the columns from Now. On narrow plots the labels closest to Now
 can disappear while all 24 columns and their runs stay visible. A fixed line describes the day at
@@ -1434,8 +1439,9 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
   processor reading stays on the container page. A container is *failing* as `containers.ts` reads it for the
   Containers page, with the event log telling a kill for memory from a stop, so the overview's verdict,
   its cards and the table the verdict opens count the same containers. `overview.ts` also holds
-  Activity's words: Docker's events one line per container, a stop's kill, die and stop as one stop
-  and an OOM kill folded into the exit it caused. The overview drew a band of bars
+  Activity's words. Each container has one entry, with a stop's kill, die and stop shown as one stop
+  and an OOM kill folded into the exit it caused. Below 16rem the event and time move below the
+  container name and image so both can wrap. The overview drew a band of bars
   (`container-band.tsx` (removed)) and the engine as a `WireFlow` (removed) picture
   (`engine-picture.tsx` (removed)) until 0.9.2,
   and a table of every container until 0.8.7; that table is `/docker/containers` only.

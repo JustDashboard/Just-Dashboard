@@ -223,6 +223,29 @@ test("an account that may not change the settings reads them, with nothing to pr
   await expect(providers.getByText("Set up", { exact: true })).toHaveCount(0)
 })
 
+test("enlarged text keeps the provider and model readable on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockSettings(page, { configured: false, models: [], presets: PRESETS, profiles: [] })
+  await page.goto("/assistant?view=settings")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const setup = page.getByRole("button", { name: "Set up the assistant", exact: true })
+  const provider = page.getByRole("button", { name: "Anthropic: set up", exact: true })
+  for (const value of [
+    setup,
+    provider.getByText("Anthropic", { exact: true }),
+    provider.getByText(PRESETS[0].detail, { exact: true }),
+  ]) {
+    await expect(value).toBeVisible()
+    expect(
+      await value.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1,
+      ),
+    ).toBe(true)
+  }
+  await provider.click()
+  await expect(page.getByRole("dialog")).toBeVisible()
+})
+
 test("off, the model section says so and its one command sets it up", async ({ page }) => {
   await mockSettings(page, { configured: false, models: [], presets: PRESETS, profiles: [] })
   await page.goto("/assistant?view=settings")

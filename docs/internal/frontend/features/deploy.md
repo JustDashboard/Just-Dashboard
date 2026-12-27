@@ -16,7 +16,9 @@ Below 16rem, project cards make space for the failure rate and the run stage on 
 lines while keeping the cards the same height. The **In progress** list keeps
 the timer below Cancel. The project, environment and stage have the full width beneath them.
 The project's **Overview** uses the same layout for its active run, allowing more lines for
-the source, author and progress. The four live readings (`live-readings.tsx`) show traffic,
+the source, author and progress. Below 16rem the website preview puts the address above
+the **Desktop** and **Phone** controls and lets long hostnames wrap.
+The four live readings (`live-readings.tsx`) show traffic,
 errors, CPU and memory. For a running container, the last recorded minute can fill in while
 the socket connects. The history poll stops when the first live sample arrives. Runtime keeps
 the full usage charts.
@@ -41,7 +43,8 @@ its history if starting the first release fails (`new-project.tsx`, `new-project
 `/deploy/[id]/deployments/compare?environment=<id>&from=<id>&to=<id>`. Both releases are fixed
 when the link is made. The page reads the named environment independently of the project's
 current environment switch. A missing pair shows an unavailable state. Secret values appear only
-as digests. The upstream image shows one update status and the reason if the check was
+as digests. Below 16rem, changed names and image references can wrap, and the *digest only*
+mark can sit below the name. The upstream image shows one update status and the reason if the check was
 unavailable. Back returns to Deployments or to the run named by the optional `run` parameter
 (`comparison-address.ts`, `release-comparison-page.tsx`). Opening a comparison from the history
 keeps the originating run, environment, filter and page depth in memory. On return, Deployments
@@ -178,7 +181,8 @@ Long image names wrap inside the sheet. The empty page offers three ways to star
 a product's mark. Settings → General carries *Save as template…* on a deployment that runs published
 images (`settings/save-as-template.tsx`): a dialog that reads the live release's plan as it opens
 and says what the template will run, ask when it is chosen and ask on the Variables screen, or why
-it cannot be one. The words are in `templates.ts` (unit-tested). The new-project build step and
+it cannot be one. The words are in `templates.ts` (unit-tested).
+
 In Build settings, Node, Python, PHP, Java and .NET use the same `RuntimeVersion` picker.
 The choices scroll within the field when space is tight. A saved version outside today's
 list stays visible beside the field's validation message. The stage of each build
@@ -220,7 +224,8 @@ button shows the code and opens the full destination on tap. The line below has 
 the route, certificate state and days until expiry. The proxy site link in the section heading keeps
 a full touch target when *Add domain* wraps below it (`deploy-touch.spec.ts`). Below 16rem
 the hostname takes a line above those controls, the route and expiry can wrap and the
-switches scroll within their track.
+switches scroll within their track. At that width each response header field gets a full line.
+Each added pair wraps beside its remove button.
 
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
@@ -305,6 +310,7 @@ In a narrow column the kind stacks above the project marks to leave room for the
 On phones the usage count can wrap beside the marks. The GitHub App panel shows setup steps while the App
 still needs to be created or installed. A failed read shows the error and *Try again*.
 Once installed, the panel lists the accounts and their access (`github-app-card.tsx`).
+Below 16rem, the App name and repository scope wrap and the project count moves below the account.
 
 `/deploy/notifications`
 (`components/deploy/notifications-page.tsx`) manages Discord, Slack, Microsoft Teams, Mattermost,
@@ -400,7 +406,8 @@ the source. Each configured volume shows its backup status
 (`settings/volume-backup.ts`). A declared policy's failure
 takes precedence. Its maximum age verdict applies only when `lastRunId` matches the volume's
 `runId`. Otherwise the latest successful job remains unconfirmed for this volume. Any time shown
-belongs to that job's backup of this volume. The Runtime page's service cards carry the
+belongs to that job's backup of this volume. On Runtime, service cards narrower than 16rem
+show the image and Compose service on separate lines so both can wrap. Each card carries the
 container's own Start, Stop, Restart and Pause/Resume verbs, every published port with its scope
 (`runtime-ports.tsx`); the card itself and **Open in Docker** lead to the container's page for
 everything else about it (its Details panel, a second copy of that page's facts, went in 0.9.22). The Console tab
@@ -409,7 +416,8 @@ for every non-game deployment, using automatic shell detection and the image's u
 `cmd` or `user` overrides (`console-session.ts`). Its toolbar contains only Terminal actions and
 fullscreen; shell, user, container, search, snippet and terminal settings controls are absent.
 Runtime's Console action still selects a service through `?service=`. The footer names the service
-and release. *What this shell reaches* explains the container boundary and what a new release
+and release. *What this shell reaches* shows the full container name and release number even
+when the footer runs short of space. It explains the container boundary and what a new release
 replaces. Its icon reserves a separate 44px touch target beside *Logs* and *Open in Docker*
 (`deploy-project.spec.ts`). The shared
 `TerminalViewport` (`components/terminal/terminal-frame.tsx`) fits the shell and control keys

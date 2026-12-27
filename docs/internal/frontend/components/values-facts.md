@@ -49,9 +49,12 @@ credentials saved ·", PGP-01).
 
 - `FactLine({ nowrap?, className, children })`: `nowrap` keeps a single-line row on one line, with
   its facts truncating rather than wrapping (a device's line, a row's second line).
-- `Fact({ product?, mono?, title?, dotted?, className, children })`: `product` draws that
+- `Fact({ product?, mono?, title?, dotted?, priority?, className, children })`: `product` draws that
   product's glyph before the words, `mono` sets a literal from the host (a path, an address) in
   mono, and `dotted` keeps the dot on a fact that may be written first and drawn later.
+  In a project-style `IdentityHeader` below 16rem wide, `priority` keeps one fact on its own
+  line and hides the secondary facts. Use it for a listening address or an access restriction.
+  Wider headers and ordinary fact lines keep their usual order.
 - `facts(list)` turns data into `Fact`s, leaving out the empty entries:
   `<FactLine>{facts([count && \`${count} sites\`, tls])}</FactLine>`.
 

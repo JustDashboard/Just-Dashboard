@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useCallback, useMemo, useRef } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
 import { cn } from "@/lib/utils"
 import { PaneFooter, PaneHeader } from "@/components/panel"
@@ -42,7 +42,7 @@ export function RowCards({
   label,
   compact,
   source,
-  offset,
+  position: { offset, criteria },
   active,
   readOnlyReason,
   rowErrors,
@@ -59,8 +59,8 @@ export function RowCards({
   label: string
   compact?: boolean
   source: RowSource
-  /** How many rows of the table stand before this page's first. */
-  offset: number
+  /** The page's first offset and the browse criteria shared by its sibling pages. */
+  position: { offset: number; criteria: string }
   /** The row the panel last showed, marked so the reader finds their place again. */
   active: number
   readOnlyReason?: React.ReactNode
@@ -83,6 +83,22 @@ export function RowCards({
     [source, count],
   )
   const settled = !loading || count > 0
+  // Offset zero after a sort is a different first page. Only restore a
+  // position when returning to a page of the same results.
+  const positions = useRef({ criteria, pages: new Map<number, number>() })
+  const place = useCallback(
+    (list: HTMLDivElement | null) => {
+      if (!list) return
+      if (positions.current.criteria !== criteria)
+        positions.current = { criteria, pages: new Map() }
+      const { pages } = positions.current
+      list.scrollTop = pages.get(offset) ?? 0
+      return () => {
+        pages.set(offset, list.scrollTop)
+      }
+    },
+    [criteria, offset],
+  )
   return (
     <div
       data-slot="row-cards"
@@ -103,6 +119,8 @@ export function RowCards({
       {banner}
       {/* As in the grid, keep two rows together when the controls have to scroll. */}
       <div
+        key={offset}
+        ref={place}
         className={cn(
           "flex-1 overflow-y-auto @max-2xs/db:min-h-26",
           compact ? "min-h-26" : "min-h-0",

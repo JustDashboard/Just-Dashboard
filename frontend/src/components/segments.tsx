@@ -5,11 +5,9 @@ import { useField } from "@/components/form"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 /**
- * A closed choice of two to five short words, as one segmented control: a
- * Python release, the stage a variable reaches, a health check's kind and
- * phase, an HTTP method, a chart's window. The settings forms drew each of
- * these as a Select — a closed set asked for as if it were open, behind a
- * press that hid the other answers — or as free text that accepted "3.9".
+ * Show short choices together so operators can compare them before picking
+ * one. Most groups have two to five options. Version and replica lists can
+ * be longer, so they scroll within their field.
  *
  * It also owns preset buttons that need more than one line. Those share
  * the naming, keyboard controls and selection guard, with space between
@@ -126,7 +124,11 @@ export function Segments<T extends string>({
         sized.track,
         presets && "flex-wrap gap-1.5",
         fill && (scrollable ? "min-w-full" : "w-full"),
-        fill && scrollable && "gap-0 p-0.5",
+        // Keep even shares while they fit. The scroll range must cover
+        // every full label, including "A masked branch" beside "Nothing".
+        fill &&
+          scrollable &&
+          "grid w-min auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-0 px-0.5",
         fill === "auto" && !scrollable && "max-sm:flex-wrap max-sm:pointer-coarse:gap-y-3",
         className,
       )}
@@ -145,11 +147,11 @@ export function Segments<T extends string>({
             sized.item,
             presets &&
               "px-2 text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground pointer-coarse:min-w-11",
-            fill && "flex-1",
+            fill && !scrollable && "flex-1",
             fill && scrollable && "min-w-11 px-0.5",
             // Split the spare space after the words fit. "Through nginx" needs
             // more of a narrow track than "DNS" does.
-            fill === "auto" && "max-sm:flex-none max-sm:grow max-sm:px-px",
+            fill === "auto" && !scrollable && "max-sm:flex-none max-sm:grow max-sm:px-px",
             option.mono && "font-mono",
           )}
         >

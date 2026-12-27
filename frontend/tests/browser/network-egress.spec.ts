@@ -1,6 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expectPressBox } from "./press-box"
 import { expectNetworkDetail } from "./network-detail"
+import { expectTextFits } from "./text-fit"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
@@ -1052,6 +1053,19 @@ test.describe("a group's page", () => {
 
 test.describe("the group on a touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("a down member leaves the group name readable at twice the text size", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await openList(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const card = cards(page).first()
+    const link = card.getByRole("link", { name: "Open providers" })
+    await expectTextFits(card.getByText("providers", { exact: true }))
+    await expectTextFits(card.getByText("1 member down"))
+    await expectPressBox(link)
+    await link.tap()
+    await expect(header(page)).toContainText("providers")
+  })
 
   test("a failed probe stays readable and opens its reason at twice the text size", async ({
     page,

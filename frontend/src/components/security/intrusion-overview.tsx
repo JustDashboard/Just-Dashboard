@@ -116,7 +116,10 @@ function EngineCards({
 }) {
   return (
     <Section title="Engines" className="@container/engines">
-      <ul aria-label="Engines" className="grid min-w-0 gap-3 @4xl/engines:grid-cols-3">
+      <ul
+        aria-label="Engines"
+        className="@container/open-card grid min-w-0 gap-3 @4xl/engines:grid-cols-3"
+      >
         {engines.map((engine, index) => (
           <li key={engine.id} data-slot="engine-row" data-engine={engine.id} className="min-w-0">
             <EngineCard
@@ -153,12 +156,12 @@ function EngineCard({
     />
   )
   const reads = (
-    <p className="truncate text-hint leading-5 text-muted-foreground">
+    <p className="truncate text-hint leading-5 text-muted-foreground @max-3xs/open-card:whitespace-normal">
       reads {ENGINE_READS[engine.id]}
     </p>
   )
   const body = (
-    <div className="flex min-w-0 items-center justify-between gap-3 px-3.5 pt-3 pb-3.5">
+    <div className="flex min-w-0 items-center justify-between gap-3 px-3.5 pt-3 pb-3.5 @max-3xs/open-card:flex-wrap @max-3xs/open-card:gap-y-1 @max-3xs/open-card:px-2 @max-3xs/open-card:py-2">
       <EngineFigure engine={engine} />
       {absent && admin && (
         <Button
@@ -186,10 +189,12 @@ function EngineCard({
           data-slot="closed-card"
           className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-choice-surface bg-clip-padding"
         >
-          <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5">
+          <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5 @max-3xs/open-card:flex-col @max-3xs/open-card:gap-1 @max-3xs/open-card:px-2 @max-3xs/open-card:pt-2">
             {mark}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-title leading-5 font-semibold">{engine.name}</p>
+              <p className="truncate text-title leading-5 font-semibold @max-3xs/open-card:whitespace-normal">
+                {engine.name}
+              </p>
               {reads}
             </div>
           </div>
@@ -203,7 +208,14 @@ function EngineCard({
       onOpen={onOpen}
       title={engine.name}
       mark={mark}
-      aside={<Status truncate tone={engine.tone} label={engine.word} className="text-xs" />}
+      aside={
+        <Status
+          truncate
+          tone={engine.tone}
+          label={engine.word}
+          className="text-xs @max-3xs/open-card:[&>span:last-child]:whitespace-normal"
+        />
+      }
       subtitle={reads}
     >
       {body}
@@ -212,9 +224,8 @@ function EngineCard({
 }
 
 /**
- * What an engine holds, its figure at the figure's size; a short phrase where
- * there is none (`engineNote`). Every form is one 32px line, so a card waiting
- * on its read stands as tall as it lands. An engine that protects nothing,
+ * A figure or a short phrase fills one 32px line while a card waits and
+ * when it lands. Below 16rem the words can wrap. An engine that protects nothing,
  * stopped or failing, keeps its figure muted: what it holds is not being
  * enforced, and its state word carries the colour.
  */
@@ -222,7 +233,7 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
   if (engine.kind === "unknown") return <Bone className="h-8 w-28" />
   if (engine.figure)
     return (
-      <p className="flex h-8 min-w-0 items-baseline gap-2">
+      <p className="flex h-8 min-w-0 items-baseline gap-2 @max-3xs/open-card:h-auto">
         <span
           data-slot="engine-figure"
           className={cn(
@@ -233,14 +244,17 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
           {grouped(engine.figure.value)}
           {engine.figure.atLeast && "+"}
         </span>{" "}
-        <span className="truncate text-body text-muted-foreground">
+        <span className="truncate text-body text-muted-foreground @max-3xs/open-card:wrap-anywhere @max-3xs/open-card:whitespace-normal">
           {engine.figure.unit}
           {engine.figure.more && <span className="text-faint"> · {engine.figure.more}</span>}
         </span>
       </p>
     )
   return (
-    <p data-slot="engine-note" className="truncate text-body leading-8 text-muted-foreground">
+    <p
+      data-slot="engine-note"
+      className="truncate text-body leading-8 text-muted-foreground @max-3xs/open-card:leading-5 @max-3xs/open-card:whitespace-normal"
+    >
       {engineNote(engine)}
     </p>
   )

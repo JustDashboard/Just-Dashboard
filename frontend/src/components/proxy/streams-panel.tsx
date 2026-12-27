@@ -536,8 +536,8 @@ export function StreamsPage() {
 }
 
 /**
- * A stream as one line, the same height whatever it holds: the port as the
- * service its number is, the name over where it listens and where that goes,
+ * Each row shows the service behind the port, the stream name above
+ * its route,
  * then in aligned columns the protocol, who may connect, its last hour (or a
  * test's outcome, which takes that place until the next one), and its state.
  * The row is a way to the stream's own page; everything else it can do is in
@@ -578,7 +578,12 @@ function StreamRow({
       verb={`Open ${stream.name}`}
       index={index}
       busy={tests === "running"}
-      className={cn(stream.paused && "opacity-80")}
+      className={cn(
+        // Between the stacked layout and a full row, a long state like
+        // “not listening” still needs to leave room for the access warning.
+        "@3xs/choice:@max-xs/choice:gap-x-1.5 @3xs/choice:@max-xs/choice:px-2",
+        stream.paused && "opacity-80",
+      )}
       leading={<ProductLogo id={portProduct(stream.listen)} size="sm" fallback={Connection} />}
       title={stream.name}
       description={
@@ -586,7 +591,9 @@ function StreamRow({
           <span title={stream.path}>{stream.error}</span>
         ) : (
           <>
-            <span className={cn("lg:hidden", scopeTone)}>{scope}</span>
+            <span className={cn("inline-block max-w-full whitespace-normal lg:hidden", scopeTone)}>
+              {scope}
+            </span>
             <span aria-hidden className="lg:hidden">
               {" "}
               ·{" "}

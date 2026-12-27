@@ -4,6 +4,7 @@ import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -47,6 +48,18 @@ async function inStep(page: Page, read: Record<string, unknown> = {}) {
     json(route, sitePreview(route.request().postDataJSON().spec, { digest: "d1", ...read })),
   )
 }
+
+test("at 200% text the site route shows the full upstream including its port", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProxy(page, { included: true })
+  await inStep(page)
+  await page.goto("/proxy/sites/app.example.com")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const route = page.getByRole("region", { name: "How a request reaches the site" })
+  const upstream = route.getByText("http://127.0.0.1:3000", { exact: true })
+  await upstream.scrollIntoViewIfNeeded()
+  await expectTextFits(upstream)
+})
 
 for (const width of [390, 1024, 1440]) {
   test(`proxy features at ${width} keep transport protections visible and every label readable`, async ({

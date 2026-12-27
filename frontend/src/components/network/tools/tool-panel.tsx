@@ -63,7 +63,7 @@ export function ToolPanel({
             `useToolRun`, so nothing is lost, and twenty-six hidden forms no
             longer answer to "Port" beside the one on screen. */}
         {active && (
-          <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <div className="flex min-w-0 flex-wrap items-end gap-3 @max-3xs/tools:compact-toolbar">
             {def.needsTarget && (
               <Field
                 label={def.targetLabel ?? "Target"}

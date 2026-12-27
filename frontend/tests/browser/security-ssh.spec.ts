@@ -1030,6 +1030,45 @@ test.describe("with scrollbars that take room", () => {
 test.describe("A narrow phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 900 } })
 
+  test("signed-in accounts keep their whole source and time at 200% text", async ({ page }) => {
+    await mock(page, [], { overrides: { "/ssh-sessions": withV6 } })
+    await page.goto("/security/ssh")
+    await loaded(page)
+    const table = page.getByRole("table", { name: "Signed in over SSH" })
+    const sources = table.locator("[data-slot=session-from] .font-mono")
+    await expect(sources).toHaveText(withV6.map((session) => session.from))
+    for (const [width, size] of [
+      [320, "100%"],
+      [320, "200%"],
+      [390, "200%"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, size)
+      await stillFrame(page)
+      const clipped = await sources.evaluateAll((nodes) =>
+        nodes
+          .filter(
+            (node) =>
+              node.clientWidth === 0 ||
+              node.scrollWidth > node.clientWidth + 1 ||
+              node.scrollHeight > node.clientHeight + 1,
+          )
+          .map((node) => node.textContent),
+      )
+      expect(clipped).toEqual([])
+      const times = table.locator("tbody td:nth-child(3):visible")
+      await expect(times).toHaveCount(withV6.length)
+      expect(
+        await table.evaluate((node) => {
+          const box = node.parentElement!
+          return box.scrollWidth - box.clientWidth
+        }),
+      ).toBeLessThanOrEqual(1)
+    }
+  })
+
   test("a finding shares its line with Change and keeps the whole title when enlarged", async ({
     page,
   }) => {

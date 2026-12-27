@@ -282,9 +282,10 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
   const carries = (section && engine?.section(section)?.carries) || NOTHING
   const [stored, setStored] = useSessionState<Place>(`databases.${id}.place`, NO_PLACE)
   const [pending, setPending] = useState<Pending | null>(null)
-  // A write counts until the address moves: to where it was heading, or
-  // anywhere else.
+  // Forget a write once the address moves. A later Back to the same URL
+  // can be a different visit that never had this filter.
   const ahead = pending && pending.pathname === pathname && pending.from === query ? pending : null
+  if (pending && !ahead) setPending(null)
   const held = ahead ? ahead.place : stored
   const address = useMemo(() => {
     const base = ahead ? ahead.to : query

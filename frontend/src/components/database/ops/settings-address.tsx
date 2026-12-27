@@ -393,6 +393,7 @@ function AddressForm() {
 
         {!file && (
           <Segments
+            scrollable
             label="How the address is edited"
             value={shape}
             disabled={switching || saving}
@@ -588,6 +589,7 @@ function AddressFacts() {
 
   return (
     <DetailList
+      stackOnNarrow
       aria-label="How the dashboard reaches it"
       data-slot="address-facts"
       className="gap-y-2.5"

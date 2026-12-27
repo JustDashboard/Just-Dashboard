@@ -120,6 +120,10 @@ export function WorkbenchFrame({
         // screen's, not a card's.
         className={cn(
           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
+          // A rotated phone can still fit one row of commands when large text
+          // puts it below the head's usual 28rem breakpoint. Measure only
+          // these short workbenches so the strips can keep their touch sizes.
+          shortTouch && "sm:@container/short-db",
           className,
         )}
       >
@@ -198,13 +202,14 @@ function FrameHead({
       <div
         className={cn(
           "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs:compact-toolbar @4xl:flex",
-          compact && "@md:flex",
+          "@max-xl/short-db:compact-toolbar @max-xl/short-db:py-0.5",
+          compact && "@max-md/short-db:flex @md:flex",
         )}
       >
         <div
           className={cn(
             "flex min-w-0 items-center gap-2 @max-2xs:grid @max-2xs:grid-cols-start-main @max-2xs:gap-y-0 @4xl:flex-1",
-            compact && "@md:min-w-48 @md:flex-1",
+            compact && "@max-md/short-db:min-w-72 @max-md/short-db:flex-1 @md:min-w-48 @md:flex-1",
           )}
         >
           <Tooltip>
@@ -228,7 +233,7 @@ function FrameHead({
             size="sm"
             className={cn(
               "@max-2xs:row-start-2 @max-2xs:justify-self-center",
-              compact && "@md:@max-3xl:hidden",
+              compact && "@max-md/short-db:hidden @md:@max-3xl:hidden",
             )}
           />
           <div className="min-w-0 shrink @max-2xs:contents">
@@ -240,7 +245,7 @@ function FrameHead({
                   target above them, including its lower six pixels. */}
               <ConnectionSwitcher
                 inset
-                className="font-semibold @max-2xs:min-h-11 pointer-coarse:z-raised"
+                className="font-semibold @max-xl/short-db:min-h-11 @max-2xs:min-h-11 pointer-coarse:z-raised"
               />
               <DatabaseStatusMark
                 status={status}
@@ -254,7 +259,7 @@ function FrameHead({
                 <span
                   data-slot="database-labels"
                   className={cn(
-                    "flex shrink-0 items-center gap-1.5 @max-2xs:max-w-full @max-2xs:flex-wrap",
+                    "flex shrink-0 items-center gap-1.5 @max-xl/short-db:flex-wrap @max-2xs:max-w-full @max-2xs:flex-wrap",
                     compact && "max-w-full",
                   )}
                 >
@@ -300,12 +305,12 @@ function FrameHead({
             // consuming the entire workbench before the first record.
             "@max-2xs:flex-nowrap @max-2xs:overflow-x-auto @max-2xs:[&_[data-verb-label]]:sr-only",
             compact &&
-              "min-h-11 flex-nowrap overflow-x-auto @md:order-none @md:max-w-1/2 @md:@max-3xl:[&_[data-verb-label]]:sr-only [&>:is(a,button)]:min-w-11",
+              "min-h-11 flex-nowrap overflow-x-auto @max-md/short-db:order-none @max-md/short-db:max-w-1/2 @md:order-none @md:max-w-1/2 @max-md/short-db:[&_[data-verb-label]]:sr-only @md:@max-3xl:[&_[data-verb-label]]:sr-only [&>:is(a,button)]:min-w-11",
           )}
         />
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <ConnectPopover />
+          <ConnectPopover className="@max-md/short-db:[&>span]:sr-only" />
           <HeadMenu />
         </div>
       </div>
@@ -532,6 +537,9 @@ export function ObjectHead({
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",
             !views && "flex-1",
             identityClassName,
+            // The tabs have their own line here. Keeping their width reserved
+            // would leave the open table with no space for its name.
+            "@max-3xs/object:max-w-full",
           )}
         >
           {mark}
@@ -539,7 +547,7 @@ export function ObjectHead({
           <h2
             aria-label={prefix ? full : undefined}
             title={title ?? full}
-            className="flex min-w-0 items-baseline font-mono text-body font-medium"
+            className="flex min-w-0 items-baseline font-mono text-body font-medium @max-2xs/object:[scrollbar-width:none] @max-2xs/object:overflow-x-auto @max-2xs/object:[&>span]:shrink-0"
           >
             {prefix && (
               <>

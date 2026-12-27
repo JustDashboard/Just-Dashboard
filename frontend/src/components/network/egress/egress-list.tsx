@@ -254,8 +254,8 @@ function LoadingCards() {
 }
 
 /**
- * A down standby belongs beside the name. The line under it still has
- * room for the carrying member and how the group switches on a phone.
+ * A down standby belongs beside the name. Let the warning wrap beneath
+ * it at large text sizes so the affected group can still be identified.
  */
 function EgressRow({
   group,
@@ -291,8 +291,8 @@ function EgressRow({
         leading={<EgressMark group={group} />}
         title={
           down ? (
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{group.name}</span>
+            <span className="flex min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
+              <span className="truncate @max-3xs/choice:whitespace-normal">{group.name}</span>
               <Status
                 className="shrink-0"
                 tone={carrying.tone === "danger" ? "danger" : "warning"}

@@ -824,23 +824,37 @@ test("an offender is blocked with a plain deny and looked up on the tools page",
 
 test("connections offers a block only for an address that is not private", async ({ page }) => {
   await mockSecurity(page)
+  await page.routeWebSocket("**/api/v1/system/stream**", () => {})
   await page.goto("/network/connections")
   await loaded(page)
 
   await expect(page.getByRole("button", { name: /^From the internet\s*1$/ })).toBeVisible()
   const internet = page.locator("[data-slot=choice-row]").filter({ hasText: "203.0.113.50" })
-  await internet.getByRole("button", { name: "Actions for 203.0.113.50" }).click()
+  const publicActions = internet.getByRole("button", { name: "Actions for 203.0.113.50" })
+  await publicActions.click()
   await expect(page.getByRole("menuitem", { name: "Block at the firewall" })).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(publicActions).toBeFocused()
   const tailnet = page.locator("[data-slot=choice-row]").filter({ hasText: "100.110.34.9" })
-  await tailnet.getByRole("button", { name: "Actions for 100.110.34.9" }).click()
+  const privateActions = tailnet.getByRole("button", { name: "Actions for 100.110.34.9" })
+  await privateActions.click()
   await expect(page.getByRole("menuitem", { name: "Who owns this address" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Block at the firewall" })).toHaveCount(0)
   await page.keyboard.press("Escape")
-  // The address drawn as the network it is on, and the process as its product.
-  await expect(tailnet.locator('img[src="/logos/tailscale.svg"]')).toHaveCount(1)
-  await expect(internet.locator('img[src="/logos/tailscale.svg"]')).toHaveCount(0)
-  await expect(internet.locator('img[src="/logos/caddy.svg"]')).toHaveCount(1)
+  await expect(privateActions).toBeFocused()
+
+  // The program moves from its own column to a badge on the network mark.
+  // Only one copy should be visible at either width.
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(tailnet.locator('img[src="/logos/tailscale.svg"]')).toBeVisible()
+    await expect(internet.locator('img[src="/logos/tailscale.svg"]')).toHaveCount(0)
+    for (const row of [internet, tailnet]) {
+      await expect(
+        row.locator('img[src="/logos/caddy.svg"]').filter({ visible: true }),
+      ).toHaveCount(1)
+    }
+  }
 })
 
 test("the logins page folds the failed record by address", async ({ page }) => {
@@ -1616,6 +1630,8 @@ test("diagnostics retain drafts and finish requests while another tool is select
   await page.getByRole("button", { name: "Run", exact: true }).click()
   await expect.poll(() => requests).toEqual(["dns"])
   await page.getByRole("button", { name: "Ping", exact: true }).click()
+  // Both panes keep a Target field. Wait for the switch before editing the new draft.
+  await expect(page.getByRole("heading", { name: "Ping", exact: true })).toBeVisible()
   await page.getByRole("textbox", { name: "Target", exact: true }).fill("other.example.com")
   await page.getByRole("button", { name: "Run", exact: true }).click()
   await expect(page.getByText("ping result for other.example.com", { exact: true })).toBeVisible()

@@ -293,6 +293,11 @@ function valueWords(key: string, raw: string): string {
   return spanWords(n) ?? raw
 }
 
+// When a definition has its own line, put the explanation beneath
+// the live value so it cannot squeeze the value out.
+const JAIL_DETAILS =
+  "@max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
+
 /**
  * A jail's policy as definitions: the rule in a sentence, then each number
  * in words with what a restart would change beside it (a value the running
@@ -306,7 +311,7 @@ export function JailPolicyList({ policy }: { policy: PollState<JailPolicy> }) {
     return <EmptyNote>{data?.error ?? "The policy could not be read."}</EmptyNote>
   if (!data) return null
   return (
-    <DetailList ruled labelWidth="fixed" size="body">
+    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
       <Detail label="Rule">{data.rule}</Detail>
       {data.values.map((value) => (
         <Detail
@@ -345,7 +350,7 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   if (loading && !data) return <LoadingRows rows={3} hold />
   if (!data || !Array.isArray(data.actions)) return null
   return (
-    <DetailList ruled labelWidth="fixed" size="body">
+    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
       <Detail label="Reads" mono>
         {data.watches.kind === "files"
           ? (data.watches.files ?? []).join(", ")

@@ -282,17 +282,17 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-svh flex-col bg-ground pt-safe pb-safe">
-      <main className="mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
+      <main className="@container/signin mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-[16px] py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-4">
+          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 @max-3xs/signin:gap-4 @max-3xs/signin:p-[16px] [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-4">
             <Logo size="md" />
             {/* Make room for Continue when the keyboard shortens the viewport. */}
             <ProductOrbit
               layout="row"
-              className="-mx-1 lg:hidden [@media(max-height:32rem)]:hidden"
+              className="-mx-1 lg:hidden @max-3xs/signin:hidden [@media(max-height:32rem)]:hidden"
             />
 
-            <div className="flex flex-1 flex-col justify-center gap-6">
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-6 @max-3xs/signin:[&_button[data-size=lg]]:h-auto @max-3xs/signin:[&_button[data-size=lg]]:min-h-(--control-h) @max-3xs/signin:[&_button[data-size=lg]]:px-2 @max-3xs/signin:[&_button[data-size=lg]]:py-1 @max-3xs/signin:[&_button[data-size=lg]]:wrap-anywhere @max-3xs/signin:[&_button[data-size=lg]]:whitespace-normal">
               <header className="space-y-4">
                 <div className="space-y-1.5">
                   <p className="eyebrow">
@@ -582,31 +582,34 @@ function CredentialFields({
         </Field>
         <Field label="Password" htmlFor="password" className="pointer-coarse:space-y-3.5">
           <div className="relative">
-            <Input
-              id="password"
-              ref={attachPassword}
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              className="pr-10 pointer-coarse:pr-12"
-              value={password}
-              onChange={(e) => onPassword(e.target.value)}
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:right-0 pointer-coarse:size-11"
-            >
-              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            </button>
+            <div className="relative">
+              <Input
+                id="password"
+                ref={attachPassword}
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                className="pr-10 @max-3xs/signin:pr-[48px]! pointer-coarse:pr-12"
+                value={password}
+                onChange={(e) => onPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:text-foreground @max-3xs/signin:right-0 @max-3xs/signin:[--spacing:4px] pointer-coarse:right-0 pointer-coarse:size-11"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
             {/* Drawn at the label row's right edge, where Field's `trailing` would
               put it, but after the password in the document: in the label row,
               Tab went from Username to "Forgot it?" before the field. bottom-full
               and the field's own gap land it on that row. On touch screens the
               14px leaves 2px between the two 44px targets even when the
-              centred form falls between whole pixels. */}
-            <div className="absolute right-0 bottom-full mb-1.5 flex h-(--text-body--line-height) items-center pointer-coarse:mb-3.5">
+              centred form falls between whole pixels. Below 16rem the two
+              labels no longer fit side by side, so recovery follows the field. */}
+            <div className="absolute right-0 bottom-full mb-1.5 flex h-(--text-body--line-height) items-center @max-3xs/signin:static @max-3xs/signin:mb-0! @max-3xs/signin:h-auto @max-3xs/signin:justify-end @max-3xs/signin:[--spacing:4px] pointer-coarse:mb-3.5">
               <TextButton expanded={forgot} onClick={() => setForgot((v) => !v)}>
                 Forgot it?
               </TextButton>
@@ -633,8 +636,10 @@ function ForgotPassword({ username }: { username: string }) {
         Reset it from a shell on the server, in the dashboard&apos;s folder. The password you set
         there is the one you sign in with.
       </p>
-      <div className="flex min-w-0 items-center gap-2">
-        <code className="min-w-0 flex-1 truncate font-mono text-xs">{command}</code>
+      <div className="flex min-w-0 items-center gap-2 @max-3xs/signin:flex-col @max-3xs/signin:items-start">
+        <code className="min-w-0 flex-1 truncate font-mono text-xs @max-3xs/signin:max-w-full @max-3xs/signin:wrap-anywhere @max-3xs/signin:whitespace-normal">
+          {command}
+        </code>
         <IconAction
           type="button"
           variant="ghost"

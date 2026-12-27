@@ -60,12 +60,11 @@ have a line of `1.375em`, with the hint's space held even when it is empty. Keep
 content such as the Overview's core bars within the text height. Give an unavailable value
 a reason in `NoReading` (“No reading yet”, “Not running”).
 
-**Phone.** The meter hides below `sm`. Keep the three rows for linked and interactive
-readings. On a group of read-only measurements, `<ReadingLines reflow>` can give the values
-more space when enlarged type leaves less than `16rem` for the group. The mark and name
-share one line. The reading and its detail can wrap across the full width below. Reserve
-`9rem` per reading from the first frame. Metrics and Traffic use this for both waiting
-and populated readings.
+**Phone.** The meter hides below `sm`. Use `<ReadingLines reflow>` when enlarged type leaves
+less than `16rem` for the group and the operator needs the full value. The mark and name
+share one line. The reading, its detail and any separate action can each wrap across the
+full width below. Reserve at least `9rem` per reading from the first frame. Metrics, Traffic,
+DNS, database activity and site routes use this layout.
 
 **Accessibility.** The mark is decorative. A meter has its own name. Use `label` to say
 where the link goes or what the button does. A named link is laid over the line as the button

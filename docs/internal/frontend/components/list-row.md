@@ -33,6 +33,12 @@ and each line merely links to its detail, as an activity feed does.
 - The face is `px-5 py-3`: 44px with one line, 60px with a second line or a 32px mark and a second
   line. Inside a plain `Panel` it takes `ROW_BLEED`, so its wash reaches a step past the words.
 
+When the list can give a row more room, `<RowList reflow>` lets the title and subtitle wrap
+below 16rem of list width. The trailing slot takes the full line underneath. Recent activity,
+proxy changes and phone firewall rules use this to keep the name readable beside a long state or
+a menu. The layout follows the available width. Opening the menu never expands the row.
+Keep fixed and virtual lists on their usual pitch.
+
 ## Props
 
 | Prop | Does |
@@ -99,7 +105,8 @@ it gives. Each lane (`NeighbourLane`) has a title with its count, its rows and t
 when it has none. A row (`NeighbourNode`) is a glyph or product logo, an optional `StatusDot`
 before the name, and a second line that starts with what the thing is to the subject (*Started by
 it*, *Main process*, *Needs*) before a fact; `tone` colours that word and the glyph when the row
-is what is wrong. A row with `href` or `open` is a link or a button, and every row keeps two lines.
+is what is wrong. A row with `href` or `open` is a link or a button. Below 16rem each lane lets
+both lines wrap so the name and its relationship to the subject stay legible.
 `loading` holds both lanes as that many waiting rows, and `listClassName` holds the lists at one
 height loading and loaded (D11). It replaced the wired pictures those four pages opened on until
 14 Dec 2026 (issue #721).

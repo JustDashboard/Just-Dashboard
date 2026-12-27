@@ -872,7 +872,7 @@ export function SqlQuery() {
           <div
             style={{ flex: railBeside ? `${share} 1 0%` : "1 1 0%" }}
             className={cn(
-              "relative flex min-h-32 min-w-0 flex-col",
+              "relative flex min-h-32 min-w-0 flex-col @max-xl/short-db:min-h-0",
               !railBeside && pane !== "results" && "hidden",
             )}
           >

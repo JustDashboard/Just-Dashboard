@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { MonoValue } from "@/components/wire/mono-value"
 import type { SSHWay, WordTone } from "@/components/security/ssh-model"
 
 const WORD_INK: Record<WordTone, string> = {
@@ -259,10 +260,8 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
 
 /**
  * Who is signed in over SSH now, with the way to the Logins page that can end
- * a session. Beside the ways in it can have under 500px, and an IPv6
- * address is up to 39 characters: the address takes the room the other
- * columns leave and is cut there, whole in its hover, so a row never grows
- * a line and the table never scrolls sideways. An IPv4 address fits whole.
+ * a session. Wide tables keep rows even and show long sources on hover.
+ * Where even an IPv4 address would be cut, the source gets its own line.
  */
 export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
   return (
@@ -272,8 +271,12 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
         count={sessions.length}
         link={{ href: "/security/logins", label: "Logins" }}
       />
-      <Table aria-label="Signed in over SSH">
-        <TableHeader>
+      <Table
+        aria-label="Signed in over SSH"
+        containerClassName="@container/sessions"
+        className="@max-sm/sessions:block"
+      >
+        <TableHeader className="@max-sm/sessions:sr-only">
           <TableRow>
             <TableHead className="pl-5">Account</TableHead>
             <TableHead className="w-full">From</TableHead>
@@ -281,18 +284,28 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
             <TableHead className="hidden pr-5 md:table-cell">Terminal</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="@max-sm/sessions:block">
           {sessions.map((session) => (
-            <TableRow key={`${session.tty}-${session.pid ?? session.user}`}>
-              <TableCell className="pl-5 font-mono">{session.user}</TableCell>
+            <TableRow
+              key={`${session.tty}-${session.pid ?? session.user}`}
+              className="@max-sm/sessions:grid @max-sm/sessions:grid-cols-main-end @max-sm/sessions:items-baseline @max-sm/sessions:gap-1 @max-sm/sessions:px-5 @max-sm/sessions:py-2 @max-3xs/sessions:px-2 @max-sm/sessions:[&>td]:p-0"
+            >
+              <TableCell className="pl-5 font-mono @max-sm/sessions:wrap-anywhere @max-sm/sessions:whitespace-normal">
+                {session.user}
+              </TableCell>
               {/* The cell's hover is the address's: the mark's own names only
                   the place, and it would stand over the cell's. */}
               <TableCell
                 data-slot="session-from"
-                className="max-w-0"
+                className="max-w-0 @max-sm/sessions:col-span-full @max-sm/sessions:row-start-2 @max-sm/sessions:max-w-none"
                 title={addressTitle(session.from)}
               >
-                <Address ip={session.from} className="pointer-events-none flex" />
+                <Address ip={session.from} className="pointer-events-none flex">
+                  <MonoValue
+                    value={session.from}
+                    className="min-w-0 truncate @max-sm/sessions:whitespace-normal @sm/sessions:[&_wbr]:hidden"
+                  />
+                </Address>
               </TableCell>
               <TableCell
                 className="whitespace-nowrap text-muted-foreground max-md:pr-5"
@@ -300,7 +313,7 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
               >
                 {session.loginTime ? relativeTime(session.loginTime) : null}
               </TableCell>
-              <TableCell className="hidden pr-5 font-mono text-muted-foreground md:table-cell">
+              <TableCell className="hidden pr-5 font-mono text-muted-foreground md:table-cell @max-sm/sessions:col-span-full">
                 {session.tty}
               </TableCell>
             </TableRow>

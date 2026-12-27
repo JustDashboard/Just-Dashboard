@@ -60,7 +60,7 @@ import {
   type JobDraft,
   type JobPrefill,
 } from "@/components/backups/job-draft"
-import { WhatFields } from "@/components/backups/job-what"
+import { backupChoiceLayout, WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
 import { pickedInputs, selectedSources } from "@/components/backups/resource-picks"
@@ -304,9 +304,7 @@ export function NewBackup() {
               key={step}
               className={cn(
                 "xl:min-h-0 xl:overflow-y-auto",
-                // Both source and destination cards need a readable name beside the mark.
-                "@max-lg/backup:[&_[data-slot=choice-grid]]:grid-cols-1",
-                "@max-3xs/backup:wrap-anywhere @max-3xs/backup:[&_[data-slot=choice-card]]:grid @max-3xs/backup:[&_[data-slot=choice-card]]:grid-cols-1 @max-3xs/backup:[&_[data-slot=choice-card]]:gap-1 @max-3xs/backup:[&_[data-slot=choice-card]_.truncate]:whitespace-normal",
+                backupChoiceLayout,
                 "@max-3xs/backup:[&_label:has([role=switch])]:flex-wrap @max-3xs/backup:[&_label:has([role=switch])]:gap-2",
               )}
             >

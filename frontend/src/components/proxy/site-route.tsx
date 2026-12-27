@@ -38,6 +38,10 @@ import {
 /** The most servers of a pool read at the route's end; the Balancing table holds every one. */
 const SHOWN_MEMBERS = 4
 
+// The port often distinguishes two upstreams on one host. Let it take a new line.
+const ROUTE_ADDRESS =
+  "block truncate font-mono @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal @max-3xs/readings:[&>.numeric]:inline-block"
+
 /**
  * The way a request reaches the site, read in order down a run of lines: who
  * asked in the last hour, marked as the browser or bot that asked most; the
@@ -85,7 +89,7 @@ export function SiteRoute({
   const targets = siteTargets(vhost, spec, pools, listeners, backend)
   return (
     <section aria-label="How a request reaches the site" data-slot="site-route">
-      <ReadingLines className="xl:grid-cols-1">
+      <ReadingLines reflow className="xl:grid-cols-1">
         <ReadingLine
           mark={<VisitorsMark product={visitorShares(summary, 1)[0]?.product} />}
           name="Visitors"
@@ -216,7 +220,7 @@ function VisitorsHint({ summary, recorded }: { summary?: RequestSummary; recorde
 function Names({ names }: { names: string[] }) {
   if (names.length === 0) return <span className="text-muted-foreground">Any host</span>
   return (
-    <span className="block truncate font-mono" title={names.join(", ")}>
+    <span className={ROUTE_ADDRESS} title={names.join(", ")}>
       {names[0]}
       {names.length > 1 && <span className="text-muted-foreground"> +{names.length - 1}</span>}
     </span>
@@ -326,7 +330,7 @@ function siteTargets(
         key: "root",
         glyph: FolderClosed,
         eyebrow: "Directory",
-        title: <span className="block truncate font-mono">{spec.root || "—"}</span>,
+        title: <span className={ROUTE_ADDRESS}>{spec.root || "—"}</span>,
         hint: spec.spa ? "static files · single-page app" : "static files",
       },
     ]
@@ -338,7 +342,7 @@ function siteTargets(
         key: "redirect",
         glyph: ArrowRight,
         eyebrow: "Redirects to",
-        title: <EndpointText url={spec.redirectTo ?? ""} className="block" />,
+        title: <EndpointText url={spec.redirectTo ?? ""} className={ROUTE_ADDRESS} />,
         hint: `${code} · ${code === 301 || code === 308 ? "permanent" : "temporary"}`,
       },
     ]
@@ -350,7 +354,7 @@ function siteTargets(
         product: "php",
         glyph: Servers,
         eyebrow: "PHP-FPM",
-        title: <span className="block truncate font-mono">{spec.phpSocket || "—"}</span>,
+        title: <span className={ROUTE_ADDRESS}>{spec.phpSocket || "—"}</span>,
         hint: spec.root,
       },
     ]
@@ -397,7 +401,7 @@ function siteTargets(
       glyph: Servers,
       tone: unheard ? "danger" : owner ? "running" : undefined,
       eyebrow: "Upstream",
-      title: <EndpointText url={upstream} className="block" />,
+      title: <EndpointText url={upstream} className={ROUTE_ADDRESS} />,
       hint: unheard ? (
         <span className="text-destructive">nothing listens on :{port}</span>
       ) : owner ? (
@@ -426,8 +430,8 @@ function memberTarget(
     tone: check.tone,
     eyebrow: pool ? `Pool · ${pool}` : "Upstream",
     title: (
-      <span className="flex min-w-0 items-baseline gap-2">
-        <EndpointText url={member.address} />
+      <span className="flex min-w-0 items-baseline gap-2 @max-3xs/readings:flex-wrap @max-3xs/readings:gap-y-0">
+        <EndpointText url={member.address} className={ROUTE_ADDRESS} />
         <span
           className={cn(
             "shrink-0 text-hint font-normal",

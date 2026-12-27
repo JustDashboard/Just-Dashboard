@@ -61,17 +61,15 @@ A disabled group keeps the selected option legible and quiets the others.
 
 ## PurposeCard
 
-`PurposeCard({ purpose, selected, onSelect, size: "hero" | "row", reading?, detail? })` is one
-purpose shortcut in Account → Workspace, at two sizes of one anatomy: products as themselves, the name,
-then at most the `reading` ("1 project here"), the full `ExperimentalMark` on a line of its own, and
-the `detail` (the sections it means), with one tick in a column of its own so nothing runs under it.
+`PurposeCard({ purpose, selected, onSelect, detail })` toggles a group of sidebar sections in
+Account → Workspace. The product marks, title, affected sections and check share one card.
+`ExperimentalMark` sits above the affected sections. Below 16rem of space for the mark,
+only **Experimental** remains visible.
 
-- `hero`: Large variant. Logos over the name, the tick in the corner, 176px tall; a row on a phone.
-- `row` puts the logos beside the words and the tick at the right in Account → Workspace.
-  Below `sm` only the first logo shows, leaving room for the names of the affected sections.
-
-The control is the card, named by the purpose's title and described by the rest; several purposes
-are taken at once, so it is a toggle.
+A phone or a card with less than 20rem of space shows the first product. Below 16rem the
+product and check move above the words, so the title and all affected sections can wrap.
+The whole card is the toggle. Its visible words give it an accessible name, title first.
+Several choices can be active (`aria-pressed`).
 
 ## The phone
 

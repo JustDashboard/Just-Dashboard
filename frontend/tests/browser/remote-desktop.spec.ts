@@ -20,6 +20,56 @@ import { expectPressBox } from "./press-box"
 const computerRows = (page: Page) =>
   page.getByRole("list", { name: "Computers" }).locator("[data-slot=choice-row]")
 
+test("enlarged computer cards keep the name, state and missing account legible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const mac = computerRows(page).filter({ hasText: "studio-mac" })
+  const line = mac.locator("[data-slot=computer-line]")
+  await expect(line).toBeVisible()
+  await risen(page)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390, 640, 844]) {
+    await page.setViewportSize({ width, height: 770 })
+    await expect(line).toBeVisible()
+    await expect(line).toContainText("Not answering")
+    await expect(line).toContainText("no account saved")
+    for (const part of [
+      mac.getByText("studio-mac", { exact: true }),
+      line.locator("[data-slot=status]"),
+      line.locator(":scope > span:last-child"),
+    ]) {
+      await expect(part).toBeVisible()
+      expect(await part.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+  }
+})
+
+test("enlarged tailnet entries show which desktop Add will open", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const peer = page
+    .getByRole("list", { name: "Desktops on the tailnet" })
+    .getByRole("listitem")
+    .filter({ hasText: "workshop-pc" })
+  for (const line of [
+    peer.getByText("workshop-pc", { exact: true }),
+    peer.locator("p").filter({ hasText: "100.101.12.10" }),
+  ]) {
+    await expect(line).toBeVisible()
+    expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  const add = peer.getByRole("link", { name: "Add workshop-pc" })
+  await add.scrollIntoViewIfNeeded()
+  await expectPressBox(add)
+  await expect(add).toHaveAttribute("href", /\?peer=n06$/)
+})
+
 test("the overview opens on the computers as cards, with no picture, tiles or arrows", async ({
   page,
 }) => {

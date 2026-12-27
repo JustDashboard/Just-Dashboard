@@ -225,9 +225,9 @@ What floats at the foot of the window is one stack, in the float layer (`z-float
 it covers anything else.
 
 - **Bars** span the foot: `FloatingBar` (the settings save bar, a proxy site's two-save bar) and a
-  pane page's bottom bar on a phone (`PaneBar`, 56px or 44px plus the home indicator,
-  [depending on the space](tabs-chips-segments.md)). A bar reports how far
-  up from the window's edge it reaches (`useStackOccupant(element, "bar")`). A bar of a higher
+  pane page's [bottom bar](tabs-chips-segments.md#panebar) on a phone. Each bar reports how
+  far it reaches up from the window's edge, including any extra height for enlarged labels
+  (`useStackOccupant(element, "bar")`). A bar of a higher
   `order` stands above the ones under it, lifted by how far they reach: the save bar is order 1 and
   a `PaneBar` order 0, so the two on one phone page stand one above the other rather than one on
   the other's stops. The stack takes the tallest reach, which is the upper bar's: a bar is measured

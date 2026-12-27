@@ -14,7 +14,7 @@ phone's bar between panes. Five controls that look alike in a screenshot and do 
 | --- | --- | --- | --- |
 | which view of this page is on screen (Overview, Journal, Settings) | `ViewTabs` | tab list, tabs, a panel each | a route change: that is a link |
 | which subset of the rows is shown, often several at once, with counts | `FilterChip` in a `ChipStrip` | toggle buttons, pressed | a view of the page |
-| one answer of two to five short words (a Python release, a method) | `Segments` | radio group | a `Select` for a closed set; two switches for one row's binaries |
+| one answer from short labels, usually two to five (a Python release, a method) | `Segments` | radio group | a `Select` for a closed set; two switches for one row's binaries |
 | how far back a chart reaches (1h, 6h, 24h, 7d) | `WindowPicker` | radio group | a popover form with dates: that is `TimeWindow` |
 | which pane fills a phone's screen | `PaneBar` | navigation of buttons, one current | a view strip; a tab list |
 
@@ -341,8 +341,9 @@ filters on the new and edit backup pages and the *All* chip beside *Administrato
 
 ## Segments
 
-A closed choice of two to five short words as one segmented control, the only single-choice
-`ToggleGroup`. A second press on the chosen segment does not clear it: there is always an answer.
+Use `Segments` for a fixed set of short labels, usually two to five. Runtime versions and
+replica counts can have more options. Let these scroll inside the field. `Segments` owns
+the only single-choice `ToggleGroup`. Pressing the selected segment keeps it selected.
 
 | Prop | What it does |
 | --- | --- |
@@ -353,7 +354,7 @@ A closed choice of two to five short words as one segmented control, the only si
 | `onReselect` | Hears the chosen segment pressed again, for one that opens something (a typed range). |
 | `size` | `inline`, 24px (32 under a finger, pressing as 44), in a toolbar or a row; `sm`, 32/40, beside a section title or over a chart (the default); `field`, 36/44, on a form's line beside an input. |
 | `fill` | Shares the whole width equally. With `fill="auto"` on phones each label takes the space it needs first, then the choices share the remaining width. |
-| `scrollable` | Keeps the track on one line with edge fades and brings the active option back into view after rotation. |
+| `scrollable` | Keeps the track on one line with edge fades and brings the active option back into view after rotation. Combined with `fill`, each option reserves its full label before the track shares the rest of the width. The track keeps the height set by `size`. |
 | `presets` | Draws separate buttons that can wrap. Use this for starting values the reader can also type, such as a schedule or a database variable name. |
 
 Inside a `Field` it is also described by the field's hint and error. Labels are `text-xs`; the
@@ -362,8 +363,8 @@ look, from Just Hub*). A caller that pinned a segment's height for a dense heade
 detail, the Data editor's boolean and JSON switches) pins the segment inside the track, so the whole
 control keeps the height it had.
 
-On touch screens each choice reserves at least 44px of width. Certbot methods and the site's
-auth servers use `fill="auto"` to keep every choice visible in a narrow form. Larger text can
+On touch screens each choice reserves at least 44px of width. Certbot methods, site
+auth servers and the Features scope and preset use `fill="auto"` to keep every choice visible in a narrow form. Larger text can
 move choices to a second row, with room for a full press on both rows. Use a scrollable track when
 one line of choices can be wider than its header. For presets, the group keeps the same
 keyboard navigation and selection behavior across rows. A custom value can leave all
@@ -372,7 +373,7 @@ with the focus ring outside its face. A joined segment keeps the ring inside.
 
 ```tsx
 <Field label="Python version" hint="The release the build image runs.">
-  <Segments value={version} options={VERSIONS} onChange={setVersion} size="field" />
+  <Segments fill scrollable value={version} options={VERSIONS} onChange={setVersion} />
 </Field>
 ```
 
@@ -386,8 +387,8 @@ How far back a chart reaches. `WindowPicker` uses one scrollable `Segments` at `
 Metrics, Database Activity, Network Traffic, VPN history and Docker events. The default label is
 "How far back the charts reach". A single chart can give its group a more specific name.
 Use `fill` when a phone gives the range a row of its own, as Metrics and Network Traffic do.
-The track shares the width evenly. When the labels no longer fit, the track scrolls with
-the choices and each retains at least 44px.
+The track shares the width evenly while all labels fit. A wider label can take more space.
+When the full set no longer fits, only the track scrolls. Each choice retains at least 44px.
 
 ```tsx
 <WindowPicker windows={WINDOWS} value={zoomed ? "" : window} onChange={setWindow} />
@@ -399,9 +400,11 @@ console's `TimeWindow` is a popover form, not this.
 
 ## PaneBar
 
-Each stop at the foot of a phone's frame is 56px tall, with the glyph over its word at the hint
-size. On a touch screen under 30rem tall, a bar at least 32rem wide uses 44px stops with the
-glyph beside its word. A narrower bar keeps both the glyph and its count clear of the label.
+Each stop at the foot of a phone's frame is normally 56px tall, with the glyph above its
+label at the hint size. Below 18rem of bar width the stops can grow to fit enlarged labels.
+On a touch screen under 30rem tall, a bar at least 512px wide (`@pane-row/panes`) puts the
+glyph beside the label. Enlarging the text keeps this layout. Each stop is then
+`max(44px, 1.5rem)` tall, with room for the count beside the glyph.
 The bar clears the home indicator and hides from the break up.
 A press shows the menu hover wash immediately. The frame and its panes are in
 [`workbench.md`](workbench.md).

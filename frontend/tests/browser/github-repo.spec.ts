@@ -635,6 +635,47 @@ test.describe("the views", () => {
     await expect(page).toHaveURL(/[?&]tab=actions&workflow=701$/)
   })
 
+  test("Overview keeps the language names and percentages apart at 200% text", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockGitHubRepo(page)
+    const release = await holdOverview(page, {})
+    await page.goto(API)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await Promise.all([
+      release.commits(),
+      release.pulls(),
+      release.readme(),
+      release.runs(),
+      release.git(),
+    ])
+    const languages = page.locator("[data-slot=github-languages]")
+    const next = page.locator("[data-slot=github-open-pulls]")
+    await expect(languages.locator("[data-slot=skeleton]").first()).toBeVisible()
+    await expect(next).toBeVisible()
+    await risen(page)
+    const top = (await next.boundingBox())!.y
+    await release.languages()
+    await expect(languages.getByText("+1", { exact: true })).toBeVisible()
+    await risen(page)
+    expect((await next.boundingBox())!.y).toBe(top)
+    const box = (await languages.boundingBox())!
+    let previous = box.y
+    for (const [name, percent] of [
+      ["Go", "87%"],
+      ["TypeScript", "10%"],
+      ["Shell", "2.3%"],
+    ]) {
+      const label = (await languages.getByText(name, { exact: true }).boundingBox())!
+      const value = (await languages.getByText(percent, { exact: true }).boundingBox())!
+      expect(label.y).toBeGreaterThanOrEqual(previous)
+      expect(value.y).toBe(label.y)
+      expect(value.x).toBeGreaterThanOrEqual(label.x + label.width)
+      expect(value.x + value.width).toBeLessThanOrEqual(box.x + box.width + 1)
+      previous = value.y + value.height
+    }
+    expect(previous).toBeLessThanOrEqual(box.y + box.height + 1)
+  })
+
   for (const width of [1440, 390]) {
     test(`Overview holds still while its reads land at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })

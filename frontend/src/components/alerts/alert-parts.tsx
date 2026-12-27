@@ -58,6 +58,9 @@ export function alertOutcome(event: AlertEventView) {
   return deliveryOutcome(event)
 }
 
+// Keep Rules in place when Firing finishes loading. Longer messages can still wrap.
+export const ALL_CLEAR_HEIGHT = "min-h-15.5"
+
 /**
  * Nothing firing, said as the good news it is rather than a grey line — and,
  * with no rule on, as the plain fact that nothing is followed, which is not.
@@ -76,7 +79,7 @@ export function AllClear({
   const good = rules > 0
   return (
     <Notice
-      className="animate-rise"
+      className={cn(ALL_CLEAR_HEIGHT, "flex animate-rise flex-col justify-center")}
       tone={good ? "success" : "default"}
       icon={Bell}
       title={good ? "Nothing is firing" : idle > 0 ? "Nothing here is followed" : "No rules yet"}

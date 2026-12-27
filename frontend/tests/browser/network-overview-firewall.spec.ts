@@ -397,6 +397,28 @@ const limited = {
 test.describe("phone firewall", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
 
+  test("enlarged rule text keeps the service and port above its actions", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    const first = { ...firewall.rules[0], service: "SSH" }
+    await mockNetwork(page, [], { overrides: { "/firewall/": { ...firewall, rules: [first] } } })
+    await mockHostLogs(page)
+    await page.goto("/network/firewall")
+    await page.addStyleTag({ content: "html{font-size:200% !important}" })
+    const row = page.getByRole("list", { name: "Firewall rules" }).getByRole("listitem").first()
+    const service = row.getByText("SSH ·", { exact: true })
+    const port = row.getByText("22/tcp", { exact: true })
+    await expect(service).toBeVisible()
+    await expect(port).toBeVisible()
+    for (const value of [service, port]) {
+      expect(await value.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    const menu = row.getByRole("button", { name: "Actions for rule 1" })
+    const dest = (await port.boundingBox())!
+    expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(dest.y + dest.height)
+    await menu.tap()
+    await expect(page.getByRole("dialog")).toContainText("22/tcp")
+  })
+
   test("each rule keeps its scope, action and full address within reach", async ({ page }) => {
     const source = "2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff/128"
     const first = { ...firewall.rules[0], id: "fw-0000000000a1", from: source }

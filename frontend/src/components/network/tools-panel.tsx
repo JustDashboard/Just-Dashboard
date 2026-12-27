@@ -99,16 +99,16 @@ export function ToolsPanel() {
           it shows one pane at a time with a bar at the foot. */}
       <div
         data-slot="security-tools"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        className="@container/tools flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
-        <PaneHeader className="h-auto min-h-12 gap-3 px-3 py-1.5">
-          <WireHost size="sm" />
-          <div className="min-w-0 flex-1">
+        <PaneHeader className="h-auto min-h-12 gap-3 px-3 py-1.5 @max-3xs/tools:grid @max-3xs/tools:compact-toolbar @max-3xs/tools:grid-cols-start-main-end @max-3xs/tools:gap-x-2 @max-3xs/tools:gap-y-0">
+          <WireHost size="sm" className="@max-3xs/tools:[&>span]:size-9" />
+          <div className="min-w-0 flex-1 @max-3xs/tools:contents">
             <p className="truncate text-body font-semibold">Tools</p>
             {/* Where every probe is sent from is what its answer can and
                 cannot say: an open port seen from here is not one the
                 internet can reach. */}
-            <p className="truncate text-micro text-muted-foreground">
+            <p className="truncate text-micro text-muted-foreground @max-3xs/tools:col-span-full @max-3xs/tools:row-start-2 @max-3xs/tools:text-balance @max-3xs/tools:whitespace-normal">
               {active === "subnet"
                 ? "calculated in this browser"
                 : `sent from this server · ${DIAGNOSTICS} diagnostics`}
@@ -207,7 +207,7 @@ export function ToolsPanel() {
             </nav>
           </Pane>
           <Pane flush className={cn("min-h-0 flex-1", paneShown(pane === "tool", "md"))}>
-            <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6 @max-3xs/tools:p-2.5">
               {admin &&
                 probes.map((tool) => (
                   <div key={tool.key} data-tool={tool.key} hidden={active !== tool.key}>

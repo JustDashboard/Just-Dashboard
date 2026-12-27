@@ -249,7 +249,7 @@ function Reading({
           )}
         </div>
         {note && (
-          <div className="flex h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground pointer-coarse:h-11">
+          <div className="@container/note flex min-h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground pointer-coarse:min-h-11">
             {note}
           </div>
         )}
@@ -434,10 +434,11 @@ function ContainerReading({
         ) : undefined
       }
       note={
-        <>
+        <div className="contents @max-3xs/note:flex @max-3xs/note:w-full @max-3xs/note:compact-toolbar @max-3xs/note:flex-col @max-3xs/note:gap-2 @max-3xs/note:self-start">
           {data?.recording && (all.length > 0 || query) && (
             <SearchInput
               dense
+              containerClassName="@max-3xs/note:w-full"
               clearable
               data-workspace-search=""
               aria-label="Search containers"
@@ -447,7 +448,7 @@ function ContainerReading({
             />
           )}
           {listing && <span className="ml-auto shrink-0">{listing}</span>}
-        </>
+        </div>
       }
       items={named.map((c) => ({
         key: c.name,

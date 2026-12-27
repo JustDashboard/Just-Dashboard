@@ -188,6 +188,9 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
   carry `hit-area`, a larger box that does not grow the row.
 - Two press boxes never overlap, and a box never reaches past its scroller
   ([`../foundations/layout-phone.md`](../foundations/layout-phone.md)).
+  In browser tests `expectPressBox` checks consecutive whole pixels through the control's
+  centre. When an edge falls between pixels, it tries the two neighbouring start points
+  and still requires the full run to hit the same control.
 - A field keeps 16px text on a touch screen, whatever class it was given: iOS zooms on less.
 
 ## Colour, text and motion

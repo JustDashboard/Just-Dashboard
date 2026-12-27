@@ -128,6 +128,12 @@ function DockerConsole() {
   const started = relativeTime(service.startedAt)
   const number = releaseNumber(service.releaseId)
   const root = runsAsRoot(DEFAULT_CHOICE.runAs, detail?.user)
+  const destination = (
+    <>
+      Inside <span className="font-mono">{service.name}</span>
+      {number !== undefined && <span className="numeric"> · release #{number}</span>}
+    </>
+  )
 
   return (
     <TerminalViewport className={CONSOLE_HEIGHT}>
@@ -170,16 +176,12 @@ function DockerConsole() {
           }
         />
         <PaneFooter className="@max-3xs/console:compact-toolbar pointer-coarse:py-0">
-          {/* One line: where the shell is. That it is not the host, and that
-              the next release takes the container and this shell with it, is
-              behind the mark beside it rather than a paragraph under every
-              session. */}
+          {/* Keep one line for the shell. Its help always shows the full
+              destination, even if the footer only fits the start of the name. */}
           <p className="flex min-w-0 flex-1 items-center gap-1.5 text-hint text-muted-foreground">
-            <span className="min-w-0 truncate">
-              Inside <span className="font-mono text-muted-foreground">{service.name}</span>
-              {number !== undefined && <span className="numeric"> · release #{number}</span>}
-            </span>
+            <span className="min-w-0 truncate">{destination}</span>
             <Explain label="What this shell reaches" layout="control">
+              <span className="block">{destination}</span>
               Commands run inside the container, not on the host. The next release replaces this
               container, and this shell and anything written in it go with it.
             </Explain>

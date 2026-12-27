@@ -782,6 +782,9 @@
   /* The repository list and its detail need 336px and 360px respectively.
      Match the pixel bounds in useSideColumn when picking the first row. */
   --container-split: 696px;
+  /* On short touch screens a horizontal pane bar gives height back to
+     the work. Enlargement grows the label, never the icon or the gap. */
+  --container-pane-row: 512px;
 
   /* Motion, as a named vocabulary rather than a per-component decision.
    *
@@ -1520,6 +1523,28 @@
       & > [data-slot="fact-line"] {
         flex-basis: 100%;
       }
+    }
+  }
+
+  /* A short name or status must not displace who can reach a service.
+     The priority fact may follow optional details on the wide header. */
+  [data-slot="identity-facts"]:has(> [data-slot="fact-line"] [data-priority]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+
+    & > [data-slot="fact-line"] {
+      height: auto;
+    }
+
+    & [data-slot="fact"]:not([data-priority]) {
+      display: none;
+    }
+
+    & [data-slot="fact"][data-priority] {
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   }
 }

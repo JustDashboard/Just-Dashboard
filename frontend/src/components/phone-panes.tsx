@@ -67,8 +67,9 @@ export type PaneStop<K extends string> = {
 }
 
 /**
- * Each stop is 56px tall. On a short touch screen the bar gives 12px
- * back to the pane when even five stops fit their glyph beside the word.
+ * Each stop is normally 56px tall. On a short touch screen, let the
+ * glyph sit beside the word from 512px. The breakpoint follows the
+ * screen, so enlarged text cannot turn the bar into two 56px rows.
  * It keeps clear of the home indicator and hides from the break up.
  *
  * It is a `nav` of buttons, and the stop on screen is `aria-current="page"`:
@@ -117,7 +118,10 @@ export function PaneBar<K extends string>({
       )}
     >
       <div
-        className="grid @max-2xs/panes:compact-toolbar"
+        className={cn(
+          "grid @max-2xs/panes:compact-toolbar",
+          short && "@pane-row/panes:compact-toolbar",
+        )}
         style={{ gridTemplateColumns: `repeat(${stops.length}, minmax(0, 1fr))` }}
       >
         {stops.map((stop) => {
@@ -134,7 +138,8 @@ export function PaneBar<K extends string>({
               onClick={() => onPick(stop.key)}
               className={cn(
                 "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors active:bg-menu-hover active:duration-0 @max-2xs/panes:h-auto @max-2xs/panes:min-h-14 @max-2xs/panes:py-1.5",
-                short && "@lg/panes:h-11 @lg/panes:flex-row",
+                short &&
+                  "@pane-row/panes:h-[max(44px,1.5rem)]! @pane-row/panes:min-h-[44px]! @pane-row/panes:flex-row @pane-row/panes:py-0!",
                 selected ? "text-foreground" : "text-muted-foreground",
               )}
             >
@@ -142,7 +147,7 @@ export function PaneBar<K extends string>({
                 aria-hidden
                 className={cn(
                   "relative flex shrink-0 [&_svg]:size-5",
-                  short && count > 0 && "@lg/panes:mr-2",
+                  short && count > 0 && "@pane-row/panes:mr-2",
                   selected && "text-brand",
                 )}
               >
@@ -151,6 +156,8 @@ export function PaneBar<K extends string>({
                   <span
                     className={cn(
                       "numeric absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-sm px-1 text-micro font-semibold text-background",
+                      short &&
+                        "@pane-row/panes:h-auto @pane-row/panes:min-h-4 @pane-row/panes:leading-none",
                       stop.countClassName,
                     )}
                   >

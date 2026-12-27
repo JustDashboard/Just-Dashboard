@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
-import { CONTAINERS, VOLUMES, mockVolumes, mountLike, volumeLike } from "./docker-volumes-fixture"
+import {
+  CONTAINERS,
+  VOLUMES,
+  mockVolumes,
+  mountLike,
+  volumeLike,
+  volumesAt,
+} from "./docker-volumes-fixture"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -606,6 +613,8 @@ test("every column heading orders the list", async ({ page }) => {
 })
 
 test("the containers mounting a volume are named, with their path and access", async ({ page }) => {
+  // A worker can have imported the shared coverage report hours earlier.
+  await page.clock.setFixedTime(new Date(volumesAt))
   await mockVolumes(page)
   await open(page)
 
@@ -617,7 +626,7 @@ test("the containers mounting a volume are named, with their path and access", a
   await expect(uploads.getByRole("link", { name: "shop-worker-1" })).toBeVisible()
   await expect(uploads.getByText("/app/uploads")).toHaveCount(2)
   await expect(uploads.getByText("ro", { exact: true })).toBeVisible()
-  await expect(uploads.getByText(/^backed up 3h \d+m ago$/)).toBeVisible()
+  await expect(uploads.getByText("backed up 3h 12m ago", { exact: true })).toBeVisible()
 })
 
 test("a container stopping is seen without waiting for the list", async ({ page }) => {

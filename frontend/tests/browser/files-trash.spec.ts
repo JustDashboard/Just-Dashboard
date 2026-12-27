@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Trash, undo and the index-backed Find, against a mocked API.
@@ -600,6 +601,17 @@ test.describe("Trash on a phone", () => {
     await expectPressBoxes(file)
     await file.tap({ position: { x: 120, y: 1 } })
     await expect(page).toHaveURL(/item=ff/)
+  })
+
+  test("a long Trash name wraps below the actions when text is doubled", async ({ page }) => {
+    const name = "end-of-month-financial-report.pdf"
+    await mockServer(page, { trash: [trashItem("ff", name)] })
+    await page.goto("/files/trash")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const list = trashList(page)
+    await expectTextFits(list.getByText(name, { exact: true }))
+    await list.getByRole("button", { name, exact: true }).tap()
+    await expect(details(page).getByText(name, { exact: true })).toBeVisible()
   })
 
   for (const width of [360, 390, 430]) {

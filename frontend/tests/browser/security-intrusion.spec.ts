@@ -20,6 +20,8 @@ import {
 import { loaded } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -930,8 +932,7 @@ test("your own address blocked is the first finding, marked in the list and neve
   expect(fits).toBe(true)
 })
 
-// Beside a range or an IPv6 address the mark needs more than a laptop's
-// address column holds: the address takes the ellipsis, never the mark.
+// The reader's mark and the entire address must fit even in a laptop's narrow column.
 for (const [held, client] of [
   ["100.110.34.0/24", "100.110.34.9"],
   ["2001:db8:bad:feed::1", "2001:db8:bad:feed::1"],
@@ -968,6 +969,9 @@ for (const [held, client] of [
       await expect(tag).toBeVisible()
       await risen(page)
       await page.evaluate(() => document.fonts.ready)
+      const address = mine.locator("td").first().getByText(held, { exact: true })
+      await address.scrollIntoViewIfNeeded()
+      await expectTextFits(address)
       const fit = await mine
         .locator("td")
         .first()
@@ -1490,6 +1494,88 @@ test("with no valid bouncer CrowdSec says nothing is enforcing its decisions", a
   // The fix is the firewall bouncer, installed from the finding.
   await expect(finding.getByRole("button", { name: "Install" })).toBeVisible()
   await expect(section.locator("[data-slot=engine-head]")).toContainText("not enforcing")
+})
+
+test.describe("enlarged intrusion readings", () => {
+  test.use({ viewport: { width: 320, height: 770 }, hasTouch: true })
+
+  test("the whole address is visible before opening a block or ban menu", async ({ page }) => {
+    const range = "2001:db8:aaaa:bbbb:cccc:dddd:eeee:0000/112"
+    await mockIntrusion(page, [], {
+      overrides: {
+        "/security/blocks": {
+          ...blocks,
+          entries: [...blocks.entries, { ...blocks.entries[2], value: range, range: true }],
+        },
+        "/fail2ban/sshd/bans": {
+          ...sshdBans,
+          bans: [...sshdBans.bans, { ...sshdBans.bans[0], ip: range }],
+        },
+      },
+    })
+    for (const [path, name] of [
+      ["/security/intrusion", "Blocked addresses"],
+      ["/security/intrusion/jails/sshd", "Banned addresses"],
+    ]) {
+      await page.goto(path)
+      const table = page.getByRole("table", { name })
+      const action = table.getByRole("button", { name: `Actions for ${range}` })
+      await expect(action).toBeVisible()
+      await risen(page)
+      await page.evaluate(() => document.fonts.ready)
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        for (const size of ["100%", "200%"]) {
+          await page.evaluate((value) => (document.documentElement.style.fontSize = value), size)
+          const addresses = table.locator("tbody td:first-child")
+          for (const value of ["198.51.100.4", range]) {
+            const address = addresses.getByText(value, { exact: true })
+            await address.scrollIntoViewIfNeeded()
+            await expectTextFits(address)
+          }
+          await action.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+          await expectPressBox(action)
+        }
+      }
+    }
+  })
+
+  test("at 200% text the engine state, block sources and jail bans are readable", async ({
+    page,
+  }) => {
+    await mockIntrusion(page, [])
+    const open = async (path: string) => {
+      await page.goto(path)
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      await loaded(page)
+      await page.evaluate(() => document.fonts.ready)
+    }
+    const readable = async (value: Locator) => {
+      await expect(value).toBeVisible()
+      expect(
+        await value.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1),
+        String(value),
+      ).toBe(true)
+    }
+    await open("/security/intrusion")
+    const engine = view(page).locator("[data-slot=engine-row][data-engine=fail2ban]")
+    await readable(engine.getByRole("button", { name: "fail2ban", exact: true }))
+    await readable(engine.getByText("running", { exact: true }))
+    const row = view(page).locator('[data-slot=blocked-row][data-value="203.0.113.9"]')
+    await readable(row.getByText("203.0.113.9", { exact: true }))
+    const held = row.getByRole("button", { name: /^the sshd jail, CrowdSec/ })
+    await readable(held.getByText("the sshd jail, CrowdSec", { exact: true }))
+    await held.tap()
+    await expect(page.getByRole("dialog", { name: "Block sources for 203.0.113.9" })).toBeVisible()
+    await open("/security/intrusion/jails/sshd")
+    const ban = page
+      .getByRole("table", { name: "Banned addresses" })
+      .locator("[data-slot=ban-row]")
+      .filter({ hasText: "203.0.113.9" })
+    await readable(ban.getByText("203.0.113.9", { exact: true }))
+    await readable(ban.getByText(/^banned /))
+    await readable(page.locator("dd").filter({ hasText: "firewall" }))
+  })
 })
 
 for (const touch of [false, true]) {

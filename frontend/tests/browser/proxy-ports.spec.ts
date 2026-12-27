@@ -14,6 +14,7 @@ import {
 } from "./fixtures/proxy/ports"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The ports page and what it feeds, against sockets shaped as a real host
@@ -58,6 +59,59 @@ function fact(page: Page, text: string) {
 function titled(text: string) {
   return `[title*="${text}"]`
 }
+
+test("a container port keeps its protocol beside an icon command on a narrow phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockHost(page, ownedPorts)
+  await page.goto("/proxy/ports/tcp-5432")
+  await expectTextFits(fact(page, "5432"))
+  await expectTextFits(fact(page, "tcp"))
+  const open = page
+    .locator("[data-slot=host-identity]")
+    .getByRole("button", { name: "Open container" })
+  await expect(open).toHaveCSS("width", "32px")
+})
+
+test("a port keeps the dashboard label and its reach at twice the text size", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockHost(page, [...ownedPorts, ...hostPorts.filter((p) => p.port === 6379)])
+  await page.goto("/proxy/ports/tcp-8443")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expectTextFits(fact(page, "This dashboard"))
+  await expectTextFits(fact(page, "Tailnet only"))
+  await expectTextFits(fact(page, "tailscale0"))
+  await expectTextFits(fact(page, "100.110.34.31"))
+  await page.goto("/proxy/ports/tcp-6379")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expectTextFits(fact(page, "Redis · Public address"))
+  await expectTextFits(fact(page, "203.0.113.5"))
+})
+
+test("enlarged socket rows keep the program, reach and both addresses legible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockHost(page)
+  await page.goto("/proxy/ports")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const rows = rowsOf(page)
+  const redis = rows.filter({ hasText: "redis-server" })
+  const caddy = rows.filter({ hasText: "caddy" })
+  await expect(rows).toHaveCount(7)
+  await risen(page)
+  for (const label of [
+    redis.getByText("redis-server", { exact: true }),
+    redis.getByText("Redis · Public address", { exact: true }),
+    caddy.getByText("Tailnet only", { exact: true }),
+    caddy.getByText("tailscale0", { exact: true }),
+    caddy.getByText("100.110.34.31, fd7a:115c:a1e0::9e37:2220", { exact: true }),
+  ]) {
+    await label.scrollIntoViewIfNeeded()
+    await expectTextFits(label)
+  }
+})
 
 test("each socket says where it answers, with the network named", async ({ page }) => {
   await mockHost(page)

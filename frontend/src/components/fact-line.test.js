@@ -18,6 +18,12 @@ describe("FactLine", () => {
     expect(text(html)).toBe("3 sites · 2 on TLS · eu")
   })
 
+  test("a priority fact keeps its place and its marker when it follows another fact", () => {
+    const html = draw(h(Fact, null, "Active"), h(Fact, { priority: true }, "From the VPN"))
+    expect(text(html)).toBe("Active · From the VPN")
+    expect(html.match(/data-priority="true"/g)).toHaveLength(1)
+  })
+
   test("a fact written first but drawn elsewhere keeps its dot", () => {
     // The Docker overview's server, drawn last below `lg` by its order.
     const html = draw(h(Fact, { dotted: true }, "srv-1"), h(Fact, null, "3 running"))

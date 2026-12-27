@@ -81,11 +81,14 @@ function DeviceRow({ link }: { link: NetworkLink }) {
   const unjoined = link.dockerJoin === "unresolved" || link.dockerJoin === "unknown"
   return (
     <ChoiceRow
+      className="@max-2xs/choice:gap-x-1.5 @max-2xs/choice:px-2"
       // The role is said by the Tag and the section, not by a tick under the mark.
       leading={<LinkMark link={link} />}
       title={
         <span className="inline-flex min-w-0 items-center gap-2 @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap">
-          <span className="truncate font-mono">{link.name}</span>
+          <span className="truncate font-mono @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+            {link.name}
+          </span>
           <Tag>{kindLabel(link)}</Tag>
           {link.managed && <Tag>made here</Tag>}
         </span>
@@ -97,7 +100,10 @@ function DeviceRow({ link }: { link: NetworkLink }) {
         <span className={SECOND_LINE}>
           {address ? (
             <>
-              <Cidr cidr={address.cidr} className="min-w-0 truncate" />
+              <Cidr
+                cidr={address.cidr}
+                className="min-w-0 truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+              />
               {link.addresses.length > 1 && (
                 <span className="numeric shrink-0">+{link.addresses.length - 1}</span>
               )}
@@ -106,7 +112,9 @@ function DeviceRow({ link }: { link: NetworkLink }) {
             "no address"
           ) : null}
           {unjoined && (
-            <span className="truncate text-warning">{describeDevice(link, OWNER_LABEL)}</span>
+            <span className="truncate text-warning @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+              {describeDevice(link, OWNER_LABEL)}
+            </span>
           )}
         </span>
       }

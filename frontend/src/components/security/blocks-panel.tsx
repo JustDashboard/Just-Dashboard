@@ -31,7 +31,7 @@ import { blockAddress, toolHref } from "@/components/security/address-verbs"
 import { covers, sourceLabel } from "@/components/security/blocks"
 import { releaseDecisions } from "@/components/security/crowdsec-tables"
 import { holderWords } from "@/components/security/intrusion-model"
-import { AddressLine } from "@/components/security/line-list"
+import { AddressLine, HOLD_ROW, HOLD_TABLE } from "@/components/security/line-list"
 import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 
 /** Rows drawn before "Show all": a campaign leaves thousands. */
@@ -268,8 +268,12 @@ export function BlocksPanel({
       ) : (
         <div className="@container/blocks flex min-w-0 flex-col gap-3">
           <Panel framed>
-            <Table aria-label="Blocked addresses">
-              <TableHeader>
+            <Table
+              containerClassName="@container/holds"
+              className={HOLD_TABLE}
+              aria-label="Blocked addresses"
+            >
+              <TableHeader className="@max-3xs/holds:sr-only">
                 <TableRow>
                   <TableHead className="pl-5">Address</TableHead>
                   <TableHead>Held by</TableHead>
@@ -280,7 +284,7 @@ export function BlocksPanel({
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="@max-3xs/holds:block">
                 {rows.map((entry) => (
                   <BlockRow
                     key={entry.value}
@@ -400,13 +404,11 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
   const why = whyWords(entry)
   const until = untilWords(entry)
   return (
-    <TableRow data-slot="blocked-row" data-value={entry.value}>
-      {/* A phone's column holds a range and no more: the mark for the
-          reader's own address leads the second line there, and stands beside
-          the address from `@3xl`, where the address gives way before the
-          mark (`AddressLine`). */}
+    <TableRow className={HOLD_ROW} data-slot="blocked-row" data-value={entry.value}>
+      {/* The reader's own mark leads the second line on a phone. From
+          `@3xl` it stands beside the address where they fit together. */}
       <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%] @5xl/blocks:w-[22%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2 overflow-hidden">
+        <span className="flex min-h-[1lh] min-w-0 flex-wrap items-center gap-x-2">
           <AddressLine value={entry.value} />
           {mine && (
             <Tag tone="danger" className={cn("shrink-0", WIDE_ONLY)}>

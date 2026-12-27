@@ -8,6 +8,28 @@ import { expectPressBox } from "./press-box"
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+test("short touch keeps the app strip at one control height with enlarged text", async ({
+  page,
+}) => {
+  await mockCommandSearch(page)
+  await page.goto("/account")
+  const sidebar = page.getByRole("button", { name: "Toggle the sidebar" })
+  await expect(sidebar).toBeVisible()
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  for (const [width, height] of [
+    [844, 390],
+    [568, 320],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const strip = page.getByRole("banner").filter({ has: sidebar })
+    await expect(strip).toBeVisible()
+    await expect.poll(() => strip.evaluate((el) => el.clientHeight)).toBe(48)
+    await expectPressBox(sidebar)
+    await expectPressBox(strip.getByRole("button", { name: "Search", exact: true }))
+  }
+})
+
 // A focused field can have a perfectly good bounding box *under* a footer.
 // Test the actual hit near each edge as well as the browser's focus.
 async function expectUsable(field: Locator) {

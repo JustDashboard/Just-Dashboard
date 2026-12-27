@@ -30,7 +30,7 @@ import {
 
 import { programId, trafficHref } from "./address"
 import { spanFromParams } from "./span"
-import { FactGroups, FactRowHeld } from "./facts"
+import { facts } from "@/components/fact-line"
 import { DetailPage } from "@/components/detail-page"
 
 const num = (value: number) => value.toLocaleString()
@@ -125,34 +125,26 @@ function ProgramHeader({
           }
           facts={
             d ? (
-              <FactGroups
-                groups={[
-                  [
-                    <span key="type">
-                      <span className="font-mono">{d.type}</span>
-                    </span>,
-                    <span key="id" className="numeric">
-                      ID {d.id}
-                    </span>,
-                  ],
-                  [
-                    <span key="loaded">
-                      {d.loadedAt ? `loaded ${relativeTime(d.loadedAt)}` : "load time unknown"}
-                    </span>,
-                    d.owners && d.owners.length > 0 && (
-                      <span key="owners">held by {d.owners.join(", ")}</span>
-                    ),
-                    d.observer && <Tag key="observer">this dashboard&rsquo;s observer</Tag>,
-                  ],
-                ]}
-              />
+              facts([
+                <span key="type">
+                  <span className="font-mono">{d.type}</span>
+                </span>,
+                <span key="id" className="numeric">
+                  ID {d.id}
+                </span>,
+
+                <span key="loaded">
+                  {d.loadedAt ? `loaded ${relativeTime(d.loadedAt)}` : "load time unknown"}
+                </span>,
+                d.owners && d.owners.length > 0 && (
+                  <span key="owners">held by {d.owners.join(", ")}</span>
+                ),
+                d.observer && <Tag key="observer">this dashboard&rsquo;s observer</Tag>,
+              ])
             ) : missing ? (
               <span>The kernel no longer lists it</span>
             ) : (
-              <>
-                <TextShimmer>Reading the program…</TextShimmer>
-                <FactRowHeld />
-              </>
+              <TextShimmer>Reading the program…</TextShimmer>
             )
           }
         />

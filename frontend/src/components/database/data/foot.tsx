@@ -149,7 +149,7 @@ export function PageControls({
           </SelectItem>
         ))}
       </Select>
-      <div className="flex shrink-0 items-center gap-0.5 pointer-coarse:gap-0">
+      <div className="flex max-w-full shrink-0 items-center gap-0.5 pointer-coarse:gap-0">
         <IconAction
           label="Previous page"
           className={PAGE_ARROW}
@@ -192,13 +192,18 @@ function PageField({
     const target = last === null ? wanted : Math.min(wanted, last)
     if (target !== page) onPage(target)
   }
+  const value = draft ?? String(page)
+  // Reserve the widest known page so the arrows stay still while typing.
+  // The field has one character of space on either side of the digits.
+  const digits = Math.max(value.length, String(last ?? page).length)
   return (
-    <span className="numeric flex items-center gap-1 text-hint text-muted-foreground">
+    <span className="numeric flex min-w-0 flex-wrap items-center justify-center gap-1 text-hint text-muted-foreground">
       <Input
-        value={draft ?? String(page)}
+        value={value}
+        style={{ width: `${digits + 2}ch` }}
         inputMode="numeric"
         aria-label="Page"
-        className="h-8 w-11 px-1 text-center text-xs sm:h-6 sm:text-xs"
+        className="h-8 max-w-full min-w-11 px-1 text-center text-xs sm:h-6 sm:text-xs"
         onChange={(event) => setDraft(event.target.value.replace(/\D/g, ""))}
         onBlur={() => draft !== null && go()}
         onKeyDown={(event) => {

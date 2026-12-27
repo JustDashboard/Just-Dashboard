@@ -42,9 +42,14 @@ Alerts (`/proxy/alerts`, administrators) leads with **Firing**, the affected sub
 channel has a test (the parts that do not know the proxy's kinds are the alerts kit,
 `components/alerts/kit.tsx`, `kinds.ts` and `alert-parts.tsx`, shared with `/metrics/alerts`); the overview's line says what
 fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts and
-the list of sockets, whose reach column says which networks reach each program; each listening port has its own page
+the list of sockets. Each row names the networks that reach the program. Under 20rem, the owner
+and interface can wrap and the full listening address has its own line. Each port has its own page
 (`/proxy/ports/[port]`, keyed `tcp-443` or `udp-53-127.0.0.53` where two rows share a port) with its
-reach (where it answers, its interface, the firewall and the proxy), owner, clients and history. The old `?socket=` sheet address opens
+reach (where it answers, its interface, the firewall and the proxy), owner, clients and history.
+On phones an image command such as **Open container** uses its logo and keeps its accessible name.
+The port number and protocol stay together. Below 16rem of header width the *This dashboard*
+label and interface can wrap, with the listening
+address below the reach. The old `?socket=` sheet address opens
 it. A port's "Routed by" names the site as a link to its page, and the stream that listens on it
 likewise (`ProxyWords` in `ports-proxy.tsx`); *Publish through proxy…* and *Forward as stream…* are
 nginx's forms, so without nginx a loopback app is offered *Add a domain to a project* (`/deploy`) and no
@@ -55,7 +60,8 @@ TLS tools (`/proxy/tls`) share the local side list and the compact **View** pick
 (`?tool=request`) stay links, so Back and opening a tool in another tab still work. The report and
 tester links preserve the scan target. Opening Request tester never sends a request to the site.
 Before a scan, **Live report** offers administrators up to three enabled TLS site names under the
-target field. Choosing a **Scan** link starts that scan. The chain appears only while scanning or
+target field. The port field fits all five digits beside the domain and moves to its own line
+when text is enlarged. Choosing a **Scan** link starts that scan. The chain appears only while scanning or
 with a report (`tls-report.tsx`, `proxy-tls.spec.ts`).
 
 On a server whose sites the Docker Caddy ingress serves (`ingressContainer` set, no nginx), the pages that
@@ -80,9 +86,10 @@ without advice or recommended values
 Streams (`/proxy/streams`, 0.8.7) opens on its identity line — the forwards as the services their
 ports are, the stream module's state, how many forward and how many are open to anyone, the hour's
 sessions, the verdict (a press narrows the list to what it counts) and New stream — then the module and
-include steps where they are still to do (`stream-setup.tsx`), and the forwards as one-line rows,
+include steps where they are still to do (`stream-setup.tsx`), and the forwards as rows,
 each a way to its own page. Below `lg` the access scope precedes the route, including **Open to
-anyone**, **Open with exceptions** or **Restricted**. A file error takes the place of the route.
+anyone**, **Open with exceptions** or **Restricted**. In narrow rows the scope can wrap in
+full even when the route is shortened. A file error takes the place of the route.
 Without nginx it is the overview's install screen (`engine-setup.tsx`),
 except behind the Caddy ingress: there it says "Streams need nginx" (`MissingThing`), that the sites
 are served by the ingress, and links to Sites, with no install offered.
@@ -93,7 +100,10 @@ Connected now, and Settings (the form as a settings column with one save bar, ad
 `?tab=` in the address. The view is remembered for the visit, except Settings, which opens only
 from an address that names it, as a site's does. New stream stays a sheet (`stream-form.tsx`); the verbs both places share are
 `stream-verbs.tsx`, and what they say is `stream-facts.ts` (unit-tested). `?stream=<name>` lands on
-the stream's page. In both New stream and Settings, a narrow access list gives each address or
+the stream's page. Below 18rem of header width the listening address can wrap below the stream
+name. Below 16rem, who can connect, including an allowed network or a public access warning, has its
+own line under the state. In both New stream and
+Settings, a narrow access list gives each address or
 CIDR its own line below the rule's Allow or Deny choice and ordering controls. The rule order
 matters because nginx uses the first match. Checked by `tests/browser/proxy-streams.spec.ts`.
 
@@ -152,7 +162,9 @@ logins and an access list's addresses, sites and include line are in the sheet i
 site's page (`/proxy/sites/<name>`, `site-page.tsx`) keeps its views in the address (`site-tabs.ts`, unit-tested): Overview, Logs
 (`?tab=logs`) and, for an administrator and a file the form saves back, Settings (`?tab=settings`).
 On Overview, `site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
-features beyond the first two (six from `xl`).
+features beyond the first two (six from `xl`). Below 16rem each step in the request path
+puts its reading under its label. Domains, file paths and upstream addresses can wrap to keep
+the final port or file name visible.
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
@@ -266,7 +278,9 @@ certificates that want a look or run out first beside the recent changes, which 
 administrator's (`overview-certificates.tsx` over `certificate-digest.ts`; `activity.tsx`); and the
 logs (`overview-logs.tsx`): every site's requests as one record from `GET /proxy/requests`, every
 error log grouped from `GET /proxy/errors?scope=all`, and the engine's own log files, as three
-views of one pane (three kinds of card on a phone). It draws no picture, chart or band. Checked by
+views of one pane (three kinds of card on a phone). In **Recent changes** below 16rem,
+the action and target wrap above the time or failure status.
+It draws no picture, chart or band. Checked by
 `tests/browser/proxy-overview.spec.ts` and `proxy-engine-overview.spec.ts`; the logic is
 `site-card.ts`, `certificate-digest.ts`, `overview-logs-model.ts` and `site-backend.ts`
 (unit-tested).
@@ -420,10 +434,11 @@ that route returning (see the decisions page).
   on, forwarding, who may sign in when a list narrows it — the state a word in its tone, the detail
   muted and left out where the table is narrower than 42rem (`@2xl`: a phone, or a tablet beside
   the sidebar), Change on each row, *staged* beside a row the draft changes), with **Signed in over
-  SSH** (only when somebody is: account, from, since, and the terminal from `md`; an address too
-  long for its cell is cut with an ellipsis, whole with its network in its hover, and so is a
-  reverse-DNS name, so a row never grows) beside it when the panel has at least 72rem after navigation and below it otherwise, so the ways keep their
-  detail at a laptop's width; then **Host keys** across the column (type, fingerprint, and from
+  SSH** (only when somebody is signed in, with account, from, since and the terminal from `md`)
+  beside it when the panel has at least 72rem after navigation and below it otherwise. Under 24rem
+  the session table wraps the whole address or reverse-DNS name below the account and time. In
+  wider tables a long source is cut, with the full value and network on hover. Then **Host keys**
+  across the column (type, fingerprint, and from
   `lg` the file, where the fingerprint is never cut and the file's path gives way, whole in its
   hover; on a phone the fingerprint is cut, whole in its hover), and last **Authorized keys** (a
   row per key: type and bits, SHA256 fingerprint, comment, file; twenty then Show all; adding and
@@ -491,16 +506,19 @@ that route returning (see the decisions page).
   the view that names the package. A reader's Suricata card has no state beside its name, opens
   nothing, and stands on its neighbours' ground. The cards go three across from the section's
   `@4xl` (56rem) and stand one above the other below that, including on a tablet
-  with the global sidebar in a drawer. Then
+  with the global sidebar in a drawer. Below 16rem the engine's name, state and explanation
+  can wrap.
   **Blocked now** (`blocks-panel.tsx`) lists each refused address once. Press the name under
   **Held by** for each source's reason and expiry, including **No expiry** or **Expiry unknown**,
   and any covering ranges. This view is read-only. Release, Look up and Block for good stay in
   the row's menu when permitted. Past eight rows there is a search and a holder filter.
   The table marks "your address" and offers no block for it. Two readers behind one NAT share
   that mark here, in Logins, in a jail's bans and in CrowdSec's decisions. A truncated list
-  states the 500-entry limit. Where the column cannot hold a range or an IPv6 address and that mark, the address
-  takes the ellipsis, whole with its network in its hover, and the mark stays whole
-  (`AddressLine`). An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are
+  states the 500-entry limit. **Blocked now** and a jail's **Banned now** show the full address
+  or range before the reader acts. Long values wrap at separators. Hover still names the network
+  (`AddressLine`). From 16rem to 28rem the inner gutters narrow and **Until** can take two lines.
+  Below 16rem the address uses the full row, with the holder or expiry beside the menu underneath.
+  An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are
   one framed pane held to the window (`?tab=log`, `intrusion-log.tsx`, a source picker per
   engine). A count's press narrows it, and is forgotten once the Log view closes, so a Log opened
   again is the reader's; while the engines are read and fail2ban gives it no source, it waits as
@@ -524,7 +542,8 @@ that route returning (see the decisions page).
   rule as a sentence, each value and what a restart would load, the allowlist) beside it when the panel has
   at least 72rem after navigation, the two headings aligned. Below that width the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
-  address stay at a laptop's width. In **Tune**, a long IPv6 range wraps inside its tag, leaving
+  address stay at a laptop's width. Below 16rem **Policy** and **What it does** put each
+  explanation under the current value. In **Tune**, a long IPv6 range wraps inside its tag, leaving
   44px for its own remove button on touch screens. Removing a range from the keyboard returns
   focus to the address field unless the reader moved on while waiting. `security-ui.spec.ts`
   checks focus and the address sent. Until fail2ban's status, the jail's policy and the reader's own
@@ -594,11 +613,13 @@ that route returning (see the decisions page).
   which can be the operator's own; an outbound packet's address is this host's, and gets no verbs.
 - **Logins** (0.9.22) opens on this server's identity line, then three views (`logins-panels.tsx`),
   each a `ReadingView` on the shared frame that scrolls in its own box:
-  Sessions (`logins-sessions.tsx`: findings, then Signed in now with room for the full IPv4
+  Sessions (`logins-sessions.tsx`: findings, then **Signed in now** with room for the full IPv4
   address and terminal beside **End**), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
   share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
-  every state, a two-line list below `lg`); End and Block are `logins-actions.tsx` (End by the
+  every state, a two-line list below `lg`). Below 16rem **End** stays beside the account in
+  **Signed in now**. The source and terminal wrap beneath them.
+  End and Block are `logins-actions.tsx` (End by the
   leader's process, or by logind's id for a session whose leader has gone: `sessionEndPath`); the words, the
   findings and the day groups are `logins-reading.ts`. Addresses use the inline `Address`; the address
   lookups remain in `address-verbs.tsx`.

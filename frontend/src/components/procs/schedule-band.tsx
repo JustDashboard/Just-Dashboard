@@ -624,13 +624,12 @@ export function NextUp({ lanes, zone }: { lanes: ScheduleLane[]; zone?: string }
     return <span className="text-xs text-muted-foreground">Nothing is due</span>
   }
   const at = clockLabel(best.at, now, zone)
-  // The page's state, beside its name: what fires next and when, in the
-  // line's own size. It stood where the page's command goes, as a 24px
-  // countdown that took a block of its own on a phone.
+  // At large type the label and countdown can leave less than a letter
+  // for the schedule. Give its name a full line below them.
   return (
     <span
       data-slot="next-up"
-      className="inline-flex min-w-0 items-center gap-1.5 text-xs"
+      className="inline-flex min-w-0 items-center gap-1.5 text-xs @max-3xs/identity:flex-wrap @max-3xs/identity:gap-y-0"
       title={`${best.lane.name} at ${at.day ? `${at.day} ` : ""}${at.time} (${longClock(best.at, zone)})`}
     >
       <span
@@ -639,7 +638,9 @@ export function NextUp({ lanes, zone }: { lanes: ScheduleLane[]; zone?: string }
         style={{ background: KIND[best.lane.kind].color }}
       />
       <span className="shrink-0 text-muted-foreground">Next run</span>
-      <span className="truncate font-medium">{best.lane.name}</span>
+      <span className="truncate font-medium @max-3xs/identity:order-last @max-3xs/identity:basis-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal">
+        {best.lane.name}
+      </span>
       <span className="numeric shrink-0 font-medium">in {countdown(best.at - now)}</span>
     </span>
   )

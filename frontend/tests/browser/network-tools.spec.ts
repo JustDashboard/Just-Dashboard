@@ -10,6 +10,7 @@ import type {
 import { TOOL_EVIDENCE } from "./fixtures/network-tool-results"
 import { admin, json, mockNetwork } from "./network-fixture"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 type Call = { method: string; path: string; query: URLSearchParams; body: unknown }
 
@@ -152,6 +153,21 @@ const probes = (calls: Call[]) => calls.filter((call) => call.path === "/network
 
 test.describe("rotating the diagnostic workbench", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("enlarged text keeps the tool title, source and target in view", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    const calls = await tools(page, {})
+    await page.goto("/network/tools?tool=ping&target=192.0.2.9")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const strip = panel(page).locator("[data-slot=pane-header]").first()
+    await expectTextFits(strip.getByText("Tools", { exact: true }))
+    await expectTextFits(strip.getByText(/sent from this server/))
+    await expect(strip.getByRole("link", { name: "Saved runs" })).toBeInViewport({ ratio: 1 })
+    const target = panel(page).getByRole("textbox", { name: "Target", exact: true })
+    await expect(target).toHaveValue("192.0.2.9")
+    await expect(target).toBeInViewport({ ratio: 1 })
+    expect(probes(calls)).toEqual([])
+  })
 
   test("the catalogue leaves the selected tool usable in landscape", async ({ page }) => {
     const calls = await tools(page, {})

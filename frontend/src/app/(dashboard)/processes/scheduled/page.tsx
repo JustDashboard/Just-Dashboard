@@ -110,6 +110,7 @@ function Scheduled() {
 
       {host && (
         <IdentityHeader
+          className="@max-3xs/identity:[&>[data-slot=identity-facts]]:h-auto @max-3xs/identity:[&>[data-slot=identity-facts]]:flex-nowrap"
           mark={platformProduct(host.platform)}
           fallback={Clock}
           title={host.hostname}

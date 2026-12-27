@@ -457,7 +457,10 @@ function AssistantSettingsView({
                 the words on a phone and at their full width, where beside
                 them it squeezed the head into a column a word wide. */}
             {!view.configured && admin && (
-              <Button onClick={() => setEditing({})} className="max-sm:w-full">
+              <Button
+                onClick={() => setEditing({})}
+                className="h-auto min-h-(--control-h) py-1 text-balance whitespace-normal max-sm:w-full"
+              >
                 <Sparkles />
                 Set up the assistant
               </Button>
@@ -598,10 +601,15 @@ function ProviderCard({
   const inner = (
     <>
       <ProductLogo id={preset.product || undefined} size="md" fallback={Sparkles} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{preset.label}</span>
+      <span className="min-w-0 flex-1 @max-3xs/provider:contents">
+        <span className="block truncate text-body font-medium @max-3xs/provider:wrap-anywhere @max-3xs/provider:whitespace-normal">
+          {preset.label}
+        </span>
         <span
-          className={cn("block truncate text-hint text-muted-foreground", profile && "font-mono")}
+          className={cn(
+            "block truncate text-hint text-muted-foreground @max-3xs/provider:col-span-full @max-3xs/provider:wrap-anywhere @max-3xs/provider:whitespace-normal",
+            profile && "font-mono",
+          )}
         >
           {profile ? (profile.modelLabel ?? profile.model) : preset.detail}
         </span>
@@ -615,14 +623,17 @@ function ProviderCard({
       )}
     </>
   )
-  const shape = "flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 text-left"
+  // At large text sizes keep the logo beside the name and let the detail
+  // and state use the full width underneath it.
+  const shape =
+    "flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3 text-left @max-3xs/provider:grid @max-3xs/provider:h-auto @max-3xs/provider:min-h-16 @max-3xs/provider:grid-cols-[auto_minmax(0,1fr)] @max-3xs/provider:gap-2 @max-3xs/provider:py-3 @max-3xs/provider:[--spacing:4px] @max-3xs/provider:[&>:last-child]:col-span-full"
   return (
     <div
       role="listitem"
       data-slot="assistant-provider"
       data-preset={preset.id}
       data-saved={Boolean(profile)}
-      className="min-w-0"
+      className="@container/provider min-w-0"
     >
       {admin ? (
         <SpotlightBorder resting={profile?.active ? "brand" : "border"}>

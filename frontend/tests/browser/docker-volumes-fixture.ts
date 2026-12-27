@@ -11,8 +11,8 @@ import { showcaseFleet } from "./deploy-fixture"
  * are covered by a backup job, one of those by a paused one.
  */
 
-const now = Date.now()
-const ago = (hours: number) => new Date(now - hours * 3600_000).toISOString()
+export const volumesAt = Date.now()
+const ago = (hours: number) => new Date(volumesAt - hours * 3600_000).toISOString()
 const KB = 1024
 const MB = 1024 * KB
 const GB = 1024 * MB

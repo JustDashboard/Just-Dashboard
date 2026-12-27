@@ -1,38 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { mockFleet, refusal } from "./database-fleet-fixture"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
-import { busyMap, mockServerMap } from "./server-map-fixture"
+import { busyMap, mockServerMap, pinch } from "./server-map-fixture"
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
-
-/** Zoom about the database itself so it stays under the fingers on both maps. */
-async function pinch(page: Page, node: Locator, browserName: string) {
-  const box = (await node.boundingBox())!
-  const x = box.x + box.width / 2
-  const y = box.y + box.height / 2
-  if (browserName === "chromium") {
-    const cdp = await page.context().newCDPSession(page)
-    for (const distance of [18, 22, 26, 30, 34, 38, 42]) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: distance === 18 ? "touchStart" : "touchMove",
-        touchPoints: [
-          { x: x - distance, y, id: 1 },
-          { x: x + distance, y, id: 2 },
-        ],
-      })
-    }
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-    await cdp.detach()
-  } else {
-    // Only Chromium exposes two-finger input. Exercise the map's trackpad
-    // pinch at the same point before testing the same touch navigation.
-    await node.dispatchEvent("wheel", { clientX: x, clientY: y, ctrlKey: true, deltaY: -65 })
-  }
-  await expect
-    .poll(async () => (await node.boundingBox())?.width ?? 0)
-    .toBeGreaterThan(box.width * 1.5)
-}
 
 for (const [path, query, id, name, mock] of [
   ["/map", "?system=system:project:1", "system:project:1/db:1", "shop-db", mockServerMap],

@@ -40,15 +40,15 @@ export function IPAMPreviewField({
 }) {
   const reading = preview ? previewReading(preview) : undefined
   return (
-    <div className="space-y-3">
+    <div className="@container/preview space-y-3">
       <form
-        className="flex min-w-0 items-center gap-2"
+        className="flex min-w-0 items-center gap-2 @max-3xs/preview:compact-toolbar @max-3xs/preview:flex-wrap"
         onSubmit={(event) => {
           event.preventDefault()
           if (value.trim() && !busy) onPreview()
         }}
       >
-        <div className="max-w-sm min-w-0 flex-1">
+        <div className="max-w-sm min-w-0 flex-1 @max-3xs/preview:basis-full">
           <Input
             aria-label="Prefix to preview"
             value={value}

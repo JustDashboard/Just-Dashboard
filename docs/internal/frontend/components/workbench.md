@@ -86,9 +86,11 @@ is a page of its own with the bar out of the way and a back arrow in its head (t
 one pane, a bottom bar, details as pages).
 
 **Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
-(`md`, `lg` or `tool`). Above it, every pane is visible. `PaneBar({ label, stops, active, onPick, until })`:
-each stop is 56px tall. A short touch screen with at least 32rem for the bar uses 44px stops.
-A `count` sits on the glyph's shoulder.
+(`md`, `lg` or `tool`). Above it, every pane is visible.
+`PaneBar({ label, stops, active, onPick, until })` normally gives each stop 56px of height.
+On short touch screens the [bar](tabs-chips-segments.md#panebar) puts the glyph beside its
+label from 512px of bar width to leave more room for the pane. A `count` sits on the glyph's
+shoulder.
 The bar clears the home indicator and hides from the break up. A stop takes `bg-menu-hover` as soon as it is
 pressed. It is a bar in the bottom stack
 ([`overlays-confirm.md`](overlays-confirm.md)), so a dock opened over the page (held remote

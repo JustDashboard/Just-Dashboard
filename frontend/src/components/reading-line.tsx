@@ -84,7 +84,7 @@ export function ReadingLine({
   /** A part of a known whole, such as the share of a configured limit. */
   meter?: React.ReactNode
   /**
-   * The verb that answers the reading, at the line's end on every width. The
+   * The verb that answers the reading, after the value and detail. The
    * line's one press: `href` and `onPress` are not read beside it.
    */
   action?: React.ReactNode
@@ -134,7 +134,11 @@ export function ReadingLine({
         </span>
       </span>
       {meter && <span className="hidden w-32 shrink-0 sm:block 2xl:w-48">{meter}</span>}
-      {action && <span className="flex shrink-0 items-center gap-2">{action}</span>}
+      {action && (
+        <span className="flex shrink-0 items-center gap-2 @max-3xs/readings:col-span-full @max-3xs/readings:min-w-0 @max-3xs/readings:flex-wrap @max-3xs/readings:[&>a]:min-w-0 @max-3xs/readings:[&>a]:whitespace-normal">
+          {action}
+        </span>
+      )}
     </>
   )
   const shape = cn(
@@ -266,7 +270,7 @@ export function ReadingLines({
   reflow,
   ...props
 }: React.ComponentProps<"div"> & {
-  /** Let read-only measurements wrap when enlarged text leaves too little room on a phone. */
+  /** Let measurements and their action wrap when enlarged text leaves too little room on a phone. */
   reflow?: boolean
 }) {
   return (

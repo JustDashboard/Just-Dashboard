@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { MapItem } from "@/lib/types"
-import { busyMap, freshMap, keptLayout, mockServerMap } from "./server-map-fixture"
+import { busyMap, freshMap, keptLayout, mockServerMap, pinch } from "./server-map-fixture"
 
 /**
  * The server map against a busy server — this dashboard, six deployments, two
@@ -312,6 +312,43 @@ test.describe("on a phone", () => {
     expect(first.x).toBeGreaterThanOrEqual(0)
     expect(first.x).toBeLessThan(16)
     expect((await view(page)).zoom).toBeGreaterThanOrEqual(0.5)
+  })
+
+  test("at 200% text the names and states stay in their boxes through a pinch", async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "200%"
+      })
+    })
+    await openPhone(page)
+    await expect(page.locator("html")).toHaveCSS("font-size", "32px")
+    const id = "system:dashboard:self/vpn:tailscale"
+    const entry = node(page, id)
+    const read = async () => {
+      const box = await at(page, id)
+      let bottom = box.y
+      for (const word of ["Private network", "Tailscale", "connected"]) {
+        const label = entry.getByText(word, { exact: true })
+        const line = (await label.boundingBox())!
+        expect(line.y, word).toBeGreaterThanOrEqual(bottom - 1)
+        expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), word).toBe(true)
+        bottom = line.y + line.height
+      }
+      expect(bottom).toBeLessThanOrEqual(box.y + box.height + 1)
+    }
+    await read()
+    await pinch(page, entry, browserName)
+    await still(page)
+    await read()
+    await entry.tap()
+    await expect(page.getByRole("link", { name: "Open Tailscale" })).toHaveAttribute(
+      "href",
+      "/network/vpn",
+    )
   })
 
   test("the bar reaches the systems and the inspector, each the whole pane", async ({ page }) => {

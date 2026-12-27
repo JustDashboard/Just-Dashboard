@@ -281,7 +281,7 @@ export const GridHeader = memo(function GridHeader({
       role="row"
       aria-rowindex={1}
       style={{ gridTemplateColumns: template }}
-      className="grid h-(--jd-grid-head) w-(--jd-grid-width) min-w-full border-b border-hairline bg-(--jd-grid-ground)"
+      className="grid h-(--jd-grid-head) w-(--jd-grid-width) min-w-full border-b border-hairline bg-(--jd-grid-ground) pointer-coarse:[--spacing:4px]"
     >
       <div
         role="columnheader"

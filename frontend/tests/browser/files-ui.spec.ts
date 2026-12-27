@@ -106,31 +106,30 @@ async function json(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
 }
 
-async function mockPicture(page: Page, width = 80, height = 40) {
+async function mockPicture(page: Page, width = 80, height = 40, fill = "red") {
   const picture = await page.evaluate(
-    ({ width, height }) => {
+    ({ width, height, fill }) => {
       const canvas = document.createElement("canvas")
       canvas.width = width
       canvas.height = height
       const ctx = canvas.getContext("2d")!
-      ctx.fillStyle = "red"
+      ctx.fillStyle = fill
       ctx.fillRect(0, 0, width, height)
       return canvas.toDataURL().split(",")[1]
     },
-    { width, height },
+    { width, height, fill },
   )
+  const body = Buffer.from(picture, "base64")
+  const revision = createHash("sha256").update(body).digest("hex")
   await page.route("**/api/v1/files/raw**", (route) =>
     route.fulfill({
       status: 200,
       contentType: "image/png",
-      headers: {
-        "X-JD-Content-Revision": createHash("sha256")
-          .update(Buffer.from(picture, "base64"))
-          .digest("hex"),
-      },
-      body: Buffer.from(picture, "base64"),
+      headers: { "X-JD-Content-Revision": revision },
+      body,
     }),
   )
+  return revision
 }
 
 /** The labels the mocked server holds, which a test can change as the real one would. */
@@ -1449,9 +1448,55 @@ test("full editors and the search palette fit desktop and phone widths", async (
   await page.screenshot({ path: "test-results/files-image-editor-1720.png" })
 })
 
-test("image export saves live adjustments and a copy keeps the source dirty", async ({ page }) => {
+test("image adjustments preserve transparency without canvas filters", async ({ page }) => {
+  await mockFiles(page)
+  // The last pixel sits in a second strip. Exercise that path even in an
+  // engine which can usually delegate the whole operation to canvas.
+  await mockPicture(page, 1024, 1025, "#ff000080")
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(CanvasRenderingContext2D.prototype, "filter")
+  })
+  await page.goto(editorAddress("logo.png"))
+  const preview = page.getByLabel("Image editing canvas")
+  const lastPixel = () =>
+    preview.evaluate((canvas: HTMLCanvasElement) =>
+      Array.from(canvas.getContext("2d")!.getImageData(1023, 1024, 1, 1).data),
+    )
+  await expect.poll(lastPixel).toEqual([255, 0, 0, 128])
+  const saturation = page.getByRole("slider", { name: "saturate", exact: true })
+  await saturation.press("Home")
+  await expect
+    .poll(async () => {
+      const [r, g, b, a] = await lastPixel()
+      return r === g && g === b && Math.abs(r - 54) <= 1 && a === 128
+    })
+    .toBe(true)
+  const adjusted = await lastPixel()
+  await page.getByRole("button", { name: "Apply", exact: true }).click()
+  await expect(saturation).toHaveAttribute("aria-valuenow", "100")
+  await expect.poll(lastPixel).toEqual(adjusted)
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect.poll(lastPixel).toEqual([255, 0, 0, 128])
+})
+
+test("image export saves live adjustments and a copy keeps the source dirty", async ({
+  page,
+  browserName,
+}) => {
   await mockFiles(page)
   await mockPicture(page)
+  // WebKit exposes the multipart headers but omits file bytes from postDataBuffer.
+  // Read the actual file passed to fetch without changing the request.
+  await page.addInitScript(() => {
+    const fetch = window.fetch
+    window.fetch = (...args) => {
+      const body = args[1]?.body
+      if (body instanceof FormData && String(args[0]).includes("/files/upload")) {
+        Reflect.set(window, "imageUpload", body.get("file"))
+      }
+      return fetch(...args)
+    }
+  })
   let upload: { url: string; body: Buffer } | undefined
   await page.route("**/api/v1/files/upload**", async (route) => {
     upload = { url: route.request().url(), body: route.request().postDataBuffer()! }
@@ -1460,34 +1505,52 @@ test("image export saves live adjustments and a copy keeps the source dirty", as
   await page.goto(
     `/files/editor?path=${encodeURIComponent(home + "/logo.png")}&root=${encodeURIComponent(home)}`,
   )
-  await expect(page.getByLabel("Image editing canvas")).toBeVisible()
+  const preview = page.getByLabel("Image editing canvas")
+  await expect(preview).toBeVisible()
+  const previewRed = () =>
+    preview.evaluate(
+      (canvas: HTMLCanvasElement) => canvas.getContext("2d")!.getImageData(0, 0, 1, 1).data[0],
+    )
+  await expect.poll(previewRed).toBe(255)
   const brightness = page.getByRole("slider", { name: "brightness", exact: true })
   await brightness.focus()
   await brightness.press("ArrowLeft")
   await expect(page.getByText("Unsaved edits", { exact: true })).toBeVisible()
+  await expect.poll(previewRed).toBeLessThan(255)
   await page.getByRole("textbox", { name: "Save image as" }).fill("copy.png")
   await page.getByRole("button", { name: "Save as", exact: true }).click()
   await expect.poll(() => upload?.url).toContain("overwrite=false")
   expect(upload!.body.toString("latin1")).toContain('filename="copy.png"')
-  const start = upload!.body.indexOf(Buffer.from("89504e470d0a1a0a", "hex"))
-  const end = upload!.body.indexOf(Buffer.from("0000000049454e44", "hex"), start) + 12
-  expect(start).toBeGreaterThan(0)
-  const encoded = upload!.body.subarray(start, end).toString("base64")
-  const red = await page.evaluate(async (encoded) => {
-    const data = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))
-    const blob = new Blob([data], { type: "image/png" })
-    const bitmap = await createImageBitmap(blob)
+  const exported = await page.evaluate(async () => {
+    const file = Reflect.get(window, "imageUpload") as File
+    const bitmap = await createImageBitmap(file)
     const canvas = document.createElement("canvas")
     canvas.width = bitmap.width
     canvas.height = bitmap.height
     const ctx = canvas.getContext("2d")!
     ctx.drawImage(bitmap, 0, 0)
-    const value = ctx.getImageData(0, 0, 1, 1).data[0]
+    const red = ctx.getImageData(0, 0, 1, 1).data[0]
     bitmap.close()
-    return value
-  }, encoded)
-  expect(red).toBeGreaterThan(0)
-  expect(red).toBeLessThan(255)
+    return {
+      name: file.name,
+      type: file.type,
+      bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+      red,
+    }
+  })
+  expect(exported.name).toBe("copy.png")
+  expect(exported.type).toBe("image/png")
+  const png = Buffer.from(exported.bytes)
+  const magic = Buffer.from("89504e470d0a1a0a", "hex")
+  expect(png.subarray(0, magic.length)).toEqual(magic)
+  if (browserName === "chromium") {
+    const start = upload!.body.indexOf(magic)
+    expect(start).toBeGreaterThan(0)
+    expect(upload!.body.subarray(start, start + png.length)).toEqual(png)
+  }
+  expect(exported.red).toBeGreaterThan(0)
+  expect(exported.red).toBeLessThan(255)
+  expect(exported.red).toBe(await previewRed())
   await expect(page.getByText("Unsaved edits", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Back to Files", exact: true }).click()
   await expect(page.getByRole("dialog")).toContainText("Leave without saving?")
@@ -2399,7 +2462,7 @@ test("a stale image save keeps the transformed canvas and original revision thro
   page,
 }) => {
   await mockFiles(page)
-  await mockPicture(page)
+  const originalRevision = await mockPicture(page)
   let savedName = ""
   let expectedRevision = ""
   let originalSaves = 0
@@ -2423,12 +2486,32 @@ test("a stale image save keeps the transformed canvas and original revision thro
     .click()
   await page.getByRole("button", { name: "Right", exact: true }).click()
   await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
+  // Both editors show the same canvas and Save command. Hold the navigation
+  // so the departing sheet has to protect the draft even on a slow connection.
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/files/editor?**", async (route) => {
+    await gate
+    await route.continue()
+  })
   await page.getByRole("button", { name: "Open full editor" }).click()
-  await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
-  await page.getByRole("button", { name: "Save over original", exact: true }).click()
+  try {
+    await expect(page.locator("[inert]").getByLabel("Image editing canvas")).toHaveAttribute(
+      "width",
+      "40",
+    )
+    expect(originalSaves).toBe(0)
+  } finally {
+    release()
+  }
+  await expect(page).toHaveURL(editorAddress("logo.png"))
+  const editor = page.getByRole("main")
+  await expect(editor.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
+  await editor.getByRole("button", { name: "Save over original", exact: true }).click()
   await expect(page.getByRole("alert").filter({ hasText: "Your edits are kept" })).toContainText(
     "Your edits are kept",
   )
+  expect(expectedRevision).toBe(originalRevision)
   expect(expectedRevision).toMatch(/^[a-f0-9]{64}$/)
   expect(originalSaves).toBe(1)
   await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
@@ -3053,6 +3136,15 @@ test.describe("Files on a phone", () => {
       await expect(tabStop).toBeChecked()
       await expect.poll(() => colours[home]).toBe(name === "Blue" ? undefined : name.toLowerCase())
     }
+    await expectHeldToTheWindow(page)
+
+    await page.setViewportSize({ width: 320, height: 770 })
+    const teal = group.getByRole("radio", { name: "Teal" })
+    await teal.scrollIntoViewIfNeeded()
+    await expectPressBox(teal)
+    await teal.tap()
+    await expect(teal).toBeChecked()
+    await expect.poll(() => colours[home]).toBe("teal")
     await expectHeldToTheWindow(page)
   })
 

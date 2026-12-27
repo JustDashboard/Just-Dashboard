@@ -81,7 +81,11 @@ export function RecentChanges() {
             </EmptyNote>
           </div>
         ) : (
-          <RowList aria-label="Recent changes" className="animate-rise space-y-1.5 divide-y-0 pt-1">
+          <RowList
+            reflow
+            aria-label="Recent changes"
+            className="animate-rise space-y-1.5 divide-y-0 pt-1"
+          >
             {entries.map((entry) => (
               <Row
                 key={entry.id}
@@ -89,7 +93,12 @@ export function RecentChanges() {
                 // A block, so the mono face sets the line's height rather than
                 // standing 2px over the sans line it would be inline in; the
                 // rows are then the height of the certificates' beside them.
-                title={<ActionName action={entry.action} className="block" />}
+                title={
+                  <ActionName
+                    action={entry.action}
+                    className="block @max-3xs/rows:whitespace-normal"
+                  />
+                }
                 subtitle={
                   <span title={entry.target ? `${entry.target} · ${actorName(entry)}` : undefined}>
                     {entry.target && (

@@ -230,7 +230,9 @@ function PoolerSection({
   const state = pooler.enabled ? (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Status tone={reading.tone} label={reading.word} />
-      <span className="font-mono text-hint text-muted-foreground">{pooler.image}</span>
+      <span className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
+        {pooler.image}
+      </span>
       {pooler.state !== "running" && pooler.state !== "missing" && (
         <span>starts with its database</span>
       )}
@@ -415,7 +417,7 @@ function PoolerFields({
   const auth = AUTH_MODES.find((one) => one.value === draft.authMode)
   if (!editable) {
     return (
-      <DetailList className="gap-y-2.5">
+      <DetailList stackOnNarrow className="gap-y-2.5">
         <Detail label="Pool mode">{mode?.label}</Detail>
         <Detail label="Pool size" className="numeric">
           {draft.poolSize} per database and account
@@ -431,6 +433,7 @@ function PoolerFields({
     <>
       <Field label="Pool mode" hint={mode?.line} info={mode?.hint}>
         <Segments
+          scrollable
           label="Pool mode"
           value={draft.poolMode}
           onChange={(poolMode) => onChange({ poolMode })}
@@ -478,6 +481,7 @@ function PoolerFields({
       </FieldRow>
       <Field label="Authentication" info={auth?.hint}>
         <Segments
+          scrollable
           label="Authentication"
           value={draft.authMode}
           onChange={(authMode) => onChange({ authMode })}
@@ -517,12 +521,17 @@ function PoolerFacts({
   const unused = running && stats !== undefined && !says
   const pending =
     running && !stats && !failed ? (
-      <Skeleton className="inline-block h-3 w-40 align-middle" />
+      <Skeleton className="inline-block h-3 w-40 max-w-full align-middle" />
     ) : (
       <span className="text-muted-foreground">not read</span>
     )
   return (
-    <DetailList aria-label="The pooler's figures" data-slot="pooler-facts" className="gap-y-2.5">
+    <DetailList
+      stackOnNarrow
+      aria-label="The pooler's figures"
+      data-slot="pooler-facts"
+      className="gap-y-2.5"
+    >
       <Detail label="Pooler" className="wrap-anywhere">
         <span className="font-mono">{pooler.container ?? "not running"}</span>
         <span className="text-muted-foreground">
@@ -676,14 +685,14 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
             <span>Servers</span>
             <span>Longest wait</span>
           </div>
-          <ul aria-label="Pools" className="divide-y divide-hairline">
+          <ul aria-label="Pools" className="@container/pools divide-y divide-hairline">
             {stats.pools.map((pool) => (
               <li
                 key={`${pool.database}:${pool.user}`}
                 data-pool={`${pool.database}:${pool.user}`}
                 className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-2.5", POOL_COLUMNS)}
               >
-                <span className="w-full min-w-0 truncate font-mono text-body sm:w-auto">
+                <span className="w-full min-w-0 truncate font-mono text-body sm:w-auto @max-3xs/pools:wrap-anywhere @max-3xs/pools:whitespace-normal">
                   {pool.database}
                   <span className="text-muted-foreground"> · {pool.user}</span>
                 </span>

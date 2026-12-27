@@ -2749,6 +2749,40 @@ test("a refusal that came at once is not called a wait", async ({ page }) => {
   await expect(page.getByText(/The read was given up/)).toHaveCount(0)
 })
 
+test("Back restores Tables after opening a row while a view request would still be pending", async ({
+  page,
+}) => {
+  await mockOps(page)
+  await visit(page, "/databases/1/performance?view=sessions")
+  await expect(sessionRow(page, "52")).toBeVisible()
+  // A view switch only changes the query. A slow page response must not leave
+  // a row usable before its list has its own entry in browser history.
+  const heldView = held<null>()
+  await page.route(
+    (url) =>
+      url.pathname === "/databases/1/performance" && url.searchParams.get("view") === "tables",
+    async (route) => {
+      await heldView.until
+      await route.continue()
+    },
+  )
+  const open = region(page, "Tables").getByRole("button", { name: "Open public.orders" })
+  try {
+    await choosePageView(page, /^Tables$/)
+    await open.focus()
+    await page.keyboard.press("Enter")
+    await expect(detailView(page)).toContainText("Sequential scans")
+  } finally {
+    heldView.release(null)
+  }
+  await page.goBack()
+  await expect(page).toHaveURL(/\/performance\?view=tables$/)
+  await expect(open).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/performance\?view=sessions$/)
+  await expect(sessionRow(page, "52")).toBeVisible()
+})
+
 test("a row opens its page from the keyboard, and the keyboard goes back to where it was when a question or a run closes", async ({
   page,
 }) => {
@@ -2925,6 +2959,32 @@ test("a view is a place: Back from one is the one before", async ({ page }) => {
   await expect(page).not.toHaveURL(/state=/)
   await page.goBack()
   await expect(page).toHaveURL(/view=sessions&state=blocked|state=blocked&view=sessions/)
+})
+
+test("Back and Forward keep two visits to Sessions and their filters distinct", async ({
+  page,
+}) => {
+  await mockOps(page)
+  await visit(page, "/databases/1/performance?view=sessions")
+  const blocked = region(page, "Sessions")
+    .getByRole("group", { name: "Sessions by state" })
+    .getByRole("button", { name: /Blocked/ })
+  await expect(blocked).toHaveAttribute("aria-pressed", "false")
+  await choosePageView(page, /^Tables/)
+  await expect(selectedView(page)).toContainText("Tables")
+  await choosePageView(page, /^Sessions/)
+  await blocked.click()
+  await expect(page).toHaveURL(/state=blocked/)
+  await page.goBack()
+  await expect(selectedView(page)).toContainText("Tables")
+  await page.goBack()
+  await expect(blocked).toHaveAttribute("aria-pressed", "false")
+  await expect(page).toHaveURL(/performance\?view=sessions$/)
+  await page.goForward()
+  await expect(selectedView(page)).toContainText("Tables")
+  await page.goForward()
+  await expect(blocked).toHaveAttribute("aria-pressed", "true")
+  await expect(page).toHaveURL(/state=blocked/)
 })
 
 test("an address that names a schema the database does not hold narrows nothing, and a table it does not hold says so", async ({
@@ -3694,6 +3754,34 @@ test("an account that may only read sees no control it cannot use on the three p
   await expect(detailView(page).getByRole("button")).toHaveCount(0)
   await page.getByRole("button", { name: "More for public.orders" }).click()
   await expect(page.getByRole("menuitem")).toHaveText(["Open in Schema"])
+})
+
+test("the loaded session title has room after text grows without another poll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  const activity = held<null>()
+  await mockOps(page, { answers: { "GET 1/activity": () => activity.until.then(() => ACTIVITY) } })
+  await visit(page, "/databases/1/performance/sessions/52")
+  await expect(page.getByText("Reading the sessions…")).toBeVisible()
+  activity.release(null)
+  const session = about(page, "About session 52")
+  await expect(session).toContainText("Active")
+  const title = session.locator("p").first()
+  await expect(title).toHaveText("Session 52")
+  const style = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(
+    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
+  ).toBeVisible()
+  await expect(title).toBeVisible()
+  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await style.evaluate((el) => {
+    el.parentNode?.removeChild(el)
+  })
+  await expect(
+    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
+  ).toHaveCount(0)
+  await expect(title).toBeVisible()
 })
 
 for (const width of [1280, 390]) {

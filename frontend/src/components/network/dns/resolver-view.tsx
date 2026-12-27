@@ -118,7 +118,7 @@ export function ResolverView({
 function Readings({ view }: { view?: DNSView }) {
   if (!view) {
     return (
-      <ReadingLines aria-hidden className="xl:grid-cols-1 2xl:grid-cols-2">
+      <ReadingLines reflow aria-hidden className="xl:grid-cols-1 2xl:grid-cols-2">
         {["Lookups", "DNSSEC"].map((name) => (
           <ReadingLine key={name} mark={<GhostMark size="md" />} name={name}>
             <NoReading>Reading…</NoReading>
@@ -134,7 +134,7 @@ function Readings({ view }: { view?: DNSView }) {
   return (
     // With the views beside the page, two columns at `xl` cut off both the
     // failure count and the cache breakdown.
-    <ReadingLines className="xl:grid-cols-1 2xl:grid-cols-2">
+    <ReadingLines reflow className="xl:grid-cols-1 2xl:grid-cols-2">
       <ReadingLine
         mark={
           troubled ? (
@@ -175,7 +175,7 @@ function Readings({ view }: { view?: DNSView }) {
           )
         }
         name={
-          <span className="truncate">
+          <span className="truncate @max-3xs/readings:whitespace-normal">
             DNSSEC · set to {resolved.global.dnssec || "resolved's default"}
           </span>
         }

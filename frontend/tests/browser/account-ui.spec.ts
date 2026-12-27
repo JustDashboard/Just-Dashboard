@@ -194,6 +194,28 @@ async function mockAccount(page: Page, auth = session(false)) {
   })
 }
 
+test("the profile keeps the account name and role legible at enlarged text sizes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  const auth = session(false)
+  await mockAccount(page, { ...auth, user: { ...auth.user, username: "operator" } })
+  await page.goto("/account")
+  const header = page.locator("[data-slot=host-identity]")
+  const username = header.getByText("@operator", { exact: true })
+  const role = header.getByText("Administrator", { exact: true })
+  await expect(username).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const scale of [100, 150, 200]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`
+    }, scale)
+    await expectTextFits(username)
+    await expectTextFits(role)
+    await expectTextFits(header.getByText("two-factor on", { exact: true }))
+  }
+})
+
 test("the profile opens on the account's identity line and what is signed in as it", async ({
   page,
 }) => {

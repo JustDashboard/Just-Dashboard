@@ -396,6 +396,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
                     disabled={busy}
                     onClick={() => setAsking({ kind: "setup" })}
                   >
