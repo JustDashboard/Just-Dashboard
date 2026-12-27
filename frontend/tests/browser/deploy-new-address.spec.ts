@@ -116,12 +116,16 @@ test("standalone database setup resumes its container after switching sources", 
   await page.getByRole("button", { name: /^PostgreSQL/ }).click()
   await expect(progress).toHaveText("Settings")
   await page.getByRole("button", { name: "Create", exact: true }).click()
-  await expect(progress).toHaveText("Create")
   await expect(page.getByText("Database container already created")).toBeVisible()
+  // Check the settled failure, not a step that flashed during the request.
+  await expect(progress).toHaveText("Create")
   await page.getByRole("button", { name: "Git repository", exact: true }).click()
   failAddress = false
   await page.getByRole("button", { name: "Database", exact: true }).click()
-  await page.getByRole("button", { name: "Retry connection setup", exact: true }).click()
+  const retry = page.getByRole("button", { name: "Retry connection setup", exact: true })
+  await expect(retry).toBeVisible()
+  await expect(progress).toHaveText("Create")
+  await retry.click()
   await expect(page.getByRole("heading", { name: "standalone-db is ready" })).toBeVisible()
   await expect(progress).toHaveText("Ready")
   expect(provisions).toBe(1)

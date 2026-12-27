@@ -167,7 +167,9 @@ export function DatabaseCreation({
       reveal(`${id}-settings`, true)
     }
   }, [id, template])
-  const step = work ? 2 : template ? 1 : 0
+  // Once the container exists, settings are read-only. A failed connection
+  // resumes at Create, including after the operator switches sources.
+  const step = work || container ? 2 : template ? 1 : 0
   useEffect(() => {
     onStep?.(step)
   }, [step, onStep])
@@ -179,10 +181,10 @@ export function DatabaseCreation({
   useEffect(() => {
     // A start or a retry removes the button under the keyboard. Leave focus
     // on the panel through startup so Tab reaches the result or its retry.
-    if (step === 2 && document.activeElement === document.body) {
+    if (since !== undefined && document.activeElement === document.body) {
       document.getElementById(`${id}-settings`)?.focus()
     }
-  }, [id, step])
+  }, [id, since])
   const shelves = useMemo(() => {
     const catalogued = drivers !== undefined
     return SHELVES.map((shelf) => ({

@@ -144,7 +144,9 @@ height. The command is the full width at the foot of the surface.
 3. **Draw the spine.** Take the steps for `FlowSteps` from the flow the reader follows. On
    `/deploy/new` these are Source → Project → Runtime → Variables → Review. Detection can take
    the reader straight to the first unresolved step. A standalone database follows its own
-   sequence of Engine → Settings → Create → Ready.
+   sequence of Engine → Settings → Create → Ready. In both database setup flows, keep Create
+   current while retrying a connection to a container that has started. Settings are read-only
+   at that point.
 4. **Pick the one focused surface.** The thing being decided on this screen becomes a `FlowPanel`.
    Everything else on the page stays a `Panel plain` — supporting facts do not get depth, and a
    second `FlowPanel` is the pass failing.

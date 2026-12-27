@@ -193,6 +193,8 @@ for (const path of CREATION_PAGES) {
     await page.clock.fastForward(181_000)
     const panel = page.locator("[data-slot=flow-panel]")
     await expect(panel).toContainText("Database container already created")
+    const progress = page.getByRole("list", { name: "Progress" })
+    await expect(progress.locator('[aria-current="step"]')).toHaveText("Create")
     await expect(panel).toContainText("Engine is starting up")
     const failedStage = panel.getByRole("listitem").filter({ hasText: "Wait for the engine" })
     await expect(failedStage).toContainText("Failed")

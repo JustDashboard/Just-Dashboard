@@ -162,6 +162,8 @@ only renderer/executor/validation authority for their feature.
   where it has one, restarting unless stopped). A deployment runs its own copy: a stack that fixes
   `container_name` or host ports collides with the copy already running until that one is stopped.
   A standalone database follows Engine → Settings → Create → Ready and opens in Databases.
+  Once a container exists, a failed connection stays on Create. Retry uses that container,
+  even after switching sources. A failed start before a container exists returns to Settings.
   For a deployment, choosing a source creates a draft, saves the intent and source, and runs
   detection in one action. When detection finds more than one candidate they are offered ranked,
   each saying why it ranks where it
