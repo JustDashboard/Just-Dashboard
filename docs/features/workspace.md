@@ -40,6 +40,7 @@ App the dashboard sets up for itself and each person's own GitHub sign-in ([how 
 - Every repository your accounts and organisations reach as a card with its language's logo, stars, forks and open issues, what the App was given on each installation, counts of public and private, search, filters by owner, language, visibility and archived, and sorting
 - New repositories with a README, a .gitignore template and a licence, under your account or an organisation
 - A page per repository: an Overview of its recent commits with how each one's checks stand, open pull requests, README, its checkout on this server and languages in GitHub's colours, branches with their protection and rules, commits, pull requests with reviews and checks (merge, close, reopen), issues with labels, Actions (run a workflow with its inputs, re-run, cancel), its access (your role, what is held from you and why, collaborators and invitations), and its settings (a rename takes this server's checkouts with it), archiving, visibility and deletion
+- A settings draft stays available across repository views. On a small screen you can scroll past the repository name and use **Show older** above **Save** and **Discard**.
 - Every control checks your role on the repository and what the App was granted, and says which is missing when it is off
 - Clone to server copies a repository into a Git root with a read-only token for that repository alone, and opens it in Local Git when it lands
 

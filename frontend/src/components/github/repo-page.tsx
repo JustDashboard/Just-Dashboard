@@ -61,6 +61,14 @@ import { useViewState } from "@/lib/view-state"
 /** Where the view last shown is kept, which a bare address opens on when the reader arrives. */
 const REMEMBERED_VIEW = "github.repo.tab"
 
+// The stack includes the pane switcher. Seat it at the foot of that row,
+// leaving the history and lists above any unsaved settings or live sessions.
+const REPO_TOOL = cn(
+  WORKBENCH_PANE,
+  "grid grid-cols-1 grid-rows-[minmax(0,1fr)_max(var(--safe-bottom),var(--bottom-stack,0px))]",
+  "[&>[data-slot=pane-bar]]:sticky [&>[data-slot=pane-bar]]:bottom-0 [&>[data-slot=pane-bar]]:self-end",
+)
+
 /**
  * One GitHub repository, as a place of its own (D9): the way back to the
  * GitHub page, the repository's line, and its views in the address.
@@ -363,7 +371,7 @@ function RepoLoaded({
   }
   const reading = (view: RepoTab) =>
     cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
-  const pane = (view: RepoTab) => (REPO_WORKBENCH[view] ? WORKBENCH_PANE : reading(view))
+  const pane = (view: RepoTab) => (REPO_WORKBENCH[view] ? REPO_TOOL : reading(view))
 
   return (
     <RepoProvider value={value}>
@@ -374,7 +382,13 @@ function RepoLoaded({
           onClone={() => setCloning(true)}
         />,
       )}
-      <Tabs pageViews="focus" value={tab} onValueChange={switchTab} className="min-h-0 flex-1">
+      <Tabs
+        pageViews="focus"
+        data-reserve-stack={REPO_WORKBENCH[tab] || undefined}
+        value={tab}
+        onValueChange={switchTab}
+        className="min-h-0 flex-1"
+      >
         <ViewTabList label={`Views of ${repo.fullName}`} views={views} value={tab} />
         <TabsContent value="overview" className={pane("overview")}>
           {tab === "overview" && (

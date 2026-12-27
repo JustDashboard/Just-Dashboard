@@ -78,6 +78,11 @@ At 696px (`@split/tool`) a repository list has room for its 336px header and a 3
 pane. Below that width, show one pane at a time. Docker Inspect uses a section picker while
 the page list is visible so the two lists never compete for space.
 
+When switching to a tool leaves a floating Save bar from another view, let the view group
+reserve space with `data-reserve-stack` on its page tabs. `DetailFrame` lets the header scroll
+out of the way if needed. The GitHub repository uses a final grid row as tall as
+`--bottom-stack` for actions and the pane switcher together. Count the switcher once.
+
 ## One pane on a phone: PaneBar, PaneBack, paneShown
 
 **Purpose.** Side-by-side columns are not smaller columns on a phone. A page with several panes

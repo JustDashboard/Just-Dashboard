@@ -131,14 +131,16 @@ export function FloatingBar({
   const sticky = position === "sticky"
   if (!sticky && !host) return null
 
-  // The pane bar's measured lift includes the home indicator. Without one,
-  // leave the same gap above the indicator as above the edge of a plain screen.
-  const bottom = `calc(max(${lift}px, env(safe-area-inset-bottom, 0px)) + var(--bar-gap, ${STACK_EDGE}px))`
+  // Include the inset in the measured box. Changing only a CSS bottom offset
+  // would leave the old clearance in place until the next viewport resize.
+  // A pane switcher underneath already accounts for the indicator.
+  const bottom = `calc(${lift}px + var(--bar-gap, ${STACK_EDGE}px))`
+  const paddingBottom = `max(0px, var(--safe-bottom) - ${lift}px)`
   const bar = (
     <div
       ref={setFrame}
       data-slot="floating-bar"
-      style={{ bottom }}
+      style={{ bottom, paddingBottom }}
       className={cn(
         "@container/floating pointer-events-none z-float flex justify-center",
         sticky ? "sticky" : "absolute inset-x-0 px-3",

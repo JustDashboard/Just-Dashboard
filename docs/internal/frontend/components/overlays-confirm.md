@@ -250,6 +250,8 @@ it covers anything else.
   controls into the app strip beside Search. Each button opens the same links and actions.
   The Assistant chat leaves room for any docks above its pane bar. Measure the border box
   so a rotation that changes only the safe-area padding also updates the stack.
+  On a floating bar, put any remaining inset in the measured frame's padding. A CSS change
+  to its bottom offset alone would move Save without telling other views to make room.
 - **Safe area.** Count the home indicator once. A pane bar already includes it in its measured
   height. A floating bar above an empty edge leaves its usual gap above the inset. With only
   docks, both their bottom offsets and the top reported to the toaster include the inset.

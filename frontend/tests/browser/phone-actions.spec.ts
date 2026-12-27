@@ -166,7 +166,7 @@ test.describe("above a phone's home indicator", () => {
     const bar = page.locator("[data-slot=floating-bar]")
     const save = bar.getByRole("button", { name: "Save", exact: true })
     await expectPressBox(save)
-    const frame = (await bar.boundingBox())!
+    const frame = (await bar.getByRole("region").boundingBox())!
     expect(frame.height).toBeGreaterThan(80)
     expect(640 - frame.y - frame.height).toBeCloseTo(INSET + 16, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo(frame.y, 0)
@@ -215,6 +215,58 @@ test.describe("above a phone's home indicator", () => {
     await bar.getByRole("button", { name: "Discard" }).tap()
     await expect(frame).toHaveCSS("padding-bottom", `${foot}px`)
     await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
+  })
+
+  test("a change to the inset alone updates the space above a pending save", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(SETTINGS)
+    await page.getByLabel("Description").fill("A draft")
+    await choosePageView(page, "Issues")
+    const bar = page.getByRole("region", { name: "Save changes" })
+    await expect(bar).toBeVisible()
+    await risen(page)
+    const cdp = await page.context().newCDPSession(page)
+    const top = (await bar.boundingBox())!.y
+    await expect.poll(() => stackTop(page)).toBeCloseTo(top, 0)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 0 } })
+    await expect.poll(() => stackTop(page)).toBeCloseTo(top + INSET, 0)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: INSET } })
+    await expect.poll(() => stackTop(page)).toBeCloseTo(top, 0)
+  })
+
+  test("a repository draft leaves the last commit action reachable after rotation", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.goto(SETTINGS)
+    await page.getByLabel("Description").fill("A draft")
+    await choosePageView(page, "Commits", true)
+    const bar = page.locator("[data-slot=floating-bar]")
+    const older = page.getByRole("button", { name: "Show older" })
+    await expect(older).toBeVisible()
+
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      // Both the history and the frame can scroll on a short phone. The
+      // last action must clear Save after both have reached their limits.
+      await expect
+        .poll(async () => {
+          await older.evaluate((button) =>
+            button.scrollIntoView({ block: "end", behavior: "instant" }),
+          )
+          const button = (await older.boundingBox())!
+          return Math.round((await bar.boundingBox())!.y - button.y - button.height)
+        })
+        .toBeGreaterThanOrEqual(8)
+      await expectPressBox(older)
+    }
+    await older.tap()
+    await expect(older).toBeHidden()
+    await bar.getByRole("button", { name: "Discard" }).tap()
+    await expect(bar).toHaveCount(0)
   })
 
   test("a draft above a pane counts the inset once and a press answers before selection", async ({
