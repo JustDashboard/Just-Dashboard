@@ -68,7 +68,9 @@ export function AgentWorkspace({
         <section
           aria-label="Chat"
           className={cn(
-            "min-h-0 min-w-0 flex-1 flex-col",
+            // The pane bar is already in the layout. Reserve only the part
+            // above it so another session cannot cover the Send button.
+            "min-h-0 min-w-0 flex-1 flex-col pb-[calc(var(--bottom-stack,0px)-var(--bottom-occupied,0px))]",
             pane === "chat" ? "flex" : "hidden lg:flex",
           )}
         >
@@ -78,7 +80,7 @@ export function AgentWorkspace({
           data-slot="agent-rail"
           aria-label="Chats and what it read"
           className={cn(
-            "min-h-0 w-full shrink-0 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-5 pb-4 lg:flex lg:w-72 lg:border-l lg:border-hairline lg:pr-0",
+            "min-h-0 w-full shrink-0 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pt-5 pb-[calc(1rem+var(--bottom-stack,0px)-var(--bottom-occupied,0px))] lg:flex lg:w-72 lg:border-l lg:border-hairline lg:pr-0",
             pane === "chat" ? "hidden" : "flex flex-1 lg:flex-none",
           )}
         >

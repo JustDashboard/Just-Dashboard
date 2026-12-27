@@ -572,7 +572,10 @@ The page draws it as **Open Runtime →**, and pressing it scrolls to the sectio
 (`assistant/agent/arrival.ts`). The conversation does not stop: it is held outside any page
 (`assistant/agent/sessions.ts`) and goes on streaming, and the dock in the shell
 (`assistant/agent/dock.tsx`) says what it is doing, lights while it works, turns amber when it waits on the
-person, and goes **Back to chat**. Remote Desktop's sessions outlive their page the same way.
+person, and links the conversation’s name and status back to the chat. Remote Desktop's sessions
+outlive their page the same way. Below `xl`, on a short touch screen or while a floating bar is open,
+both [session menus](../frontend/components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks)
+move beside Search.
 
 ## A new deployment
 

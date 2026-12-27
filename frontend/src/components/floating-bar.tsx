@@ -140,7 +140,7 @@ export function FloatingBar({
       data-slot="floating-bar"
       style={{ bottom }}
       className={cn(
-        "pointer-events-none z-float flex justify-center",
+        "@container/floating pointer-events-none z-float flex justify-center",
         sticky ? "sticky" : "absolute inset-x-0 px-3",
         !sticky && !lift && "md:[--bar-gap:1.5rem]",
       )}
@@ -159,13 +159,19 @@ export function FloatingBar({
         }
         className={cn(
           "pointer-events-auto flex w-full animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg",
+          // Keep the operator's text size. Compact just the spacing and
+          // action heights when a wrapped bar would fill a short screen.
+          "@max-md/floating:compact-toolbar @max-md/floating:gap-x-2 @max-md/floating:p-2",
           WIDTHS[width],
         )}
       >
         {announce !== undefined && <span ref={status} role="status" className="sr-only" />}
         {/* Keyed on what it is saying, so each change of state arrives
             (§11) rather than being repainted under the reader's eye. */}
-        <div key={state} className="min-w-0 flex-[1_1_10rem] animate-rise">
+        <div
+          key={state}
+          className="min-w-0 flex-[1_1_10rem] animate-rise @max-md/floating:basis-40"
+        >
           <p className="flex min-w-0 items-center gap-2 text-body leading-snug font-medium">
             {state === "saved" ? (
               <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />

@@ -242,6 +242,14 @@ it covers anything else.
   lifted by the measured height of the ones below: Remote Desktop's held sessions (`order` 0, the
   corner first), then the assistant's conversations (`order` 1). `Dock` is the frame: a popover's
   surface, 22rem wide and the window less its gutters on a phone, rising in and sinking away.
+  Each dock scrolls above 30% of the small viewport height, or sooner if the stack reaches
+  the top safe edge. `DockRow` makes the subject and its status one return link. Disconnect
+  and Hide stay separate. If a keyboard user closes a row, focus goes to the next link or
+  the preceding one. On a narrow dock, keep the name and action ahead of the decorative mark.
+  Below `xl`, a floating action bar or a touch screen under 30rem tall moves the session
+  controls into the app strip beside Search. Each button opens the same links and actions.
+  The Assistant chat leaves room for any docks above its pane bar. Measure the border box
+  so a rotation that changes only the safe-area padding also updates the stack.
 - **Safe area.** Count the home indicator once. A pane bar already includes it in its measured
   height. A floating bar above an empty edge leaves its usual gap above the inset. With only
   docks, both their bottom offsets and the top reported to the toaster include the inset.

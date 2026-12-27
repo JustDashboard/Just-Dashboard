@@ -1084,7 +1084,10 @@ test("a session stays connected while another page is up, and only Disconnect en
   await expect(page).toHaveURL(/\/remote-desktop$/)
   const dock = page.getByRole("complementary", { name: "Remote sessions" })
   await expect(dock).toContainText("office-pc")
-  await expect(dock).toContainText("Remote Desktop · 43 ms")
+  await expect(dock.getByRole("link")).toHaveCount(1)
+  await expect(dock.getByRole("link", { name: "Open office-pc" })).toHaveAccessibleDescription(
+    /Remote Desktop · 43 ms/,
+  )
   // The rail's Remote Desktop leads back into the session, not to the overview.
   await expect(page.getByRole("link", { name: "Remote Desktop", exact: true })).toHaveAttribute(
     "href",
@@ -1328,6 +1331,53 @@ test("a stream takes the whole content area in the computer's own shape, its pad
 
 test.describe("switching computers by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test("the dock moves into the landscape strip and keeps every control reachable", async ({
+    page,
+  }) => {
+    await mockRemoteDesktop(page, { stream: streamView(PAIRED) })
+    await page.routeWebSocket(
+      /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
+      (socket) => {
+        socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+        socket.send(instruction("size", "0", "1280", "720") + instruction("sync", "1"))
+      },
+    )
+    await page.goto(`/remote-desktop/${MAC}?mode=stream`)
+    const rail = page.getByRole("navigation", { name: "Computers" })
+    await rail.getByRole("link", { name: /^office-pc/ }).tap()
+    await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+    await rail.getByRole("link", { name: "Computers", exact: true }).tap()
+    const dock = page.getByRole("complementary", { name: "Remote sessions" })
+    await expect(dock.getByRole("link")).toHaveCount(2)
+    await page.setViewportSize({ width: 568, height: 320 })
+    const sessions = page.getByRole("banner").getByRole("button", { name: "Remote sessions" })
+    await expectPressBox(sessions)
+    await sessions.tap()
+    await expect(dock.getByRole("link")).toHaveCount(2)
+    for (const name of ["studio-mac", "office-pc"]) {
+      const open = dock.getByRole("link", { name: `Open ${name}` })
+      await open.scrollIntoViewIfNeeded()
+      await expectPressBox(open)
+      await expectPressBox(dock.getByRole("button", { name: `Disconnect ${name}` }))
+    }
+    const disconnect = dock.getByRole("button", { name: "Disconnect studio-mac" })
+    await disconnect.press("Enter")
+    const remaining = dock.getByRole("link", { name: "Open office-pc" })
+    await expect(remaining).toBeFocused()
+    await expect(dock.getByRole("link")).toHaveCount(1)
+    await page.keyboard.press("Escape")
+    await expect(sessions).toBeFocused()
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await expect(sessions).toBeHidden()
+    await expectPressBox(remaining)
+    await expectPressBox(dock.getByRole("button", { name: "Disconnect office-pc" }))
+    await expect(remaining.getByText("office-pc", { exact: true })).toBeVisible()
+    await expect.poll(() => dock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    await remaining.tap()
+    await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+  })
 
   test("each computer in the session rail has its own press target", async ({ page }) => {
     await mockRemoteDesktop(page, { stream: streamView(PAIRED) })

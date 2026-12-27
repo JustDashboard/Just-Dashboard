@@ -257,7 +257,7 @@ would be its status line alone. A step's well is named for what it holds: what a
 push, the workspace it opened, or what it read.
 
 A shortcut's arrival scrolls to the section and lights it with `data-arrived`, the focus ring's colour as a transition
-on an outline, not a fifth animation. The floating **Back to chat** is the same surface as Remote Desktop's dock, in
-the same corner, and sits above it when both are up. On `/assistant`, the view list or picker
+on an outline, not a fifth animation. The Assistant dock uses the same `DockRow` as Remote Desktop. The subject and its
+status link back to the chat. The conversation sits above Remote Desktop when both are open, or beside it in the [app strip](overlays-confirm.md#the-bottom-stack-save-bar-and-docks) when space is tight. On `/assistant`, the view list or picker
 links Chat and Settings. On a phone, the chat's pane bar includes Settings. There the operator
 chooses who answers, what a conversation starts on, and where it works.

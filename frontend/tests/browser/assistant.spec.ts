@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test"
+import { instruction, mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
 import {
   deployment,
   json,
@@ -763,7 +764,15 @@ test("a shortcut goes to the page, and the dock goes back to the chat", async ({
     .click()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/runtime/)
   await expect(dock(page)).toContainText("Changed Runtime")
-  await dock(page).getByRole("link", { name: "Back to chat" }).click()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  const back = dock(page).getByRole("link", { name: "Back to chat" })
+  await expect(back).toHaveAccessibleDescription("Changed Runtime")
+  await expect(back.getByText("Changed Runtime")).toBeVisible()
+  await expectPressBox(back)
+  await expectPressBox(dock(page).getByRole("button", { name: /Hide the conversation/ }))
+  await expect.poll(() => dock(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await back.click()
   await expect(page).toHaveURL(/\/deploy\/7\/assistant$/)
   // The conversation is still there, and the dock is not over its own chat.
   await expect(chat(page)).toContainText("Saved.")
@@ -1078,6 +1087,42 @@ async function holdFirstAnswer(page: Page) {
 
 test.describe("Assistant prompt by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 700 } })
+
+  test("a held desktop leaves Ask reachable while the phone changes tasks", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockAssistant(page, [[start, { type: "text", text: "Three errors." }, done()]])
+    await mockRemoteDesktop(page, { remoteOnly: true })
+    await page.routeWebSocket(
+      /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
+      (socket) => {
+        socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+        socket.send(instruction("size", "0", "1280", "720") + instruction("sync", "1"))
+      },
+    )
+    await page.goto(`/remote-desktop/${OFFICE}`)
+    await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+    await page
+      .getByRole("navigation", { name: "Remote session" })
+      .getByRole("button", { name: "Computers" })
+      .tap()
+    await page
+      .getByRole("navigation", { name: "Computers" })
+      .getByRole("link", { name: "Computers", exact: true })
+      .tap()
+    await expect(page.getByRole("heading", { level: 1, name: "Remote Desktop" })).toBeVisible()
+    await page.getByRole("banner").getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await page
+      .getByRole("navigation", { name: "Sidebar" })
+      .getByRole("link", { name: "Assistant", exact: true })
+      .tap()
+
+    await expect(page.getByRole("link", { name: "Open office-pc" })).toBeVisible()
+    await chat(page).getByRole("textbox", { name: "Ask the assistant" }).fill("Count errors")
+    const send = chat(page).getByRole("button", { name: "Ask", exact: true })
+    await expectPressBox(send)
+    await send.tap()
+    await expect(chat(page)).toContainText("Three errors.")
+  })
 
   test("every tool has its own press and queuing a question keeps Stop in place", async ({
     page,

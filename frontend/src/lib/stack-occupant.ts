@@ -19,7 +19,8 @@ export function watchOccupant(
   nested = false,
 ) {
   const sized = new ResizeObserver(measure)
-  sized.observe(element)
+  // Rotating can change just the safe-area padding, leaving the content box unchanged.
+  sized.observe(element, { box: "border-box" })
   const styled = layer === "bar" ? new MutationObserver(measure) : null
   styled?.observe(element, { attributes: true, attributeFilter: ["style"] })
   window.addEventListener("resize", measure)

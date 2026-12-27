@@ -156,7 +156,12 @@ test.describe("above a phone's home indicator", () => {
     const { calls } = await mockGitHubRepo(page)
     await page.goto(SETTINGS)
     const column = page.locator("[data-slot=settings-column]")
-    await expect(column).toHaveCSS("padding-bottom", "80px")
+    // This tab owns its scrolling surface inside the fixed workspace.
+    const reading = column.locator("..")
+    const foot = INSET + 8
+    const columnFoot = 80 - (foot - 24)
+    await expect(reading).toHaveCSS("padding-bottom", `${foot}px`)
+    await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
     await column.getByLabel("Description").fill("Orders and refunds")
     const bar = page.locator("[data-slot=floating-bar]")
     const save = bar.getByRole("button", { name: "Save", exact: true })
@@ -165,10 +170,9 @@ test.describe("above a phone's home indicator", () => {
     expect(frame.height).toBeGreaterThan(80)
     expect(640 - frame.y - frame.height).toBeCloseTo(INSET + 16, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo(frame.y, 0)
-    const padding = await column.evaluate((el) =>
-      Number.parseFloat(getComputedStyle(el).paddingBottom),
-    )
-    expect(padding).toBeCloseTo(640 - frame.y + 8, 0)
+    const bottom = (node: Locator) =>
+      node.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom))
+    expect((await bottom(reading)) + (await bottom(column))).toBeCloseTo(24 + 640 - frame.y + 8, 0)
     await page
       .getByRole("tabpanel")
       .filter({ has: column })
@@ -182,7 +186,8 @@ test.describe("above a phone's home indicator", () => {
     await save.tap()
     await expect.poll(() => calls.filter((call) => call.method === "PATCH")).toHaveLength(1)
     await expect(bar).toHaveCount(0)
-    await expect(column).toHaveCSS("padding-bottom", "80px")
+    await expect(reading).toHaveCSS("padding-bottom", `${foot}px`)
+    await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
     await expect.poll(() => stackTop(page)).toBe(640)
   })
 
@@ -192,10 +197,12 @@ test.describe("above a phone's home indicator", () => {
     await page.setViewportSize({ width: 360, height: 640 })
     await mockSystemUsers(page)
     await page.goto("/system-users/defaults")
+    const foot = INSET + 8
+    const columnFoot = 80 - (foot - 24)
     const frame = page.locator("[data-slot=page]")
     const column = frame.locator(".settings-column").filter({ has: page.getByLabel("Last for") })
-    await expect(frame).toHaveCSS("padding-bottom", "24px")
-    await expect(column).toHaveCSS("padding-bottom", "80px")
+    await expect(frame).toHaveCSS("padding-bottom", `${foot}px`)
+    await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
     await page.getByLabel("Last for").fill("180")
     const bar = page.getByRole("region", { name: "Save changes" })
     await expect(bar).toContainText("1 unsaved change")
@@ -206,8 +213,8 @@ test.describe("above a phone's home indicator", () => {
       node.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom))
     expect((await bottom(frame)) + (await bottom(column))).toBeCloseTo(24 + 640 - top + 8, 0)
     await bar.getByRole("button", { name: "Discard" }).tap()
-    await expect(frame).toHaveCSS("padding-bottom", "24px")
-    await expect(column).toHaveCSS("padding-bottom", "80px")
+    await expect(frame).toHaveCSS("padding-bottom", `${foot}px`)
+    await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
   })
 
   test("a draft above a pane counts the inset once and a press answers before selection", async ({
@@ -290,17 +297,25 @@ test.describe("above a phone's home indicator", () => {
     await expect.poll(bottom).toBeCloseTo((await pane.boundingBox())!.y - 12, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo((await dock.boundingBox())!.y, 0)
 
-    // Fixed docks escape the body's safe padding. Both the anchored edge
-    // and the width cap must clear the cutouts as the viewport changes.
+    // In portrait the dock clears both cutouts. In landscape its controls
+    // move to the strip and the open panel must clear the same safe edges.
     const cdp = await page.context().newCDPSession(page)
     await cdp.send("Emulation.setSafeAreaInsetsOverride", {
       insets: { left: 20, right: 44, bottom: INSET },
     })
     await expect.poll(() => dock.evaluate((el) => el.getBoundingClientRect().left)).toBe(20 + 16)
     await page.setViewportSize({ width: 844, height: 390 })
-    await expect
-      .poll(() => dock.evaluate((el) => el.getBoundingClientRect().right))
-      .toBe(844 - 44 - 16)
+    const open = page.getByRole("banner").getByRole("button", { name: "Remote sessions" })
+    await expectPressBox(open)
+    await expect(dock).toHaveCount(0)
+    await open.tap()
+    await expectPressBox(dock.getByRole("link", { name: "Open office-pc" }))
+    const rect = (await dock.boundingBox())!
+    expect(rect.x).toBeGreaterThanOrEqual(20)
+    expect(rect.x + rect.width).toBeLessThanOrEqual(844 - 44)
+    expect(rect.y + rect.height).toBeLessThanOrEqual(390 - INSET)
+    await page.keyboard.press("Escape")
+    await expect(open).toBeFocused()
   })
 })
 

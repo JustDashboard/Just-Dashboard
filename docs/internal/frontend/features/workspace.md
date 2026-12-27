@@ -162,12 +162,12 @@ session readings in a single `DetailList` with the values aligned at the end of 
 values wrap within the pane. The screen keeps its connection and
 size while another pane is up. From `lg` to `xl` the computers are a rail and the tools a sheet.
 From `xl` all three stand side by side. On touch screens the return link and each computer in
-the rail have a 44px target. Sessions are held
-by the shell, so another page and back finds them still connected, with a dock at the corner listing
-them (each as its computer's mark, how it is drawn and its round trip) while elsewhere, and the
-rail's Remote Desktop leading back into the last one; the stream hides this computer's pointer over
-the picture unless asked, and fullscreen locks the keyboard so Alt+Tab and the Windows key reach the
-computer
+the rail have a 44px target. The shell keeps sessions connected while another page is open.
+The session dock groups the computer's name, connection and round trip into one return link.
+Disconnect has a separate target. Below `xl` on a short touch screen or while a floating bar
+is open, use the session button beside Search to reach those controls. The rail's Remote Desktop opens the last
+session. The stream hides this computer's pointer over the picture unless asked. Fullscreen
+locks the keyboard so Alt+Tab and the Windows key reach the computer.
 
 **Implementation:** `components/remote-desktop/`, `lib/remote-desktop.ts`; [Remote Desktop
 contract](../../backend/remote-desktop.md) and `tests/browser/remote-desktop.spec.ts`.
