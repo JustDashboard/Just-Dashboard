@@ -387,7 +387,13 @@ export function KillSwitchFile({ tunnel, peer }: { tunnel: WGInterface; peer: WG
         interface drops, the device stays offline until it reconnects.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => void save()} pending={busy}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
+          onClick={() => void save()}
+          pending={busy}
+        >
           <Download aria-hidden />
           Save Linux kill-switch file
         </Button>

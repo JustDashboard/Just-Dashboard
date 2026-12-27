@@ -198,8 +198,8 @@ export function LifecycleFeed({
   )?.key
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-2 py-1.5">
+    <div className="@container/record flex min-h-0 flex-1 flex-col max-sm:overflow-y-auto">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-2 py-1.5 @max-2xs/record:compact-toolbar @max-2xs/record:gap-y-3">
         <InputGroup className="h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0">
           <InputGroupAddon className="border-r-0 pr-0">
             <MagnifyingGlass />
@@ -213,7 +213,7 @@ export function LifecycleFeed({
           />
         </InputGroup>
 
-        <ChipStrip className="scroll-affordance flex-1 max-sm:[--strip-edge:0.5rem]">
+        <ChipStrip className="scroll-affordance flex-1 max-sm:[--strip-edge:0.5rem] @max-2xs/record:[--strip-edge:8px]">
           {/* The moment a failing request sent the reader here is a scope,
               and a scope is a filter: a chosen chip with its way back — first,
               because it is the one narrowing the reader did not choose here. */}
@@ -268,7 +268,7 @@ export function LifecycleFeed({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-5 py-3">
+      <div className="min-h-0 flex-1 overflow-auto px-5 py-3 @max-2xs/record:min-h-[min(35svh,8rem)] @max-2xs/record:px-2">
         {moment && (
           <p className="mb-3 text-hint text-muted-foreground">
             Around <span className="numeric text-foreground">{timestamp(moment)}</span> — two
@@ -533,12 +533,19 @@ function LifecycleRow({
     </>
   )
   return (
-    <li className={cn("relative flex min-w-0 items-start gap-3 py-2", arrived && "animate-rise")}>
+    <li
+      className={cn(
+        "relative flex min-w-0 items-start gap-3 py-2 @max-2xs/record:gap-2",
+        arrived && "animate-rise",
+      )}
+    >
       <EventMark event={event} product={product} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-body leading-5 font-medium">{event.message}</p>
+            <p className="truncate text-body leading-5 font-medium @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
+              {event.message}
+            </p>
             <EventFacts event={event} projectId={projectId} release={release} runId={runId} />
           </div>
           {wide && <div className="flex shrink-0 items-center gap-2 self-center">{edge}</div>}
@@ -569,7 +576,10 @@ function EventFacts({
         {clock(event.time)}
       </Fact>
       {event.name && (
-        <Fact className="truncate font-mono" style={laneStyle(event.name)}>
+        <Fact
+          className="truncate font-mono @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal"
+          style={laneStyle(event.name)}
+        >
           {event.name}
         </Fact>
       )}
@@ -592,13 +602,16 @@ function EventFacts({
   )
 }
 
+const EVENT_ACTION =
+  "h-6 shrink-0 px-1.5 text-hint @max-2xs/record:h-auto @max-2xs/record:min-h-[44px] @max-2xs/record:max-w-full @max-2xs/record:whitespace-normal"
+
 function LastLinesToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <Button
       size="xs"
       variant="ghost"
       aria-expanded={open}
-      className="h-6 shrink-0 px-1.5 text-hint"
+      className={EVENT_ACTION}
       onClick={onToggle}
     >
       <TerminalWindow className="size-3" />
@@ -623,7 +636,7 @@ function LastLines({ event, onOutput }: { event: DockerEvent; onOutput?: () => v
       empty="The container wrote nothing in the minute before it stopped."
       action={
         onOutput && (
-          <Button size="xs" variant="ghost" className="h-6 px-1.5 text-hint" onClick={onOutput}>
+          <Button size="xs" variant="ghost" className={EVENT_ACTION} onClick={onOutput}>
             Open in Output
           </Button>
         )
@@ -688,7 +701,7 @@ function LoopRow({
         size="xs"
         variant="ghost"
         aria-expanded={unfolded}
-        className="h-6 shrink-0 px-1.5 text-hint"
+        className={EVENT_ACTION}
         onClick={() => setUnfolded(!unfolded)}
       >
         {plural(loop.events.length, "event")}
@@ -703,7 +716,12 @@ function LoopRow({
     </>
   )
   return (
-    <li className={cn("relative flex min-w-0 items-start gap-3 py-2", arrived && "animate-rise")}>
+    <li
+      className={cn(
+        "relative flex min-w-0 items-start gap-3 py-2 @max-2xs/record:gap-2",
+        arrived && "animate-rise",
+      )}
+    >
       <EventMark
         event={newest}
         product={product}
@@ -712,7 +730,7 @@ function LoopRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-body leading-5 font-medium">
+            <p className="truncate text-body leading-5 font-medium @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
               Restarted ×{loop.restarts} {loopSpan(loop.spanMs)}
               {loop.oom && <span className="text-destructive"> · OOM-killed</span>}
               {loop.exitCode && (
@@ -732,12 +750,14 @@ function LoopRow({
             {loop.events.map((event) => (
               <li
                 key={eventKey(event)}
-                className="flex min-w-0 items-center gap-2 py-0.5 text-hint text-muted-foreground"
+                className="flex min-w-0 items-center gap-2 py-0.5 text-hint text-muted-foreground @max-2xs/record:flex-col @max-2xs/record:items-start @max-2xs/record:gap-0"
               >
                 <span className="numeric shrink-0" title={timestamp(event.time)}>
                   {clock(event.time)}
                 </span>
-                <span className="truncate text-foreground">{event.message}</span>
+                <span className="truncate text-foreground @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
+                  {event.message}
+                </span>
               </li>
             ))}
           </ul>

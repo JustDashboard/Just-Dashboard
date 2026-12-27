@@ -100,6 +100,7 @@ const SESSION_STOPS: PaneStop<SessionPane>[] = [
 /** Guacamole.Client.State, which the typings leave as an enum the bundle does not export. */
 const CONNECTED = 3
 const DISCONNECTED = 5
+const SCREEN_PANE = "@container/remote flex min-h-0 min-w-0 flex-1 flex-col"
 
 /**
  * A computer opened without a mode named opens in its own: Stream for a Mac
@@ -641,11 +642,10 @@ export function RemoteSession({
 
           <div
             data-slot="remote-screen-pane"
-            className={cn("flex min-h-0 min-w-0 flex-1 flex-col", paneShown(shown === "screen"))}
+            className={cn(SCREEN_PANE, paneShown(shown === "screen"))}
           >
-            {/* One row at every width: the name gives way first, then the words
-              beside it and the figures, so the commands never fold under. */}
-            <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5">
+            {/* Only enlarged type in a narrow pane moves the commands under the name. */}
+            <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
               {!immersive && (
                 <IconAction
                   label={rail ? "Hide the computers" : "Show the computers"}
@@ -668,7 +668,7 @@ export function RemoteSession({
                   mark is left to the other panes: beside each other they
                   left the name a letter wide. From `lg` the group is not a
                   box at all, and its two parts sit in the strip's row. */}
-              <span className="flex min-w-0 flex-1 flex-col justify-center lg:contents">
+              <span className="flex min-w-0 flex-1 flex-col justify-center lg:contents @max-2xs:basis-3/4">
                 {computer && (
                   <span className="flex min-w-0 items-center gap-2.5 px-1 lg:flex-1">
                     <ComputerMark os={computer.os} size="sm" className="scale-75 max-lg:hidden" />

@@ -849,6 +849,28 @@ test("reading switch help or selecting its name leaves the setting alone", async
 test.describe("configuration by touch", () => {
   test.use({ hasTouch: true })
 
+  test("enlarged text keeps release notes, pending settings and stack values in reach", async ({
+    page,
+  }) => {
+    await mockApi(page)
+    await page.setViewportSize({ width: 320, height: 770 })
+    const zoom = { content: "html { font-size: 200% !important }" }
+    await page.goto("/dashboard")
+    await page.addStyleTag(zoom)
+    const change = page.getByText("Configuration is edited from the browser", { exact: true })
+    await expect(change).toBeVisible()
+    expect(await change.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+    await page.goto("/dashboard/configuration")
+    await page.addStyleTag(zoom)
+    await expect(
+      page.getByText(".env differs from what is running", { exact: true }),
+    ).toBeInViewport({ ratio: 0.99 })
+    const stack = page.locator("[data-slot=stack-facts]")
+    await expect(stack).toContainText("127.0.0.1")
+    expect(await stack.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+
   test("the running address and the first field's help have separate targets", async ({ page }) => {
     await mockApi(page)
     await page.goto("/dashboard/configuration")

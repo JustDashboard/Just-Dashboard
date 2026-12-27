@@ -110,6 +110,57 @@ test("three questions, one at a time, and Continue says why it waits", async ({ 
 test.describe("picking sources on a touch phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("double-size text keeps the source picker, Options and commands reachable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/backups/new")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const search = field(page, "Find something to back up")
+    const folder = field(page, "Or a folder")
+    const options = page.getByRole("button", { name: /^Options/ })
+    const sources = page.getByRole("group", { name: "On this server" })
+    await expect(pick(page, "LOL")).toBeVisible()
+    await risen(page)
+
+    // A tap can scroll a covered control into view. Check the untouched page first.
+    const clearOfOptions = async () => {
+      const box = (await options.boundingBox())!
+      return (await foot(page).boundingBox())!.y >= box.y + box.height
+    }
+    await expect.poll(clearOfOptions).toBe(true)
+    expect(
+      await sources.evaluate((grid) => {
+        const list = grid.parentElement!
+        return Math.max(list.scrollWidth - list.clientWidth, list.scrollHeight - list.clientHeight)
+      }),
+    ).toBeLessThanOrEqual(1)
+    await search.tap()
+    await search.fill("LOL")
+    await pick(page, "LOL").tap()
+    await expect(next(page)).toBeEnabled()
+    await expect.poll(clearOfOptions).toBe(true)
+    await folder.tap()
+    expect((await folder.boundingBox())!.width).toBeCloseTo((await search.boundingBox())!.width, 0)
+    await folder.fill("/srv/extra")
+    await page.getByRole("button", { name: "Add", exact: true }).tap()
+    await expect(foot(page).getByRole("status")).toHaveText("2 sources selected")
+    await options.tap()
+    await field(page, "Leave out").tap()
+
+    // In landscape a fixed-width search used to leave the filter strip just six pixels.
+    await page.setViewportSize({ width: 640, height: 340 })
+    const filters = panel(page).locator("[data-chip-strip]")
+    await filters.getByRole("button", { name: /^Picked/ }).tap()
+    await expect(pick(page, "LOL")).toHaveAttribute("aria-pressed", "true")
+    await next(page).tap()
+    await expect(question(page)).toHaveText(WHERE)
+    await destination(page, /^This server/).tap()
+    await next(page).tap()
+    await expect(question(page)).toHaveText(WHEN)
+    await create(page).tap({ trial: true })
+  })
+
   test("Tab keeps source cards above Continue in portrait and landscape", async ({ page }) => {
     for (const viewport of [
       { width: 320, height: 640 },
@@ -326,6 +377,12 @@ test("the summary says what the answers add up to, a step at a time", async ({ p
   await onward(page)
   await expect(beside).toContainText("Runs")
   await expect(beside).toContainText("Keeps last 7 archives")
+
+  // At double size the summary used to leave just 44px for the entire question.
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const full = (await panel(page).boundingBox())!
+  expect((await beside.boundingBox())!.y).toBeGreaterThanOrEqual(full.y + full.height)
+  await create(page).click({ trial: true })
 })
 
 test("Create sends the answers, takes the first backup and lands on the job", async ({ page }) => {

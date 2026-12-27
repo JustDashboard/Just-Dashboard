@@ -56,8 +56,14 @@ export function SecretField({
 }) {
   const [shown, setShown] = useState(initiallyShown)
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={error} className="@container/secret">
-      <InputGroup className="@max-3xs/secret:grid @max-3xs/secret:min-h-23 @max-3xs/secret:grid-cols-1 @max-3xs/secret:grid-rows-2">
+    <Field
+      label={label}
+      htmlFor={id}
+      hint={hint}
+      error={error}
+      className="@container/input-actions"
+    >
+      <InputGroup>
         <InputGroupInput
           id={id}
           type={shown ? "text" : "password"}
@@ -67,10 +73,7 @@ export function SecretField({
           spellCheck={false}
           className="font-mono"
         />
-        <InputGroupAddon
-          align="inline-end"
-          className="gap-0 p-0 @max-3xs/secret:border-t @max-3xs/secret:border-l-0 @max-3xs/secret:*:min-w-0 @max-3xs/secret:*:flex-1 @max-3xs/secret:*:px-0! @3xs/secret:pointer-coarse:*:min-w-11 @max-sm/secret:[&_span]:hidden"
-        >
+        <InputGroupAddon align="inline-end" className="gap-0 p-0">
           <InputGroupToggle
             icon={Eye}
             label="Show"

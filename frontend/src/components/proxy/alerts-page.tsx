@@ -216,6 +216,11 @@ const AREAS: AlertArea<ProxyAlertKind>[] = [
 /** The proxy's kinds, as the alerts kit reads them. */
 const PROXY_KINDS: AlertKinds<ProxyAlertKind> = { kinds: KINDS, order: KIND_ORDER, areas: AREAS }
 
+// At large text sizes a subject or channel can lose its entire name to
+// its mark and button. Keep the mark together and give each action a line.
+const ALERT_CARDS =
+  "@container/alerts @max-3xs/alerts:[&>ul>li]:grid @max-3xs/alerts:[&>ul>li]:grid-cols-1 @max-3xs/alerts:[&>ul>li]:wrap-anywhere @max-3xs/alerts:[&>ul>li>:first-child]:justify-self-start @max-3xs/alerts:[&_[data-slot=status]]:whitespace-normal"
+
 export function AlertsPage() {
   const { status } = useProxy()
   const engine = status ? engineProduct(status) : undefined
@@ -473,7 +478,7 @@ export function AlertsPage() {
                     </span>
                   }
                 />
-                <PanelBody>
+                <PanelBody className={ALERT_CARDS}>
                   {active.length === 0 ? (
                     on === 0 && idle === 0 ? (
                       <EmptyNote>
@@ -593,7 +598,7 @@ export function AlertsPage() {
                     className={PAIRED_HEAD}
                     count={`${muted.length} nobody is told about`}
                   />
-                  <PanelBody>
+                  <PanelBody className={ALERT_CARDS}>
                     <ul aria-label="Muted" className="space-y-2">
                       {muted.map((subject) => (
                         <SubjectCard
@@ -666,7 +671,7 @@ export function AlertsPage() {
                   className={PAIRED_HEAD}
                   link={{ href: "/deploy/notifications", label: "Notifications" }}
                 />
-                <PanelBody>
+                <PanelBody className={ALERT_CARDS}>
                   <ChannelTests
                     channels={channelList}
                     rules={data ? rules : undefined}

@@ -18,6 +18,8 @@ import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { InOut } from "@/components/in-out"
 import { Detail, DetailList } from "@/components/detail-list"
+import { TRANSFER_TOTALS } from "@/components/network/reading-layout"
+import { MonoValue } from "@/components/wire/mono-value"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
@@ -370,7 +372,7 @@ function PeerOverview({
       },
     })
   return (
-    <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
+    <div className="@container/totals mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
       {findings.length > 0 && (
         <Notice tone="warning" title={findings.length === 1 ? "Needs a look" : "Need a look"}>
           <ul className="space-y-1" aria-label={`${name} findings`}>
@@ -380,7 +382,7 @@ function PeerOverview({
           </ul>
         </Notice>
       )}
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
         <Detail label="Address">
           <span className="font-mono">{peer.address}</span>
@@ -400,11 +402,11 @@ function PeerOverview({
         </Detail>
         {peer.endpoint && (
           <Detail label="Connects from">
-            <span className="font-mono">{peer.endpoint}</span>
+            <MonoValue value={peer.endpoint} />
           </Detail>
         )}
         <Detail label="Moved">
-          <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />
+          <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
         </Detail>
         <Detail label="Public key">
           <span className="font-mono break-all">{peer.publicKey}</span>
@@ -446,7 +448,12 @@ function PeerOverview({
                 </Button>
               )}
               {destructive && (
-                <Button size="sm" variant="outline" onClick={forget}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
+                  onClick={forget}
+                >
                   Forget the saved copy
                 </Button>
               )}

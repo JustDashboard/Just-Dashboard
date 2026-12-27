@@ -483,7 +483,7 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
       <Well className="max-h-40 text-xs leading-relaxed break-all whitespace-pre-wrap">
         <ShellWords command={command} />
       </Well>
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Script" className="font-mono break-all">
           {lead.scriptPath || "—"}
         </Detail>
@@ -527,7 +527,7 @@ function HowPM2RunsIt({ app, lead }: PM2OverviewProps) {
   const cluster = isCluster(lead)
   return (
     <Section title="How PM2 runs it">
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Mode">
           {cluster ? `Cluster of ${plural(app.instances.length, "worker")}` : "Fork, one process"}
         </Detail>
@@ -578,7 +578,7 @@ function AfterAReboot({ daemon, unsaved, onSave }: PM2OverviewProps) {
         )
       }
     >
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Boot hook">
           {daemon?.startupUnit ? (
             <Link

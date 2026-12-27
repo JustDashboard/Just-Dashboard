@@ -42,7 +42,13 @@ export function StackFacts({
   const dot = <StatusDot tone={restarting ? "warning" : "running"} />
 
   return (
-    <DetailList ruled labelWidth="fixed" data-slot="stack-facts">
+    <DetailList
+      ruled
+      labelWidth="fixed"
+      data-slot="stack-facts"
+      stackOnNarrow
+      className="wrap-anywhere"
+    >
       <Detail label="You">
         {describeClient(navigator.userAgent)}, {reached}
       </Detail>

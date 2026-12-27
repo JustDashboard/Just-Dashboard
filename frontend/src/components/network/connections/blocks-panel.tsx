@@ -18,6 +18,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { addressHref } from "@/components/network/connections/model"
 import { AddressName } from "@/components/network/connections/rows"
+import { NETWORK_ROW } from "@/components/network/reading-layout"
 import { runHref } from "@/components/network/saved-runs"
 
 /**
@@ -25,8 +26,8 @@ import { runHref } from "@/components/network/saved-runs"
  * until when, which incident it belongs to and whether the firewall still
  * lists its rule — a rule removed outside the dashboard reads as gone rather
  * than as protection. Lifting one removes exactly its rule, so it takes the
- * destructive capability like deleting a rule does. Each is two lines whatever
- * it carries, and its address opens that address's page.
+ * destructive capability like deleting a rule does. Its address opens that
+ * address's page. At large type the state and Lift stand below the links.
  */
 export function BlocksPanel({
   blocks,
@@ -78,21 +79,22 @@ export function BlocksPanel({
         {!blocks && error ? (
           <ErrorState error={error} onRetry={refresh} />
         ) : (
-          <RowList>
+          <RowList className="@container/rows @max-3xs/rows:[&_a]:inline-flex @max-3xs/rows:[&_a]:min-h-[44px] @max-3xs/rows:[&_a]:items-center">
             {(blocks ?? []).slice(0, 20).map((b) => (
               <Row
                 key={b.id}
+                className={NETWORK_ROW}
                 title={
                   <Link
                     href={addressHref(b.address)}
                     aria-label={`Open ${b.address}`}
-                    className="rounded-sm focus-ring hover:underline"
+                    className="rounded-sm focus-ring hover:underline @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
                   >
                     <AddressName address={b.address} />
                   </Link>
                 }
                 subtitle={
-                  <>
+                  <span className="@max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
                     {b.state === "active" && b.rulePresent === false && (
                       <span className="text-warning">its rule is no longer in the firewall · </span>
                     )}
@@ -108,11 +110,12 @@ export function BlocksPanel({
                     )}
                     {b.reason} · {b.createdBy ? `by ${b.createdBy} ` : ""}
                     {relativeTime(b.createdAt)}
-                  </>
+                  </span>
                 }
                 trailing={
-                  <span className="flex items-center gap-3">
+                  <span className="flex items-center gap-3 @max-3xs/rows:flex-wrap">
                     <Status
+                      className="@max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
                       tone={
                         b.state === "active"
                           ? b.endError || b.rulePresent === false

@@ -3,6 +3,7 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { useState } from "react"
 import { grouped, minuteAt } from "@/lib/format"
+import { useEdgeFade } from "@/components/tabs"
 import { cn } from "@/lib/utils"
 import { DAY_HOURS, hourTone, hourWords, type DayReading } from "@/components/audit/day"
 
@@ -51,6 +52,7 @@ export function DayStrip({
   onRetry?: () => void
 }) {
   const [pointed, setPointed] = useState<number>()
+  const edge = useEdgeFade<HTMLDivElement>()
   const hours = day?.hours
   const shown = pointed !== undefined ? hours?.[pointed] : undefined
   return (
@@ -85,9 +87,17 @@ export function DayStrip({
           )
         })}
       </ol>
-      <div className="mt-2 flex min-h-5 min-w-0 items-baseline justify-between gap-x-4 text-hint text-muted-foreground">
+      <div
+        {...edge}
+        className={cn(
+          "mt-2 flex min-h-5 min-w-0 items-baseline justify-between gap-x-4 text-hint text-muted-foreground",
+          day &&
+            "[scrollbar-width:none] overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden",
+          edge.className,
+        )}
+      >
         {shown ? (
-          <p key={shown.from} className="numeric min-w-0 animate-rise truncate">
+          <p key={shown.from} className="numeric shrink-0 animate-rise">
             <span className="font-medium text-foreground">
               {hourSpan(shown.from, pointed === DAY_HOURS - 1)}
             </span>{" "}
@@ -115,9 +125,9 @@ export function DayStrip({
         ) : !day ? (
           <p>&nbsp;</p>
         ) : day.sections.length === 0 ? (
-          <p className="min-w-0 truncate">Nothing was changed</p>
+          <p className="shrink-0">Nothing was changed</p>
         ) : (
-          <dl className="numeric flex min-w-0 gap-x-4 overflow-hidden whitespace-nowrap">
+          <dl className="numeric flex shrink-0 gap-x-4">
             {day.sections.slice(0, 5).map((section) => (
               <div key={section.label} className="flex shrink-0 gap-1.5">
                 <dt>{section.label}</dt>

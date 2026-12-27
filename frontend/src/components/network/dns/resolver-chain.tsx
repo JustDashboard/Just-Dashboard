@@ -305,7 +305,7 @@ export function Port53({ view, shape }: { view?: DNSView; shape: DNSShape }) {
               </WireMark>
             }
             eyebrow={
-              <span className="align-top font-mono normal-case">
+              <span className="align-top font-mono wrap-anywhere normal-case">
                 {node.address
                   ? `${node.address}:53 · ${node.protocols.join(" ")}`
                   : "not on port 53"}

@@ -513,7 +513,10 @@ function InventoryLoading() {
         sort={
           // Marked as the select it stands for, so the toolbar gives it the
           // select's phone height and the list lands where this stands.
-          <Skeleton data-slot="select-trigger" className="h-8 w-44 rounded-md max-sm:h-10" />
+          <Skeleton
+            data-slot="select-trigger"
+            className="h-8 w-44 max-w-full rounded-md max-sm:h-10"
+          />
         }
         chips={<Skeleton className="h-7 w-24" />}
       />

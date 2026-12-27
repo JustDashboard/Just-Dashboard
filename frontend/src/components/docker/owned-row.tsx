@@ -34,11 +34,18 @@ export const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairli
 // The wash reaches one step into the page gutter. On a narrow screen the
 // whole run steps out, so the top and bottom hairlines meet the same edge.
 export const BLEED = "-mx-3 rounded-md px-3"
-export const RUN_BLEED = "-mx-3 border-t border-hairline"
+export const RUN_BLEED = "-mx-3 border-t border-hairline @max-3xs/owned-list:-mx-1.5"
 
 // In a narrow inventory the mark, name and menu share the first line.
 // The identity wrappers use display: contents so the owner, path or ID
-// can occupy the entire second line. Ghosts use the very same grid.
+// can occupy the entire second line. At large type the name moves below
+// the mark and menu so rows sharing a prefix remain distinct. The ghost
+// reserves the menu's height on that line too.
 export const RUN_ROW =
-  "grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border-b border-hairline px-3 py-3"
+  "grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border-b border-hairline px-3 py-3 @max-3xs/owned-list:grid-cols-main-end @max-3xs/owned-list:p-1.5 @max-3xs/owned-list:wrap-anywhere"
 export const RUN_FACTS = "col-span-full mt-1.5 min-w-0 text-hint"
+export const RUN_NAME =
+  "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 @max-3xs/owned-list:whitespace-normal"
+export const RUN_MENU_GHOST = "hidden size-8 @max-3xs/owned-list:block pointer-coarse:size-10"
+export const RUN_USAGE =
+  "numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap @max-3xs/owned-list:h-auto @max-3xs/owned-list:min-h-4 @max-3xs/owned-list:flex-wrap @max-3xs/owned-list:gap-y-0.5 @max-3xs/owned-list:[&>span]:whitespace-normal"

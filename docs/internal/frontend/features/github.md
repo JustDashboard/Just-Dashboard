@@ -99,7 +99,9 @@ place while profile data arrives.
   `useSessionState(GITHUB_LIST_FILTERS_KEY)` and go through `narrowRepositories`, so the way back
   from a repository's page finds the list as it was left.
 - *The cards* (`home/repo-card.tsx`, `RepoCard`), one, two then three to a row
-  (`REPO_CARD_GRID`), each `h-40` whatever it says: the language's logo on the tile (`RepoMark`),
+  (`REPO_CARD_GRID`), ordinarily `h-40`. When enlarged text leaves less than 16rem for
+  the shelf, allow cards to grow and give the name its own line. Recent activity lets
+  the repository and event links wrap too. The card shows the language's logo (`RepoMark`),
   the name (the link, `Open owner/name`) with Private or Internal, the owner's face and login with
   the kind tags (`rowTags`: Archived, Fork, Template, "Shared with you", and a role below
   maintain); the description in two lines, or the topics, or "No description"; and a floor of the

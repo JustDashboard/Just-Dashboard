@@ -1649,6 +1649,51 @@ test.describe("touch source shortcuts", () => {
     await expect(options).toHaveAttribute("aria-expanded", "false")
   })
 
+  test("large text leaves room to filter, import and edit each hostname", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockNewProject(page)
+    await page.goto("/deploy/new")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const repo = page.getByRole("button", { name: "Import operator/wesmokefish" })
+    await expect(repo).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+
+    // The clear button used to consume all the space for the typed query.
+    const filter = page.getByRole("textbox", { name: "Filter repositories" })
+    await filter.fill("we")
+    const clear = page.getByRole("button", { name: "Clear filter", exact: true })
+    await expect(clear).toBeVisible()
+    expect(await filter.evaluate((input) => input.scrollWidth <= input.clientWidth + 1)).toBe(true)
+    expect((await repo.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    const accounts = page.getByRole("list", { name: "GitHub connections" })
+    const frame = (await accounts.boundingBox())!
+    const signedIn = (await accounts.getByText("Signed in").boundingBox())!
+    expect(signedIn.x + signedIn.width).toBeLessThanOrEqual(frame.x + frame.width + 1)
+
+    const options = page.getByRole("button", { name: /^Clone options/ })
+    await options.tap()
+    const submodules = page.getByRole("switch", { name: "Clone submodules" })
+    await submodules.tap()
+    await expect(submodules).toBeChecked()
+    await options.tap()
+    await clear.tap()
+    await repo.tap()
+    await page.getByRole("button", { name: "Change the runtime settings" }).tap()
+
+    const add = page.getByRole("button", { name: "Add another hostname" })
+    const panel = (await page.locator('[data-slot="flow-panel"]').boundingBox())!
+    const command = (await add.boundingBox())!
+    expect(command.x + command.width).toBeLessThanOrEqual(panel.x + panel.width)
+    await add.tap()
+    for (const name of ["Hostname", "Also answers to 2"]) {
+      const input = page.getByRole("textbox", { name, exact: true })
+      const field = (await input.boundingBox())!
+      expect(field.width).toBeGreaterThanOrEqual(100)
+      await input.tap()
+      await expect(input).toBeFocused()
+    }
+  })
+
   test("a Docker selection leaves the filter and Use registry clear in landscape", async ({
     page,
   }) => {
@@ -1675,5 +1720,15 @@ test.describe("touch source shortcuts", () => {
     const image = page.getByRole("textbox", { name: "Image reference" })
     await expect(image).toBeFocused()
     await expect(image).toBeInViewport()
+
+    // Rotate with a selection. The image name still needs its own press target
+    // alongside the checkbox, even when the name and version have to wrap.
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const use = page.getByRole("button", { name: "Use nginx:latest" })
+    expect((await use.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    await page.getByRole("checkbox", { name: "Select nginx:latest" }).tap()
+    await expect(actions).toBeHidden()
+    await expect(use).toBeVisible()
   })
 })

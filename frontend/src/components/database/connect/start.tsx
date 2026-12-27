@@ -371,8 +371,12 @@ export function DatabaseCreation({
           {templates.error && !templates.data ? (
             <>
               <ErrorState error={templates.error} />
-              <Button className="w-full sm:w-auto sm:self-start" onClick={templates.refresh}>
-                Retry loading database engines
+              <Button
+                aria-label="Retry loading database engines"
+                className="w-full sm:w-auto sm:self-start"
+                onClick={templates.refresh}
+              >
+                Retry
               </Button>
             </>
           ) : !templates.data || !driversSettled ? (

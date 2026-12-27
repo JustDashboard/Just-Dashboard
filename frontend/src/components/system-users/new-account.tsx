@@ -266,8 +266,8 @@ export function NewAccount() {
       </ChoiceGrid>
 
       <div className="grid min-w-0 gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-        <FlowPanel>
-          <FlowPanelBody>
+        <FlowPanel className="@container/account">
+          <FlowPanelBody className="@max-3xs/account:px-2">
             <div className="grid gap-5">
               <FieldRow>
                 <Field label="Username" htmlFor="new-username" error={nameError}>
@@ -437,16 +437,20 @@ export function NewAccount() {
               )}
 
               {!isService && shells.length > 0 && (
-                <Field label="Shell" htmlFor="new-shell">
+                <Field
+                  label="Shell"
+                  htmlFor="new-shell"
+                  className="@max-3xs/account:compact-toolbar"
+                >
                   <Select
                     value={chosenShell || shells[0]}
                     onValueChange={setShell}
                     id="new-shell"
-                    className="max-w-xs font-mono"
+                    className="max-w-xs font-mono @max-3xs/account:h-auto! @max-3xs/account:min-h-11 @max-3xs/account:w-full"
                   >
                     {shells.map((option) => (
                       <SelectItem key={option} value={option} className="font-mono">
-                        <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 @max-3xs/account:wrap-anywhere @max-3xs/account:whitespace-normal">
                           <ShellGlyph shell={option} />
                           {option}
                         </span>
@@ -458,6 +462,7 @@ export function NewAccount() {
             </div>
           </FlowPanelBody>
           <FlowActions
+            className="@max-3xs/account:compact-toolbar @max-3xs/account:[&_button]:w-full"
             secondary={
               <Button
                 variant="ghost"

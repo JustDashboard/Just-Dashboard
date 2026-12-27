@@ -45,7 +45,7 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
   const advice = egressAdvice(group, group.advice)
   const samples = Math.min(STRIP, group.thresholds.window * 6)
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="@container/members flex min-w-0 flex-col gap-6">
       {advice && (
         <Notice tone={group.advice?.action === "hold" ? "default" : "warning"} title="Advice">
           {advice}
@@ -110,7 +110,7 @@ function LastProbe({ member, children }: { member: EgressMemberView; children?: 
       .map((probe) => `${probe.kind} ${probe.target}: ${probe.error || "no answer"}`)
       .join("; ")
   return (
-    <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/members:flex-wrap">
       <span className="shrink-0 md:hidden">Last probe</span>
       <span className={cn("shrink-0 font-medium", last && !last.good && "text-destructive")}>
         {last ? (last.good ? "Passed" : "Failed") : "No sample"}
@@ -121,7 +121,7 @@ function LastProbe({ member, children }: { member: EgressMemberView; children?: 
           face="term"
           label={`Last probe for ${member.name}`}
           entry={{ title: `Last probe for ${member.name}`, body: reason }}
-          className="min-w-0 text-left"
+          className="min-w-0 text-left @max-3xs/members:max-w-full"
           contentClassName="break-words whitespace-normal"
         >
           <span className="block truncate">{reason}</span>
@@ -174,7 +174,7 @@ function MemberRow({
   )
 }
 
-/** A phone's member: two lines at one height, the same readings as the table's row. */
+/** A phone's two lines reflow at large type so the probe explanation stays in reach. */
 function MemberItem({
   group,
   member,
@@ -189,9 +189,9 @@ function MemberItem({
   return (
     <li
       aria-label={`Member ${member.name}`}
-      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4"
+      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4 @max-3xs/members:h-auto @max-3xs/members:min-h-32 @max-3xs/members:py-1.5"
     >
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2 @max-3xs/members:flex-wrap">
         <span className="truncate text-body font-medium">{member.name}</span>
         <CarryingTag group={group} member={member} />
         <Status tone={TONE_DOT[state.tone]} label={state.label} />
@@ -334,7 +334,7 @@ function ProbeSettings({ group }: { group: EgressGroup }) {
     <Panel plain>
       <PanelHeader title="Probes and connections" />
       <PanelBody>
-        <DetailList size="body">
+        <DetailList size="body" stackOnNarrow>
           <Detail label="Targets" mono className="break-words">
             {group.probes
               .map(

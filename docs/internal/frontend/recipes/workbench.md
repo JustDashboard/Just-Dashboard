@@ -140,6 +140,8 @@ pane. The standalone frame fills the screen. The top strip keeps
 the back arrow, the name and the command as an icon; the tools move behind the `⋯`. A canvas pans
 with one finger and pinches to zoom. The pages on the bar and their stops are listed in
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md).
+With enlarged type the head and pane bar keep compact spacing, leaving more room for the
+pane. Check the first and last commands and move between panes at 200% text size.
 
 ## Checklist
 

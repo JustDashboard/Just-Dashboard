@@ -526,7 +526,7 @@ function FileEditorPanel({
                   disabled={!dirty || saving}
                   pending={saving}
                 >
-                  <FloppyDisk className="size-4" />
+                  <FloppyDisk className="size-4 @max-xs/editor:hidden" />
                   Save
                 </Button>
               </>
@@ -663,13 +663,13 @@ function FileMode({
     <Popover>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline">
-          Mode <span className="font-mono">{saved}</span>
+          Mode <span className="font-mono @max-xs/editor:sr-only">{saved}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         aria-label="File mode"
-        className="flex w-fit items-center gap-2"
+        className="flex w-fit flex-wrap items-center gap-2"
       >
         {controls}
       </PopoverContent>
@@ -692,7 +692,7 @@ function EditorStatus({
   canEdit: boolean
 }) {
   return (
-    <div className="flex min-h-7 shrink-0 items-center gap-3 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground">
+    <div className="flex min-h-7 shrink-0 items-center gap-3 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0">
       {sheetPath && (
         <span className="truncate font-mono" title={sheetPath}>
           {sheetPath}
@@ -786,7 +786,7 @@ function SaveAsButton({
   )
   const target = `${dir}/${name}`.replace(/\/{2,}/g, "/")
   const fields = (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className={cn("flex min-w-0 items-center gap-1.5", touch && "flex-wrap")}>
       <Input
         autoFocus
         aria-label="New file name"

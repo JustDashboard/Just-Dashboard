@@ -303,12 +303,16 @@ function GroupViews({
       title={group.name}
       identity={
         <IdentityHeader
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise border-b-0 pb-0 @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
           logo={<GroupMark group={group} size="lg" />}
           title={<span className="truncate font-mono">{group.name}</span>}
           state={
             reach.label ? (
-              <Status tone={REACH_DOT[reach.tone]} label={reach.label} />
+              <Status
+                tone={REACH_DOT[reach.tone]}
+                label={reach.label}
+                className="@max-3xs/identity:text-balance @max-3xs/identity:whitespace-normal"
+              />
             ) : (
               <Status tone="unknown" label="Hands nothing over" />
             )
@@ -518,7 +522,7 @@ function GroupOverview({
       <Panel plain aria-label="What it gives">
         <PanelHeader title="What it gives" />
         <PanelBody>
-          <DetailList size="body" labelWidth="fixed">
+          <DetailList size="body" labelWidth="fixed" stackOnNarrow>
             <Detail label="Reaches">
               {reach.label ? (
                 <>

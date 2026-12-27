@@ -287,12 +287,13 @@ export function DatabaseQuickDeploy({
       <Foot className="justify-end">
         {!options && failure ? (
           <Button
+            aria-label="Retry loading database engines"
             onClick={() => {
               setFailure(undefined)
               setOptionsAttempt((attempt) => attempt + 1)
             }}
           >
-            Retry loading database engines
+            Retry
           </Button>
         ) : (
           <Button disabled={!selected || inFlight} pending={inFlight} onClick={() => void create()}>

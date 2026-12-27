@@ -447,6 +447,7 @@ export function ConnectExisting({
                   >
                     <Segments
                       label="Encryption"
+                      scrollable
                       value={modes.includes(fields.tls) ? fields.tls : modes[0]}
                       onChange={(tls) => set({ tls })}
                       options={modes.map((mode) => ({ value: mode, label: TLS_WORD[mode] }))}

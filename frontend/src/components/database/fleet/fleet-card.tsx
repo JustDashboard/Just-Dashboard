@@ -168,7 +168,12 @@ export function FleetCard({
   return (
     // The slot is the one every lit row in the section carries: a card is a
     // row you take, drawn taller.
-    <li className="min-w-0" data-slot="choice-row" data-card="database" data-state={entry.state}>
+    <li
+      className="@container/choice min-w-0"
+      data-slot="choice-row"
+      data-card="database"
+      data-state={entry.state}
+    >
       {/* Each card lands a beat after the one before it, capped so a fleet
           of forty does not take three seconds. */}
       <BlurFade delay={Math.min(index, 11) * 0.04} className="h-full">
@@ -181,22 +186,28 @@ export function FleetCard({
           {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the card's name is the link a keyboard opens it by */}
           <div
             onClick={press.onClick}
-            className="group group/choice flex h-full min-w-0 cursor-pointer flex-col gap-3 rounded-xl p-4"
+            className="group group/choice flex h-full min-w-0 cursor-pointer flex-col gap-3 rounded-xl p-4 @max-3xs/choice:gap-2 @max-3xs/choice:p-2"
           >
-            <div className="grid min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5">
-              <EngineMark engine={engine} className={cn("row-span-2", down && "opacity-60")} />
+            <div className="grid min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5 @max-3xs/choice:gap-x-1.5 @max-3xs/choice:gap-y-1">
+              <EngineMark
+                engine={engine}
+                className={cn(
+                  "row-span-2 @max-3xs/choice:row-span-1 @max-3xs/choice:[--spacing:4px]",
+                  down && "opacity-60",
+                )}
+              />
               <Link
                 href={href}
                 aria-label={`Open ${entry.name}`}
-                className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring"
+                className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
               >
                 {entry.name}
               </Link>
-              <span className="-my-1 -mr-1.5 flex items-center gap-1">
+              <span className="-my-1 -mr-1.5 flex items-center gap-1 @max-3xs/choice:compact-toolbar">
                 {entry.readOnly && <ProtectedTag compact className="mr-1" />}
                 <VerbMenu verbs={control.verbsFor(entry)} label={`Actions for ${entry.name}`} />
               </span>
-              <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+              <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:col-span-full @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-0">
                 {busy ? (
                   <TextShimmer className="shrink-0 text-xs font-medium">{`${busy}…`}</TextShimmer>
                 ) : status.state === "running" ? (
@@ -222,7 +233,10 @@ export function FleetCard({
                   <span
                     data-slot="fleet-place"
                     title={place.text}
-                    className={cn("min-w-0 flex-1 truncate pr-0.5", place.mono && "font-mono")}
+                    className={cn(
+                      "min-w-0 flex-1 truncate pr-0.5 @max-3xs/choice:basis-full",
+                      place.mono && "font-mono",
+                    )}
                   >
                     {truncateMiddle(place.text, 28)}
                   </span>
@@ -267,13 +281,12 @@ export function FleetCard({
             ) : (
               <div
                 data-slot="fleet-reading"
-                className="flex min-h-8 min-w-0 items-center justify-between gap-3"
+                className="flex min-h-8 min-w-0 items-center justify-between gap-3 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-1"
               >
-                {/* Figures that cannot all be read whole at this width are
-                    cut from the end, a whole figure at a time. */}
+                {/* At large text sizes even the first two figures can need separate lines. */}
                 <p
                   data-slot="fleet-holds"
-                  className="flex h-6 min-w-0 flex-wrap items-baseline gap-x-3.5 overflow-hidden"
+                  className="flex h-6 min-w-0 flex-wrap items-baseline gap-x-3.5 overflow-hidden @max-3xs/choice:h-auto @max-3xs/choice:gap-x-2"
                 >
                   {size && (
                     <Figure
@@ -315,13 +328,12 @@ export function FleetCard({
             )}
 
             {/* What needs a hand, else the one fact that is good to know,
-                beside the ways in: the card's last line is the same line on
-                every card. A fact that does not fit is cut, and its whole
-                sentence is in the card's own pages. */}
-            <div className="mt-auto flex min-w-0 items-center justify-between gap-3 border-t border-hairline pt-3">
+                beside the ways in. Give the links their own line when
+                enlarged text would push a command past the card's edge. */}
+            <div className="mt-auto flex min-w-0 items-center justify-between gap-3 border-t border-hairline pt-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1 @max-3xs/choice:pt-2">
               <p
                 data-slot="fleet-facts"
-                className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-hint whitespace-nowrap text-muted-foreground [&>*]:min-w-0 [&>*]:truncate"
+                className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-hint whitespace-nowrap text-muted-foreground @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap [&>*]:min-w-0 [&>*]:truncate @max-3xs/choice:[&>*]:whitespace-normal"
               >
                 {has("public") && (
                   <span className={factTone(concernLevel(concerns, "public"))}>
@@ -330,7 +342,7 @@ export function FleetCard({
                 )}
                 {backedUp && <span className={backedUp.tone}>{backedUp.words}</span>}
               </p>
-              <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5">
+              <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5 @max-3xs/choice:m-0 @max-3xs/choice:compact-toolbar @max-3xs/choice:flex-wrap @max-3xs/choice:justify-end">
                 {fix && !busy ? (
                   <Button
                     size="xs"

@@ -19,6 +19,7 @@ import {
   ROW_PRESS,
   RUN_BLEED,
   RUN_FACTS,
+  RUN_MENU_GHOST,
   RUN_ROW,
 } from "@/components/docker/owned-row"
 import { pressInventoryRow } from "@/components/docker/shared"
@@ -99,13 +100,8 @@ const COLUMNS = {
 /** The mark's box, so every name starts on one edge. */
 const MARK = "flex w-8 shrink-0 items-center"
 
-// Keep the mark and menu together when only the full width fits a name.
+const CARD = cn(RUN_ROW, "@max-3xs/owned-list:[&_.truncate]:whitespace-normal")
 // Reserve the same space for backup coverage before it arrives.
-const LIST = cn(RUN_BLEED, "@max-3xs/owned-list:-mx-1.5")
-const CARD = cn(
-  RUN_ROW,
-  "@max-3xs/owned-list:grid-cols-main-end @max-3xs/owned-list:p-1.5 @max-3xs/owned-list:wrap-anywhere @max-3xs/owned-list:[&_.truncate]:whitespace-normal",
-)
 const FACTS = cn(RUN_FACTS, "@max-3xs/owned-list:min-h-14 pointer-coarse:mt-2")
 const PRESS = cn(ROW_PRESS, "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11")
 
@@ -147,7 +143,7 @@ export function VolumeList({
               className={cn(section.share && "mt-4 first:mt-0")}
             >
               {section.share && <GroupHead share={section.share} rows={section.rows} narrow />}
-              <ul aria-label={section.share ? undefined : "Volumes"} className={LIST}>
+              <ul aria-label={section.share ? undefined : "Volumes"} className={RUN_BLEED}>
                 {section.rows.map((volume) => (
                   <NarrowRow
                     key={volume.name}
@@ -820,7 +816,7 @@ function NarrowGhosts() {
     </span>
   )
   return (
-    <ul aria-hidden data-slot="volume-ghosts" className={LIST}>
+    <ul aria-hidden data-slot="volume-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 6).map((width, index) => (
         <li key={index} className={CARD}>
           <span className={MARK}>
@@ -829,7 +825,7 @@ function NarrowGhosts() {
           <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
             <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
           </OwnedRowIdentity>
-          <span className="hidden size-8 @max-3xs/owned-list:block pointer-coarse:size-10" />
+          <span className={RUN_MENU_GHOST} />
           <span className={FACTS}>{line("h-5", "w-28", true)}</span>
         </li>
       ))}

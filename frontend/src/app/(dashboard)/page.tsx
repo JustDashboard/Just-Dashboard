@@ -533,7 +533,7 @@ function DeploymentsSection({
     <Section
       title="Deployments"
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           {deployments.length > shown.length && (
             <span className="numeric text-hint text-muted-foreground">
               Showing {shown.length} of {deployments.length}

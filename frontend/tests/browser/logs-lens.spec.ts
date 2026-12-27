@@ -257,6 +257,28 @@ test.describe("the touch log workbench", () => {
 test.describe("the phone log workbench", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("at 200% text the filter, pane controls and stream remain usable", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockLensLogs(page)
+    await page.goto(pgLog)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const lines = page.getByLabel("Log lines")
+    const filter = page.getByLabel("Filter the stream")
+    await expect(lines).toBeVisible()
+    await risen(page)
+    expect((await lines.boundingBox())!.height).toBeGreaterThan(150)
+    await filter.fill("postgres")
+    const clear = page.getByRole("button", { name: "Clear the search" })
+    await expect(clear).toBeVisible()
+    expect((await filter.boundingBox())!.width).toBeGreaterThan(80)
+    await clear.tap()
+    await expect(filter).toHaveValue("")
+    await page.getByRole("button", { name: "View", exact: true }).tap()
+    await expect(page.getByRole("menuitem", { name: "Copy all lines" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(lines).toBeInViewport()
+  })
+
   test("the log has first claim on the screen and every control is still reachable", async ({
     page,
   }) => {

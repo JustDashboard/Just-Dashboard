@@ -27,9 +27,9 @@ export function Filesystem({
 }) {
   const tone = utilisationTone(mount.usedPercent)
   return (
-    <li className="min-w-0 space-y-2">
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <span className="flex min-w-0 items-baseline gap-2">
+    <li className="@container/mount min-w-0 space-y-2">
+      <div className="flex min-w-0 items-baseline justify-between gap-3 @max-3xs/mount:flex-col @max-3xs/mount:gap-1">
+        <span className="flex min-w-0 items-baseline gap-2 @max-3xs/mount:max-w-full @max-3xs/mount:flex-wrap">
           <span className="truncate text-body font-medium">{mount.mountpoint}</span>
           <Tag>{filesystemName(mount.fstype)}</Tag>
           {action}
@@ -53,7 +53,7 @@ export function Filesystem({
         label={`${mount.mountpoint} used`}
         className="h-2"
       />
-      <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground">
+      <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/mount:flex-col @max-3xs/mount:gap-1">
         <span className="truncate">
           {percent(mount.usedPercent, 0)} of {bytes(mount.total)} · {mount.device}
         </span>

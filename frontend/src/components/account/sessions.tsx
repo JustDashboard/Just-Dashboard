@@ -63,15 +63,15 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
       fallback={agent.device === "program" ? Terminal : DesktopDevice}
       title={<span title={session.userAgent}>{agent.client}</span>}
       facts={
-        <>
+        <FactLine className="w-full wrap-anywhere [&>span]:gap-y-1">
           {agent.os && <Fact product={agent.osProduct}>{agent.os}</Fact>}
-          <Fact>
+          <Fact className="[&_.inline-flex]:flex-wrap">
             <NetworkFact ip={session.ip} />
           </Fact>
           <Fact>signed in {relativeTime(session.createdAt)}</Fact>
           <Fact>{factorLabel(session)}</Fact>
           <Fact>expires {relativeTime(session.expiresAt)}</Fact>
-        </>
+        </FactLine>
       }
       aside={<Status tone="running" label="this device" />}
     />
@@ -93,7 +93,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
     .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
 
   return (
-    <Panel plain>
+    <Panel plain className="@container/sessions">
       <PanelHeader
         title="Other sessions"
         count={others.length > 0 && plural(others.length, "session")}
@@ -116,7 +116,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
               return (
                 <Row
                   key={session.id}
-                  className="group max-lg:flex-wrap max-lg:gap-y-2"
+                  className="group max-lg:flex-wrap max-lg:gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-0!"
                   leading={<ClientMark userAgent={session.userAgent} />}
                   title={<span title={session.userAgent}>{describeClient(session.userAgent)}</span>}
                   subtitle={
@@ -132,7 +132,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                   }
                   trailing={!stacked && <span className="flex w-24 justify-end">{seen}</span>}
                 >
-                  <DimActions>
+                  <DimActions className="@max-3xs/sessions:order-last @max-3xs/sessions:basis-full @max-3xs/sessions:justify-end">
                     <Button
                       size="xs"
                       variant="ghost"
@@ -153,7 +153,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                   </DimActions>
                   {stacked && (
                     // A network and a full address cannot share the name's width with Sign out.
-                    <span className="flex min-w-0 basis-full items-center justify-between gap-3 text-hint text-muted-foreground">
+                    <span className="flex min-w-0 basis-full items-center justify-between gap-3 text-hint text-muted-foreground @max-3xs/sessions:flex-col @max-3xs/sessions:items-start @max-3xs/sessions:gap-1 @max-3xs/sessions:[&>.inline-flex]:flex-wrap">
                       <NetworkFact
                         ip={session.ip}
                         address={
@@ -195,6 +195,7 @@ function SignOutOthersButton({ sessions }: { sessions: ReturnType<typeof useSess
     <Button
       size="sm"
       variant="outline"
+      className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
       onClick={async () => {
         try {
           const res = await post<{ revoked: number }>("/account/sessions/revoke-others")

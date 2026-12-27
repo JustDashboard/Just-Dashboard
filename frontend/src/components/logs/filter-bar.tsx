@@ -314,12 +314,17 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-hairline px-3",
+        "scroll-affordance flex shrink-0 items-center gap-2 border-b border-hairline px-3 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto",
         short ? "min-w-0 flex-1 border-b-0 px-0" : phoneFilters ? "py-1.5" : "flex-wrap py-2",
       )}
     >
       <form
-        className={cn("flex flex-1", phoneFilters ? "min-w-0" : "min-w-56 basis-80")}
+        className={cn(
+          "flex flex-1",
+          phoneFilters
+            ? "min-w-0 @max-3xs/logs:min-w-60"
+            : "min-w-56 basis-80 @max-3xs/logs:min-w-[14rem]",
+        )}
         onSubmit={(e) => {
           e.preventDefault()
           submit()

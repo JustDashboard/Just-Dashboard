@@ -44,6 +44,11 @@ import {
 
 type Shown = BackupResourceKind | "all" | "picked"
 
+// At large type the picker can be taller than the visible page. Let a swipe
+// anywhere on either list move the question, including in short landscape.
+const openList =
+  "@max-3xs/backup:max-h-none @max-3xs/backup:overflow-visible sm:@max-lg/backup:max-h-none sm:@max-lg/backup:overflow-visible"
+
 /**
  * What a backup takes, answered by picking: every database, volume, stack,
  * deployment and repository the dashboard already knows is a card, and a pick
@@ -139,9 +144,11 @@ export function WhatFields({
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Find by name or path"
               aria-label="Find something to back up"
-              containerClassName={compactFilters ? "w-full sm:w-full" : "w-full sm:w-64"}
+              containerClassName={
+                compactFilters ? "w-full sm:w-full" : "w-full sm:w-64 sm:@max-lg/backup:w-full"
+              }
             />
-            <ChipStrip className="min-w-0 flex-1">
+            <ChipStrip className="min-w-0 flex-1 sm:@max-lg/backup:basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden">
               <FilterChip selected={view === "all"} onClick={() => setShown("all")}>
                 All
                 <ChipCount>{things.length}</ChipCount>
@@ -176,7 +183,12 @@ export function WhatFields({
           </div>
           {/* Leave room for the folder field above Continue on a phone.
               On a wide flow page the whole question already scrolls. */}
-          <div className="-mx-1 max-h-64 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible">
+          <div
+            className={cn(
+              "-mx-1 max-h-64 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
+              openList,
+            )}
+          >
             {visible.length === 0 ? (
               <EmptyNote>Nothing matches.</EmptyNote>
             ) : (
@@ -375,7 +387,7 @@ function Folders({
         htmlFor="job-folder"
         error={problem ?? undefined}
       >
-        <div className="flex min-w-0 gap-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
           <Input
             id="job-folder"
             value={typed}
@@ -388,11 +400,12 @@ function Folders({
             placeholder="/srv/app"
             spellCheck={false}
             autoComplete="off"
-            className="min-w-0 flex-1 font-mono"
+            className="min-w-0 flex-1 basis-32 font-mono"
           />
           <Button
             type="button"
             variant="outline"
+            className="@max-3xs/backup:w-full"
             disabled={!typed.trim() || Boolean(problem)}
             onClick={add}
           >
@@ -487,7 +500,12 @@ function PauseContainers({
           {chosen.length > 0 && " The job keeps the ones it already names."}
         </FormNote>
       )}
-      <div className="grid max-h-48 gap-x-4 gap-y-0.5 overflow-y-auto sm:grid-cols-2">
+      <div
+        className={cn(
+          "grid max-h-48 grid-cols-1 gap-x-4 gap-y-0.5 overflow-y-auto sm:grid-cols-2",
+          openList,
+        )}
+      >
         {listed.map((container) => (
           <Label
             key={container.name}
@@ -504,7 +522,7 @@ function PauseContainers({
               }
               aria-label={`Pause ${container.name}`}
             />
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 truncate @max-3xs/backup:whitespace-normal">
               {container.name}
               <span className="text-muted-foreground"> · {container.state}</span>
             </span>

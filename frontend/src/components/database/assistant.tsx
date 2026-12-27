@@ -123,7 +123,11 @@ export function DatabaseAssistant() {
         slot="database-assistant"
         scope={scope}
         chats={{ database: id }}
-        refusal={readOnly && <AssistantProtected className="m-auto" />}
+        refusal={
+          readOnly && (
+            <AssistantProtected className="m-auto max-w-full justify-center-safe overflow-y-auto wrap-anywhere @max-3xs/db:px-0 @max-3xs/db:py-4" />
+          )
+        }
         title={`Ask anything about ${conn.name}`}
         description={`It can read its ${nouns.objects}, ${nouns.statements}, accounts, backups and log, write ${nouns.statements} for you and change what you ask it to, as you and under your role.`}
         placeholder={`Ask anything about ${conn.name}…`}

@@ -104,6 +104,38 @@ test("a deployment card's name and external address have separate touch targets"
   }
 })
 
+test("enlarged text keeps the pending deployment, domain and last switch in reach", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.goto("/deploy/7/settings/domains")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const pending = page.getByRole("link", { name: /Going live in deployment/ })
+  const host = page.getByRole("link", { name: "Open www.example.test", exact: true })
+  const tunnel = page.getByRole("button", { name: "Cloudflare Tunnel on www.example.test" })
+  for (const control of [pending, host, tunnel]) {
+    await control.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }))
+    await expect(control).toBeInViewport({ ratio: 0.99 })
+    await expectPressBox(control)
+  }
+  const days = page.getByText("9 days left", { exact: true })
+  await days.scrollIntoViewIfNeeded()
+  await expect(days).toBeInViewport({ ratio: 0.99 })
+})
+
+test("the enlarged preview address and actions fit on a small phone", async ({ page }) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.goto("/deploy/7/settings/automation/previews/51")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const about = page.getByRole("region", { name: "About pr-42" })
+  await expect(about.getByRole("link", { name: "jd-host.tail1234.ts.net:21000" })).toBeVisible()
+  expect(await about.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await about.getByRole("button", { name: "Actions for pr-42" }).tap()
+  await expect(page.getByRole("menu")).toBeVisible()
+})
+
 test("the running deployment, pending variable and field help keep separate touch targets", async ({
   page,
 }) => {

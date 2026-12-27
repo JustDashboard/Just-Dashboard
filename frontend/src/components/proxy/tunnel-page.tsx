@@ -534,6 +534,7 @@ function Setup({
           <>
             <Segments
               label="How to connect"
+              scrollable
               value={way}
               onChange={setWay}
               options={[

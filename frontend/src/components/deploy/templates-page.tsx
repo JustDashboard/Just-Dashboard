@@ -52,7 +52,8 @@ import {
 import { saveText } from "@/lib/download"
 
 // Reserve room for a stack's full service list and both actions on touch.
-const TEMPLATE_GRID = "grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))]"
+const TEMPLATE_GRID =
+  "grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] @container/templates"
 
 /** On a phone, choosing a template opens a page in the same history as Back. */
 function useTemplateViewer(list: UserTemplate[] | undefined) {
@@ -313,7 +314,7 @@ export function TemplatesPage() {
                 {[0, 1, 2].map((card) => (
                   <Skeleton
                     key={card}
-                    className="h-[6.625rem] rounded-xl pointer-coarse:h-[7.125rem]"
+                    className="h-[6.625rem] rounded-xl @max-3xs/templates:min-h-[calc(11rem+2px)] pointer-coarse:h-[7.125rem]"
                   />
                 ))}
               </ChoiceGrid>
@@ -454,6 +455,7 @@ function TemplateCard({
   return (
     <ChoiceCard
       index={index}
+      className="@max-3xs/templates:min-h-44 @max-3xs/templates:flex-col @max-3xs/templates:items-stretch @max-3xs/templates:gap-1"
       logo={<ProductLogo id={imageProduct(summary.image)} />}
       title={<span data-template-id={template.id}>{template.name}</span>}
       verb={`Show ${template.name}`}
@@ -463,7 +465,7 @@ function TemplateCard({
         </span>
       }
       trailing={
-        <span className="mt-auto flex w-full min-w-0 items-center gap-2">
+        <span className="mt-auto flex w-full min-w-0 items-center gap-2 @max-3xs/templates:flex-wrap @max-3xs/templates:gap-1">
           <Tag className={ink}>{summary.sourceKind === "compose" ? "Compose stack" : "Image"}</Tag>
           {usable ? (
             template.deployments > 0 && (

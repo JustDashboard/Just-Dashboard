@@ -34,6 +34,10 @@ you open): it is a button that happens to be large, and its selection is its edg
 | `mode="multi"` (default) | Several may be taken: each card is a toggle with `aria-pressed` |
 | `label` | The set's name, which a single-choice grid needs ("Alert kind") |
 
+The last column of a fill grid can shrink below 16rem to fit the available width. When a
+compact grid has less than 16rem in total, each product logo sits above its label and
+the name and detail can wrap.
+
 A grid of single-choice cards without `mode="single"` is a row of toggle buttons with no name (PRM-10).
 
 Use joined options for account templates, roles and key kinds. Each option is one radio button.

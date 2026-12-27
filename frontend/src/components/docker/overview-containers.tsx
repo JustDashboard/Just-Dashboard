@@ -288,7 +288,7 @@ function ContainerCard({
       href={`/docker/containers/${encodeURIComponent(container.id)}`}
       verb={`Open ${container.name}`}
       workspaceItem={{ id: `container:${container.id}`, name: container.name }}
-      wrapTitle="stack"
+      wrapTitle
       // When the trailing column is hidden, its gap supplies the right gutter.
       className="@3xs/choice:max-md:pr-0"
       leading={

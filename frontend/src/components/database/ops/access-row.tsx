@@ -11,14 +11,14 @@ export const TAGS_BESIDE_FROM = 640
  * What an account is, on the line under its name where the list is too
  * narrow to hold it beside: a phone's card.
  *
- * Give the facts the full width below the identity. Extra tags wrap out
- * of the reserved line as whole words. The account page lists all of them.
+ * At large text sizes the session count can take the whole reserved line.
+ * Let the tags wrap below it while keeping the count first.
  */
 export function TagsUnder({ children }: { children: React.ReactNode }) {
   return (
     <span
       data-slot="account-tags"
-      className="flex h-[1.125rem] min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden whitespace-nowrap"
+      className="flex h-[1.125rem] min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden whitespace-nowrap @max-3xs/choice:h-auto"
     >
       {children}
     </span>

@@ -1007,7 +1007,7 @@ function ManagerBody({
             "--panel-ground": "var(--card)",
           } as React.CSSProperties
         }
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        className="@container/files flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
         {!body && (
           <FileManagerStrip

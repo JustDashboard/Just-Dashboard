@@ -355,7 +355,10 @@ export function EventsPage() {
                   else toggleReading("failures")
                 }}
               />
-              <Status {...socketReading(socket.state)} className="text-xs" />
+              <Status
+                {...socketReading(socket.state)}
+                className={cn("text-xs", socket.state !== "open" && "@max-3xs/identity:hidden")}
+              />
             </>
           }
           facts={
@@ -618,28 +621,41 @@ function Verdict({
       <Status tone="warning" label="Not listening" />
     )
   }
+  const verdict =
+    looping.length === 1
+      ? `${looping[0]} is in a restart loop`
+      : looping.length > 1
+        ? `${plural(looping.length, "container")} in a restart loop`
+        : `${plural(failed, "container")} failed`
   return (
     <VerdictButton
       pressed={pressed}
       onPress={onPress}
-      label={looping.length === 1 ? `${looping[0]} is in a restart loop` : undefined}
+      label={looping.length === 1 ? verdict : undefined}
     >
       <Status
         tone="danger"
         live={looping.length > 0}
         label={
-          looping.length === 1 ? (
-            <span className="inline-flex max-w-full items-baseline gap-1">
-              <span className="max-w-24 truncate sm:max-w-64" title={looping[0]}>
-                {looping[0]}
-              </span>{" "}
-              is in a restart loop
+          <>
+            <span className="hidden @max-3xs/identity:inline">
+              {looping.length === 1
+                ? "Restart loop"
+                : looping.length > 1
+                  ? plural(looping.length, "loop")
+                  : `${failed} failed`}
             </span>
-          ) : looping.length > 1 ? (
-            `${plural(looping.length, "container")} in a restart loop`
-          ) : (
-            `${plural(failed, "container")} failed`
-          )
+            {looping.length === 1 ? (
+              <span className="inline-flex max-w-full items-baseline gap-1 @max-3xs/identity:hidden">
+                <span className="max-w-24 truncate sm:max-w-64" title={looping[0]}>
+                  {looping[0]}
+                </span>{" "}
+                is in a restart loop
+              </span>
+            ) : (
+              <span className="@max-3xs/identity:hidden">{verdict}</span>
+            )}
+          </>
         }
       />
     </VerdictButton>
@@ -683,6 +699,7 @@ function ReadingChips({
           key={kind}
           selected={reading === kind}
           title={READING_TITLE[kind]}
+          className="max-sm:h-auto max-sm:min-h-7 max-sm:max-w-full max-sm:whitespace-normal"
           onClick={() => onReading(kind)}
         >
           {READING_LABEL[kind]}

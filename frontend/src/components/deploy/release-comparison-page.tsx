@@ -177,14 +177,14 @@ export function ReleaseComparisonPage({
   return (
     <Page>
       <PageContext back={back} title="What changed" />
-      <section className="min-w-0 space-y-6" aria-label="What changed">
+      <section className="@container/comparison min-w-0 space-y-6" aria-label="What changed">
         <IdentityHeader
           fallback={ArrowLeftRight}
           label="About this comparison"
           title={
             <span
               title={`Release ${from ? `#${from.number}` : fromReleaseId} compared with release ${to ? `#${to.number}` : releaseId}`}
-              className="numeric inline-flex min-w-0 items-center gap-2"
+              className="numeric inline-flex min-w-0 items-center gap-2 @max-3xs/comparison:max-w-full @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-0.5"
             >
               <ReleaseName release={from} id={fromReleaseId} />
               <ArrowRight aria-hidden className="size-3.5 text-muted-foreground" />
@@ -219,7 +219,11 @@ export function ReleaseComparisonPage({
             <UpdateEvidence update={result.data.update} />
             {detail?.status !== "available" ? (
               <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
-                <Status tone="unknown" label="Release detail unavailable" />
+                <Status
+                  tone="unknown"
+                  label="Release detail unavailable"
+                  className="whitespace-normal"
+                />
                 {detail?.reason ?? "These releases carry no readable runtime snapshot."}
               </p>
             ) : (
@@ -267,7 +271,9 @@ function ReleaseName({ release, id }: { release?: DeploymentRelease; id: number 
   return (
     <span className="inline-flex items-center gap-1.5">
       <span>#{release.number}</span>
-      <ReleaseRevision revision={release.sourceRevision} />
+      <span className="inline-flex empty:hidden @max-3xs/comparison:sr-only">
+        <ReleaseRevision revision={release.sourceRevision} />
+      </span>
     </span>
   )
 }
@@ -356,9 +362,13 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
             {update.reference ?? "Upstream image"}
           </span>
           {update.status !== "available" || !status ? (
-            <Status tone="unknown" label="Update status unavailable" />
+            <Status
+              tone="unknown"
+              label="Update status unavailable"
+              className="whitespace-normal"
+            />
           ) : (
-            <Status tone={status.tone} label={status.label} />
+            <Status tone={status.tone} label={status.label} className="whitespace-normal" />
           )}
         </div>
         {update.status === "available" && (update.localDigest || update.checkedAt) && (
@@ -386,7 +396,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
 function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse["artifacts"] }) {
   return (
     <section className="min-w-0 space-y-1" aria-label="Retained artifacts">
-      <div className="flex min-w-0 items-center justify-between gap-3 pb-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 pb-2">
         <h2 className="text-title leading-tight font-semibold tracking-tight">
           Retained artifacts
         </h2>

@@ -35,7 +35,9 @@ and a screen reader hears its hint and its error wherever it is.
   `trailing` control at the label row's far end, the control, then the hint or the error
   (`role="alert"`). The warning glyph starts the first line. Later lines use the full field width.
   The field makes the ids and hands them to its
-  control through a context (`useFieldControl`). `Input`, `Textarea`, [`Select`](menus.md#select),
+  control through a context (`useFieldControl`). A trailing action wraps below the label if
+  they no longer fit. In a narrow column disclosure titles can wrap, and options keep their
+  labels clear of the switch. `Input`, `Textarea`, [`Select`](menus.md#select),
   `InputGroupInput`, `Switch` and `Checkbox` read it, and `ToggleGroup` takes the label's id as its
   name (`useField()?.labelId`), since a group is not a control a `for` can point at.
 - **`Field group`**: a field of several controls, each named by its own words (a foreign key's
@@ -394,7 +396,15 @@ it* — was three boxes at three heights, and the smallest of them was the one t
 the site answers on 443. Inside a group there is one border, one height and one focus ring: the
 group takes `focus-ring-within` and the field drops its own, because the border it would hang a ring
 on now belongs to the group. On a touch screen the group paints its border over the field so both
-the field and the buttons receive all 44px, including their edges. A binary inside a group is a
+the field and the buttons receive all 44px, including their edges.
+
+For an input followed by several commands, put `@container/input-actions` on the enclosing
+`Field`. Put the labelled icon buttons inside one `InputGroupAddon` with `align="inline-end"`.
+Below 16rem of field width the input and the controls each take a line inside the same
+border and focus ring. Keep the action names accessible even when their visible words give
+way to the icons. The secret, hostname, connection string and variable fields use this layout.
+
+A binary inside a group is a
 `Toggle` the height of the field (pressed
 is `bg-accent` and a `text-brand` mark, which is §3's selection), never a `Switch` — a switch is the
 control for an option in a list of options, where a sentence names it and it answers. That toggle is

@@ -816,7 +816,7 @@ function CredentialCard({
   const readers = shown.length > 0 && (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-2 text-hint text-muted-foreground pointer-coarse:min-h-6 pointer-coarse:gap-1",
+        "flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-2 pointer-coarse:min-h-6 pointer-coarse:gap-1",
         wide && "max-w-48 @4xl:max-w-72 @max-3xl:pointer-coarse:gap-0",
         phoneMarks && "@max-md:pointer-coarse:shrink-0 @max-md:pointer-coarse:gap-0",
       )}
@@ -912,11 +912,11 @@ function CredentialCard({
     >
       {!wide && (
         <div className="space-y-2 text-hint text-muted-foreground">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
             {tag}
             {lastUsed}
           </div>
-          <div className="flex items-center justify-between gap-3 pointer-coarse:min-h-6">
+          <div className="flex items-center justify-between gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-1 pointer-coarse:min-h-6">
             <span className={cn("shrink-0", phoneMarks && "@max-md:pointer-coarse:shrink")}>
               {usage}
             </span>

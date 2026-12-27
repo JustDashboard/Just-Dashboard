@@ -115,6 +115,8 @@ function paneStops(changed: number): PaneStop<PhonePane>[] {
   ]
 }
 
+const TERMINAL_COLUMN = "@container/terminal flex min-h-0 min-w-0 flex-1 flex-col"
+
 export default function TerminalPage() {
   const router = useRouter()
   const { can } = useAuth()
@@ -783,7 +785,7 @@ export default function TerminalPage() {
           Terminal
         </span>
       )}
-      <div className="flex shrink-0 items-center gap-0.5 pointer-coarse:ml-auto pointer-coarse:h-11 pointer-coarse:gap-1">
+      <div className="flex shrink-0 items-center gap-0.5 pointer-coarse:ml-auto pointer-coarse:min-h-11 pointer-coarse:gap-1">
         {(Object.keys(AGENTS) as (keyof typeof AGENTS)[]).map((agent) => (
           <IconAction
             key={agent}
@@ -964,9 +966,9 @@ export default function TerminalPage() {
 
           <div
             data-slot="terminal-pane"
-            className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !terminalShown && "hidden")}
+            className={cn(TERMINAL_COLUMN, !terminalShown && "hidden")}
           >
-            <PaneHeader className="min-h-10 shrink-0 flex-wrap gap-1 py-0.5 pointer-coarse:min-h-12 pointer-coarse:gap-y-0 pointer-coarse:py-0">
+            <PaneHeader className="min-h-10 shrink-0 flex-wrap gap-1 py-0.5 @max-2xs/terminal:compact-toolbar pointer-coarse:min-h-12 pointer-coarse:gap-y-0 pointer-coarse:py-0">
               {terminalHeader}
             </PaneHeader>
             <div

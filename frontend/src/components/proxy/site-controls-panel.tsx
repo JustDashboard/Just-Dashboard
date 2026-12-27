@@ -98,7 +98,14 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                   >
                     {controlSetting(control)}
                   </span>
-                  {control.configured && lacks && <Tag tone="warning">{lacks}</Tag>}
+                  {control.configured && lacks && (
+                    <Tag
+                      tone="warning"
+                      className="max-w-full break-normal wrap-anywhere whitespace-normal"
+                    >
+                      {lacks}
+                    </Tag>
+                  )}
                 </p>
                 {control.paths?.map((p) => (
                   <p key={p} className="font-mono text-hint break-all text-muted-foreground">

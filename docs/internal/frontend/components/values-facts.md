@@ -75,8 +75,10 @@ the line. A row that must hold one line passes `nowrap`.
 </DetailList>
 ```
 
-- `DetailList({ ruled?, labelWidth?, size? })`:
+- `DetailList({ ruled?, labelWidth?, size?, stackOnNarrow? })`:
   - `ruled` puts a hairline between rows, for a list read as a record.
+  - `stackOnNarrow` puts each label above its value below 16rem of list width. Use it for
+    long addresses, grants and network readings whose values must stay readable.
   - `labelWidth` is `"auto"` (as wide as the longest label; the default) or `"fixed"` (8rem, so
     two lists one over the other line up).
   - `size` is `"xs"` (the default, in a card or a pane) or `"body"` (a list that is the page's

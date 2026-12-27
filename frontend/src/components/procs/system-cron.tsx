@@ -84,7 +84,10 @@ export function SystemCronPanel({
         {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
         {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
         {files.length > 0 && (
-          <Table className="table-fixed">
+          <Table
+            className="table-fixed @max-2xs/schedules:compact-toolbar"
+            containerClassName="@container/schedules"
+          >
             <TableHeader className={stickyTableHeader}>
               <TableRow>
                 {/* The whole row on a phone: the file rows span four columns, and a
@@ -131,10 +134,10 @@ function FileRows({
     <>
       <TableRow className="bg-surface-header hover:bg-surface-header">
         <TableCell colSpan={4} className="py-2">
-          <div className="flex min-w-0 items-baseline gap-3">
+          <div className="flex min-w-0 items-baseline gap-3 @max-2xs/schedules:flex-wrap @max-2xs/schedules:gap-y-1">
             <Link
               href={`/files?path=${encodeURIComponent(file.source)}`}
-              className="truncate font-mono text-xs font-medium hover:underline"
+              className="truncate font-mono text-xs font-medium hover:underline @max-2xs/schedules:wrap-anywhere @max-2xs/schedules:whitespace-normal"
             >
               {file.source}
             </Link>

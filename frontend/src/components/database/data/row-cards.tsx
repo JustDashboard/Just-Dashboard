@@ -86,9 +86,12 @@ export function RowCards({
   return (
     <div
       data-slot="row-cards"
-      className={cn("flex min-h-0 min-w-0 flex-1 flex-col", compact && "overflow-y-auto")}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col @max-2xs/db:overflow-y-auto",
+        compact && "overflow-y-auto",
+      )}
     >
-      <PaneHeader className="flex-wrap">
+      <PaneHeader className="flex-wrap @max-2xs/db:compact-toolbar">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{toolbar}</div>
       </PaneHeader>
       {readOnlyReason && (
@@ -99,7 +102,12 @@ export function RowCards({
       )}
       {banner}
       {/* As in the grid, keep two rows together when the controls have to scroll. */}
-      <div className={cn("flex-1 overflow-y-auto", compact ? "min-h-26" : "min-h-0")}>
+      <div
+        className={cn(
+          "flex-1 overflow-y-auto @max-2xs/db:min-h-26",
+          compact ? "min-h-26" : "min-h-0",
+        )}
+      >
         {error && count === 0 ? (
           <div className="p-4">
             <ErrorState error={error} onRetry={onRetry} />
@@ -110,7 +118,7 @@ export function RowCards({
               <div
                 key={index}
                 aria-hidden
-                className="flex h-[52px] flex-col justify-center gap-2 border-b border-hairline px-3"
+                className="flex h-13 flex-col justify-center gap-2 border-b border-hairline px-3"
               >
                 <Skeleton className="h-3 w-32" />
                 <Skeleton className="h-2.5 w-52" />
@@ -136,7 +144,10 @@ export function RowCards({
         )}
       </div>
       {footer && (
-        <PaneFooter data-slot="row-cards-foot" className="gap-x-4 gap-y-1">
+        <PaneFooter
+          data-slot="row-cards-foot"
+          className="gap-x-4 gap-y-1 @max-2xs/db:compact-toolbar"
+        >
           <div className="ml-auto flex min-w-0 items-center gap-2">{footer}</div>
         </PaneFooter>
       )}
@@ -175,7 +186,7 @@ function RowCard({
       className={cn(
         // One height in every state, and off-screen cards cost nothing: a
         // page can be a thousand of them.
-        "flex h-[52px] w-full items-center gap-2 border-b border-hairline px-3 text-left focus-ring-inset [contain-intrinsic-size:auto_52px] [content-visibility:auto] hover:bg-row-hover",
+        "flex h-13 w-full items-center gap-2 border-b border-hairline px-3 text-left focus-ring-inset [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-row-hover",
         active && "bg-row-hover",
       )}
     >

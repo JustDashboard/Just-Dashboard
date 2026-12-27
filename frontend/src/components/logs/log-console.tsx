@@ -471,7 +471,7 @@ export function LogConsole({
   return (
     <div
       className={cn(
-        "@container flex min-h-0 min-w-0 flex-1 flex-col",
+        "@container flex min-h-0 min-w-0 flex-1 flex-col @max-3xs/logs:min-h-[min(57svh,14rem)]",
         stack && !short && "min-h-48",
         className,
       )}
@@ -480,7 +480,7 @@ export function LogConsole({
           reachable, even with a filter. Copy and Clear join the View menu. */}
       <div
         className={cn(
-          "flex shrink-0 items-center border-b border-hairline px-2",
+          "scroll-affordance flex shrink-0 items-center border-b border-hairline px-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
           phone ? "min-h-11" : "min-h-9 gap-1 py-1",
         )}
       >
@@ -510,7 +510,7 @@ export function LogConsole({
         )}
         <div
           className={cn(
-            "scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto [&::-webkit-scrollbar]:hidden",
+            "scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto @max-3xs/logs:flex-none @max-3xs/logs:overflow-visible [&::-webkit-scrollbar]:hidden",
             phone && "order-first",
           )}
         >

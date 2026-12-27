@@ -1170,7 +1170,7 @@ function ProcessorPanel({
       note={note}
       height={190}
       actions={
-        <div className="flex items-center gap-3">
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <HeadReading
             items={[
               {
@@ -1183,6 +1183,7 @@ function ProcessorPanel({
           />
           <Segments
             label="Processor view"
+            scrollable
             value={view}
             onChange={setView}
             options={[

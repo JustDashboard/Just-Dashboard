@@ -330,18 +330,20 @@ export function RequestsWorkspace({
   }
 
   const bar = (
-    <RequestFilterBar
-      query={query}
-      groupOnPhone={inspect}
-      onQueryChange={onQueryChange}
-      methods={data?.summary.methods.map((facet) => facet.value) ?? []}
-      latencyKnown={data?.latency ?? false}
-      live={live}
-      liveState={tail.state}
-      onLiveChange={merged ? undefined : setLive}
-      exportHref={exportHref}
-      exportable={!merged}
-    />
+    <div className="@container/requests shrink-0">
+      <RequestFilterBar
+        query={query}
+        groupOnPhone={inspect}
+        onQueryChange={onQueryChange}
+        methods={data?.summary.methods.map((facet) => facet.value) ?? []}
+        latencyKnown={data?.latency ?? false}
+        live={live}
+        liveState={tail.state}
+        onLiveChange={merged ? undefined : setLive}
+        exportHref={exportHref}
+        exportable={!merged}
+      />
+    </div>
   )
 
   // The shape that is coming — the chart's band and the rows under it — so
@@ -984,10 +986,8 @@ function RequestFilterBar({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-hairline px-3",
-        shortTouch
-          ? "scroll-affordance min-w-0 [scrollbar-width:none] overflow-x-auto py-1"
-          : "flex-wrap py-2",
+        "scroll-affordance flex shrink-0 items-center gap-2 border-b border-hairline px-3 @max-2xs/requests:compact-toolbar @max-2xs/requests:flex-nowrap @max-2xs/requests:overflow-x-auto",
+        shortTouch ? "min-w-0 [scrollbar-width:none] overflow-x-auto py-1" : "flex-wrap py-2",
       )}
     >
       <InputGroup
@@ -995,11 +995,11 @@ function RequestFilterBar({
           shortTouch
             ? "min-w-52 flex-1"
             : grouped
-              ? "flex-1"
-              : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0"
+              ? "flex-1 @max-2xs/requests:min-w-full"
+              : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0 @max-2xs/requests:min-w-full"
         }
       >
-        <InputGroupAddon className="border-r-0 pr-0">
+        <InputGroupAddon className="border-r-0 pr-0 @max-2xs/requests:hidden">
           <MagnifyingGlass />
         </InputGroupAddon>
         <InputGroupInput
@@ -1007,7 +1007,7 @@ function RequestFilterBar({
           onChange={(event) => onQueryChange({ ...query, path: event.target.value })}
           placeholder="Filter by path"
           aria-label="Filter requests by path"
-          className="font-mono placeholder:font-sans sm:text-body"
+          className="font-mono placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
         />
         {/* Page views: the number a person means by "visits". Off by default,
             because the honest record is everything the proxy answered. */}
@@ -1031,7 +1031,7 @@ function RequestFilterBar({
         />
       )}
       {(!grouped || (!shortTouch && chips.length > 0)) && (
-        <div className="flex min-w-0 items-center gap-2 max-sm:basis-full sm:contents">
+        <div className="flex min-w-0 items-center gap-2 max-sm:basis-full sm:contents @max-2xs/requests:flex-none">
           {!grouped && audience}
 
           {/* One line from `sm` up, scrolling sideways under its own edge: three
@@ -1040,7 +1040,11 @@ function RequestFilterBar({
             the field it takes two shares to the field's one — the field is
             usable at its floor, and the chips are what the reader is reading. */}
           {chips.length + inlineMethods.length > 0 && (
-            <ChipStrip bleed={false} oneLine className="scroll-affordance flex-2 max-sm:flex-1">
+            <ChipStrip
+              bleed={false}
+              oneLine
+              className="scroll-affordance flex-2 max-sm:flex-1 @max-2xs/requests:flex-none"
+            >
               {chips}
               {inlineMethods}
             </ChipStrip>
@@ -1050,7 +1054,7 @@ function RequestFilterBar({
 
       <div
         className={cn(
-          "ml-auto flex items-center gap-1.5",
+          "ml-auto flex items-center gap-1.5 @max-2xs/requests:flex-none",
           shortTouch ? "shrink-0" : "max-sm:basis-full",
         )}
       >
@@ -1075,7 +1079,7 @@ function RequestFilterBar({
               until: to.toISOString(),
             })
           }
-          className="max-sm:flex-1"
+          className="max-sm:flex-1 @max-2xs/requests:flex-none"
         />
 
         {/* The dot is a claim about the socket (§11): it breathes only once the
@@ -1379,7 +1383,11 @@ function WindowNotes({
   const spread = data.summary.latency
   if (percentiles && spread) {
     notes.push(
-      <FactLine key="p" nowrap className="numeric whitespace-nowrap max-sm:basis-full">
+      <FactLine
+        key="p"
+        nowrap
+        className="numeric whitespace-nowrap max-sm:basis-full @max-3xs:[&>span]:flex-wrap"
+      >
         {(["p50", "p95", "p99"] as const).map((name, i) => (
           <Fact key={name} title={latencyTerm(name)}>
             {i === 0 ? "Half inside" : LATENCY_SHARE[name]}{" "}

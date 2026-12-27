@@ -372,6 +372,22 @@ test.describe("touch process rankings", () => {
 test.describe("the Metrics controls on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
 
+  test("enlarged text keeps the incident name and chart choices reachable", async ({ page }) => {
+    await page.goto("/metrics")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const incident = page.getByRole("button", { name: /api deploy failed/ })
+    await expect(incident).toBeVisible({ timeout: 20_000 })
+    await incident.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(incident.getByText("api deploy failed", { exact: true }))
+    await incident.tap()
+    await expect(incident).toHaveAttribute("aria-pressed", "true")
+    for (const name of ["Breakdown", "Everything 3"]) {
+      const choice = page.getByRole("radio", { name, exact: true })
+      await choice.tap()
+      await expect(choice).toBeChecked()
+    }
+  })
+
   test("enlarged readings keep the busy share and the full disk detail", async ({ page }) => {
     await page.goto("/metrics")
     const readings = page.getByTestId("metrics-readings")

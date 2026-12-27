@@ -1550,7 +1550,7 @@ function SiteRow({
       verb={`Open ${title}`}
       index={index}
       busy={Boolean(busy)}
-      wrapTitle={phone ? "stack" : undefined}
+      wrapTitle={phone}
       className={cn(
         phone && "@container/site gap-2 px-2",
         cursor && "ring-2 ring-ring",

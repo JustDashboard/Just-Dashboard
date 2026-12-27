@@ -90,16 +90,16 @@ export function StackLogin({
         {/* Two lines in the column beside the apps, side by side below them. */}
         <dl
           aria-label="The login"
-          className="grid min-w-0 md:grid-cols-2 md:gap-x-8 2xl:grid-cols-1"
+          className="@container/login grid min-w-0 md:grid-cols-2 md:gap-x-8 2xl:grid-cols-1"
         >
-          <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline">
+          <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
             <dt className="w-24 shrink-0 text-hint text-muted-foreground">User name</dt>
             <dd className="flex min-w-0 flex-1 items-center gap-1">
               <span className="truncate font-mono text-body">{login.username}</span>
               <CopyAction text={login.username} label="Copy the user name" className="shrink-0" />
             </dd>
           </div>
-          <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline">
+          <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
             <dt className="w-24 shrink-0 text-hint text-muted-foreground">Password</dt>
             <dd className="flex min-w-0 flex-1 items-center gap-1">
               <span className="min-w-0 flex-1 text-body">

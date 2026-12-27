@@ -422,6 +422,16 @@ function statuses(...items: React.ReactNode[]) {
   return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">{shown}</span>
 }
 
+function replicaOptions(refused: boolean) {
+  return Array.from({ length: MAX_REPLICAS }, (_, index) => ({
+    value: String(index + 1),
+    label: String(index + 1),
+    mono: true,
+    // One is always on offer: it is the way out of a refusal.
+    disabled: index > 0 && refused,
+  }))
+}
+
 /** A disabled card has no button to announce which strategy is selected. */
 function unavailableStrategy(selected: boolean) {
   return selected ? "Current strategy, unavailable." : "Unavailable for this plan."
@@ -904,7 +914,7 @@ function RuntimeForm({
               key="fails"
               tone="warning"
               label="Will fail on the next deployment"
-              className="animate-rise"
+              className="animate-rise whitespace-normal"
             />
           ),
           settingStatus({
@@ -1070,14 +1080,9 @@ function RuntimeForm({
           <Segments
             id="runtime-replicas"
             label="Replicas"
+            scrollable
             value={String(replicas)}
-            options={Array.from({ length: MAX_REPLICAS }, (_, index) => ({
-              value: String(index + 1),
-              label: String(index + 1),
-              mono: true,
-              // One is always on offer: it is the way out of a refusal.
-              disabled: index > 0 && Boolean(replicasRefused),
-            }))}
+            options={replicaOptions(Boolean(replicasRefused))}
             disabled={!canEdit}
             onChange={(value) => draft.set((prev) => withReplicas(prev, Number(value)))}
           />
@@ -1194,6 +1199,7 @@ function RuntimeForm({
           <Segments
             id="runtime-stop-signal"
             label="Stop signal"
+            scrollable
             value={runtime.stopSignal || DEFAULT_STOP_SIGNAL}
             options={STOP_SIGNALS.map((signal) => ({ value: signal, label: signal, mono: true }))}
             disabled={!canEdit}
@@ -1504,6 +1510,7 @@ function RuntimeForm({
             <Segments
               id="runtime-gpus"
               label="GPUs"
+              scrollable
               value={flags.gpuMode}
               options={GPU_MODES}
               disabled={!canEdit}

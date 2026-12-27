@@ -22,12 +22,15 @@ const SizeContext = createContext<Size>("xs")
  */
 export function DetailList({
   ruled,
+  stackOnNarrow,
   labelWidth = "auto",
   size = "xs",
   className,
   ...props
 }: React.ComponentProps<"dl"> & {
   ruled?: boolean
+  /** Give each label and its value a line when there is less than 16rem for the pair. */
+  stackOnNarrow?: boolean
   labelWidth?: "auto" | "fixed"
   size?: Size
 }) {
@@ -39,11 +42,19 @@ export function DetailList({
         className={cn(
           "grid gap-x-4",
           labelWidth === "fixed"
-            ? "grid-cols-[8rem_minmax(0,1fr)]"
+            ? stackOnNarrow
+              ? "grid-cols-[minmax(0,8rem)_minmax(0,1fr)]"
+              : "grid-cols-[8rem_minmax(0,1fr)]"
             : "grid-cols-[minmax(0,auto)_minmax(0,1fr)]",
           ruled
             ? "gap-y-0 *:border-t *:border-hairline *:py-2 [&>*:nth-child(-n+2)]:border-t-0"
             : "gap-y-1.5",
+          stackOnNarrow && [
+            "@container/details @max-3xs/details:*:col-span-full @max-3xs/details:*:wrap-anywhere",
+            ruled
+              ? "@max-3xs/details:[&>dd]:border-t-0 @max-3xs/details:[&>dd]:pt-0 @max-3xs/details:[&>dt]:pb-1"
+              : "@max-3xs/details:[&>dt:not(:first-child)]:mt-2",
+          ],
           className,
         )}
         {...props}

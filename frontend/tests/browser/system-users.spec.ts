@@ -1,6 +1,7 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { mockSystemUsers, session } from "./system-users-fixture"
@@ -1540,6 +1541,38 @@ test.describe("on a phone", () => {
         .evaluate((el) => el.scrollWidth > el.clientWidth + 1)
       expect(cut, `${slot} is cut off`).toBe(false)
     }
+  })
+
+  test("large text leaves key actions and the route to root independently tappable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    await open(page, "/system-users/user/deploy")
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%"
+    })
+
+    const menu = keyRows(page).getByRole("button", { name: "More for github-actions" })
+    const route = rowsIn(page, "Root access").getByRole("button", { name: "Through docker" })
+    for (const control of [
+      passwordRow(page).getByRole("button", { name: "Set password" }),
+      menu,
+      route,
+    ]) {
+      await control.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(control)
+      const { x, width } = await box(control)
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + width).toBeLessThanOrEqual(320)
+    }
+    await expectTextFits(route)
+    await route.tap()
+    await expect(page.getByRole("dialog", { name: "Through docker" })).toContainText(
+      "Root by another name",
+    )
+    await page.keyboard.press("Escape")
+    await menu.tap()
+    await expect(page.getByRole("menuitem", { name: "Copy public key" })).toBeVisible()
   })
 
   test("an account is one pane: its line, its views, no column of siblings", async ({ page }) => {

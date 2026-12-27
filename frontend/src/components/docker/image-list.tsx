@@ -73,6 +73,18 @@ const COLUMNS = {
     "xl:grid-cols-[minmax(0,1fr)_11rem_9rem_6.5rem_5.5rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_14rem_10rem_7rem_6rem_6.75rem]",
 }
 
+// At large type the dangling tag alone could take the whole link's column.
+// Keep the menu by the mark and give the name and ID the full width below.
+const LIST = cn(RUN_BLEED, "@max-3xs/images:-mx-1.5")
+const CARD = cn(
+  RUN_ROW,
+  "@max-3xs/images:grid-cols-main-end @max-3xs/images:p-1.5 @max-3xs/images:wrap-anywhere",
+)
+const IMAGE_NAME =
+  "@max-3xs/images:col-span-full @max-3xs/images:row-start-2 @max-3xs/images:min-h-11 @max-3xs/images:h-auto! @max-3xs/images:flex-wrap"
+const IMAGE_ID =
+  "@max-3xs/images:row-start-3 @max-3xs/images:min-h-4 @max-3xs/images:h-auto @max-3xs/images:flex-wrap"
+
 /** How many containers a wide row names before it counts the rest. */
 const NAMED = 2
 
@@ -93,11 +105,15 @@ export function ImageList({
   const wide = useBreakpoint("xl")
   if (!wide) {
     return (
-      <div data-slot="image-list" aria-busy={loading || undefined} className="min-w-0">
+      <div
+        data-slot="image-list"
+        aria-busy={loading || undefined}
+        className="@container/images min-w-0"
+      >
         {loading ? (
           <NarrowGhosts />
         ) : (
-          <ul aria-label="Images" className={RUN_BLEED}>
+          <ul aria-label="Images" className={LIST}>
             {rows.map((image) => (
               <NarrowRow key={image.id} image={image} arrived={arrived.has(image.id)} {...rest} />
             ))}
@@ -274,16 +290,23 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
         // The menu stands beside the name only: the readings take the row's
         // whole width under them, and its verbs are words in the menu.
         "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
-        RUN_ROW,
+        CARD,
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
       <Identity image={image} />
       <VerbMenu verbs={rest.verbs(image)} label={`More actions for ${tag ?? shortId(image.id)}`} />
-      <div data-slot="image-facts" className={cn(RUN_FACTS, "space-y-1")}>
+      <div
+        data-slot="image-facts"
+        className={cn(
+          RUN_FACTS,
+          "space-y-1",
+          "@max-3xs/images:[&>p]:h-auto @max-3xs/images:[&>p]:flex-wrap @max-3xs/images:[&>p]:gap-y-1",
+        )}
+      >
         {/* Who runs it and what its registry says, on a line that is always
-            there, so an image nobody uses is as tall as one in use. */}
+            there. Large type lets those two facts take a line each. */}
         <p className="flex h-5 min-w-0 items-center gap-2 overflow-hidden">
           {users.length > 0 ? (
             <span
@@ -300,7 +323,7 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
           )}
           {state !== "unused" && state !== "untagged" && (
             <>
-              <span aria-hidden className="text-faint">
+              <span aria-hidden className="text-faint @max-3xs/images:hidden">
                 ·
               </span>
               <RegistryState state={state} pulling={pulling} className="min-w-0" />
@@ -331,12 +354,17 @@ function Identity({ image }: { image: DockerImage }) {
   const others = image.repoTags.filter((t) => t !== tag && t !== "<none>:<none>").length
   // The link fills its line because truncation clips a larger press box.
   const link =
-    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline max-xl:pointer-coarse:leading-11"
+    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline max-xl:pointer-coarse:leading-11 @max-3xs/images:min-h-11 @max-3xs/images:content-center @max-3xs/images:leading-5! @max-3xs/images:whitespace-normal"
   return (
     <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <ImageLogo image={image} />
       <div className="min-w-0 flex-1 max-xl:contents">
-        <div className="flex h-6 min-w-0 items-center gap-2 max-xl:pointer-coarse:h-11">
+        <div
+          className={cn(
+            "flex h-6 min-w-0 items-center gap-2 max-xl:pointer-coarse:h-11",
+            IMAGE_NAME,
+          )}
+        >
           {tag ? (
             <Link
               {...ROW_NAME}
@@ -362,7 +390,12 @@ function Identity({ image }: { image: DockerImage }) {
             </>
           )}
         </div>
-        <p className="col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1">
+        <p
+          className={cn(
+            "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1",
+            IMAGE_ID,
+          )}
+        >
           <span className="shrink-0 font-mono">{shortId(image.id)}</span>
           {version && !tag?.endsWith(`:${version}`) && (
             <>
@@ -548,16 +581,16 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
     <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
+      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
     </span>
   )
   return (
-    <ul aria-hidden data-slot="image-ghosts" className={RUN_BLEED}>
+    <ul aria-hidden data-slot="image-ghosts" className={LIST}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={RUN_ROW}>
+        <li key={index} className={CARD}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
-          {line("h-6 pointer-coarse:h-11", width)}
-          {line("col-span-full row-start-2 mt-1 h-4", "w-24")}
+          {line(cn("h-6 pointer-coarse:h-11", IMAGE_NAME), width)}
+          {line(cn("col-span-full row-start-2 mt-1 h-4", IMAGE_ID), "w-24")}
           <span className={cn(RUN_FACTS, "space-y-1")}>
             {line("h-5", "w-36")}
             {line("h-4", "w-28")}

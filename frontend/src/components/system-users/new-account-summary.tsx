@@ -71,9 +71,17 @@ export function NewAccountSummary({
   const other = groups.filter((name) => !rootGroups.includes(name))
 
   return (
-    <section aria-label="Account summary" data-slot="new-account-summary" className="min-w-0">
+    <section
+      aria-label="Account summary"
+      data-slot="new-account-summary"
+      className="@container/summary min-w-0"
+    >
       <h2 className="pb-3 text-title font-semibold tracking-tight">Account summary</h2>
-      <DetailList ruled size="body" className="pt-2">
+      <DetailList
+        ruled
+        size="body"
+        className="pt-2 @max-3xs/summary:grid-cols-1 @max-3xs/summary:wrap-anywhere @max-3xs/summary:[&>dd]:border-0 @max-3xs/summary:[&>dd]:pt-0"
+      >
         <Detail label="Signs in with">
           {service ? "Nobody" : WAY[way].title}
           <span className="block text-hint text-muted-foreground">

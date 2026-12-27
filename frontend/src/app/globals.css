@@ -1202,6 +1202,20 @@
   }
 }
 
+/* Narrow workbench strips have to leave the work visible. When text
+ * doubles, keep the original spacing scale for padding, gaps and glyphs.
+ * Words still follow the reader's scale, with room for a line and a
+ * finger even on a compact command. Scope this to controls or
+ * narrow action rows where a name must fit beside those controls. */
+@utility compact-toolbar {
+  --spacing: 4px;
+
+  & :is(button, a)[data-size] {
+    --control-h: max(44px, 1.5rem);
+    min-width: 44px;
+  }
+}
+
 /* A press target bigger than what is drawn: 24px at least under a mouse
  * (WCAG 2.5.8) and 44px under a finger, for an inline text button, a checkbox
  * or a verb in a row, without growing the row it sits in. The box is an
@@ -1360,6 +1374,16 @@
   }
 }
 
+/* A confirmation must show the whole consequence, including the verb.
+ * Give a long command another line before it reaches the edge of the form. */
+[data-overlay-footer] [data-slot="button"]:not([data-size^="icon"]) {
+  height: auto;
+  min-height: var(--control-h);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The rule under a flow screen's question (§16).
  *
  * A hairline that starts at the brand and fades out across the measure. It is
@@ -1383,7 +1407,7 @@
      including inline controls on a baseline. The Logs workbench supplies
      its own row gap and padding. */
   .identity-rows {
-    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-6 max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7 sm:pointer-fine:gap-y-1.5 sm:pointer-fine:pb-3;
+    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-[24px] max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7 sm:pointer-fine:gap-y-1.5 sm:pointer-fine:pb-3;
   }
 
   /* A link shorter than its press box needs actual space before the next
@@ -1434,7 +1458,9 @@
    other axis would cut off a link's press box above and below the text. */
 @layer utilities {
   .identity-rows :is(p, [data-slot="fact"]) :is(a, button) {
-    @apply pointer-coarse:min-w-11;
+    /* The hit-area minimum is physical. At 2× type, 2.75rem reached
+       through the switcher's cell and into the next command. */
+    @apply pointer-coarse:min-w-[44px];
   }
 
   /* A following fact's dot must not take the last pixel of a short link. */
@@ -1463,6 +1489,38 @@
   .identity-rows [data-slot="identity-state"]:has(a, button),
   .identity-rows > div:has(> p :is(a, button)):has(> [data-slot="identity-state"] :is(a, button)) {
     @apply sm:pointer-coarse:gap-y-7.5 sm:pointer-fine:gap-y-2.5;
+  }
+}
+
+/* At large text sizes the state can exceed the entire line. Keep it
+ * readable and give the remaining width to whole, secondary facts. */
+@container identity (width < theme(--container-3xs)) {
+  [data-slot="identity-facts"]:has(> [data-slot="identity-state"] [data-slot="status"]):has(
+      > [data-slot="fact-line"]
+    ) {
+    height: auto;
+    flex-wrap: nowrap;
+    & > [data-slot="identity-state"] {
+      flex-wrap: wrap;
+    }
+    & [data-slot="status"] {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & > [data-slot="fact-line"] {
+      min-height: 0;
+      flex: 1;
+    }
+    /* A clipped first action still takes focus and responds to taps. Give
+       that line the full width below the state, including its hit area. */
+    &:has(> [data-slot="fact-line"] [data-slot="fact"]:first-child :is(a, button)) {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+      & > [data-slot="fact-line"] {
+        flex-basis: 100%;
+      }
+    }
   }
 }
 

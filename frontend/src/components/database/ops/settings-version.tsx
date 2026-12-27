@@ -385,7 +385,7 @@ function ContainerLink({ name }: { name: string }) {
   return (
     <TextLink
       href={`/docker/containers/${encodeURIComponent(name)}`}
-      className="font-mono wrap-anywhere"
+      className="inline-block max-w-full align-bottom font-mono wrap-anywhere"
     >
       {name}
     </TextLink>

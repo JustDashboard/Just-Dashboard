@@ -107,8 +107,11 @@ export function LaneAxis({ span, className }: { span: Span; className?: string }
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    setWidth(el.getBoundingClientRect().width)
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    // Measure in the labels' own units so larger text leaves fewer ticks named.
+    const measure = () =>
+      setWidth(el.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize))
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -118,7 +121,7 @@ export function LaneAxis({ span, className }: { span: Span; className?: string }
   for (const time of ticks) {
     const x = (place(time, span) / 100) * width
     const previous = shown.length ? (place(shown[shown.length - 1], span) / 100) * width : -Infinity
-    if (x < LABEL_PX / 2 || x > width - NOW_PX - LABEL_PX / 2 || x - previous < LABEL_PX) continue
+    if (x < LABEL_EM / 2 || x > width - NOW_EM - LABEL_EM / 2 || x - previous < LABEL_EM) continue
     shown.push(time)
   }
   return (
@@ -141,9 +144,9 @@ export function LaneAxis({ span, className }: { span: Span; className?: string }
   )
 }
 
-/** The room an axis label takes, and "now" at the axis's end, in pixels. */
-const LABEL_PX = 40
-const NOW_PX = 24
+/** A clock with room beside it, and "now" at the end, in em. */
+const LABEL_EM = 3.5
+const NOW_EM = 2.25
 
 /** How long a mark is new enough to breathe: it is what just happened. */
 const FRESH_MS = 2 * 60_000
@@ -374,9 +377,9 @@ export function ActivityTable({
   }
 
   return (
-    <div className="px-4">
+    <div className="@container/activity px-4">
       {/* One axis over every lane, where the table puts it in its head. */}
-      <LaneAxis span={span} className="mt-3 ml-11" />
+      <LaneAxis span={span} className="mt-3 @3xs/activity:ml-11" />
       <ul className="divide-y divide-hairline">
         {rows.map((row) => (
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row takes the keyboard itself: Enter on it does what a press does
@@ -397,7 +400,7 @@ export function ActivityTable({
               onSelect(row.key)
             }}
           >
-            <div className="flex min-w-0 items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start justify-between gap-3 @max-3xs/activity:flex-col @max-3xs/activity:gap-1">
               <Identity row={row} container={live(row)} />
               <span
                 className="numeric shrink-0 text-hint text-muted-foreground"
@@ -406,7 +409,7 @@ export function ActivityTable({
                 {relativeTime(row.last.time)}
               </span>
             </div>
-            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 pl-11 text-hint">
+            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-hint @3xs/activity:pl-11">
               <StateNow row={row} container={live(row)} loaded={containers !== undefined} inline />
               {row.failures + row.unhealthy > 0 && (
                 <span className="numeric text-destructive">
@@ -425,7 +428,7 @@ export function ActivityTable({
               span={span}
               now={now}
               label={row.name}
-              className="mt-1.5 ml-11"
+              className="mt-1.5 @3xs/activity:ml-11"
             />
           </li>
         ))}
@@ -457,19 +460,21 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
             className="hit-area flex max-w-full min-w-0 items-center gap-1 rounded-sm text-body font-medium focus-ring hover:underline"
             title={`Open ${row.name}`}
           >
-            <span className="truncate">{row.name}</span>
+            <span className="truncate @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal">
+              {row.name}
+            </span>
           </Link>
         ) : (
           <p
             className={cn(
-              "truncate text-body font-medium",
+              "truncate text-body font-medium @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
               row.removed && "text-muted-foreground line-through decoration-muted-foreground/40",
             )}
           >
             {row.name}
           </p>
         )}
-        <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+        <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground @max-3xs/activity:flex-col @max-3xs/activity:items-start @max-3xs/activity:gap-0 @max-3xs/activity:*:max-w-full @max-3xs/activity:*:wrap-anywhere @max-3xs/activity:*:whitespace-normal">
           {row.stack && (
             <span
               className="truncate"
@@ -480,7 +485,11 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
               {row.service && <span className="text-muted-foreground">/{row.service}</span>}
             </span>
           )}
-          {row.stack && row.image && <span aria-hidden>·</span>}
+          {row.stack && row.image && (
+            <span aria-hidden className="@max-3xs/activity:hidden">
+              ·
+            </span>
+          )}
           {row.image && (
             <span className="truncate font-mono" title={row.image}>
               {row.image}
@@ -563,9 +572,13 @@ function StateNow({
 
   if (inline) {
     return (
-      <span className="inline-flex min-w-0 items-center gap-2">
+      <span className="inline-flex min-w-0 items-center gap-2 @max-3xs/activity:flex-wrap @max-3xs/activity:gap-y-1">
         {status}
-        {detail && <span className="numeric truncate text-muted-foreground">{detail}</span>}
+        {detail && (
+          <span className="numeric wrap-anywhere text-muted-foreground @3xs/activity:truncate">
+            {detail}
+          </span>
+        )}
       </span>
     )
   }

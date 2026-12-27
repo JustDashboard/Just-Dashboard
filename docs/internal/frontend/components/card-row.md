@@ -16,7 +16,9 @@ rule — that you open or take. It is a card because it is a destination: the li
 `ChoiceRow` by the deploy standard; a reading in a list is a `Row` ([`list-row.md`](list-row.md)).
 
 `OpenCard` is the same job at the size of a shelf card: a repository with its languages and its
-pull requests, a drawing with its preview.
+pull requests, a drawing with its preview. A shelf with a mark and trailing actions can use
+`@container/open-card` so the name gets its own line below 16rem. Check that both the
+title link and the separate menu remain usable at enlarged text sizes.
 
 ## Anatomy
 
@@ -50,9 +52,9 @@ size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text 
 
 Use `wrapTitle` on a narrow account or key row so the name has a second line. Give the title
 and menu the first line of the card. Put status, owner and last activity below at full width.
-Place any inline role or sign-in control in a separate row inside the same card. With
-`wrapTitle="stack"`, a card narrower than 16rem gives the name and description all the space
-below the mark and actions. The name can then wrap onto as many lines as it needs.
+Place any inline role or sign-in control in a separate row inside the same card.
+Every card narrower than 16rem gives the name and description the full width below
+the mark and actions. There the name wraps onto as many lines as it needs.
 A trailing reading sits below the action on the right, as on a deployment's clock below Cancel.
 
 | Prop | Does |

@@ -153,7 +153,7 @@ export function DriftTable({
           ))}
         </Select>
       </PanelToolbar>
-      <PanelBody flush>
+      <PanelBody flush className="@container/comparison">
         {visible.length === 0 ? (
           <EmptyNote
             action={{
@@ -209,11 +209,14 @@ export function DriftTable({
                   arrived.has(`${row.id}:${row.status}`) && "animate-rise",
                 )}
               >
-                <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start justify-between gap-3 @max-3xs/comparison:flex-col @max-3xs/comparison:gap-1">
                   <Compared row={row} />
-                  <Status {...driftReading(row.status)} className="shrink-0" />
+                  <Status
+                    {...driftReading(row.status)}
+                    className="shrink-0 @max-3xs/comparison:whitespace-normal"
+                  />
                 </div>
-                <div className="space-y-1 pl-11">
+                <div className="space-y-1 pl-11 @max-3xs/comparison:pl-0">
                   <KindWord kind={row.kind} />
                   <Evidence row={row} />
                 </div>
@@ -277,9 +280,12 @@ function Evidence({ row }: { row: DriftRow }) {
             const expected = row.expected?.[key]
             const observed = row.observed?.[key]
             return (
-              <div key={key} className="flex min-w-0 items-center gap-1.5">
+              <div
+                key={key}
+                className="flex min-w-0 items-center gap-1.5 @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-y-0.5"
+              >
                 <dt className="text-muted-foreground">{key === "sha256" ? "sha256" : key}</dt>
-                <dd className="flex min-w-0 items-center gap-1">
+                <dd className="flex min-w-0 items-center gap-1 @max-3xs/comparison:flex-wrap">
                   {/* A fact only the host reported — the tool that answered — has no expected side. */}
                   <ShortDigest value={expected ?? observed} />
                   {expected !== undefined && observed !== undefined && observed !== expected && (

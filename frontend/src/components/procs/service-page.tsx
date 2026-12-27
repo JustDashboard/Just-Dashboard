@@ -18,6 +18,7 @@ import type {
   SystemdUnit,
   SystemdUnitDetail,
 } from "@/lib/types"
+import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -416,13 +417,13 @@ function ServiceIdentity({
         </span>
       }
       title={
-        <span className="inline-flex min-w-0 items-baseline gap-2">
+        <span className={COPY_TITLE}>
           <span className="truncate">{unitShortName(unit.name)}</span>
           <button
             type="button"
             onClick={() => void copyText(unit.name, "Unit name copied")}
             aria-label={`Copy ${unit.name}`}
-            className="group inline-flex shrink-0 items-center gap-1 rounded-sm font-mono text-body font-normal text-muted-foreground focus-ring hover:text-foreground"
+            className={COPY_ID}
           >
             {unit.name.slice(unitShortName(unit.name).length) || unit.name}
             <Copy aria-hidden className={cn("size-3", rowReveal())} />

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { apiError, connections, json, repositoryList } from "./github-fixture-data"
 import { manyRepositories, mockGitHubPage, setupFor } from "./github-fixture"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -481,6 +482,34 @@ test.describe("connected", () => {
 
 test.describe("the Overview on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("enlarged repository names, actions and public activity keep separate tap targets", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockGitHubPage(page)
+    await page.goto("/github")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+
+    const recent = page.getByRole("list", { name: "Recently pushed" })
+    const activity = page.getByRole("list", { name: "Recent activity" })
+    const menu = recent.getByRole("button", { name: "Actions for northwind/api" })
+    // Press the links themselves. A card's background can still open a zero-width name.
+    for (const link of [
+      recent.getByRole("link", { name: "Open northwind/api" }),
+      recent.getByRole("link", { name: "Open northwind/storefront" }),
+      activity.getByRole("link", { name: "retry-webhooks", exact: true }),
+      activity.getByRole("link", { name: "northwind/api", exact: true }).first(),
+      activity.getByRole("link", { name: /^#412 Retry webhook/ }),
+    ]) {
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+    }
+
+    await menu.tap()
+    await expect(page.getByRole("menuitem", { name: "Open in Local Git" })).toBeVisible()
+    await expect(page).toHaveURL(/\/github$/)
+  })
 
   test("two recently pushed repositories fit and tapping a menu stays on the Overview", async ({
     page,

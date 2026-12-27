@@ -531,8 +531,8 @@ function StoreRow({
             <span className="truncate">{where}</span>
             {access}
           </span>
-          {/* Keep both press boxes on the same line, clear of the menu. */}
-          <div className="flex items-center justify-between gap-3">
+          {/* Leave both press boxes clear of the menu when the count wraps. */}
+          <div className="flex items-center justify-between gap-3 @max-3xs/choice:flex-wrap">
             {state}
             <StoreReaders store={store} />
           </div>

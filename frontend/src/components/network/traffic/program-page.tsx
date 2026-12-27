@@ -10,6 +10,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
+import { NETWORK_ROW } from "@/components/network/reading-layout"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
@@ -201,7 +202,7 @@ function ProgramBody({
           {d.errors.join("; ")}
         </Notice>
       )}
-      <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl">
+      <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl" stackOnNarrow>
         <Detail label="Code" className="numeric font-mono">
           {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
           {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
@@ -258,9 +259,10 @@ function ProgramBody({
           {places === 0 ? (
             <EmptyNote>Loaded and attached nowhere bpftool can see.</EmptyNote>
           ) : (
-            <RowList>
+            <RowList className="@container/rows">
               {d.devices.map((a) => (
                 <Row
+                  className={NETWORK_ROW}
                   key={`dev-${a.device}-${a.kind}`}
                   title={<span className="font-mono">{a.device}</span>}
                   subtitle={a.mode ? `${a.mode} mode` : "network device"}
@@ -269,14 +271,20 @@ function ProgramBody({
               ))}
               {d.cgroups.map((c) => (
                 <Row
+                  className={NETWORK_ROW}
                   key={`cg-${c.cgroup}-${c.attachType}`}
-                  title={<span className="font-mono break-all">{c.cgroup}</span>}
+                  title={
+                    <span className="font-mono break-all @max-3xs/rows:whitespace-normal">
+                      {c.cgroup}
+                    </span>
+                  }
                   subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
                   trailing={<Tag>{c.attachType}</Tag>}
                 />
               ))}
               {d.links.map((l) => (
                 <Row
+                  className={NETWORK_ROW}
                   key={`link-${l.id}`}
                   title={<span className="font-mono">link {l.id}</span>}
                   subtitle={[

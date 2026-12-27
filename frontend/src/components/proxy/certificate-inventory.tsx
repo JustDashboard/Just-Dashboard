@@ -250,7 +250,7 @@ export function CertificateInventory({
             value={sort}
             onValueChange={(v) => setSort(v as CertSort)}
             size="sm"
-            className="w-44"
+            className="w-44 max-w-full"
             aria-label="Sort"
           >
             {CERT_SORT_CHOICES.map((choice) => (

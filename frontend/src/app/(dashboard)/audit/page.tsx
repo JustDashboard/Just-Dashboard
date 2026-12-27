@@ -304,7 +304,7 @@ export default function AuditPage() {
         {/* Clip the rounded edge without making a second scroll parent.
             The heading sticks to the page as the records and pager move. */}
         <Panel framed={!phone} className="sm:overflow-clip">
-          <PanelHeader title="Recorded requests" className="gap-x-3">
+          <PanelHeader title="Recorded requests" className="@container/filters gap-x-3">
             <span className="mr-auto flex min-w-0 items-center gap-3">
               {total !== undefined && (
                 <span
@@ -331,7 +331,7 @@ export default function AuditPage() {
                 </Button>
               )}
             </span>
-            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto @max-3xs/filters:grid @max-3xs/filters:grid-cols-1">
               <SearchInput
                 containerClassName="max-sm:basis-0 max-sm:flex-1 sm:w-40"
                 value={username}
@@ -465,7 +465,7 @@ export default function AuditPage() {
                   </Table>
                 </div>
                 {/* The sidebar can leave too little room for five columns even on a desktop.
-                    Keep the result beside the two lines when the trail is narrow. */}
+                    At large type give the action its own line below the mark and time. */}
                 <div className="px-4 group-data-[plain]/panel:px-0 @4xl/trail:hidden">
                   {days.map(({ label, entries: rows }) => (
                     <section key={label} className="pt-4">
@@ -477,18 +477,24 @@ export default function AuditPage() {
                             data-workspace-item={String(entry.id)}
                             data-workspace-name={entry.action}
                             className={cn(
-                              "flex min-w-0 items-center gap-3 py-2.5",
+                              "flex min-w-0 items-center gap-3 py-2.5 @max-3xs/trail:flex-wrap @max-3xs/trail:gap-y-1",
                               ROW_BLEED,
                               arrived.has(String(entry.id)) && "animate-rise",
                             )}
                           >
-                            <EntryButton entry={entry} className="flex-1">
+                            <EntryButton
+                              entry={entry}
+                              className="flex-1 @max-3xs/trail:grid @max-3xs/trail:basis-full @max-3xs/trail:grid-cols-start-main @max-3xs/trail:gap-y-1"
+                            >
                               <ActionMark action={entry.action} />
-                              <span className="block min-w-0 flex-1">
-                                <span className="flex min-w-0 items-baseline gap-2">
+                              <span className="block min-w-0 flex-1 @max-3xs/trail:contents">
+                                <span className="flex min-w-0 items-baseline gap-2 @max-3xs/trail:contents">
                                   <ActionName
                                     action={entry.action}
-                                    className={cn(NAME, "font-medium")}
+                                    className={cn(
+                                      NAME,
+                                      "font-medium @max-3xs/trail:col-span-full @max-3xs/trail:row-start-2 @max-3xs/trail:wrap-anywhere @max-3xs/trail:whitespace-normal",
+                                    )}
                                   />
                                   <span className="numeric shrink-0 text-hint text-muted-foreground">
                                     {clock(entry.ts)}
@@ -497,7 +503,10 @@ export default function AuditPage() {
                                 <CompactActor entry={entry} />
                               </span>
                             </EntryButton>
-                            <EntryResult entry={entry} className="shrink-0" />
+                            <EntryResult
+                              entry={entry}
+                              className="shrink-0 @max-3xs/trail:max-w-full @max-3xs/trail:[&_.truncate]:wrap-anywhere @max-3xs/trail:[&_.truncate]:whitespace-normal"
+                            />
                           </li>
                         ))}
                       </ul>
@@ -743,7 +752,7 @@ function Actor({ entry }: { entry: AuditEntry }) {
 function CompactActor({ entry }: { entry: AuditEntry }) {
   const source = keyWords(entry)
   return (
-    <span className="flex min-w-0 gap-1 text-hint text-muted-foreground">
+    <span className="flex min-w-0 gap-1 text-hint text-muted-foreground @max-3xs/trail:col-span-full">
       <span
         className={cn("shrink-0 truncate text-foreground", source ? "max-w-1/3" : "max-w-full")}
       >

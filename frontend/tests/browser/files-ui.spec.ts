@@ -2735,6 +2735,36 @@ test.describe("Files on a phone", () => {
     }
   }
 
+  test("enlarged text leaves a folder name to tap beside selection and actions", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await mockFiles(page)
+    await openFiles(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const folder = listing(page).getByRole("button", { name: "photos", exact: true })
+    await expect(folder).toBeVisible()
+    const more = strip(page).getByRole("button", { name: "More", exact: true })
+    await expect(more).toBeInViewport({ ratio: 1 })
+    await more.tap()
+    await expect(page.getByRole("menuitem", { name: "Sort by" })).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    // The selection toolbar must leave an entry above it to continue selecting.
+    const checkbox = listing(page).getByRole("checkbox", { name: "Select photos" })
+    await checkbox.tap()
+    const actions = page.getByRole("toolbar", { name: "Selection actions" })
+    await expect(actions).toBeVisible()
+    const name = await boxOf(folder)
+    expect(name.y + name.height).toBeLessThanOrEqual((await boxOf(actions)).y)
+    await checkbox.tap()
+    await expect(actions).toBeHidden()
+    await folder.tap()
+    await expect(listing(page)).toHaveAttribute("data-folder-path", home + "/photos")
+    await expectHeldToTheWindow(page)
+  })
+
   async function checkFolderStrip(page: Page, sizes: { width: number; height: number }[]) {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await mockFiles(page)
@@ -3501,6 +3531,28 @@ test.describe("the file editor on a phone", () => {
     await expect(editor(page).locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
     await expect(editor(page).locator(".monaco-editor")).toContainText("hello")
   }
+
+  test("enlarged text keeps the path, editor commands and Save in reach", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await openEditor(page)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await page.getByRole("button", { name: /Show full path/ }).tap()
+    await expect(page.getByRole("dialog", { name: "File path" })).toContainText("notes.md")
+    await page.keyboard.press("Escape")
+
+    const toolbar = editor(page).locator("[data-slot=editor-toolbar]")
+    for (const name of ["Find", "Undo", "Redo", "More editor commands"]) {
+      await expect(toolbar.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    const save = await boxOf(editor(page).getByRole("button", { name: "Save", exact: true }))
+    expect(save.y + save.height).toBeLessThanOrEqual((await boxOf(bar(page))).y)
+    await editor(page).getByRole("button", { name: /^Mode/ }).tap()
+    const mode = page.getByRole("dialog", { name: "File mode" }).getByRole("textbox")
+    expect(await mode.evaluate((input) => input.scrollWidth <= input.clientWidth + 1)).toBe(true)
+    await page.keyboard.press("Escape")
+    await expectHeldToTheWindow(page)
+  })
 
   test("the touch editor's grouped commands fit portrait and landscape tablets", async ({
     page,

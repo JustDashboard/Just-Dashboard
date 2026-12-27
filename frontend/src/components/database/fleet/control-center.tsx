@@ -273,11 +273,11 @@ export function ControlCenter() {
   const groupingOptions = GROUPINGS.filter(
     (option) => option.value !== "environment" || hasEnvironments || grouping === "environment",
   )
-  // The selected words share one row below the search on a phone. Keep
-  // the same controls in place while the fleet check is still outstanding.
+  // Keep the controls in place during the fleet check. At large text sizes
+  // each selector needs the full line for its selected value.
   const filters = (
     <ListToolbar
-      className="max-sm:flex-col max-sm:items-stretch"
+      className="@container max-sm:flex-col max-sm:items-stretch"
       search={
         <SearchInput
           disabled={!fleetReady}
@@ -289,7 +289,7 @@ export function ControlCenter() {
         />
       }
       sort={
-        <div className="grid min-w-0 grid-cols-2 gap-2 max-sm:w-full sm:flex sm:flex-wrap">
+        <div className="grid min-w-0 grid-cols-2 gap-2 max-sm:w-full sm:flex sm:flex-wrap @max-3xs:grid-cols-1">
           <Select
             value={sort}
             onValueChange={(value) => setSort(value as FleetSort)}

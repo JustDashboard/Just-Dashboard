@@ -414,7 +414,11 @@ export function ProjectRuntime() {
           title="Domains"
           actions={
             <EvidenceHeader loading={loading} block={domains}>
-              {domains?.siteName && <Tag mono>{domains.siteName}</Tag>}
+              {domains?.siteName && (
+                <Tag mono className="max-w-full wrap-anywhere whitespace-normal">
+                  {domains.siteName}
+                </Tag>
+              )}
               {domains && domains.domains.length > 0 && (
                 <Count n={domains.domains.length} noun="domain" />
               )}
@@ -1163,7 +1167,11 @@ function DomainCard({
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 sm:pl-11">
           {route}
-          <CertificateReading domain={domain} issuer={false} />
+          <CertificateReading
+            domain={domain}
+            issuer={false}
+            className="@max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
+          />
         </div>
       )}
     </ChoiceRow>

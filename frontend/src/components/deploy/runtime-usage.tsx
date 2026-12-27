@@ -644,7 +644,7 @@ function DataMoved({ stats, running }: { stats?: ContainerStats; running: boolea
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
                   <span className="text-body font-medium">{row.name}</span>
                   {row.counted ? (
-                    <span className="numeric flex gap-x-3 text-hint text-muted-foreground">
+                    <span className="numeric flex flex-wrap gap-x-3 text-hint text-muted-foreground">
                       {row.sides.map((side) => (
                         <span key={side.word} className="whitespace-nowrap">
                           <SeriesKey color={side.color} />

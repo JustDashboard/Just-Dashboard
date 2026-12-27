@@ -166,21 +166,24 @@ export function MountRows({
             <Field
               label={head("Source", index)}
               htmlFor={`${idPrefix}-source-${index}`}
-              className="row-start-1"
+              className="row-start-1 @max-3xs:col-span-full @max-3xs:row-start-2"
             >
-              <InputGroup>
+              <InputGroup className="@max-3xs:h-auto! @max-3xs:flex-wrap">
                 <InputGroupInput
                   id={`${idPrefix}-source-${index}`}
                   value={mount.source}
                   readOnly={readOnly}
                   placeholder="api-data or /srv/uploads"
                   onChange={(event) => change(index, { source: event.target.value })}
-                  className="font-mono"
+                  className="font-mono @max-3xs:min-h-11 @max-3xs:basis-full"
                 />
                 {/* Keyed on the kind, so the word rises when "/" turns a
                     volume into a host path and not on every letter typed. */}
                 {kind && (
-                  <InputGroupAddon align="inline-end">
+                  <InputGroupAddon
+                    align="inline-end"
+                    className="@max-3xs:w-full @max-3xs:border-t @max-3xs:border-l-0 @max-3xs:py-1"
+                  >
                     <InputGroupText key={kind} className="animate-rise">
                       {kind}
                     </InputGroupText>
@@ -202,7 +205,7 @@ export function MountRows({
                   {mount.readOnly ? "Read only" : "Writable"}
                 </span>
               }
-              className="col-[2/span_2] row-start-2 @xl:col-[4] @xl:row-start-1"
+              className="col-[2/span_2] row-start-2 @max-3xs:col-span-full @max-3xs:row-start-3 @xl:col-[4] @xl:row-start-1"
             >
               <InputGroup>
                 <InputGroupInput
@@ -244,12 +247,12 @@ export function MountRows({
               onChange={(ownership) => change(index, { ownership })}
               label={`Ownership of ${mount.target || `mount ${index + 1}`}`}
               disabled={readOnly}
-              className="col-[2/span_2] row-start-3 @xl:col-[2/span_4] @xl:row-start-2"
+              className="col-[2/span_2] row-start-3 @max-3xs:col-span-full @max-3xs:row-start-4 @xl:col-[2/span_4] @xl:row-start-2"
             />
             {rowError?.(index) && (
               <p
                 role="alert"
-                className="col-span-full animate-rise pl-11 text-hint text-destructive"
+                className="col-span-full animate-rise pl-11 text-hint text-destructive @max-3xs:pl-0"
               >
                 {rowError(index)}
               </p>

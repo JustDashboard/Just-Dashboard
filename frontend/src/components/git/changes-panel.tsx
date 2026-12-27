@@ -513,11 +513,17 @@ function Group({
 }) {
   return (
     <div>
-      <div className="sticky top-0 z-raised flex h-8 items-center gap-1.5 bg-card px-3 max-sm:h-11 pointer-coarse:h-control-regular">
-        <span className="eyebrow">{label}</span>
+      {/* A two-line heading needs to scroll away with the files on a short screen. */}
+      <div
+        className={cn(
+          "flex items-center gap-1.5 bg-card px-3 @3xs:sticky @3xs:top-0 @3xs:z-raised @3xs:h-8 @3xs:max-sm:h-11 @3xs:pointer-coarse:h-control-regular",
+          "@max-3xs:compact-toolbar @max-3xs:flex-wrap @max-3xs:justify-end @max-3xs:gap-y-0",
+        )}
+      >
+        <span className="eyebrow @max-3xs:min-w-0 @max-3xs:flex-1">{label}</span>
         <span className="numeric text-hint text-muted-foreground">{count}</span>
-        <GitExplain name={explain} />
-        <span className="flex-1" />
+        <GitExplain name={explain} className="@max-3xs:m-0 @max-3xs:pointer-coarse:m-0" />
+        <span className="flex-1 @max-3xs:basis-full" />
         {action}
       </div>
       {children}
@@ -548,7 +554,7 @@ function FileRow({
   return (
     <div
       className={cn(
-        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover",
+        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover @max-3xs:gap-1 @max-3xs:px-1",
         active && "bg-accent",
       )}
       style={gitStyle(tone)}
@@ -570,7 +576,7 @@ function FileRow({
         onClick={onClick}
         aria-pressed={active}
         title={file.path}
-        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left focus-ring-inset max-sm:min-h-11 pointer-coarse:min-h-11"
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left focus-ring-inset max-sm:min-h-11 @max-3xs:flex-col @max-3xs:items-start @max-3xs:justify-center @max-3xs:gap-0 pointer-coarse:min-h-11"
       >
         {/* The name, then where it lives: cut from the end, a whole path keeps
             the part every file has in common and loses the part that differs. */}
@@ -583,11 +589,13 @@ function FileRow({
         >
           {file.path.split("/").pop()}
         </span>
-        <span className="min-w-0 truncate text-hint text-muted-foreground">
+        <span className="max-w-full min-w-0 truncate text-hint text-muted-foreground">
           {file.path.split("/").slice(0, -1).join("/")}
         </span>
       </button>
-      <DimActions className="gap-1">{actions}</DimActions>
+      <DimActions className="gap-1 @max-3xs:compact-toolbar @max-3xs:[&>button]:size-11">
+        {actions}
+      </DimActions>
     </div>
   )
 }

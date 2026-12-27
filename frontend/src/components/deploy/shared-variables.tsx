@@ -317,6 +317,7 @@ export function SharedVariables({
             canEdit && (
               <Button
                 size="sm"
+                className="h-auto min-h-(--control-h) max-w-full py-1 wrap-anywhere whitespace-normal"
                 variant={scope.kind === "server" ? "default" : "outline"}
                 onClick={add}
               >

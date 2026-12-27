@@ -172,6 +172,7 @@ export function ActivityPicture({
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <Segments
           label="Resource"
+          scrollable
           value={choice}
           onChange={onChoice}
           options={[
@@ -198,7 +199,7 @@ export function ActivityPicture({
             </span>
           )
         )}
-        <span className="ml-auto">
+        <span className="ml-auto max-w-full min-w-0">
           {recording ? (
             <RangePicker controls={rangeControls(range, onRange)} ranges={ACTIVITY_RANGES} />
           ) : (

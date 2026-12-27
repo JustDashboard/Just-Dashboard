@@ -1053,6 +1053,24 @@ test.describe("a group's page", () => {
 test.describe("the group on a touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
 
+  test("a failed probe stays readable and opens its reason at twice the text size", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await openGroup(page, "vpn clients")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const member = page.getByRole("listitem", { name: "Member provider-a" })
+    await member.evaluate((row) => row.scrollIntoView({ block: "center" }))
+    const reason = member.getByRole("button", { name: "no probe answered" })
+    await expect(member.getByText("100% loss")).toBeInViewport({ ratio: 1 })
+    await expect(reason).toBeInViewport({ ratio: 1 })
+    await expectPressBox(reason)
+    await reason.tap()
+    await expect(page.getByRole("dialog", { name: "Last probe for provider-a" })).toContainText(
+      "no probe answered",
+    )
+  })
+
   test("failover help clears the members table in landscape", async ({ page }) => {
     await openGroup(page, "providers")
     const help = page.getByRole("button", { name: "How failover works" })

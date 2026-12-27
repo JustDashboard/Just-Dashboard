@@ -102,12 +102,12 @@ export function GameIdentitySkeleton() {
       data-slot="game-identity-skeleton"
       className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2"
     >
-      <span className="flex h-6 items-center">
+      <span className="flex h-6 max-w-full items-center">
         <Skeleton className="h-3 w-56" />
       </span>
       {/* The meter's line is as tall as its words, so this one holds a space
           in their size beside its bar. */}
-      <span className="flex items-center text-hint whitespace-nowrap">
+      <span className="flex max-w-full items-center text-hint whitespace-nowrap">
         <Skeleton className="h-3 w-52" />
         &nbsp;
       </span>
@@ -123,7 +123,7 @@ function GameIdentityLine({ overview, aside }: { overview: GameOverview; aside: 
       <FactLine className="text-xs text-muted-foreground pointer-coarse:overflow-visible pointer-coarse:overflow-x-clip">
         {overview.address && (
           <Fact>
-            <span className="inline-flex min-w-0 items-center gap-0.5">
+            <span className="inline-flex max-w-full min-w-0 items-center gap-0.5">
               <span className="truncate font-mono text-foreground">{overview.address}</span>
               <CopyAction
                 text={overview.address}
@@ -135,7 +135,7 @@ function GameIdentityLine({ overview, aside }: { overview: GameOverview; aside: 
         )}
         {overview.edition && <Fact>{humanize(overview.edition)} edition</Fact>}
       </FactLine>
-      {aside && <div className="shrink-0">{aside}</div>}
+      {aside && <div className="max-w-full shrink-0">{aside}</div>}
     </div>
   )
 }

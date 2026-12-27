@@ -48,7 +48,7 @@ export function Topology({
 }) {
   const nodes = buildNodes(overview, links)
   return (
-    <ReadingLines data-testid="topology">
+    <ReadingLines reflow data-testid="topology">
       <FirewallLine overview={overview} />
       <ConnectionsLine overview={overview} />
       {nodes.map((node) => (
@@ -154,7 +154,7 @@ export function TopologyLoading({
 }) {
   const rows = 2 + outside + inside
   return (
-    <ReadingLines aria-busy>
+    <ReadingLines reflow aria-busy>
       {Array.from({ length: rows }, (_, i) => (
         <ReadingLine
           key={i}
@@ -179,9 +179,9 @@ export function TopologyLoading({
 function hintLine(first: React.ReactNode, devices: NetworkLink[]) {
   const rates = linkRates(devices)
   return (
-    <span className="flex min-w-0 items-baseline gap-1">
-      <span className="truncate">{first}</span>
-      {rates && <span className="numeric shrink-0">· {rates}</span>}
+    <span className="flex min-w-0 items-baseline gap-1 @max-3xs/readings:flex-wrap @max-3xs/readings:gap-y-0">
+      <span className="truncate @max-3xs/readings:whitespace-normal">{first}</span>
+      {rates && <span className="numeric max-w-full shrink-0">· {rates}</span>}
     </span>
   )
 }

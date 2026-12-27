@@ -32,6 +32,7 @@ import { ApiError, del, get, patch } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupKeptPeer, SystemUserDetail } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { decodeSegment } from "@/lib/route-params"
 
 type AccountContextValue = {
@@ -51,6 +52,14 @@ export function useAccount() {
   if (!value) throw new Error("useAccount outside an account page")
   return value
 }
+
+// The third slot holds actions. Give them their own line before they
+// squeeze the password, key or root explanation out of reach.
+export const ACCESS_ROW = cn(
+  "[&_.truncate:has([data-slot=explain])]:overflow-visible",
+  "@max-3xs/access:mx-0! @max-3xs/access:grid @max-3xs/access:grid-cols-start-main @max-3xs/access:gap-y-2 @max-3xs/access:px-0!",
+  "@max-3xs/access:*:nth-3:col-span-full @max-3xs/access:*:nth-3:compact-toolbar @max-3xs/access:*:nth-3:justify-end",
+)
 
 const TABS = ["overview", "settings", "history"] as const
 type Tab = (typeof TABS)[number]

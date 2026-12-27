@@ -28,10 +28,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 
 /**
- * A card's height, which every card keeps whatever it says, and its
- * placeholder takes too, so a card lands where its ghost stood (§11).
+ * Reserve the same height while loading (§11). When large text leaves
+ * less than 16rem, let the owner, tags and figures take another line.
  */
-export const REPO_CARD_HEIGHT = "h-40"
+export const REPO_CARD_HEIGHT = "h-40 @max-3xs/open-card:h-auto @max-3xs/open-card:min-h-40"
 
 /**
  * The shelf the cards stand on: as many columns as the width holds at twenty
@@ -40,7 +40,7 @@ export const REPO_CARD_HEIGHT = "h-40"
  * screen narrower than a card a column rather than a sideways scroll.
  */
 export const REPO_CARD_GRID =
-  "grid min-w-0 gap-3 grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))]"
+  "@container/open-card grid min-w-0 gap-3 grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))]"
 
 /**
  * One repository, as a card on a shelf — drawn the way GitHub draws a
@@ -126,6 +126,7 @@ export function RepoCard({
         verb={`Open ${repo.fullName}`}
         mark={
           <RepoMark
+            className="@max-3xs/open-card:size-6 @max-3xs/open-card:[&_img]:size-4"
             repo={{ languages: repo.language ? [{ name: repo.language, share: 1 }] : [] }}
           />
         }
@@ -143,7 +144,7 @@ export function RepoCard({
         }
         subtitle={
           <span
-            className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-hint text-muted-foreground"
+            className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-hint text-muted-foreground @max-3xs/open-card:flex-wrap"
             title={repo.fullName}
           >
             <ForgeFace login={repo.owner.login} provider="github" size="xs" />
@@ -156,7 +157,7 @@ export function RepoCard({
           </span>
         }
         foot={
-          <div className="flex h-9 min-w-0 items-center gap-3.5 border-t border-hairline px-3.5 text-hint whitespace-nowrap text-muted-foreground">
+          <div className="flex h-9 min-w-0 items-center gap-3.5 border-t border-hairline px-3.5 text-hint whitespace-nowrap text-muted-foreground @max-3xs/open-card:h-auto @max-3xs/open-card:flex-wrap @max-3xs/open-card:gap-x-2 @max-3xs/open-card:gap-y-1 @max-3xs/open-card:p-2">
             {repo.language && (
               <span className="flex min-w-0 shrink items-center text-foreground">
                 <LanguageMark language={repo.language} />
@@ -188,7 +189,7 @@ export function RepoCard({
           </div>
         }
       >
-        <div className="mt-3 h-10 min-w-0 px-3.5">
+        <div className="mt-3 h-10 min-w-0 px-3.5 @max-3xs/open-card:my-1.5 @max-3xs/open-card:h-auto @max-3xs/open-card:px-2 @max-3xs/open-card:wrap-anywhere">
           {repo.description ? (
             <p
               title={repo.description}
@@ -197,7 +198,10 @@ export function RepoCard({
               {repo.description}
             </p>
           ) : topics.length > 0 ? (
-            <p className="flex h-5 min-w-0 gap-1.5 overflow-hidden" aria-label="Topics">
+            <p
+              className="flex h-5 min-w-0 gap-1.5 overflow-hidden @max-3xs/open-card:h-auto @max-3xs/open-card:flex-wrap"
+              aria-label="Topics"
+            >
               {topics.slice(0, 4).map((topic) => (
                 <LabelTag key={topic} label={{ name: topic, color: "" }} />
               ))}

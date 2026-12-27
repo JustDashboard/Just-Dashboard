@@ -273,7 +273,7 @@ export function RoutesTable({
             </TableBody>
           </Table>
         ) : (
-          <ul aria-label={title} className="divide-y divide-hairline">
+          <ul aria-label={title} className="@container/routing divide-y divide-hairline">
             {rows.map((row) => (
               <li
                 key={row.key}
@@ -281,11 +281,12 @@ export function RoutesTable({
                 data-selected={answers(row) ? "" : undefined}
                 className={cn(
                   "flex h-14 min-w-0 items-center gap-x-3 px-4 text-xs",
+                  "@max-3xs/routing:grid @max-3xs/routing:h-auto @max-3xs/routing:grid-cols-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
                   answers(row) && "bg-wash-brand",
                 )}
               >
                 <RouteReading compact row={row} selected={selected(row)} lit={answers(row)} />
-                <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1">
+                <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1 @max-3xs/routing:max-w-full @max-3xs/routing:items-start">
                   <TableName table={row.table} />
                   <Owner route={row.route} short />
                 </div>
@@ -312,7 +313,7 @@ function RouteReading(props: DestinationProps) {
       face="term"
       className={cn(
         "flex min-w-0 flex-col justify-center gap-1 text-left no-underline",
-        props.compact ? "h-11 flex-1" : "h-6 w-full",
+        props.compact ? "h-11 flex-1 @max-3xs/routing:col-span-full" : "h-6 w-full",
       )}
       label={`Route to ${route.destination}`}
       entry={{
@@ -468,7 +469,7 @@ function RowVerbs({
 }) {
   if (!edit && !remove && !guard) return null
   return (
-    <span className="flex h-6 shrink-0 items-center justify-end gap-0.5 pointer-coarse:gap-3">
+    <span className="flex h-6 shrink-0 items-center justify-end gap-0.5 @max-3xs/routing:h-auto @max-3xs/routing:compact-toolbar pointer-coarse:gap-3">
       {edit && (
         <IconAction
           size="icon-xs"
@@ -619,7 +620,7 @@ export function RulesTable({
             </TableBody>
           </Table>
         ) : (
-          <ul aria-label={title} className="divide-y divide-hairline">
+          <ul aria-label={title} className="@container/routing divide-y divide-hairline">
             {rows.map(({ rule, table, answer }) => (
               <li
                 key={ruleKey(rule)}
@@ -627,15 +628,16 @@ export function RulesTable({
                 data-answers={answer ? "" : undefined}
                 className={cn(
                   "grid h-14 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 px-4 text-xs",
+                  "@max-3xs/routing:h-auto @max-3xs/routing:grid-cols-start-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
                   answer && "bg-wash-brand",
                 )}
               >
                 <span className="numeric text-right font-mono">{rule.priority}</span>
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 space-y-1 @max-3xs/routing:col-span-2">
                   <Matches rule={rule} />
                   <Then rule={rule} table={table} answer={answer} />
                 </div>
-                <div className="flex flex-col items-end gap-1">
+                <div className="flex flex-col items-end gap-1 @max-3xs/routing:col-span-2 @max-3xs/routing:min-h-9 @max-3xs/routing:items-start">
                   <Whose rule={rule} />
                   {answer && (
                     <span className="text-hint text-brand">

@@ -264,7 +264,7 @@ export const BuildConsole = memo(function BuildConsole({
       className={
         compact
           ? "order-2 w-32 data-[size=sm]:h-11"
-          : "order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7"
+          : "order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7 @max-2xs/build:order-2 @max-2xs/build:w-56 @max-2xs/build:data-[size=sm]:h-11"
       }
       autoFocus={selectedStep !== undefined}
     >
@@ -317,11 +317,23 @@ export const BuildConsole = memo(function BuildConsole({
   )
 
   return (
-    <Pane flush={flush} className={cn("relative", className ?? "h-[min(70svh,44rem)] min-h-72")}>
+    <Pane
+      flush={flush}
+      className={cn(
+        "@container/build relative max-sm:overflow-y-auto",
+        className ?? "h-[min(70svh,44rem)] min-h-72",
+      )}
+    >
       {/* A flush pane's edges are the screen's (a phone's pane), so a beam
           there would run round the window rather than the console. */}
       {active && !flush && <BorderBeam size={96} duration={7} />}
-      <PaneHeader className={compact ? "gap-2 py-1" : "flex-wrap gap-2 py-2"}>
+      <PaneHeader
+        className={
+          compact
+            ? "gap-2 py-1"
+            : "scroll-affordance flex-wrap gap-2 py-2 @max-2xs/build:compact-toolbar @max-2xs/build:flex-nowrap @max-2xs/build:overflow-x-auto @max-2xs/build:py-1"
+        }
+      >
         <SearchInput
           dense
           value={query}
@@ -332,7 +344,7 @@ export const BuildConsole = memo(function BuildConsole({
           containerClassName={
             compact
               ? "order-1 min-w-0 flex-1"
-              : "order-1 min-w-0 flex-1 max-sm:min-w-32 sm:max-w-64"
+              : "order-1 min-w-0 flex-1 max-sm:min-w-32 @max-2xs/build:min-w-56 sm:max-w-64"
           }
         />
         {stagePicker}
@@ -359,7 +371,11 @@ export const BuildConsole = memo(function BuildConsole({
           <ChipStrip
             bleed={false}
             oneLine={compact}
-            className={compact ? "order-3 min-h-11" : "order-4 flex-1 sm:order-3 sm:flex-none"}
+            className={
+              compact
+                ? "order-3 min-h-11"
+                : "order-4 flex-1 sm:order-3 sm:flex-none @max-2xs/build:order-3 @max-2xs/build:flex-none"
+            }
           >
             {filters}
           </ChipStrip>
@@ -367,7 +383,7 @@ export const BuildConsole = memo(function BuildConsole({
         <span
           className={cn(
             "ml-auto flex shrink-0 items-center gap-1.5",
-            compact ? "order-4" : "order-2 sm:order-4",
+            compact ? "order-4" : "order-2 sm:order-4 @max-2xs/build:order-4",
           )}
         >
           <Status
@@ -412,7 +428,7 @@ export const BuildConsole = memo(function BuildConsole({
         <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand" />
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 @max-2xs/build:min-h-[min(28svh,8rem)]">
         <div
           ref={body}
           onScroll={(event) => {

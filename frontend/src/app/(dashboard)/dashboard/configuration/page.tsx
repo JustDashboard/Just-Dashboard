@@ -833,7 +833,13 @@ function PendingSettings({
     <PendingStrip
       label="Settings not running yet"
       fold="What differs"
-      headline={<Status tone="warning" label=".env differs from what is running" />}
+      headline={
+        <Status
+          tone="warning"
+          className="whitespace-normal"
+          label=".env differs from what is running"
+        />
+      }
       detail={
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
           {single && <span className="min-w-0 wrap-anywhere">{items[0].name}</span>}

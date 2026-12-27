@@ -155,8 +155,11 @@ configuration keep their confirmed controls.
 register): what to back up, where the copies go, when it runs. Each is one screen of one focused
 surface with a default that works (`job-what.tsx`, `job-where.tsx`, `job-when.tsx`), the step in
 `?step=`, Continue held with the reason in the foot until the step is answered, and what the
-answers add up to in a column beside it from `xl`. Below `xl` the actions stick to the foot of the
-panel. `StickyFlowFooter` keeps the focused source card above **Continue** as the note wraps.
+answers add up to in a column beside it from `xl` when the content has at least 56rem.
+Otherwise the summary follows the choices. With enlarged type the filters can scroll on their
+own line and long lists use the page scroll. Below `xl`, `StickyFlowFooter` keeps the focused
+source clear of **Continue** and [releases the footer](../recipes/flow-page.md#the-regions-in-order)
+when the reader needs the space.
 On the first step the live count beside **Continue** includes each chosen resource once,
 even when it brings several paths and a dump, plus each extra folder and direct dump selection
 (`selectedSources` in `resource-picks.ts`). New backup and Import share `backup-question.tsx` to
@@ -299,7 +302,10 @@ the 48px heading keeps the 44px targets for selection and sorting separate. Wide
 `VerbActions`. Below `xl` each row groups its available commands in one `VerbMenu` beside the name.
 The owner, image ID or stack path then gets the full line under the name and the next line
 holds the readings. `RUN_ROW` and `RUN_FACTS` in `docker/owned-row.tsx` keep real and loading
-rows aligned. Below `sm` each inventory puts the main group of filters and its counts in one
+rows aligned. When the list has less than 16rem, Containers, Stacks and Volumes put the name
+below the mark and menu. This keeps the part that distinguishes two names visible. Readings can
+wrap and loading rows reserve the same space for the menu. Below `sm` each inventory puts the
+main group of filters and its counts in one
 **Filters** radio menu. The other filters stay independent.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events share the same
@@ -511,6 +517,8 @@ this field leaves the panel out. See [outage alerts](../../../guides/administrat
 The identity line names an active restart loop or counts the containers that failed in the
 selected window, including those since removed. The socket state sits beside the verdict.
 Pressing a single loop selects that container. Pressing a failure count filters by outcome.
+A narrow header shortens the verdict to **Restart loop** or a count. The single loop control
+keeps the container name in its accessible label. The footer reports the socket state.
 
 The Containers heading holds the window (1h, 6h, 24h or All). Its toolbar counts failures,
 restarts, objects created or removed, and external actions. Selecting an outcome narrows both
@@ -524,7 +532,9 @@ The table puts active loops first. Each row shows the current state from Docker,
 outcomes, failure and restart counts, and who last acted. **Last** shows the age of the latest
 event once. State keeps the exit cause and code when known. Select a row to narrow the feed or its
 name to open the container. The feed scrolls with the page. Restart loops and bursts open in a
-popover so the row keeps its height. **All** counts events in the selected window. The heading
+popover with one scroll area so the row keeps its height. With enlarged type the timeline
+uses the full line and shows only the clock labels that fit, keeping every event. Each event's
+time and cause can take a full line. **All** counts events in the selected window. The heading
 adds the number of matching events when a filter narrows the feed. The footer keeps the stream
 state, window and retention details. Empty results offer **Clear filters** or, for a quiet window, **Show all time**.
 
@@ -876,6 +886,11 @@ show a figure beside a short bar. Disk I/O and Network show figures when chosen,
 User at `@6xl` of table width. Started appears at `@7xl`. The header, visible rows and deferred
 rows share the same column rules.
 
+In lists under 16rem, Processes, Services and PM2 put the name and readings below the mark
+and actions (`procs/reading-layout.ts`). On detail pages, the PID and service unit copy buttons
+can move below the name. `DetailList` puts each value below its label when the pair needs more
+room, including timer details.
+
 Network appears only where the server measures it. The figure adds received and sent bytes
 per second and names both directions in its title (`networkFigure`). A dash explains why a
 reading is missing. For a process on a container's own network the container carries the
@@ -1028,7 +1043,11 @@ end, then **Next 24 hours** (`procs/schedule-band.tsx` over `lib/schedule.ts`): 
 24 hours an hour to a column, each schedule that runs in an hour one block in its kind's hue,
 stacked, the hours named under the columns from Now. On narrow plots the labels closest to Now
 can disappear while all 24 columns and their runs stay visible. A fixed line describes the day at
-rest and reads out the hour or block pointed at. Under it comes **Up next**, the
+rest and reads out the hour or block pointed at. At large type a long explanation scrolls
+within five lines. When a jobs or timers table has less than 24rem, it puts the state and
+actions below the name and keeps the column headings available to screen readers. The
+scroll area allows at least 12rem before capping its height so the heading leaves room
+for the jobs. Under the chart comes **Up next**, the
 schedules in the order they run, each with its clock time, mark (inline beside the name on
 phones when the program is known), name, schedule in words, kind and
 countdown, six until Show all, pointing at a row lighting its blocks across the day; the kinds as
@@ -1098,8 +1117,9 @@ to them (a picture of the ways to root stood here until 14 Dec 2026, issue #721)
 account opens through `AccountCard`, the same `ChoiceRow` used on a group's Overview. The list
 shows who can sign in and how (password, keys or the reason sign-in is blocked), how far each
 reaches root (read from the sudoers files), and when each
-last signed in, in columns from `xl` and on two lines of their own under the name below it, so no
-account is taller than another. Root is in the list however the system-accounts chip is set, and
+last signed in, in columns from `xl` and on two lines of their own under the name below it.
+With enlarged text allow the warnings and access routes to wrap. The account menu, the
+shell choice and the Create account command keep their own targets. Root is in the list however the system-accounts chip is set, and
 daemons are a shelf of their own drawn as their products. A row's checkbox selects it for lock,
 disable, enable, end sessions and delete (one request at a time); its menu goes to that account's
 terminal, files, settings and history. The page has its shape while it waits: the line, the findings
@@ -1216,6 +1236,11 @@ tester run on the page and draw no working bar.
 ## Docker panels
 
 **Docker** (`components/docker/`) is where the product's opinion about newcomers lives.
+
+When a list has less than 16rem to work with, members and services grow to fit their names
+with the actions above them. The image's containers and published ports stack their table
+cells. On the Volumes identity the filter can shorten to *4 prunable volumes* and keeps
+the full accessible label. Check the controls with 200% type in `docker-inventory.spec.ts`.
 
 - `explain.tsx` is the teaching layer — `GLOSSARY` and `Definition` (a dotted term or a `?` on the
   shared `Explain` toggletip, which a tap opens); the note under a field is `FormNote` and the field is

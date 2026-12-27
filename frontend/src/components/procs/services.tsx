@@ -44,6 +44,12 @@ import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { SystemdList, SystemdUnit } from "@/lib/types"
+import {
+  PROCESS_FACTS,
+  PROCESS_NAME,
+  PROCESS_ROW,
+  PROCESS_SUBJECT,
+} from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { Meter } from "@/components/meter"
@@ -311,7 +317,7 @@ export function Services() {
                 type="button"
                 aria-pressed={state === "failed"}
                 onClick={() => setState(state === "failed" ? "" : "failed")}
-                className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover"
+                className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover @max-3xs/identity:mx-0 @max-3xs/identity:px-0"
               >
                 <Status tone="danger" label={`${plural(failed, "service")} failed`} />
               </button>
@@ -535,7 +541,7 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
       </Table>
     </div>
   ) : (
-    <ul className="divide-y divide-hairline px-4">
+    <ul className="@container/processes divide-y divide-hairline px-4">
       {initial.map((unit) => (
         <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
       ))}
@@ -656,14 +662,15 @@ function UnitNarrowRow({
       data-workspace-name={unit.name}
       className={cn(
         "group grid min-w-0 grid-cols-start-main-end items-start gap-x-3 gap-y-1.5 py-3 transition-colors hover:bg-row-hover",
+        PROCESS_ROW,
         ROW_BLEED,
         arrived && "animate-rise",
       )}
       onClick={(event) => surfacePress(event, () => onOpen(unit))}
     >
       <UnitMark unit={unit} />
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-baseline gap-2">
+      <div className={PROCESS_SUBJECT}>
+        <div className={PROCESS_NAME}>
           <RowLink data-workspace-primary onClick={() => onOpen(unit)}>
             {unit.name}
           </RowLink>
@@ -677,7 +684,7 @@ function UnitNarrowRow({
         <span aria-hidden className="w-8 pointer-coarse:w-10" />
       )}
       {/* The reason a service failed has the full line below its controls. */}
-      <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 text-hint">
+      <div className={cn(PROCESS_FACTS, "items-start")}>
         <UnitState unit={unit} busy={pending[unit.name]} now={now} inline />
         {running && (
           <span className="numeric font-mono text-muted-foreground">

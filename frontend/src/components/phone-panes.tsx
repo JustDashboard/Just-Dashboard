@@ -117,7 +117,7 @@ export function PaneBar<K extends string>({
       )}
     >
       <div
-        className="grid"
+        className="grid @max-2xs/panes:compact-toolbar"
         style={{ gridTemplateColumns: `repeat(${stops.length}, minmax(0, 1fr))` }}
       >
         {stops.map((stop) => {
@@ -133,7 +133,7 @@ export function PaneBar<K extends string>({
               aria-description={count > 0 ? `${count}` : undefined}
               onClick={() => onPick(stop.key)}
               className={cn(
-                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors active:bg-menu-hover active:duration-0",
+                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors active:bg-menu-hover active:duration-0 @max-2xs/panes:h-auto @max-2xs/panes:min-h-14 @max-2xs/panes:py-1.5",
                 short && "@lg/panes:h-11 @lg/panes:flex-row",
                 selected ? "text-foreground" : "text-muted-foreground",
               )}
@@ -158,7 +158,9 @@ export function PaneBar<K extends string>({
                   </span>
                 )}
               </span>
-              <span className="max-w-full truncate px-1 text-hint font-medium">{stop.label}</span>
+              <span className="max-w-full truncate px-1 text-hint font-medium @max-2xs/panes:px-0.5">
+                {stop.label}
+              </span>
             </button>
           )
         })}

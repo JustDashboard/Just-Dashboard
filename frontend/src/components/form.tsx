@@ -182,7 +182,7 @@ export function Field({
       >
         <div
           className={cn(
-            "flex min-w-0 items-center justify-between gap-3",
+            "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1",
             Boolean(info) && "pointer-coarse:pb-2",
           )}
         >
@@ -192,7 +192,7 @@ export function Field({
             <Label
               id={ids.label}
               htmlFor={group ? undefined : ids.control}
-              className="min-w-0 text-body font-medium"
+              className="min-w-0 text-body font-medium wrap-anywhere"
             >
               {label}
             </Label>
@@ -201,7 +201,9 @@ export function Field({
           {trailing && (
             // A switch up here is its own control, not the one the label names.
             <FieldContext.Provider value={null}>
-              <div className="flex shrink-0 items-center gap-2">{trailing}</div>
+              <div className="flex max-w-full flex-wrap items-center gap-2 wrap-anywhere">
+                {trailing}
+              </div>
             </FieldContext.Provider>
           )}
         </div>
@@ -531,7 +533,7 @@ export function Disclosure({
         setSelfOpen(event.currentTarget.open)
         onOpenChange?.(event.currentTarget.open)
       }}
-      className={cn("group/disclosure min-w-0", className)}
+      className={cn("group/disclosure @container/disclosure min-w-0", className)}
     >
       {/* Bled by its own padding, so a section fold's edge sits just inside the
           body's while its title stays in line with the section titles above
@@ -542,7 +544,7 @@ export function Disclosure({
         className={cn(
           "flex min-h-11 cursor-pointer list-none items-center gap-3 focus-ring transition-colors [&::-webkit-details-marker]:hidden",
           quiet
-            ? "-mx-3 rounded-md px-3 py-1 text-body font-medium hover:bg-row-hover sm:pointer-fine:min-h-9"
+            ? "-mx-3 rounded-md px-3 py-1 text-body font-medium hover:bg-row-hover @max-2xs/disclosure:-mx-2 @max-2xs/disclosure:px-2 sm:pointer-fine:min-h-9"
             : // A section fold gets a control's face at rest.
               //
               // Made to look exactly like a `FormSection`'s head, it *was* one:
@@ -572,16 +574,15 @@ export function Disclosure({
             className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/disclosure:rotate-180"
           />
         )}
-        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere @xs/disclosure:truncate">{summary}</span>
         {facts && (
           // A third of the row, never more: `flex-1` gives the title a flex
           // base of zero, so a facts line sized by its own content claimed the
           // width it wanted first and left the title to truncate — a long
           // build summary squeezed "Build & output settings" towards nothing.
-          // Both sides truncate now, and the share between them is fixed.
-          // Not on a phone, where the title has the width; not once it is
-          // open, where the fields themselves say it.
-          <span className="min-w-0 shrink basis-1/3 truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden">
+          // In a narrow column the title takes the whole width and can
+          // wrap. Once open, the fields themselves say what was chosen.
+          <span className="min-w-0 shrink basis-1/3 truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden">
             {facts}
           </span>
         )}
@@ -663,17 +664,17 @@ export function OptionRow({
   // `aria-*` attributes (the design-system browser check included) can see it.
   const titleId = useId()
   return (
-    <div className="min-w-0 py-1.5 first:pt-0 last:pb-0">
+    <div className="@container/option min-w-0 py-1.5 first:pt-0 last:pb-0">
       {/* Centred, not top-aligned. The switch used to hang off the title's
           line, so the moment a row was two lines tall it sat against the top
           edge of a box it was nowhere near the middle of and read as having
           slipped. It is one control: both ends of it sit on the same axis. */}
-      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-6 rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9">
+      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-6 rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9 @max-xs/option:gap-2">
         {/* Capped, not because the sentence is long but because a hint set
             across 1100px is one line the eye has to track back from — and
             because the space it stops leaving is what the switch needs to
             read as the other end of this control rather than as the next one. */}
-        <span className="max-w-3xl min-w-0">
+        <span className="max-w-3xl min-w-0 wrap-anywhere">
           <span
             id={titleId}
             className={cn(

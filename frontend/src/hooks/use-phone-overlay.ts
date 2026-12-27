@@ -124,11 +124,28 @@ export function watchPhoneBack(dismiss: () => void) {
   }
 }
 
-function reveal(body: HTMLElement | null) {
+// Measure the fixed strips, not the body we are about to resize. A tall
+// keyboard, enlarged type or a wrapped command can leave less than one
+// input between them. Scroll the entire form in that case.
+function fitForm(surface: HTMLElement, body: HTMLElement) {
+  const head = body.previousElementSibling
+  const foot = body.nextElementSibling
+  const room =
+    surface.clientHeight -
+    (head?.clientHeight ?? 0) -
+    (foot?.hasAttribute("data-overlay-footer") ? foot.clientHeight : 0)
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const whole = room < Math.max(72, 3.5 * rem)
+  surface.toggleAttribute("data-scroll-form", whole)
+  return whole ? surface : body
+}
+
+function reveal(body: HTMLElement) {
   const field = document.activeElement
-  if (!body || !field || field === body || !body.contains(field)) return
+  if (!field || field === body || !body.contains(field)) return
   const box = body.getBoundingClientRect()
-  const input = field.getBoundingClientRect()
+  const group = field.closest('[data-slot="input-group"]')?.getBoundingClientRect()
+  const input = group && group.height + 8 <= box.height ? group : field.getBoundingClientRect()
   // Move just the form, leaving the page and the caret inside a tall editor alone.
   if (!input.height || input.height > box.height) return
   if (input.bottom > box.bottom) body.scrollTop += input.bottom - box.bottom + 4
@@ -138,7 +155,7 @@ function reveal(body: HTMLElement | null) {
 /**
  * A ref on the portalled surface: it may appear a render after open. Android
  * resizes the layout for its keyboard; iOS can resize and pan just the visual
- * viewport. Both must leave the focused field above the fixed action strip.
+ * viewport. Both must leave the focused field in view.
  */
 export function usePhoneOverlay(
   open: boolean,
@@ -156,7 +173,11 @@ export function usePhoneOverlay(
     let frame = 0
     const focus = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => reveal(scroller))
+      if (!scroller) return
+      frame = requestAnimationFrame(() => {
+        const form = fitForm(surface, scroller)
+        if (phone.matches) reveal(form)
+      })
     }
     const back = () => {
       // A menu or picker portalled over a form owns Escape before the form.
@@ -170,14 +191,19 @@ export function usePhoneOverlay(
       if (!surface.querySelector("[data-overlay-footer] [data-pending]")) dismiss()
     }
     const reset = () => {
+      cancelAnimationFrame(frame)
+      surface.removeAttribute("data-scroll-form")
       surface.style.removeProperty("--overlay-top")
       surface.style.removeProperty("--overlay-height")
     }
     const layout = () => {
       if (!phone.matches) {
-        unregister?.()
-        unregister = undefined
-        reset()
+        if (unregister) {
+          unregister()
+          unregister = undefined
+          reset()
+        }
+        focus()
         return
       }
       unregister ??= watchPhoneBack(back)
@@ -198,12 +224,15 @@ export function usePhoneOverlay(
     }
     layout()
     const revealFocus = () => {
-      if (phone.matches && (!viewport || viewport.scale === 1)) focus()
+      if (!phone.matches || !viewport || viewport.scale === 1) focus()
     }
     const resize = new ResizeObserver(revealFocus)
     if (scroller) {
       scroller.addEventListener("focusin", revealFocus)
+      resize.observe(surface)
       resize.observe(scroller)
+      if (scroller.previousElementSibling) resize.observe(scroller.previousElementSibling)
+      if (scroller.nextElementSibling) resize.observe(scroller.nextElementSibling)
       // A validation message can move the field without resizing the scroll area.
       if (scroller.firstElementChild) resize.observe(scroller.firstElementChild)
     }
@@ -214,7 +243,6 @@ export function usePhoneOverlay(
     return () => {
       unregister?.()
       reset()
-      cancelAnimationFrame(frame)
       resize.disconnect()
       scroller?.removeEventListener("focusin", revealFocus)
       phone.removeEventListener("change", layout)

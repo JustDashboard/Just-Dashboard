@@ -76,7 +76,7 @@ function Defaults() {
   )
   const waiting = !data && loading
   return (
-    <Page rise>
+    <Page rise className="@container/defaults">
       {/* A sub-page the rail does not name keeps its way back, as Groups
           does. The identity line is the page's, full width as every
           settings page's is; only the form is centred under it. */}
@@ -130,7 +130,7 @@ function Defaults() {
             )
           }
         />
-        <div className="settings-column space-y-6 pb-(--form-foot)">
+        <div className="settings-column space-y-6 pb-(--form-foot) @max-3xs/defaults:[&_[data-slot=explain]]:mx-0">
           {error && !data && <ReadFailed error={error} onRetry={refresh} />}
           {(data || waiting) && (
             <DefaultsForm
@@ -150,9 +150,9 @@ function Defaults() {
 /** A file a section writes, as a mono fact with a mark before it. */
 function FileFact({ path }: { path: string }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       <FileText aria-hidden className="size-3.5 shrink-0" />
-      <span className="truncate font-mono">{path}</span>
+      <span className="font-mono wrap-anywhere">{path}</span>
     </span>
   )
 }
@@ -250,18 +250,22 @@ function DefaultsForm({
         status={settingStatus({ dirty: accounts > 0 })}
       >
         <FieldRow>
-          <Field label="Shell" htmlFor="defaults-shell">
+          <Field
+            label="Shell"
+            htmlFor="defaults-shell"
+            className="@max-3xs/defaults:compact-toolbar"
+          >
             <Select
               value={draft.shell}
               onValueChange={(shell) => set({ shell })}
               disabled={waiting}
               id="defaults-shell"
               aria-label="Shell"
-              className="w-full font-mono"
+              className="w-full font-mono @max-3xs/defaults:h-auto! @max-3xs/defaults:min-h-11"
             >
               {shells.map((option) => (
                 <SelectItem key={option} value={option} className="font-mono">
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 @max-3xs/defaults:wrap-anywhere @max-3xs/defaults:whitespace-normal">
                     <ShellGlyph shell={option} />
                     {option}
                   </span>
@@ -397,6 +401,7 @@ function DefaultsForm({
             >
               <Segments
                 label="Kinds of character a password has to use"
+                scrollable
                 value={draft.minClasses}
                 onChange={(minClasses) => set({ minClasses })}
                 disabled={waiting}

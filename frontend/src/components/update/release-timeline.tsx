@@ -100,7 +100,7 @@ function Entry({
   return (
     <article
       id={`release-${release.version}`}
-      className="grid min-w-0 scroll-mt-6 gap-x-10 lg:grid-cols-[11rem_minmax(0,1fr)]"
+      className="@container/release grid min-w-0 scroll-mt-6 gap-x-10 wrap-anywhere lg:grid-cols-[11rem_minmax(0,1fr)]"
     >
       <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-3 lg:sticky lg:top-6 lg:flex-col lg:items-start lg:self-start lg:pb-0">
         <h3
@@ -165,8 +165,11 @@ function Entry({
 
         <ul className="mt-5 max-w-3xl space-y-3.5">
           {shown.map((change, i) => (
-            <li key={i} className="flex items-baseline gap-4">
-              <span className="w-16 shrink-0">
+            <li
+              key={i}
+              className="flex items-baseline gap-4 @max-3xs/release:grid @max-3xs/release:grid-cols-1 @max-3xs/release:gap-1"
+            >
+              <span className="w-16 shrink-0 @max-3xs/release:w-auto">
                 <ChangeLabel kind={change.kind} />
               </span>
               <span className="min-w-0 flex-1 space-y-1">

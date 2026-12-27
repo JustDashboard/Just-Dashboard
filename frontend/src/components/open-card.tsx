@@ -29,7 +29,8 @@ type OpenTarget =
  * card's floor so a run of cards with different bodies still lines its feet up.
  *
  * `ChoiceCard` is not this: it *picks*, and its selection is its edge. This
- * opens, and carries no selection.
+ * opens, and carries no selection. A shelf with an `@container/open-card`
+ * gives the name its own line when the mark and menu would crowd it out.
  */
 export function OpenCard({
   index = 0,
@@ -76,7 +77,7 @@ export function OpenCard({
     "data-workspace-primary": primary ? "" : undefined,
     title: titleHint,
     className:
-      "block max-w-full min-w-0 truncate rounded-sm text-left text-title leading-5 font-semibold focus-ring",
+      "block max-w-full min-w-0 truncate rounded-sm text-left text-title leading-5 font-semibold focus-ring @max-3xs/open-card:min-h-[44px] @max-3xs/open-card:min-w-[44px] @max-3xs/open-card:content-center @max-3xs/open-card:wrap-anywhere @max-3xs/open-card:whitespace-normal",
   }
   return (
     <BlurFade delay={Math.min(index, 11) * 0.03} className="h-full">
@@ -88,10 +89,15 @@ export function OpenCard({
           className={cn("group flex h-full min-w-0 cursor-pointer flex-col rounded-xl", className)}
         >
           {media}
-          <div className={cn("flex min-w-0 items-start gap-3 px-3.5", media ? "py-3" : "pt-3.5")}>
+          <div
+            className={cn(
+              "flex min-w-0 items-start gap-3 px-3.5 @max-3xs/open-card:flex-wrap @max-3xs/open-card:justify-between @max-3xs/open-card:gap-1 @max-3xs/open-card:px-2 @max-3xs/open-card:pt-2",
+              media ? "py-3" : "pt-3.5",
+            )}
+          >
             {mark}
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1 @max-3xs/open-card:order-last @max-3xs/open-card:basis-full">
+              <div className="flex min-w-0 items-center gap-2 @max-3xs/open-card:flex-wrap @max-3xs/open-card:gap-y-1">
                 {href && !onOpen ? (
                   <Link {...nameProps} href={href} aria-label={verb}>
                     {title}
@@ -118,7 +124,11 @@ export function OpenCard({
               {subtitle}
             </div>
             {/* Align the menu button with the name despite its taller touch target. */}
-            {menu && <div className="-mt-1 -mr-1.5 flex shrink-0 items-center">{menu}</div>}
+            {menu && (
+              <div className="-mt-1 -mr-1.5 flex shrink-0 items-center @max-3xs/open-card:compact-toolbar">
+                {menu}
+              </div>
+            )}
           </div>
           {children}
           {foot && <div className="mt-auto min-w-0">{foot}</div>}

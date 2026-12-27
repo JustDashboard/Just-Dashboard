@@ -9,6 +9,12 @@ import { get } from "@/lib/api"
 import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural, relativeTime } from "@/lib/format"
 import type { PM2Daemon, PM2Inventory, PM2Process } from "@/lib/types"
+import {
+  PROCESS_FACTS,
+  PROCESS_NAME,
+  PROCESS_ROW,
+  PROCESS_SUBJECT,
+} from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -663,7 +669,7 @@ function PM2Rows({
           </TableBody>
         </Table>
       </div>
-      <ul className="divide-y divide-hairline px-4 xl:hidden">
+      <ul className="@container/processes divide-y divide-hairline px-4 xl:hidden">
         {rows.map((process) => (
           <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
         ))}
@@ -810,14 +816,15 @@ function PM2NarrowRow(props: RowProps) {
       data-workspace-name={process.name}
       className={cn(
         "group grid min-w-0 grid-cols-start-main-end items-start gap-x-3 gap-y-1.5 py-3 transition-colors hover:bg-row-hover",
+        PROCESS_ROW,
         ROW_BLEED,
         arrived && "animate-rise",
       )}
       onClick={(event) => surfacePress(event, () => onOpen(process))}
     >
       <ApplicationMark process={process} />
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-baseline gap-2">
+      <div className={PROCESS_SUBJECT}>
+        <div className={PROCESS_NAME}>
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
@@ -832,7 +839,7 @@ function PM2NarrowRow(props: RowProps) {
         <p className="truncate font-mono text-hint text-muted-foreground">{process.scriptPath}</p>
       </div>
       <WorkerActions row={props} />
-      <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint">
+      <div className={cn(PROCESS_FACTS, "items-center")}>
         <AppState process={process} busy={pending[pm2Key(process)]} />
         <Uptime {...props} />
         {process.status === "online" && (

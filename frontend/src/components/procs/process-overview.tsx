@@ -513,7 +513,7 @@ function CommandBlock({
           <ShellWords command={row.cmdline} />
         </Well>
       )}
-      <DetailList>
+      <DetailList stackOnNarrow>
         {argv.length > 1 && (
           <Detail label="Arguments" className="numeric">
             {plural(argv.length - 1, "argument")} after the program
@@ -564,7 +564,7 @@ function WhoItRunsAs({
     id?.ready && (id.user.id !== id.effectiveUser.id || id.group.id !== id.effectiveGroup.id)
   return (
     <Section title="Who it runs as">
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="User" className="font-mono">
           {id?.ready ? idWords(id.user) : row.username || "unknown"}
           {changed && (
@@ -669,7 +669,7 @@ function HowItIsScheduled({
   const up = Math.max(0, (now - new Date(row.createTime).getTime()) / 1000)
   return (
     <Section title="How it is scheduled">
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Priority">
           nice <span className="numeric font-mono">{row.nice}</span>
           {s?.ready && s.policy !== "normal" && (
@@ -792,7 +792,7 @@ function MemoryBlock({ process: row, inspect }: { process: ProcessRow; inspect?:
               }))}
           />
         </div>
-        <DetailList className="content-start">
+        <DetailList stackOnNarrow className="content-start">
           {memory.rollupReady && (
             <>
               <Detail label="Only its own">

@@ -51,16 +51,16 @@
       "RunPage": 742
     },
     "src/components/deploy/settings/build.tsx": {
-      "BuildForm": 1142
+      "BuildForm": 1045
     },
     "src/components/deploy/settings/databases.tsx": {
       "DatabasesBody": 928
     },
     "src/components/deploy/settings/runtime.tsx": {
-      "RuntimeForm": 1140
+      "RuntimeForm": 1137
     },
     "src/components/deploy/settings/variables.tsx": {
-      "VariablesBody": 825
+      "VariablesBody": 817
     },
     "src/components/files/file-manager.tsx": {
       "ManagerBody": 870
@@ -102,7 +102,7 @@
       "SitesPage": 1124
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 761
+      "RemoteSession": 760
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1399,

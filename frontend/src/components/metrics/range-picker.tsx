@@ -39,7 +39,7 @@ export function RangePicker({
   const { window: win, zoomed, setRange, zoomOut, pan } = controls
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
       {zoomed && (
         <>
           <span className="numeric rounded-md border border-rule-primary bg-wash-primary px-2 py-1 text-hint font-medium text-primary">

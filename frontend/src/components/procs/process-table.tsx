@@ -55,6 +55,7 @@ import { get } from "@/lib/api"
 import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural, rate, relativeTime } from "@/lib/format"
 import type { HostInfo, ProcessList, ProcessRow, Snapshot } from "@/lib/types"
+import { PROCESS_NAME, PROCESS_ROW, PROCESS_SUBJECT } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { processHref } from "@/components/procs/process-facts"
@@ -773,7 +774,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
       </Table>
     </div>
   ) : (
-    <ul className="divide-y divide-hairline px-4">
+    <ul className="@container/processes divide-y divide-hairline px-4">
       {initial.map((process) => (
         <ProcessNarrowRow
           key={processKey(process)}
@@ -965,14 +966,15 @@ function ProcessNarrowRow({
       data-workspace-name={process.name}
       className={cn(
         "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
+        PROCESS_ROW,
         ROW_BLEED,
         arrived && "animate-rise",
       )}
       onClick={(event) => surfacePress(event, () => onOpen(process))}
     >
       <ProcessMark process={process} />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
+      <div className={PROCESS_SUBJECT}>
+        <div className={PROCESS_NAME}>
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>

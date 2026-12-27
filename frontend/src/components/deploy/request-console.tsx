@@ -250,11 +250,11 @@ export function RequestConsole({
   )
 
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col max-sm:overflow-y-auto">
       {/* Two regions: the chips scroll sideways inside their own, and the
           controls keep a column of their own past a rule, so on a phone the
           last chip can run off the edge but Copy cannot. */}
-      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline pointer-coarse:min-h-11">
+      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline @max-3xs:compact-toolbar pointer-coarse:min-h-11">
         <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-2 py-1 [&::-webkit-scrollbar]:hidden">
           {leading}
         </div>
@@ -305,10 +305,10 @@ export function RequestConsole({
         ref={scrollRef}
         onScroll={onScroll}
         data-slot="request-rows"
-        className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed"
+        className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed @max-3xs:min-h-[min(35svh,9rem)]"
       >
         {entries.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-6 font-sans">{empty}</div>
+          <div className="flex min-h-full items-center justify-center p-6 font-sans">{empty}</div>
         ) : (
           <div key="rows" className={cn("animate-rise py-1", wide && "pt-0")}>
             {/*
@@ -432,22 +432,34 @@ export function RequestConsole({
                       className={cn(face, "w-full gap-3 pr-3 pl-3 text-left focus-ring-inset")}
                     >
                       <span className="block min-w-0 flex-1 py-1">
-                        <span className="flex min-w-0 items-center gap-3">
+                        <span className="flex min-w-0 items-center gap-3 @max-3xs:flex-wrap @max-3xs:gap-y-0">
                           <StatusCode
                             status={entry.status}
                             plain={plain}
                             className="w-9 shrink-0"
                           />
-                          <span className="flex min-w-0 flex-1" title={requestURI(entry)}>
-                            <RequestPath path={entry.path} query={entry.query} plain={plain} />
+                          <span
+                            className="flex min-w-0 flex-1 @max-3xs:order-last @max-3xs:w-full @max-3xs:flex-none"
+                            title={requestURI(entry)}
+                          >
+                            <RequestPath
+                              path={entry.path}
+                              query={entry.query}
+                              plain={plain}
+                              className="@max-3xs:wrap-anywhere @max-3xs:whitespace-normal"
+                            />
                           </span>
                           {latencyKnown && (
-                            <Took entry={entry} summary={summary} className="w-16" />
+                            <Took
+                              entry={entry}
+                              summary={summary}
+                              className="w-16 @max-3xs:ml-auto"
+                            />
                           )}
                         </span>
                         <FactLine
                           nowrap
-                          className="pl-12 font-sans text-hint text-muted-foreground"
+                          className="pl-12 font-sans text-hint text-muted-foreground @max-3xs:pl-0 @max-3xs:[&>span]:flex-wrap"
                         >
                           <Fact className="numeric shrink-0">{clock(entry.time)}</Fact>
                           {originOf?.(entry) && (

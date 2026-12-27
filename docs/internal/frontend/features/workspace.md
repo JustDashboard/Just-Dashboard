@@ -132,7 +132,9 @@ the port until it answers, then saves the sign-in.
 
 A session uses the terminal's workspace with the live screen between the computers and the
 session tools. The top bar toggles the computers and shows the computer, mode and round trip,
-key combinations, fullscreen, keyboard and Disconnect. In the session tools, **How the screen
+key combinations, fullscreen, keyboard and Disconnect. Below 18rem of screen pane width the
+commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
+enlarged text. In the session tools, **How the screen
 is drawn** offers Control through guacd (labelled *Remote Desktop*, *Screen Sharing* or *VNC*)
 and **Stream** through Sunshine (`?mode=stream`). The mode, RDP picture density and Stream
 quality use single-choice `ChoiceGrid`s with arrow-key navigation. Each mode describes the
@@ -182,7 +184,8 @@ Dashboard, an entry called Dashboard said nothing — and this page is its "Vers
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same
 dialog, which asks and does not explain: the installed and the latest version in words, *Not now*, and a
-brand-faced *Update*
+brand-faced *Update*. When there is less than 16rem for a release note, the kind goes
+above its text so the change can use the full line.
 
 **Implementation:** `components/update/` (`release-timeline.tsx`, `update-progress.tsx`,
 `update-notice.tsx`, `update-dialog.tsx`, `update-art.tsx`), `lib/release-kinds.ts` (unit-tested),
@@ -284,6 +287,8 @@ On a touch screen the link and the preview keep the same 44px row, clear of the 
 
 **Stack** precedes the danger zone and follows the request through the browser, tailnet,
 loopback or other network, Caddy and the Next.js and Go processes with their ports and states.
+Below 16rem, Stack values move below their labels. The pending configuration warning
+wraps, and the last restart can put Dismiss on a separate line.
 The settings follow the same sections as a project's settings
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
 products' logos; picking one carries the address, listening interface and allowlist with it, filled
@@ -544,6 +549,8 @@ browser with its system in the tile's corner, the network its address is on (`li
 the sign-in method from `md` and when it was last seen. Below `lg` the address and activity use a full
 line under the session name and action. **Other sessions** shows a count and **Sign out
 other sessions** only when there are others. Each can also be signed out individually.
+With enlarged type, the controls for signing out and replacing recovery codes can move below
+their descriptions.
 
 The profile picture, recovery code and API key help controls reserve their own touch targets
 beside Upload, Turn off and Copy.
@@ -624,7 +631,9 @@ does not narrow them, and both stand at their final height while the day is read
 filtered, paginated trail grouped by day. A table fits when the panel has at least 56rem, with
 a reserved Result column. Below that width compact rows reserve room after the actor for the
 same API key, assistant or Just Hub attribution before the target. An assistant action through
-a Hub session keeps both sources.
+a Hub session keeps both sources. On the narrowest screens, the counts under the day
+strip scroll together. Below 16rem, the action has its own line in the trail and in
+the record. Long labels wrap and the record places each value below its label.
 The table shows the
 time, the actor as a face (a key in the corner for an API key, with the key named — "· key
 ci-deploy", its id in the tooltip — when the row recorded it; "· by the assistant" for the
@@ -688,8 +697,9 @@ Escape returns focus to the button. When the row widens, the saved Details prefe
 again. Below 680px the bar at the foot switches between Places, Folder and Details.
 A touch screen under 30rem tall keeps this one-pane layout up to 1024px of workspace width
 so rotating a phone leaves room for the listing. The strip keeps Back, the path,
-Find and New in one row and puts the other commands in an outlined `VerbMenu`. In this single pane,
-tap a folder once to open it in either list or grid view. Start a selection with a checkbox and
+Find and New in one row and puts the other commands in an outlined `VerbMenu`. At enlarged
+text sizes the controls can take two rows, file sizes move below names and **More** still
+offers sorting by size. In this single pane, tap a folder once to open it in either list or grid view. Start a selection with a checkbox and
 subsequent taps toggle entries, including folders. Back restores the folder's place and selection.
 `entryPress` in `selection.ts` prevents a second tap from opening a folder just unchecked.
 The More menu uses the same groups as the listing's context menu. View, sort and folder
@@ -711,7 +721,8 @@ and size sit beside the actions and the footer keeps the folder totals. While vi
 **Clear the selection**, **Paste here** and **Forget the clipboard**, even with a pane switcher
 under the listing. The actions clear the measured height of the footer and transfer strip.
 On short touch screens with 640–1023px available, transfers sit beside the folder instead.
-Closing the last action bar releases its space (`files-ui.spec.ts`).
+Closing the last action bar releases its space (`files-ui.spec.ts`). With enlarged text,
+selection actions use a single row of icons with accessible names so the next folder stays in reach.
 
 The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
 the rows that changed laid over the listing so selection, scroll and dialogs stay put.
@@ -782,7 +793,8 @@ The Trash (`trash-view.tsx`) is the last entry in Places (`trash-place.tsx`) and
 `lg` a table lists each item's name, original folder, deletion time and user, retention and size as
 space allows. Below `lg` the bar offers Places, Trash and Details. Each `ChoiceRow` in Trash opens
 its details (`?item=`). Below `xl` these open in a sheet. **Done** returns to the same place in
-the list and **Details** can reopen the last item. Wider screens keep the details beside the table.
+the list and **Details** can reopen the last item. At larger text sizes the toolbar
+makes room for the item name and its actions. Wider screens keep details beside the table.
 
 **Restore** needs `file.write` and a recorded original path. The phone list's **Restore** button
 shows that path for confirmation first. If the destination is taken, the conflict dialog offers
@@ -809,6 +821,8 @@ On touch screens the tree gives each entry and each adjacent action a separate 4
 The editor and Terminal use the same tree, including its folder controls.
 
 On touch screens below `lg`, **Mode** and **Save as** open their fields in popovers.
+When space is tight the popover fields take a full line. The editor keeps the file name,
+commands and **Save** within reach as text grows.
 In the image editor the format button opens the export options and **Save as**. The canvas
 fits the space left by the commands. In landscape **Save** sits beside the commands when
 the pane is wide enough. The full editor and Terminal use `lib/workspace-viewport.ts` to
@@ -852,6 +866,8 @@ the changed files.
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
 Fetch, Pull and Push keep their accessible names even when only the icons fit.
+With less than 16rem, the sync actions can take a separate line from the branch and
+the Changes headings scroll with the files.
 
 In Changes, **Stage** and **Unstage** each have a separate 44px touch target. With `destructive`,
 the menu named for an unstaged, unconflicted file offers **Discard** for a tracked file or
@@ -888,7 +904,8 @@ in [`../backend/git-backups-users.md`](../../backend/git-backups-users.md#git-wo
 The source rail (`source-rail.tsx`) sits beside **Stream**, **History**, **Insights** and any
 views specific to that source (`log-workspace.tsx`). Service pages use the same workspace through
 `service-logs.tsx` and call the first view **Live**. The stack and container Logs workbenches open
-on the lines with Events alongside.
+on the lines with Events alongside. With enlarged text the control strip can scroll
+horizontally. It leaves space for the stream and keeps the filter and pane controls reachable.
 
 **Latest lines** names the time window. The console announces *Connecting* until the open socket
 receives metadata or lines from the source. Only a running, unpaused stream shows *Live* and the
@@ -938,7 +955,8 @@ Direct PTY sessions held on the host so they outlive the dashboard (opened and c
 — no folders, renaming or pinning), windows with retained screens and connections while switching,
 directional nested splits with pointer/keyboard divider resizing and focused input, Codex/Claude run
 in the focused shell (a sibling window only when that terminal is holding a program), a window strip
-that scrolls without a scrollbar behind edge fades and chevrons, tabs and rows named after what the
+that scrolls without a scrollbar behind edge fades and chevrons, compact controls that leave
+room for a whole window tab below 18rem, tabs and rows named after what the
 shell is doing (without the agent's own title glyph) with a working mark and the running program's
 own logo (a terminal's where it has none), a Files and Git companion column (full-width tabs; files
 open with a floating Save that appears only once edited; the Git tab is the repository's changes
@@ -1056,6 +1074,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   lives in the shared terminal title bar above the pane canvas; there is no separate workspace bar or
   working-directory/shell title.
   A tab reads as a rail row does: the program mark, the label, then the activity mark beside the close.
+  Below 24rem of terminal width the space between marks shrinks before the label gives up
+  its last letters. The close target keeps its size.
   Close appears under the pointer (`rowReveal`), the way a browser's does; the active tab keeps it
   visible. There is no rename (double-click only selects) or colour action. Each standalone window or
   split group has one tab, owned by the group's original window; split children do not add tabs.

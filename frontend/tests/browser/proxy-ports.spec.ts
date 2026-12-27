@@ -146,6 +146,11 @@ test("the identity line counts services and says what each count is made of", as
   await expect(chip(page, "Private networks")).toContainText("2")
   await expect(chip(page, "Private networks")).toHaveAttribute("title", "tailnet · Docker")
   await expect(fact(page, "1 dangerous service exposed")).toHaveClass(/text-destructive/)
+
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  await expect(fact(page, "1 dangerous service exposed")).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole("combobox", { name: "Sort" })).toBeInViewport({ ratio: 1 })
 })
 
 test("a host with nothing the internet can reach reads so", async ({ page }) => {

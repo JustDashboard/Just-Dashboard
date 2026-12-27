@@ -87,9 +87,10 @@ export function WindowStrip({
       el.removeEventListener("wheel", onWheel)
     }
   }, [windows])
+  // Keep the fade on the same spacing scale as the close button it passes over.
   const mask = `linear-gradient(to right, ${
-    overflow.start ? "transparent, black 1.5rem" : "black"
-  }, ${overflow.end ? "black calc(100% - 1.5rem), transparent" : "black"})`
+    overflow.start ? "transparent, black calc(6 * var(--spacing))" : "black"
+  }, ${overflow.end ? "black calc(100% - 6 * var(--spacing)), transparent" : "black"})`
   return (
     // On touch, let the header wrap its other tools before the two arrows
     // and New window squeeze even a single tab out of the scroller.
@@ -238,7 +239,7 @@ function WindowTab({
         // Tabs give up width before the strip scrolls, the way a browser's do,
         // but only down to a width that still reads a word of the label: a
         // row of "cl…" tabs that all fit says less than one that scrolls.
-        "group flex h-7 max-w-44 min-w-32 shrink items-center rounded-md border border-transparent pr-0.5 pl-2.5 transition-colors pointer-coarse:h-11 pointer-coarse:border-y-0",
+        "group flex h-7 max-w-44 min-w-32 shrink items-center rounded-md border border-transparent pr-0.5 pl-2.5 transition-colors @max-sm/terminal:pl-1.5 @max-2xs/terminal:min-w-full pointer-coarse:h-11 pointer-coarse:border-y-0",
         active
           ? "bg-accent text-foreground"
           : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
@@ -248,7 +249,7 @@ function WindowTab({
       <button
         aria-current={active ? "page" : undefined}
         title={hint}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-ring-inset"
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-ring-inset @max-sm/terminal:gap-1"
         onClick={onSelect}
       >
         <ProgramMark process={windowProgram(window, live)} />

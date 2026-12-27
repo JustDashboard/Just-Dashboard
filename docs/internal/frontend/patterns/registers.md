@@ -202,7 +202,7 @@ reading page is revamped:
   edge): five are entered rather than read down columns, and the table of every container is
   `/docker/containers`'s;
 - a **figure** belongs in a `ReadingLine` or a sentence (§15 pass 2) in either register.
-  A list of counts such as Security's *Last 24 hours* uses a `RowList`.
+  Security's *Last 24 hours* pairs each `FilterChip` with a `ChipCount`.
 
 A page that is mostly readings with one run of choices in it takes the edge on that one run. That is
 the honest answer to "use it everywhere": everywhere something is picked.
@@ -259,7 +259,7 @@ a new block on this page takes it too:
 
 On 14 Dec 2026 (#724) Metrics, containers, networks, processes, Runtime and a log's Insights
 took the Overview's lead and replaced their tiles with reading lines. The Security pages kept
-their daily tiles until 0.10.4, when each count got a row of its own.
+their daily tiles until 0.10.4, when SSH and fail2ban replaced them with four counted filters.
 
 ### What register B does not get
 

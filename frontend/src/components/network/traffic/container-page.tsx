@@ -25,6 +25,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
+import { NETWORK_ROW, TRANSFER_TOTALS } from "@/components/network/reading-layout"
 import { containerHref, containerWindow, trafficHref } from "./address"
 import { DetailPage } from "@/components/detail-page"
 import { FactGroups, FactRowHeld } from "./facts"
@@ -282,7 +283,7 @@ function ContainerBody({
             // the last two samples, which may be older than this window's end.
             <p
               aria-label={`What ${name} moved`}
-              className="numeric flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row"
+              className="numeric @container/totals flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row"
             >
               {d ? (
                 <>
@@ -292,7 +293,7 @@ function ContainerBody({
                       tx={d.txBytes}
                       unit="bytes"
                       plain
-                      className="text-foreground"
+                      className={`text-foreground ${TRANSFER_TOTALS}`}
                     />{" "}
                     in {WINDOW_WORDS[range]}
                   </span>{" "}
@@ -302,7 +303,7 @@ function ContainerBody({
                       Latest sample{" "}
                       {d.lastSeen > 0 ? <Ago at={d.lastSeen * 1000} /> : "time unknown"}
                     </span>{" "}
-                    <InOut rx={d.rxRate} tx={d.txRate} unit="rate" />
+                    <InOut rx={d.rxRate} tx={d.txRate} unit="rate" className={TRANSFER_TOTALS} />
                     <Explain label="How the traffic rates differ">
                       The chart averages each interval. The sample rate uses the two newest
                       readings. The server reports zero if it has only one reading or the latest is
@@ -369,11 +370,16 @@ function ContainerBody({
           ) : peers.length === 0 ? (
             <EmptyNote>No retained socket of this container in the window.</EmptyNote>
           ) : (
-            <RowList>
+            <RowList className="@container/rows">
               {peers.slice(0, 20).map((p) => (
                 <Row
+                  className={`@container/totals ${NETWORK_ROW}`}
                   key={p.address}
-                  title={<span className="font-mono">{p.address}</span>}
+                  title={
+                    <span className="font-mono @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+                      {p.address}
+                    </span>
+                  }
                   subtitle={`${p.protocols.join(", ")} · ports ${p.localPorts.join(", ")} · ${plural(p.sockets, "socket row")}`}
                   trailing={
                     // UDP has no byte counters: said as a word, not as a coloured figure.
@@ -381,7 +387,12 @@ function ContainerBody({
                       <span className="text-hint text-muted-foreground">not counted</span>
                     ) : (
                       // In the chart's units, so the page says its bytes one way.
-                      <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" />
+                      <InOut
+                        rx={p.rxBytes}
+                        tx={p.txBytes}
+                        unit="bytes"
+                        className={TRANSFER_TOTALS}
+                      />
                     )
                   }
                 />

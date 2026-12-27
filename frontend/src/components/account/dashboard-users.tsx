@@ -174,7 +174,7 @@ function UserCard({
       verb={`Edit ${name}`}
       onSelect={onEdit}
       leading={<UserAvatar user={user} scope="admin" size="md" />}
-      wrapTitle={!wide && "stack"}
+      wrapTitle={!wide}
       title={
         <span className="inline-flex max-w-full min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap">
           {/* An account that cannot sign in is said in words on the line

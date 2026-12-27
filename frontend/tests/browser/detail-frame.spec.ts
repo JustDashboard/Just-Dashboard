@@ -13,6 +13,38 @@ import { mockStackDetail, STACK } from "./stack-detail-fixture"
 
 test.use({ hasTouch: true, viewport: { width: 568, height: 320 } })
 
+test("enlarged text keeps the container mark separate and the selected view readable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockContainerPage(page)
+  await page.goto(`/docker/containers/${N8N}`)
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(picker).toBeVisible()
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  await risen(page)
+  const name = picker.getByText("Overview", { exact: true })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const identity = page.locator("[data-slot=host-identity]")
+  // The product mark may sit inside a separate live-state wrapper.
+  expect(
+    await identity.evaluate((el) => {
+      const mark = el.firstElementChild!
+      const title = mark.nextElementSibling!.getBoundingClientRect()
+      return [...mark.querySelectorAll("*")].every(
+        (node) => node.getBoundingClientRect().right <= title.left,
+      )
+    }),
+  ).toBe(true)
+  const focus = page.getByRole("button", { name: "Focus", exact: true })
+  await expectPressBox(picker)
+  await expectPressBox(focus)
+  await focus.tap()
+  await page.getByRole("button", { name: "Exit focus" }).tap()
+  await expect(focus).toBeVisible()
+})
+
 async function volume(page: Page) {
   await mockVolumes(page)
   await mockJobs(page)

@@ -479,7 +479,7 @@ export function Insights({
               value={range}
               onValueChange={(value) => setRange(value as typeof range)}
               size="sm"
-              className="w-40"
+              className="w-40 max-w-full"
               aria-label="Insights window"
             >
               {WINDOWS.map(([value, label]) => (

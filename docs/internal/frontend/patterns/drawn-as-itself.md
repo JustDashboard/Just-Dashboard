@@ -96,7 +96,8 @@ itself where it writes. S3 is a protocol a dozen providers speak, so the protoco
 company's, but a bucket is the provider its endpoint names — Amazon's when it names none, because
 that is where the SDK sends it, Cloudflare's on `r2.cloudflarestorage.com`, MinIO's on a host
 carrying the word (`destinationProduct` in `backups/marks.tsx`) — and keeps a cloud glyph when the
-host names nothing; a directory on this server is a server glyph. A run's database dump is drawn as
+host names nothing. For rclone only the configured `remoteType` identifies Azure, Backblaze
+or Google Cloud. A directory on this server is a server glyph. A run's database dump is drawn as
 its driver's engine, and an entry in a run's archive as its file (`FileIcon`). The terminal
 draws the program in each window's foreground the same way. A thing none of these can name keeps its
 kind's glyph on the same tile.
@@ -120,10 +121,9 @@ the ecosystem file says Bun or Python, a glyph for a binary), and a cron line as
 command starts (`programProduct`, the terminal's reader: `docker system prune` is Docker's, a
 script of the operator's own keeps the clock). Each returns nothing for a name it does not know,
 and the tile keeps a glyph: a Tux on an unrecognised distribution, or a guessed logo on `bash` or
-`apt-daily.timer`, would be the drawing lying about the row. A reading that counts products carries
-them after its words (`ProductGlyphs`): the Overview's Docker tile draws the images its running
-containers are, Databases the engines its connections speak, Git the forges its checkouts push to, and the live table's Processes tile what
-the machine is running. The Services page draws each busy service and each recent change as its
+`apt-daily.timer`, would be the drawing lying about the row. From `sm` the Overview's Docker and Git rows
+carry up to four `ProductGlyphs` after the summary, drawn from running containers and checkout
+remotes. Database rows lead with their engine and the live process table marks each named program. The Services page draws each busy service and each recent change as its
 product beside its name, which is where its Active and Failed tiles carried their marks.
 The Live page opens on the machine's identity line — the same one, with the table's cadence and cap
 at its right end where Metrics keeps its range — and PM2 on PM2's own: its mark, the account, the

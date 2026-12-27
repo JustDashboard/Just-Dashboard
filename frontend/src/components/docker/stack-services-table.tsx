@@ -183,7 +183,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
   const heaviest = rows.reduce((top, r) => Math.max(top, r.stat?.memUsage ?? 0), 0)
   if (!wide) {
     return (
-      <ul className="divide-y divide-hairline px-4">
+      <ul className="@container/services divide-y divide-hairline px-4">
         {rows.map((reading) => (
           <ServiceNarrowRow
             key={reading.key}
@@ -255,9 +255,14 @@ function ServiceName({ reading, onOpen }: { reading: ServiceReading; onOpen: Row
   const name = reading.key
   return (
     <div className="min-w-0">
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2 @max-3xs/services:flex-wrap">
         {reading.containerId ? (
-          <RowLink {...ROW_NAME} title={name} onClick={() => onOpen(reading)}>
+          <RowLink
+            {...ROW_NAME}
+            title={name}
+            onClick={() => onOpen(reading)}
+            className="@max-3xs/services:hit-area @max-3xs/services:overflow-visible"
+          >
             {name}
           </RowLink>
         ) : (
@@ -356,6 +361,7 @@ function ServiceNarrowRow({
       data-workspace-name={reading.key}
       className={cn(
         "group grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover",
+        "@max-3xs/services:grid-cols-main-end @max-3xs/services:items-center @max-3xs/services:gap-x-1 @max-3xs/services:gap-y-1",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
@@ -364,23 +370,21 @@ function ServiceNarrowRow({
       }
     >
       <ServiceMark reading={reading} />
-      <div className="col-start-2 row-start-1 min-w-0">
+      <div className="col-start-2 row-start-1 min-w-0 @max-3xs/services:col-span-full @max-3xs/services:row-auto @max-3xs/services:wrap-anywhere @max-3xs/services:[&_.truncate]:whitespace-normal">
         <ServiceName reading={reading} onOpen={onOpen} />
       </div>
-      <div className="col-start-3 row-start-1">
+      <div className="col-start-3 row-start-1 @max-3xs/services:col-start-2 @max-3xs/services:compact-toolbar">
         <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
       </div>
-      {/* The state and the figures run on under the verbs, which stand beside
-          the name only: at 320px the memory was cut mid-unit and a port
-          dropped beside an empty column. */}
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0">
+      {/* At large type the mark and verbs share the top line. The name
+          and readings then have the whole row, including on a narrow phone. */}
+      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 @max-3xs/services:col-span-full @max-3xs/services:mt-0 @max-3xs/services:[&>div]:flex-wrap @max-3xs/services:[&>div]:gap-y-0">
         <ServiceState reading={reading} acting={acting} inline />
       </div>
-      {/* One line of figures, the ports after them, cut at the row's edge
-          rather than wrapped: a row is one height whatever it holds, and
-          every port is the Ports table's too. The whole line is its title. */}
+      {/* In the compact row every port is also in the Ports table. At
+          large type wrap between readings so the units stay with their numbers. */}
       <p
-        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground [&>span+span]:ml-2.5"
+        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
         title={
           [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") || undefined
         }

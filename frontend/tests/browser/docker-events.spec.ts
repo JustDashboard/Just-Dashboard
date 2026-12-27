@@ -313,8 +313,54 @@ test("the line is there while the record is read, and stays where it is when it 
   expect([after!.x, after!.y, after!.height]).toEqual([before!.x, before!.y, before!.height])
 })
 
-test.describe("under a finger at 390", () => {
+test.describe("under a finger", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("at 200% the timeline stays aligned and the whole folded record is reachable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockEvents(page)
+    await page.goto("/docker/events")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const feed = page.getByRole("region", { name: "Event feed" })
+    const show = feed.getByRole("button", { name: "Show the 16 events" })
+    await expect(show).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await risen(page)
+
+    // The shell clips overflow, so a document-width check alone missed the button.
+    const state = page.locator('[data-slot="identity-state"]')
+    await expect(
+      state.getByRole("button", { name: "shop-db-1 is in a restart loop" }),
+    ).toBeVisible()
+    await expect(state.getByText("Live")).toBeVisible()
+    const activity = page.getByRole("region", { name: "Containers", exact: true })
+    const detail = activity.getByText(/^×8 in .+ · exit 1$/).locator("..")
+    for (const box of [page.locator('[data-slot="page"]'), state, detail]) {
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    }
+
+    const axis = activity.getByText("now", { exact: true }).locator("..")
+    const lane = activity.getByRole("img", { name: /^shop-db-1:/ })
+    const { x, width } = (await lane.boundingBox())!
+    expect(await axis.boundingBox()).toMatchObject({ x, width })
+    const labels = await axis
+      .locator("span")
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()))
+    expect(labels.length).toBeGreaterThan(1)
+    for (let i = 1; i < labels.length; i++)
+      expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right)
+
+    await show.scrollIntoViewIfNeeded()
+    await expectPressBox(show)
+    await show.tap()
+    const folded = page.getByRole("dialog", { name: "The 16 events" })
+    const lines = folded.getByRole("listitem")
+    await expect(lines).toHaveCount(16)
+    await lines.last().scrollIntoViewIfNeeded()
+    await expect(lines.last()).toBeInViewport({ ratio: 0.99 })
+  })
 
   test("one age accompanies the exit cause, failure count and actor", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

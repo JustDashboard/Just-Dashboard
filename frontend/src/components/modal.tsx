@@ -20,6 +20,7 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { OVERLAY_BODY, OVERLAY_FOOTER, OVERLAY_FORM } from "@/components/ui/overlay-styles"
 
 /**
  * The overlays' size names, one vocabulary for `Modal` and `SidePanel`: the
@@ -60,7 +61,7 @@ const WIDTHS = {
  * certificate, edit a row.
  *
  * Deliberately the same anatomy as `SidePanel` — a title on a tinted strip with
- * a hairline under it, a body that is the only part that scrolls, and a footer
+ * a hairline under it, a scrolling body, and a footer
  * strip holding the buttons. The two are the same idea pointed in two
  * directions, and until this existed they looked nothing alike: a sheet had a
  * header strip and a dialog had `p-6` and a gap, so the same task rendered two
@@ -73,7 +74,7 @@ const WIDTHS = {
  * The footer being a strip rather than a row of buttons floating in the body is
  * what makes a long form usable: the raw `DialogContent` scrolls as one box, so
  * a form taller than the window pushed its own Save button off the bottom edge.
- * Here the body scrolls inside a frame whose header and footer stay put.
+ * Here the header and footer stay put while a field fits between them.
  *
  * What goes in the body — the subject first, kinds as cards, sections under
  * hairlines, the command last and on the right — is written once, at
@@ -158,6 +159,7 @@ export function Modal({
         onEscapeKeyDown={keepSearchOpen}
         className={cn(
           CENTERED_INSET,
+          OVERLAY_FORM,
           "top-[calc(var(--overlay-top,0px)+var(--overlay-height,100%)/2)] flex w-[calc(100%-2*var(--overlay-inset))] flex-col gap-0 overflow-hidden rounded-xl p-0",
           size !== "full" &&
             "max-h-[calc(var(--overlay-height,100svh)-2rem)] sm:max-h-[calc(var(--overlay-height,100svh)-4rem)]",
@@ -181,7 +183,7 @@ export function Modal({
           returnFocus(event)
         }}
       >
-        <DialogHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 text-left">
+        <DialogHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 text-left @max-2xs/overlay:compact-toolbar">
           <div className="flex min-w-0 items-center gap-3">
             <div className="min-w-0 flex-1">
               <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight font-semibold">
@@ -205,20 +207,13 @@ export function Modal({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          className={cn(
-            // eslint-disable-next-line design-system/tokens -- focus is only ever sent here (tabIndex -1), which a ring would box whole
-            "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain outline-none",
-            bodyClassName ?? "p-4",
-          )}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
         >
           {children}
         </div>
 
         {(footer || progress) && (
-          <div
-            data-overlay-footer=""
-            className="relative flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline bg-surface-header px-4 py-3"
-          >
+          <div data-overlay-footer="" className={cn("relative", OVERLAY_FOOTER)}>
             {progress && <OperationProgress {...progress} />}
             {footer}
           </div>
@@ -276,11 +271,28 @@ export function DialogSubject({
   className?: string
 }) {
   return (
-    <div data-slot="dialog-subject" className={cn("flex min-w-0 items-center gap-3", className)}>
+    <div
+      data-slot="dialog-subject"
+      className={cn(
+        "flex min-w-0 items-center gap-3 @max-3xs/overlay:flex-col @max-3xs/overlay:items-start @max-3xs/overlay:gap-1",
+        className,
+      )}
+    >
       {mark}
-      <div className="min-w-0 space-y-0.5">
-        <p className={cn("truncate text-body font-medium", mono && "font-mono")}>{name}</p>
-        {facts && <FormFacts>{facts}</FormFacts>}
+      <div className="min-w-0 space-y-0.5 @max-3xs/overlay:max-w-full @max-3xs/overlay:wrap-anywhere">
+        <p
+          className={cn(
+            "truncate text-body font-medium @max-3xs/overlay:whitespace-normal",
+            mono && "font-mono",
+          )}
+        >
+          {name}
+        </p>
+        {facts && (
+          <FormFacts className="@max-3xs/overlay:[&_span]:whitespace-normal @max-3xs/overlay:[&>*]:max-w-full">
+            {facts}
+          </FormFacts>
+        )}
       </div>
     </div>
   )

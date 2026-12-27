@@ -163,9 +163,16 @@ export function PanelHeader({
         {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
         {title && (
           <Heading className={HEAD_TITLE}>
-            {/* A title with help truncates its own words. Clipping the whole
-                line cuts the help button's hit area down to the line height. */}
-            <span className="min-w-0 truncate has-[[data-slot=explain]]:overflow-visible">
+            {/* A form heading names the fields below it. Let the words wrap
+                without clipping an adjacent help button's press box. */}
+            <span
+              className={cn(
+                "min-w-0",
+                plain && typeof title === "string"
+                  ? "wrap-anywhere"
+                  : "truncate has-[[data-slot=explain]]:overflow-visible",
+              )}
+            >
               {title}
             </span>
             {advanced && (

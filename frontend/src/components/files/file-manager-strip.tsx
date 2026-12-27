@@ -117,7 +117,10 @@ export function FileManagerStrip(props: StripProps) {
     <PaneHeader
       className={cn(
         "gap-x-2 gap-y-1.5 px-2 py-1.5",
-        compact ? "pointer-coarse:gap-x-1 pointer-coarse:px-1.5" : "flex-wrap",
+        // A path must still have room for a folder and its menu after text grows.
+        compact
+          ? "@max-xs/files:grid @max-xs/files:compact-toolbar @max-xs/files:grid-cols-start-main-end @max-xs/files:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1 pointer-coarse:px-1.5"
+          : "flex-wrap",
       )}
     >
       <IconAction
@@ -184,7 +187,9 @@ export function FileManagerStrip(props: StripProps) {
         className={cn(
           fieldSurface,
           "flex h-(--control-compact) min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg px-0.5 focus-ring-within transition-[background-color,border-color] duration-fast",
-          !compact && "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
+          compact
+            ? "@max-xs/files:col-span-2"
+            : "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
         )}
       >
         {here &&
@@ -234,7 +239,10 @@ export function FileManagerStrip(props: StripProps) {
         )}
       </div>
 
-      <StripGroup aria-label="Search">
+      <StripGroup
+        aria-label="Search"
+        className={cn(compact && "@max-xs/files:col-span-2 @max-xs/files:justify-self-start")}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -245,12 +253,16 @@ export function FileManagerStrip(props: StripProps) {
               aria-keyshortcuts="Control+P Meta+P"
               className={cn(
                 "h-full gap-2 rounded-none font-normal text-muted-foreground focus-ring-inset hover:text-foreground",
-                compact ? "w-(--control-compact) has-[>svg]:px-0" : "w-44 pointer-coarse:w-auto",
+                compact
+                  ? "w-(--control-compact) has-[>svg]:px-0 @max-xs/files:w-auto @max-xs/files:px-1.5!"
+                  : "w-44 pointer-coarse:w-auto",
               )}
               onClick={() => props.search("names")}
             >
               <MagnifyingGlass className="size-4 shrink-0" />
-              <span className={cn("flex-1 text-left", wideOnly)}>Find files</span>
+              <span className={cn("flex-1 text-left @max-xs/files:inline", wideOnly)}>
+                Find files
+              </span>
               <kbd
                 className={cn(
                   "rounded-sm border border-hairline px-1 font-mono text-micro pointer-coarse:sr-only",

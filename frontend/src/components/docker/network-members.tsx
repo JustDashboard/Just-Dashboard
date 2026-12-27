@@ -70,7 +70,7 @@ export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Cont
   const wide = useBreakpoint("xl")
   if (!wide) {
     return (
-      <ul aria-label="Containers" className="divide-y divide-hairline px-4">
+      <ul aria-label="Containers" className="@container/members divide-y divide-hairline px-4">
         {rows.map((container) => (
           <ContainerNarrowRow
             key={container.id}
@@ -170,21 +170,23 @@ function ContainerNarrowRow({
       data-workspace-name={container.name}
       className={cn(
         // A height rather than padding: the hairline over every row but the
-        // first is inside it, so the first is not a pixel shorter.
+        // first is inside it, so the first is not a pixel shorter. At large
+        // type let each fact take its own line before the state crowds out the name.
         "group flex h-[9.5rem] min-w-0 flex-col justify-center gap-2 transition-colors hover:bg-row-hover pointer-coarse:h-44 pointer-coarse:gap-1",
+        "@max-3xs/members:h-auto! @max-3xs/members:gap-2! @max-3xs/members:py-2 @max-3xs/members:[&>div]:h-auto @max-3xs/members:[&>div]:pl-0",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
       onClick={(event) => surfacePress(event, () => onOpen(container))}
     >
-      <div className="flex h-10 min-w-0 items-center justify-between gap-3">
+      <div className="flex h-10 min-w-0 items-center justify-between gap-3 @max-3xs/members:flex-col @max-3xs/members:items-start @max-3xs/members:gap-1 @max-3xs/members:[&_.truncate]:wrap-anywhere @max-3xs/members:[&_.truncate]:whitespace-normal @max-3xs/members:[&>div]:w-full @max-3xs/members:[&>div:first-child]:items-start">
         <ContainerTitle container={container} onOpen={() => onOpen(container)} />
         <ContainerState container={container} />
       </div>
       <div className="flex h-12 items-center pl-11 pointer-coarse:h-22">
         <NetworkChips placed={placed} focused={focused} onNetwork={onNetwork} />
       </div>
-      <div className="flex h-7 min-w-0 items-center justify-between gap-x-4 pl-11">
+      <div className="flex h-7 min-w-0 items-center justify-between gap-x-4 pl-11 @max-3xs/members:flex-col @max-3xs/members:items-start @max-3xs/members:gap-y-1 @max-3xs/members:[&>span]:max-w-full">
         <Names container={container} placed={placed} />
         <ContainerRate container={container} placed={placed} traffic={traffic.get(container.id)} />
       </div>
@@ -198,7 +200,12 @@ function ContainerTitle({ container, onOpen }: { container: Container; onOpen: (
     <div className="flex min-w-0 items-center gap-3">
       <ProductLogo id={containerProduct(container)} size="sm" />
       <div className="min-w-0">
-        <RowLink data-workspace-primary title={container.name} onClick={onOpen}>
+        <RowLink
+          data-workspace-primary
+          title={container.name}
+          onClick={onOpen}
+          className="@max-3xs/members:hit-area @max-3xs/members:overflow-visible"
+        >
           {container.name}
         </RowLink>
         <p className="truncate text-hint text-muted-foreground">
@@ -261,7 +268,7 @@ function NetworkChips({
   const shown = placed.length > 2 ? placed.slice(0, 1) : placed
   const rest = placed.slice(shown.length)
   return (
-    <ul className="grid w-full min-w-0 grid-cols-[minmax(3rem,11rem)_auto] items-center gap-x-4">
+    <ul className="grid w-full min-w-0 grid-cols-[minmax(3rem,11rem)_auto] items-center gap-x-4 @max-3xs/members:compact-toolbar @max-3xs/members:grid-cols-1 @max-3xs/members:[&>li]:col-span-full">
       {shown.map(({ network, endpoint }) => (
         <li key={network.id} className="col-span-2 grid grid-cols-subgrid items-center">
           <Button

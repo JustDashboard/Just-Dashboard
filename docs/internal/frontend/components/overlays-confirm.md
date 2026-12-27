@@ -36,6 +36,8 @@ Pages use `Modal`, `PaletteModal`, `StageModal` and `SidePanel`. `eslint.config.
 `Dialog` and `Sheet` imports out of features. The dialog and sheet share `OVERLAY_GROUND` for
 the dim ground and `OVERLAY_CLOSE` for the cross. Both live in `ui/overlay-styles.ts` so the
 toaster can use the same close button without loading the dialog implementation.
+`OVERLAY_FORM`, `OVERLAY_BODY` and `OVERLAY_FOOTER` keep the same scroll behavior and
+command layout for forms in both surfaces.
 
 ## Size: one vocabulary
 
@@ -58,7 +60,12 @@ Below `sm` or with a coarse pointer, `usePhoneOverlay(open, onBack, body?)` trac
 viewport and its offset. Attach its ref to the portalled surface. Dialogs and sheets use
 `--overlay-top` and `--overlay-height` to clear the safe edges and the keyboard. Pass the form
 body's ref so only that region scrolls to uncover a focused field after a resize or validation.
-The title and commands stay put. Pinch zoom leaves panning to the browser.
+The title and commands stay put while a field fits between them. Below 18rem of form
+width both strips use compact spacing. If less than the larger of 72px and 3.5rem is
+left for the body, the whole form scrolls as one, including the commands. This keeps
+the field in reach at 200% text with the keyboard open. The same measurement protects
+short desktop windows. Long confirmation labels wrap inside their button. Pinch zoom
+leaves panning to the browser.
 Centred dialogs and palettes reserve the larger of the two side insets on both sides.
 They stay centred and clear a cutout on either edge after rotation.
 In dashboard search the field and Cancel stay together at the top. If a landscape keyboard
@@ -81,7 +88,7 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
 ## Modal
 
 - **Anatomy.** A title on a tinted strip with a hairline under it (`actions` beside the close
-  button), a body that is the only part that scrolls, and a footer strip with the buttons, Cancel
+  button), a body that normally scrolls on its own, and a footer strip with the buttons, Cancel
   (outline or ghost) and then the one command on the right. `progress` draws the action in flight
   in the footer: its words beside the buttons and its track along the footer's top edge.
 - **Body, in order.** The subject first (`DialogSubject`), kinds as `ChoiceCard`s, groups as

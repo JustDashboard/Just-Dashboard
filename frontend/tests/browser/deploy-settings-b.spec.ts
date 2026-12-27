@@ -1369,7 +1369,13 @@ test.describe("Databases & backups evidence", () => {
     // Runtime activation attaches a database by reading the variable, so a
     // removal that left the variable behind reattached it on the next deploy.
     await expect(page.getByText("DATABASE_URL carries this database")).toBeVisible()
-    await page.getByRole("button", { name: "Remove the link and its variables" }).click()
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    const remove = page.getByRole("button", { name: "Remove the link and its variables" })
+    await remove.scrollIntoViewIfNeeded()
+    await expect(remove).toBeInViewport({ ratio: 1 })
+    expect(await remove.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true)
+    await remove.click()
 
     await expect.poll(() => variableDeletes.length).toBe(1)
     expect(variableDeletes[0]).toContain("/variables/DATABASE_URL")

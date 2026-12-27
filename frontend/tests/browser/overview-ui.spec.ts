@@ -911,6 +911,36 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
 test.describe("Overview shortcuts on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
 
+  test("enlarged text keeps project actions and ranked process names reachable", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const projects = page.locator("section", {
+      has: page.getByRole("heading", { name: "Deployments" }),
+    })
+    for (const name of ["New project", "All projects"]) {
+      const link = projects.getByRole("link", { name })
+      await expect(link).toBeVisible()
+      await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expect(link).toBeInViewport({ ratio: 1 })
+      await expectPressBox(link)
+    }
+
+    const processes = page.locator("[data-slot=panel]", {
+      has: page.getByRole("heading", { name: "Top processes" }),
+    })
+    const row = processes.locator("[data-slot=rank-row]").first()
+    const link = row.getByRole("link", { name: "Open postgres, process 1204" })
+    await expect(link).toBeVisible()
+    await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(row.getByText("postgres", { exact: true }))
+    await expectPressBox(link)
+    const io = processes.getByRole("radio", { name: "I/O" })
+    await io.tap()
+    await expect(io).toBeChecked()
+  })
+
   test("names fit in pairs and larger text keeps the shortcut details", async ({ page }) => {
     await page.goto("/")
     const cards = page.locator("[data-slot=shortcut]")

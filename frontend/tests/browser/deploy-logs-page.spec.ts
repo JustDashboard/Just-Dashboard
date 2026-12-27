@@ -422,6 +422,50 @@ test.describe("landscape request controls", () => {
   })
 })
 
+test.describe("enlarged project logs", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("at 200% text a path, the request and its actions stay within reach", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    await page.goto("/deploy/7/logs")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const rows = page.locator("[data-slot=request-rows]")
+    const first = rows.getByRole("button").filter({ hasText: "/api/checkout" }).first()
+    await expect(first).toBeVisible()
+    await risen(page)
+    const workbench = page.locator("[data-slot=logs-workbench]")
+    expect(await workbench.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect((await rows.boundingBox())!.height).toBeGreaterThan(150)
+    const field = page.getByLabel("Filter requests by path")
+    expect((await field.boundingBox())!.width).toBeGreaterThan(120)
+    await expectPressBox(page.getByRole("button", { name: "Pages only" }))
+    await expect(first.getByText("/api/checkout", { exact: true })).toBeInViewport({ ratio: 0.98 })
+    await first.tap()
+    const inspector = page.locator("[data-slot=request-inspector]")
+    const action = inspector.getByRole("button", { name: "Show every request from this client" })
+    await action.scrollIntoViewIfNeeded()
+    await expect(action).toBeInViewport({ ratio: 0.98 })
+    expect(await action.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await inspector.getByRole("button", { name: "Back to the requests" }).tap()
+    await expect(first).toBeVisible()
+    const bar = page.getByRole("navigation", { name: "Log view" })
+    await bar.getByRole("button", { name: "Output" }).tap()
+    const lines = page.getByLabel("Log lines")
+    await expect(lines).toBeVisible()
+    expect((await lines.boundingBox())!.height).toBeGreaterThan(150)
+    await bar.getByRole("button", { name: "Events" }).tap()
+    const events = page.getByRole("region", { name: "Container events" })
+    await expect(events).toBeVisible()
+    expect(
+      await events.locator("..").evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1)
+    const last = events.getByRole("button", { name: "Last lines", exact: true }).first()
+    await expect(last).toHaveAttribute("aria-expanded", "true")
+    await last.tap()
+    await expect(last).toHaveAttribute("aria-expanded", "false")
+  })
+})
+
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE })
 

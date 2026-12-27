@@ -271,6 +271,18 @@ function GeneratedNotice({
   )
 }
 
+function valueHint(name: string, value: string, editing: boolean) {
+  if (pointsAtLocalhost(name.trim(), value)) {
+    return (
+      <span key="localhost" className="block animate-rise text-warning">
+        Points at localhost, which inside the container is the app itself. Link a database or use a
+        host the container can reach.
+      </span>
+    )
+  }
+  return editing ? "Enter the value again — the dashboard does not read it back." : undefined
+}
+
 function VariablesBody({
   projectId,
   environmentId,
@@ -795,19 +807,11 @@ function VariablesBody({
             </span>
           }
           htmlFor="variable-value"
+          className="@container/input-actions"
           // When it resolves is background, not something to know mid-typing;
           // the placeholder already shows the shape it takes.
           info={reference ? "Resolved when the release starts." : undefined}
-          hint={
-            !reference && pointsAtLocalhost(name.trim(), value) ? (
-              <span key="localhost" className="block animate-rise text-warning">
-                Points at localhost, which inside the container is the app itself. Link a database
-                or use a host the container can reach.
-              </span>
-            ) : !reference && editingName ? (
-              "Enter the value again — the dashboard does not read it back."
-            ) : undefined
-          }
+          hint={reference ? undefined : valueHint(name, value, Boolean(editingName))}
           error={valueError || undefined}
         >
           <InputGroup>
@@ -1234,7 +1238,7 @@ function VariableRow({
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
     ) : (
-      <span className="block h-4 truncate leading-4">
+      <span className="block h-4 truncate leading-4 @max-3xs/choice:h-auto @max-3xs/choice:whitespace-normal">
         <ValueLine
           variable={variable}
           link={link}
@@ -1273,8 +1277,8 @@ function VariableRow({
         revealed === undefined && "pointer-coarse:[&_[data-slot=choice-press]]:-inset-y-3",
       )}
       description={
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1">{value}</span>
+        <span className="flex min-w-0 items-center gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1">
+          <span className="min-w-0 flex-1 @max-3xs/choice:basis-full">{value}</span>
           {linkState}
           {state}
           {!wide && <span className="sr-only">Reaches {scopeWords(variable.scopes)}</span>}

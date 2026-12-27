@@ -111,9 +111,12 @@ export function RestartProgress({
   if (run.status === "success") {
     return (
       <Collapsible asChild>
-        <section aria-label="Last restart" className={cn("min-w-0 space-y-3 pb-4", className)}>
-          <div className="flex min-w-0 items-center gap-2">
-            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover sm:pointer-fine:min-h-9">
+        <section
+          aria-label="Last restart"
+          className={cn("@container/restart min-w-0 space-y-3 pb-4", className)}
+        >
+          <div className="flex min-w-0 items-center gap-2 @max-3xs/restart:flex-wrap @max-3xs/restart:justify-end">
+            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover @max-3xs/restart:ml-0 @max-3xs/restart:basis-full @max-3xs/restart:px-0 sm:pointer-fine:min-h-9">
               <ChevronDown
                 aria-hidden
                 className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/restart:rotate-180"

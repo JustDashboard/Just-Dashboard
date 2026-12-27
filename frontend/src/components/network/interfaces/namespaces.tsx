@@ -74,7 +74,7 @@ export function Namespaces({
       <PanelHeader
         title="Namespaces"
         actions={
-          <span className="flex items-center gap-3">
+          <span className="flex max-w-full flex-wrap items-center gap-3">
             <span className="numeric text-hint text-muted-foreground">{shown.length}</span>
             <label className="flex items-center gap-2 text-hint text-muted-foreground">
               Containers&rsquo; too

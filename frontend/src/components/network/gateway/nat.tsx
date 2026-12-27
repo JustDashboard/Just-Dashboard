@@ -180,9 +180,9 @@ export function NATList({
               onSelect={owner ? undefined : () => onOpen(n)}
             >
               {!wide && (
-                <span className="flex min-w-0 items-center justify-between gap-3 pl-11">
+                <span className="flex min-w-0 items-center justify-between gap-3 pl-11 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-1 @max-3xs/choice:pl-0">
                   {state}
-                  <span className="numeric shrink-0 font-mono text-micro text-muted-foreground">
+                  <span className="numeric max-w-full shrink-0 font-mono text-micro text-muted-foreground">
                     {carried.packets} packets · {carried.bytes}
                   </span>
                 </span>

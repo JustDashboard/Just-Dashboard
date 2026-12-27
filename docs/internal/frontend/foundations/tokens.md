@@ -468,7 +468,7 @@ No family in `frontend/scripts/tokens-doc.mjs` claims these yet; give each one t
 
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `page-inset`, `compact-toolbar`, `hit-area`, `menu-width`, `transition-fill`, `glyph-inline`, `message-mark`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.identity-rows`, `.identity-rows :is(p, [data-slot="fact"]) :is(a, button)`, `.identity-rows [data-slot="fact"] a, .identity-rows p > a.truncate`, `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.

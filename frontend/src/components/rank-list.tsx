@@ -22,7 +22,8 @@ import { Skeleton } from "@/components/ui/skeleton"
  * text while the text itself stays on the head's left and right edges.
  * On touch the name already fills its row, so give the row a full press.
  * Look for the actual control: a trailing menu needs the room too, a badge
- * in the very same slot does not.
+ * in the very same slot does not. Where the figures would squeeze out the
+ * name, the press keeps a whole line and the figures follow it.
  */
 export type RankItem = {
   key: string
@@ -84,7 +85,10 @@ export function RankList({
   const marked = items.some((item) => item.mark !== undefined)
   const shared = items.some((item) => item.share !== undefined)
   return (
-    <ul className={cn("-mx-2 flex min-w-0 flex-col", className)} data-slot="rank-list">
+    <ul
+      className={cn("@container/ranks -mx-2 flex min-w-0 flex-col", className)}
+      data-slot="rank-list"
+    >
       {items.map((item) => {
         const pressable = Boolean(item.href ?? item.onClick)
         // A row named by its `title` ("Open caddy, process 3301") lays its
@@ -102,6 +106,7 @@ export function RankList({
             data-slot="rank-row"
             className={cn(
               "flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover pointer-coarse:has-[:is(a,button)]:h-11",
+              "@max-3xs/ranks:h-auto! @max-3xs/ranks:flex-wrap @max-3xs/ranks:justify-end @max-3xs/ranks:gap-x-1.5 @max-3xs/ranks:gap-y-0",
               item.pressed && "bg-accent",
             )}
           >
@@ -123,6 +128,8 @@ export function RankList({
               title={overlaid ? item.tip : item.title}
               className={cn(
                 "flex h-full min-w-0 flex-1 items-center gap-2 text-left",
+                "@max-3xs/ranks:h-6 @max-3xs/ranks:basis-full",
+                pressable && "@max-3xs/ranks:pointer-coarse:min-h-[44px]",
                 overlaid ? "relative" : pressable && "focus-ring-inset",
               )}
             >
@@ -189,10 +196,14 @@ export function RankList({
                   />
                 ))}
             </Name>
-            {item.trailing && <span className="flex shrink-0 items-center">{item.trailing}</span>}
+            {item.trailing && (
+              <span className="flex shrink-0 items-center @max-3xs/ranks:mr-auto @max-3xs/ranks:max-w-full">
+                {item.trailing}
+              </span>
+            )}
             <span
               data-slot="rank-value"
-              className="numeric min-w-12 shrink-0 text-right text-xs font-medium text-foreground"
+              className="numeric min-w-12 shrink-0 text-right text-xs font-medium text-foreground @max-3xs/ranks:min-h-5 @max-3xs/ranks:max-w-full @max-3xs/ranks:min-w-0 @max-3xs/ranks:wrap-anywhere"
             >
               {item.value}
             </span>
@@ -227,13 +238,18 @@ export function RankSkeleton({
   pressable?: boolean
 }) {
   return (
-    <div className={cn("flex flex-col", className)} aria-hidden data-slot="rank-skeleton">
+    <div
+      className={cn("@container/ranks -mx-2 flex flex-col", className)}
+      aria-hidden
+      data-slot="rank-skeleton"
+    >
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}
           className={cn(
-            "flex h-8 items-center justify-between gap-3",
-            pressable && "pointer-coarse:h-11",
+            "flex h-8 items-center justify-between gap-3 px-2 @max-3xs/ranks:h-11",
+            pressable &&
+              "pointer-coarse:h-11 @max-3xs/ranks:pointer-coarse:h-[calc(max(44px,1.5rem)+1.25rem)]",
           )}
         >
           <Skeleton className="h-3" style={{ width: `${62 - ((index * 17) % 34)}%` }} />

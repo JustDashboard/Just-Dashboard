@@ -165,12 +165,12 @@ export function ExternalChecks({
               })}
             </TableBody>
           </Table>
-          {/* A phone keeps every check as two lines of one height: who and how
-              it stands, then what each stage measured. */}
+          {/* At large type, give the source and target their own lines so the
+              state and stages cannot push both names out of the button. */}
           <ul
             aria-label="Checks"
             data-slot="external-checks"
-            className="divide-y divide-hairline md:hidden"
+            className="@container/checks divide-y divide-hairline md:hidden"
           >
             {loading &&
               [0, 1, 2].map((i) => (
@@ -184,7 +184,7 @@ export function ExternalChecks({
                 <li
                   key={check.id}
                   data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex h-16 items-center gap-3 px-4 data-[state=selected]:bg-accent"
+                  className="flex h-16 items-center gap-3 px-4 data-[state=selected]:bg-accent @max-3xs/checks:h-auto @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
                 >
                   <button
                     type="button"
@@ -192,18 +192,20 @@ export function ExternalChecks({
                     onClick={() => onSelect(check.id)}
                     className="h-full min-w-0 flex-1 space-y-1 rounded-sm text-left focus-ring-inset"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate text-body font-medium">{name}</span>
-                      <CheckState check={check} className="ml-auto shrink-0" />
+                    <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                      <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                        {name}
+                      </span>
+                      <CheckState check={check} className="ml-auto shrink-0 @max-3xs/checks:ml-0" />
                     </span>
-                    <span className="flex min-w-0 items-center gap-2 text-hint">
-                      <span className="min-w-0 truncate font-mono text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-2 text-hint @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                      <span className="min-w-0 truncate font-mono text-muted-foreground @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
                         {checkTarget(check, vantages) ?? "Unknown target"} ·{" "}
                         {familyWord(check.request.family)} · {check.request.port}
                       </span>
                       {/* The three stages by name, in the colour of what each
                           measured. The full words are on the selected result. */}
-                      <span className="ml-auto flex shrink-0 gap-2 font-mono">
+                      <span className="ml-auto flex shrink-0 gap-2 font-mono @max-3xs/checks:ml-0">
                         {STAGES.map((stage) => (
                           <span
                             key={stage}
@@ -218,7 +220,7 @@ export function ExternalChecks({
                   </button>
                   {/* A slot of one width whether the row has verbs or not, so
                       every state word ends on the same edge. */}
-                  <span className="flex w-11 shrink-0 justify-end [&_button]:size-11">
+                  <span className="flex w-11 shrink-0 justify-end @max-3xs/checks:compact-toolbar [&_button]:size-11">
                     <CheckVerbs
                       check={check}
                       name={name}
@@ -264,7 +266,11 @@ function CheckState({ check, className }: { check: ExternalCheck; className?: st
       }
       className={className}
     >
-      <Status tone={outcome.tone} label={word[0].toUpperCase() + word.slice(1)} />
+      <Status
+        tone={outcome.tone}
+        label={word[0].toUpperCase() + word.slice(1)}
+        className="@max-3xs/checks:whitespace-normal"
+      />
     </span>
   )
 }

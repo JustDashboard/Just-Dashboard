@@ -5,6 +5,7 @@ import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixt
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Processes section, checked in a browser against a mocked host.
@@ -2401,6 +2402,83 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
 
 test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("enlarged text leaves the process names and last resource reachable", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockHost(page)
+    await page.goto("/processes")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const resource = page.locator("[aria-label=Resource]")
+    const disk = resource.getByRole("radio", { name: "Disk" })
+    await disk.tap()
+    await expect(disk).toBeChecked()
+    for (const name of ["node", "nginx"]) {
+      const link = page
+        .locator("li[data-workspace-item]")
+        .getByRole("button", { name, exact: true })
+      await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectTextFits(link)
+    }
+  })
+
+  test("enlarged service and PM2 rows keep their names and actions separate", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockHost(page)
+    for (const [path, name] of [
+      ["services", "postgresql.service"],
+      ["pm2", "worker"],
+    ] as const) {
+      await page.goto("/processes/" + path)
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      const row = page.locator("li[data-workspace-item]").filter({
+        has: page.getByRole("button", { name, exact: true }),
+      })
+      const link = row.getByRole("button", { name, exact: true })
+      await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectTextFits(link)
+      await expectPressBox(row.getByRole("button", { name: /More actions/ }))
+      await link.tap()
+      if (path === "services") {
+        const copy = page.getByRole("button", { name: "Copy postgresql.service" })
+        await copy.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+        await expectPressBox(copy)
+        await expectTextFits(copy)
+      } else {
+        await expect(page).toHaveURL(/\/processes\/pm2\//)
+      }
+    }
+  })
+
+  test("enlarged schedules keep the command, timer and service link reachable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockHost(page)
+    await page.goto("/processes/scheduled")
+    const timer = page.getByRole("button", { name: "certbot.timer", exact: true })
+    // On the smallest phones State and Actions used to leave 16px for the name.
+    await timer.scrollIntoViewIfNeeded()
+    await expectTextFits(timer)
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const next = page.getByRole("list", { name: "Schedules" }).getByRole("button").first()
+    const backup = page.getByRole("row", { name: /nightly backup/ })
+    for (const item of [
+      next,
+      backup.getByRole("button", { name: /nightly backup/ }),
+      backup.getByText("/usr/local/bin/backup", { exact: true }),
+      timer,
+    ]) {
+      await item.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectTextFits(item)
+      await expect(item).toBeInViewport({ ratio: 1 })
+    }
+    await timer.tap()
+    const service = page.locator("[data-slot=detail-list]").getByRole("link", {
+      name: "certbot.service",
+    })
+    await service.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectTextFits(service)
+  })
 
   test("every schedule preset keeps its own target when the grid wraps", async ({ page }) => {
     await mockHost(page)

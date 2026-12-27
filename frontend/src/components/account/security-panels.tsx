@@ -250,10 +250,18 @@ export function TwoFactorSection() {
     }
   }
 
+  const recoveryButton =
+    "h-auto min-h-(--control-h) max-w-full shrink py-1 text-balance whitespace-normal"
   const actions = enrolled ? (
     <>
-      <div className="flex items-center gap-1">
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => setRegenerating(true)}>
+      <div className="flex max-w-full items-center gap-1 @max-3xs/factor:compact-toolbar">
+        <Button
+          size="sm"
+          variant="outline"
+          className={recoveryButton}
+          disabled={busy}
+          onClick={() => setRegenerating(true)}
+        >
           Regenerate recovery codes
         </Button>
         <Explain label="What recovery codes are for" layout="control">
@@ -283,6 +291,7 @@ export function TwoFactorSection() {
   return (
     <SettingSection
       title="Two-factor"
+      className="@container/factor"
       actions={!codes && !enrollment && !disabling && !regenerating && actions}
       state={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -379,7 +388,13 @@ export function TwoFactorSection() {
             />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy || !password} onClick={regenerate} pending={busy}>
+            <Button
+              size="sm"
+              className={recoveryButton}
+              disabled={busy || !password}
+              onClick={regenerate}
+              pending={busy}
+            >
               Regenerate recovery codes
             </Button>
             <Button
@@ -440,7 +455,7 @@ export function SessionsSection({ sessions }: { sessions: ReturnType<typeof useS
               return (
                 <Row
                   key={session.id}
-                  className="flex-wrap gap-y-1.5 px-0"
+                  className="flex-wrap gap-y-1.5 px-0 @max-3xs/disclosure:[&_.truncate]:whitespace-normal @max-3xs/disclosure:[&>.flex-1]:basis-1/2"
                   leading={<ClientMark userAgent={session.userAgent} />}
                   title={describeClient(session.userAgent)}
                   subtitle={!narrow && <NetworkFact ip={session.ip} />}
@@ -458,7 +473,7 @@ export function SessionsSection({ sessions }: { sessions: ReturnType<typeof useS
                   }
                 >
                   {narrow && (
-                    <span className="flex min-w-0 basis-full text-hint text-muted-foreground">
+                    <span className="flex min-w-0 basis-full text-hint text-muted-foreground @max-3xs/disclosure:[&>.inline-flex]:flex-wrap">
                       <NetworkFact
                         ip={session.ip}
                         address={

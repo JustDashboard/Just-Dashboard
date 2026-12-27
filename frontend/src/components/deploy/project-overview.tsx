@@ -166,7 +166,7 @@ export function ProjectOverview() {
     blocks.push([
       `run-${deployment.activeRun.id}`,
       <ChoiceList key="run" aria-label="Deployment in progress">
-        <RunRow run={deployment.activeRun} deployment={deployment} wrapTitle="stack" />
+        <RunRow run={deployment.activeRun} deployment={deployment} wrapTitle />
       </ChoiceList>,
     ])
 

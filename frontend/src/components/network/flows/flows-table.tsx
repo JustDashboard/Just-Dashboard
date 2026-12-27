@@ -369,15 +369,15 @@ export function FlowsTable({
                 <li
                   key={key}
                   data-state={chosen ? "selected" : undefined}
-                  className="h-20 min-w-0 data-[state=selected]:bg-accent"
+                  className="h-20 min-w-0 data-[state=selected]:bg-accent @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
                 >
                   <button
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => onSelect(key)}
-                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring-inset"
+                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring-inset @max-3xs/sockets:py-2"
                   >
-                    <span className="flex w-full min-w-0 items-center gap-2">
+                    <span className="flex w-full min-w-0 items-center gap-2 @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
                       <OwnerGlyph row={row} />
                       <span className="min-w-0 truncate text-body font-medium">
                         {flowOwnerName(row.socket.owner)}
@@ -387,7 +387,7 @@ export function FlowsTable({
                       </span>
                     </span>
                     <SocketEndpoints row={row} />
-                    <span className="numeric flex w-full min-w-0 items-center justify-between gap-2 text-hint">
+                    <span className="numeric flex w-full min-w-0 items-center justify-between gap-2 text-hint @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
                       <span className="truncate font-mono text-muted-foreground">
                         {row.socket.protocol.toUpperCase()} {row.socket.state}
                       </span>
@@ -497,7 +497,7 @@ function MobileBytes({ row }: { row: FlowRow }) {
   if (sent === "Unknown" && received === "Unknown")
     return <span className="shrink-0 text-muted-foreground">Bytes unknown</span>
   return (
-    <span className="shrink-0">
+    <span className="shrink-0 @max-3xs/sockets:max-w-full">
       <Bytes value={sent} /> <span className="text-muted-foreground">sent · </span>
       <Bytes value={received} /> <span className="text-muted-foreground">received</span>
     </span>

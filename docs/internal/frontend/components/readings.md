@@ -186,8 +186,10 @@ read `[data-slot=split-bar]`.
 ## RankList
 
 **Purpose.** A ranked list that is read: a name, a figure and the name's share in columns that
-line up and end on the block head's right edge. Rows are 32px high. On touch screens a row
-with a link or button takes 44px. **Not** `BarList`: bars of
+line up and end on the block head's right edge. Rows are normally 32px high. On touch screens
+a row with a link or button takes 44px. When the list has less than 16rem, the name gets
+its own line with figures aligned below and a touch target of at least 44px for a link or
+button. **Not** `BarList`: bars of
 different lengths are white slabs with figures floating beside them (the `bar-list` lint rule).
 A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch` its legend.
 `RankSkeleton` waits at the list's own height. Pass `pressable={false}` for a read-only list.

@@ -149,13 +149,17 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               Each control has a finger's 44px box in a 48px strip. The
               status bar takes its own space above it, inside the shell's
               height, so a full-height workspace still fits below. */}
-                  <header className="shrink-0 bg-ground pt-safe xl:hidden">
-                    <div className="flex h-12 items-center gap-0.5 border-b px-1">
+                  <header className="@container/app-strip shrink-0 bg-ground pt-safe xl:hidden">
+                    <div className="flex h-12 items-center gap-0.5 border-b px-1 @max-2xs/app-strip:compact-toolbar">
                       <SidebarTrigger
                         aria-haspopup="dialog"
                         className="size-11 text-muted-foreground"
                       />
-                      {hub ? <ServerSwitcher hub={hub} strip /> : <Logo />}
+                      {hub ? (
+                        <ServerSwitcher hub={hub} strip />
+                      ) : (
+                        <Logo className="@max-2xs/app-strip:[&>.numeric]:sr-only" />
+                      )}
                       {/* A phone has no ⌘K and the rail's search field is inside
                         a closed sheet, so search had no way in at all here. */}
                       <div className="ml-auto flex items-center">

@@ -30,6 +30,7 @@ export { isArchive, type RowCaps } from "@/components/files/file-actions"
  * would still be drawing six columns into it.
  */
 export const COLUMN = {
+  size: "@max-xs:hidden",
   modified: "hidden @xl:table-cell",
   owner: "hidden @3xl:table-cell",
   mode: "hidden @4xl:table-cell",
@@ -142,8 +143,8 @@ export const FileRow = memo(function FileRow({
           aria-label={`Select ${entry.name}`}
         />
       </TableCell>
-      <TableCell className="py-1.5 @max-xl:px-2">
-        <div className="flex max-w-[30rem] min-w-0 items-center gap-2.5">
+      <TableCell className="py-1.5 @max-xl:px-2 @max-xs:px-1">
+        <div className="flex max-w-[30rem] min-w-0 items-center gap-2.5 @max-xs:gap-1.5">
           {near || active ? (
             <Thumbnail entry={entry} size="row" />
           ) : (
@@ -165,14 +166,26 @@ export const FileRow = memo(function FileRow({
               }}
               title={entry.name}
             >
-              <span className="truncate">{entry.name}</span>
+              <span className="truncate @max-xs:line-clamp-2 @max-xs:wrap-anywhere @max-xs:whitespace-normal">
+                {entry.name}
+              </span>
             </button>
+            {!entry.isDir && !away && (
+              <span className="numeric hidden truncate font-mono text-micro text-muted-foreground @max-xs:block">
+                {bytes(entry.size)}
+              </span>
+            )}
           </div>
           {entry.isSymlink && <LinkTarget entry={entry} />}
           <EntryContextPhrase path={entry.path} />
         </div>
       </TableCell>
-      <TableCell className="numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1">
+      <TableCell
+        className={cn(
+          "numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1",
+          COLUMN.size,
+        )}
+      >
         {entry.isDir || away ? "—" : bytes(entry.size)}
       </TableCell>
       <TableCell

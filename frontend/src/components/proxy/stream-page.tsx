@@ -286,6 +286,7 @@ function StreamMain({
   const windowChoice = (
     <Segments
       label="Window"
+      scrollable
       value={span}
       onChange={setSpan}
       options={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}

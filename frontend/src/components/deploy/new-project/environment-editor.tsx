@@ -192,6 +192,7 @@ export function EnvironmentEditor({
                 cannot move them out of line with the value. */}
               <Field
                 label="Value"
+                className="@container/input-actions"
                 htmlFor={`env-value-${index}`}
                 hint={suppliedElsewhere ? undefined : valueHint(row, planned[row.name])}
               >
@@ -229,7 +230,7 @@ export function EnvironmentEditor({
                     )}
                     <InputGroupButton
                       aria-label={`Remove variable ${keyName ?? index + 1}`}
-                      className="pointer-coarse:min-w-11"
+                      className="@max-3xs/input-actions:not-only:min-w-[44px]! @max-3xs/input-actions:not-only:flex-none! pointer-coarse:min-w-11"
                       onClick={() => {
                         const next = index < rows.length - 1 ? index : Math.max(0, index - 1)
                         focusAfterEdit.current = `env-key-${next}`
@@ -293,7 +294,7 @@ export function EnvironmentEditor({
             })}
           </ul>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:*:min-w-0 max-sm:[&_button]:h-auto max-sm:[&_button]:min-h-(--control-h) max-sm:[&_button]:max-w-full max-sm:[&_button]:py-1 max-sm:[&_button]:whitespace-normal">
           <Button
             ref={add}
             type="button"

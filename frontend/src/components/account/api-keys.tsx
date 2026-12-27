@@ -233,7 +233,7 @@ function KeyRow({
     <ChoiceRow
       disabled
       verb={token.name}
-      wrapTitle={!wide && "stack"}
+      wrapTitle={!wide}
       leading={
         <ProductLogo
           id={keyProduct(token.name)}
@@ -682,11 +682,11 @@ export function ApiKeysView({
           </Panel>
           {spent.length > 0 && (
             <Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>
-              <Panel plain>
+              <Panel plain className="@container/history">
                 <PanelHeader
                   title="Revoked or expired"
                   actions={
-                    <span className="flex items-center gap-3">
+                    <span className="flex items-center gap-3 @max-3xs/history:compact-toolbar">
                       <Explain label="What these keys are">
                         These keys cannot authenticate.{" "}
                         {can("system.admin")

@@ -456,6 +456,32 @@ test("a server nothing has changed yet says that, with its filters in place", as
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("enlarged text keeps the day's counts and each action readable", async ({ page }) => {
+    await mockAudit(page)
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/audit")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const under = strip(page).locator("xpath=following-sibling::div[1]")
+    const last = under.locator("dd").last()
+    await expect(last).toBeVisible()
+    await under.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+    })
+    // A single-digit count can land a fraction of a CSS pixel past the scroll edge.
+    await expect(last).toBeInViewport({ ratio: 0.95 })
+    const name = "docker.container.restart"
+    const row = rows(page).filter({ hasText: name })
+    const actionName = row.getByTitle(name)
+    await expect(actionName).toBeVisible()
+    expect(await actionName.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+      1,
+    )
+    await row.getByRole("button").tap()
+    const detail = page.getByRole("dialog").getByTitle(name)
+    await expect(detail).toBeVisible()
+    expect(await detail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+
   test("a row is two lines and a tap opens the entry", async ({ page }) => {
     await mockAudit(page)
     await page.goto("/audit")

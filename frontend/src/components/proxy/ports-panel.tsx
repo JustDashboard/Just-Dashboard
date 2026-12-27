@@ -21,7 +21,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Explain } from "@/components/explain"
-import { Status, StatusDot } from "@/components/status-dot"
+import { Status } from "@/components/status-dot"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
@@ -177,7 +177,7 @@ function PortsLoading() {
               disabled
               value={sortParam(DEFAULT_SORT)}
               size="sm"
-              className="w-48"
+              className="w-48 max-w-full"
               aria-label="Sort"
             >
               {SORT_CHOICES.map((choice) => (
@@ -404,7 +404,6 @@ function PortsView() {
   const internetTone =
     counts.internet > 0 ? "text-warning" : onTheUplink > 0 ? undefined : "text-success"
   const critical = dangerous.some((d) => d.level === "critical")
-  const dangerTone = critical ? "font-medium text-destructive" : "font-medium text-warning"
 
   const empty = (() => {
     if (all.length === 0) {
@@ -488,13 +487,18 @@ function PortsView() {
           </>
         }
         state={
-          dangerous.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
-              <StatusDot tone={critical ? "danger" : "warning"} />
-              <span className={cn("numeric", dangerTone)} title="Counted once per port">
-                {plural(dangerous.length, "dangerous service")} exposed
-              </span>
-            </span>
+          dangerous.length ? (
+            <Status
+              tone={critical ? "danger" : "warning"}
+              label={
+                <span
+                  className={cn("numeric", critical ? "text-destructive" : "text-warning")}
+                  title="Counted once per port"
+                >
+                  {plural(dangerous.length, "dangerous service")} exposed
+                </span>
+              }
+            />
           ) : (
             <Status tone="running" label="Nothing dangerous exposed" />
           )
@@ -592,7 +596,7 @@ function PortsView() {
                 value={sortParam(sort)}
                 onValueChange={setSort}
                 size="sm"
-                className="w-48"
+                className="w-48 max-w-full"
                 aria-label="Sort"
               >
                 {SORT_CHOICES.map((choice) => (

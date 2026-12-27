@@ -141,7 +141,7 @@ export function NotableMoments({
           </span>
         }
       />
-      <PanelBody flush className="py-1">
+      <PanelBody flush className="@container/incidents py-1">
         {bounds && (
           <Timeline
             bounds={bounds}
@@ -162,7 +162,7 @@ export function NotableMoments({
           <RowList
             key={bounds?.from}
             aria-label="Incidents"
-            className="-mx-3 max-h-[17rem] animate-rise overflow-y-auto px-3"
+            className="-mx-3 max-h-[17rem] animate-rise overflow-y-auto px-3 @max-3xs/incidents:compact-toolbar"
           >
             {incidents.map((incident) => (
               <IncidentRow
@@ -303,19 +303,21 @@ function IncidentRow({
           type="button"
           aria-pressed={selected}
           onClick={onPress}
-          className="flex min-w-0 flex-1 items-start gap-3 rounded-md py-2.5 text-left focus-ring-inset"
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-md py-2.5 text-left focus-ring-inset @max-3xs/incidents:flex-col @max-3xs/incidents:gap-1"
         >
-          <span className="numeric flex w-16 shrink-0 flex-col pt-px">
+          <span className="numeric flex w-16 shrink-0 flex-col pt-px @max-3xs/incidents:w-auto @max-3xs/incidents:flex-row @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-x-3">
             <span className="text-body">{instant(incident.ts, multiDay)}</span>
             <span className="text-hint text-muted-foreground">{relativeTime(iso)}</span>
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 @max-3xs/incidents:max-w-full">
+            <span className="flex min-w-0 items-center gap-2 @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-y-0">
               <Key color={lead.color} />
-              <span className="truncate text-body font-medium">{lead.title}</span>
+              <span className="truncate text-body font-medium @max-3xs/incidents:min-w-0 @max-3xs/incidents:flex-1 @max-3xs/incidents:wrap-anywhere @max-3xs/incidents:whitespace-normal">
+                {lead.title}
+              </span>
               {heaviest && (
                 <span
-                  className="min-w-0 shrink truncate text-hint text-muted-foreground"
+                  className="min-w-0 shrink truncate text-hint text-muted-foreground @max-3xs/incidents:basis-full @max-3xs/incidents:pl-4"
                   title={`${heaviest} was the heaviest workload then`}
                 >
                   {heaviest} heaviest

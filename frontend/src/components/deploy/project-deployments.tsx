@@ -582,7 +582,7 @@ export function ProjectDeployments() {
                       setEnvironmentId(Number(value))
                     }}
                     size="sm"
-                    className="w-40 sm:ml-2"
+                    className="w-40 max-w-full sm:ml-2"
                     aria-label="Environment"
                   >
                     {environments.map((entry) => (

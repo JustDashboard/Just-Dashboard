@@ -585,6 +585,19 @@ for (const width of [1280, 1100, 390]) {
 test.describe("Trash on a phone", () => {
   test.use({ viewport: { width: 360, height: 760 }, hasTouch: true })
 
+  test("enlarged text keeps both the name and the Trash actions in reach", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockServer(page, { trash: [trashItem("ff", "notes.md")] })
+    await page.goto("/files/trash")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const list = trashList(page)
+    for (const name of ["notes.md", "Restore notes.md", "Details for notes.md"]) {
+      await expect(list.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    await list.getByRole("button", { name: "notes.md", exact: true }).tap()
+    await expect(page).toHaveURL(/item=ff/)
+  })
+
   for (const width of [360, 390, 430]) {
     test(`at ${width}px each file has a visible Restore and Details returns to that file`, async ({
       page,

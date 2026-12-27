@@ -168,6 +168,7 @@ export function FirstSignIn({
     <Field
       label={secretLabel}
       htmlFor="first-sign-in-secret"
+      className={canReveal ? "@container/input-actions" : undefined}
       hint={
         canReveal ? (
           <>

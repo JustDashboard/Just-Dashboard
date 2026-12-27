@@ -25,7 +25,7 @@ import { Address } from "@/components/security/marks"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
-import { useAccount } from "@/components/system-users/account-page"
+import { ACCESS_ROW, useAccount } from "@/components/system-users/account-page"
 import {
   readRestrictions,
   restrictionWords,
@@ -45,6 +45,7 @@ import { copyText } from "@/lib/clipboard"
 import { keyProduct } from "@/lib/clients"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { SSHKey, SystemUser, SystemUserDetail } from "@/lib/types"
 
 /**
@@ -85,7 +86,7 @@ export function SignInPanel() {
         }
       />
       <PanelBody flush>
-        <RowList className="animate-rise">
+        <RowList className="@container/access animate-rise">
           <PasswordRow onSet={() => setPasswording(true)} />
           {loading && !data && <LoadingRows rows={2} className="py-3" />}
           {error && <ErrorState error={error} />}
@@ -246,6 +247,7 @@ function PasswordRow({ onSet }: { onSet: () => void }) {
   return (
     <>
       <Row
+        className={cn(ACCESS_ROW, "@max-3xs/access:[&_.truncate]:whitespace-normal")}
         leading={<ProductLogo size="sm" fallback={LockClosed} />}
         title={
           <span className="flex flex-wrap items-center gap-x-2.5">
@@ -321,11 +323,10 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
   return (
     <>
       <Row
-        // The name truncates inside the trigger. Let its focus ring and touch target reach the row's padding.
-        className="[&_.truncate:has([data-slot=explain])]:overflow-visible"
+        className={ACCESS_ROW}
         leading={<ProductLogo id={keyProduct(sshKey.comment)} size="sm" fallback={Key} />}
         title={
-          <span className="flex min-w-0 items-center gap-x-2">
+          <span className="flex min-w-0 items-center gap-x-2 @max-3xs/access:flex-wrap">
             <Explain
               face="term"
               label={`SSH key details for ${name}`}
@@ -333,7 +334,7 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
               align="start"
               entry={{ title: name, body: <KeyDetails sshKey={sshKey} /> }}
             >
-              <span className="block truncate">
+              <span className="block truncate @max-3xs/access:wrap-anywhere @max-3xs/access:whitespace-normal">
                 {label || <span className="text-muted-foreground">{name}</span>}
               </span>
             </Explain>

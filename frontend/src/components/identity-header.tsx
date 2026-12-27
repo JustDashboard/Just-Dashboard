@@ -164,7 +164,7 @@ export function IdentityHeader({
         state={loading && state === true ? <Bone className="w-24 text-xs" /> : state}
         command={
           loading && command === true ? (
-            <Skeleton className="h-(--control-compact) w-28 rounded-md max-sm:size-8" />
+            <Skeleton className="h-(--control-compact) w-28 rounded-md max-sm:size-[32px]" />
           ) : (
             command
           )
@@ -309,7 +309,7 @@ function ProjectLine({
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:shrink-0 max-sm:flex-nowrap max-sm:empty:hidden [&_a]:hit-area [&_button]:hit-area",
         // In the facts' muted line, the state keeps the ink it has beside the name.
-        stateLeadsFacts && "max-w-full text-foreground",
+        stateLeadsFacts && "max-w-full text-foreground @max-3xs/identity:gap-x-1",
       )}
     >
       {state}
@@ -327,7 +327,7 @@ function ProjectLine({
       )}
     >
       {/* A step smaller on a phone, whatever picture the tile holds. */}
-      <div className="flex max-sm:[zoom:0.8] sm:row-span-2 @max-3xs/identity:[&_:is(svg,img)]:max-h-[24px] @max-3xs/identity:[&_:is(svg,img)]:max-w-[24px] @max-3xs/identity:[&>*]:max-h-[40px] @max-3xs/identity:[&>*]:max-w-[40px]">
+      <div className="flex max-sm:[zoom:0.8] sm:row-span-2 @max-3xs/identity:[--spacing:4px] @max-3xs/identity:[&_*]:max-h-[40px] @max-3xs/identity:[&_*]:max-w-[40px] @max-3xs/identity:[&_:is(svg,img)]:max-h-[24px] @max-3xs/identity:[&_:is(svg,img)]:max-w-[24px]">
         {tile}
       </div>
       <div
@@ -343,7 +343,7 @@ function ProjectLine({
             name and reserves both before the data arrives (§D11). */}
         <p
           ref={titleRef}
-          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible @max-3xs/identity:text-base/5 @max-3xs/identity:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:not-has-[:is(a,button)]:whitespace-normal @max-3xs/identity:[&>span.truncate]:whitespace-normal"
+          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible @max-3xs/identity:text-base/5 @max-3xs/identity:wrap-anywhere @max-3xs/identity:text-clip @max-3xs/identity:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:not-has-[:is(a,button)]:whitespace-normal @max-3xs/identity:[&>span.truncate]:whitespace-normal"
         >
           {title}
         </p>
@@ -355,7 +355,7 @@ function ProjectLine({
           // control's height whatever the line holds: a loading line has no
           // verbs yet, and a tile smaller than 32px (an account's mark) left
           // its row 3px short of the loaded one's.
-          "flex shrink-0 items-center gap-2 max-sm:min-h-8 sm:row-span-2",
+          "flex shrink-0 items-center gap-2 max-sm:min-h-[32px] sm:row-span-2",
           PHONE_VERBS,
           // Important, so the row of its own wins over the line's place for it
           // whichever of the two rules the sheet happens to write last. From
@@ -616,7 +616,7 @@ function CommandTip({ children }: { children: React.ReactNode }) {
     }
   }, [])
   return (
-    <span ref={ref} className="relative flex shrink-0 items-center gap-3.5 sm:contents">
+    <span ref={ref} className="relative flex shrink-0 items-center gap-[14px] sm:contents">
       {children}
       {tip && (
         // Keyed on the button, so the tip opens again on the other half

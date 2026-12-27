@@ -226,7 +226,7 @@ export function ScheduleBand({
           ) : (
             <ol
               aria-label="Schedules"
-              className="border-t border-hairline"
+              className="@container/up-next border-t border-hairline"
               onMouseLeave={() => setPointed(null)}
             >
               {shown.map((lane) => (
@@ -475,7 +475,7 @@ function DayChart({
       <div
         aria-hidden
         data-slot="schedule-hours"
-        className="grid grid-cols-24 gap-[3px] text-micro text-muted-foreground"
+        className="grid grid-cols-24 gap-[3px] text-micro text-muted-foreground @max-3xs:overflow-clip"
       >
         {columns.map((col, i) => {
           const label = hourLabel(col, i)
@@ -492,6 +492,13 @@ function DayChart({
                 // Leave room for Now even when the next tick is a marked hour.
                 i === 1 && "@max-3xl:invisible",
                 i === 2 && "@max-xs:invisible",
+                // At double text size the last tick needs the room on its left.
+                i > 0 && i < 6 && "@max-3xs:invisible",
+                i === 0
+                  ? "@max-3xs:justify-self-start"
+                  : i >= columns.length - 3
+                    ? "@max-3xs:justify-self-end"
+                    : "@max-3xs:justify-self-center",
               )}
             >
               {label}
@@ -501,9 +508,9 @@ function DayChart({
       </div>
       <p
         aria-live="polite"
-        // Two lines on a phone, where a sentence does not fit beside the
-        // columns; one everywhere else. Either way one height in every state.
-        className="flex h-9 min-w-0 flex-wrap content-start items-center gap-x-2 overflow-hidden text-hint text-muted-foreground sm:h-5 sm:flex-nowrap sm:truncate"
+        // Keep the readout the same height when a pointer crosses a row.
+        // A summary at enlarged text can need five lines on a phone.
+        className="flex h-9 min-w-0 flex-wrap content-start items-center gap-x-2 overflow-hidden text-hint text-muted-foreground sm:h-5 sm:flex-nowrap sm:truncate @max-3xs:h-[5lh] @max-3xs:overflow-y-auto @max-3xs:whitespace-normal"
       >
         {readout}
       </p>
@@ -543,6 +550,7 @@ function UpNextRow({
       onMouseEnter={onPoint}
       className={cn(
         "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-hairline px-3 transition-colors last:border-b-0 hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
+        "@max-3xs/up-next:h-auto @max-3xs/up-next:compact-toolbar @max-3xs/up-next:grid-cols-main-end @max-3xs/up-next:gap-y-1 @max-3xs/up-next:py-2",
         pointed && "bg-row-hover",
         arrived && "animate-rise",
       )}
@@ -551,7 +559,7 @@ function UpNextRow({
       onClick={(event) => surfacePress(event, onOpen)}
     >
       <span
-        className="numeric flex items-baseline gap-1.5 text-body"
+        className="numeric flex items-baseline gap-1.5 text-body @max-3xs/up-next:flex-wrap @max-3xs/up-next:gap-y-0"
         title={next !== undefined ? longClock(next, zone) : undefined}
       >
         {at?.day && <span className="text-hint text-muted-foreground">{at.day}</span>}
@@ -565,12 +573,12 @@ function UpNextRow({
         fallback={lane.kind === "timer" ? Stopwatch : Clock}
         className="hidden size-7 md:flex [&_img]:size-4"
       />
-      <div className="min-w-0">
+      <div className="min-w-0 @max-3xs/up-next:order-last @max-3xs/up-next:col-span-full">
         <button
           type="button"
           onClick={onOpen}
           onFocus={onPoint}
-          className="block max-w-full truncate text-left text-body font-medium hover:underline"
+          className="block max-w-full truncate text-left text-body font-medium hover:underline @max-3xs/up-next:min-h-[44px] @max-3xs/up-next:wrap-anywhere @max-3xs/up-next:whitespace-normal"
           title={lane.runs}
         >
           {product && <ProductGlyph id={product} className="mr-1 inline align-[-2px] md:hidden" />}

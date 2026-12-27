@@ -534,6 +534,15 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
   await expect.poll(() => first.sizes.length).toBeGreaterThan(said)
   expect(first.sizes.at(-1)).toEqual(size)
   expect(errors).toEqual([])
+
+  // Keep the suffix that distinguishes the windows next to each Close.
+  await page.setViewportSize({ width: 360, height: 800 })
+  const strip = page.locator("[data-slot=window-strip]")
+  for (const title of ["window-a", "window-b"]) {
+    const label = strip.getByText(title, { exact: true })
+    await expect(label).toBeVisible()
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
 })
 
 test("from lg the three columns stand side by side and no bar is drawn", async ({ page }) => {

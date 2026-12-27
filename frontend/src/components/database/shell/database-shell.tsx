@@ -68,7 +68,7 @@ export function DatabaseShell({ children }: { children: React.ReactNode }) {
         key={`${conn.id}:${engine.id}`}
         data-slot="database-pages"
         className={cn(
-          "min-h-0 min-w-0 flex-1 overflow-y-auto",
+          "@container/db min-h-0 min-w-0 flex-1 overflow-y-auto",
           // A page that arrives is brought into view by its own first
           // element, which stands under the header: without room above it
           // the region stopped with the header scrolled just out of sight.
@@ -83,7 +83,7 @@ export function DatabaseShell({ children }: { children: React.ReactNode }) {
           <div
             data-slot="database-strip"
             data-head="page"
-            className="mx-auto w-full max-w-[1640px] min-w-0 shrink-0 px-5 pt-6 md:px-8"
+            className="mx-auto w-full max-w-[1640px] min-w-0 shrink-0 px-(--page-inset) pt-6 page-inset"
           >
             <DatabaseHeader openVariant={openVariant} />
           </div>
@@ -121,11 +121,11 @@ function IdentityStrip() {
   const labelled = Boolean(conn.environment?.trim()) || readOnly
   return (
     <div data-slot="database-strip" className="@container shrink-0 border-b border-hairline">
-      <div className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2 md:px-8">
-        <div className="flex min-w-0 flex-1 items-center gap-x-3">
+      <div className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-(--page-inset) py-2 page-inset @max-2xs:compact-toolbar @max-2xs:gap-x-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 @max-2xs:flex-wrap @max-2xs:gap-x-1.5">
           <EngineMark engine={engine} size="sm" />
-          <ConnectionSwitcher />
-          <DatabaseStatusMark status={status} />
+          <ConnectionSwitcher className="@max-2xs:min-h-11 @max-2xs:flex-1" />
+          <DatabaseStatusMark status={status} className="@max-2xs:basis-full" />
           {/* What it is and where, for a strip with the width to say it.
               The home says the same in full, so a narrow one loses nothing
               it cannot reach. It shrinks long before the name does. */}
@@ -148,7 +148,7 @@ function IdentityStrip() {
         {labelled && (
           <div
             data-slot="database-labels"
-            className="order-last flex min-w-0 basis-full items-center gap-x-2.5 @max-3xl:pl-11 @3xl:order-none @3xl:basis-auto"
+            className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-2.5 @max-3xl:pl-11 @3xl:order-none @3xl:basis-auto"
           >
             <EnvironmentTag environment={conn.environment} />
             {readOnly && <ProtectedTag />}

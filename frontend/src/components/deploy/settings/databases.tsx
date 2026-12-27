@@ -707,14 +707,14 @@ function DatabasesBody({
                           (link || wide) && (
                             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                               {link && (
-                                <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="flex min-w-0 items-center gap-1.5 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:gap-1 @max-3xs/choice:[&>[aria-hidden]]:hidden">
                                   <span className="shrink-0">
                                     {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
                                   </span>
                                   <span aria-hidden>·</span>
                                   <span className="shrink-0 font-mono">{link.database}</span>
                                   <span aria-hidden>·</span>
-                                  <span className="min-w-0 truncate font-mono">
+                                  <span className="min-w-0 truncate font-mono @max-3xs/choice:whitespace-normal">
                                     {link.hostname}
                                   </span>
                                 </span>
@@ -1443,9 +1443,9 @@ function VolumeRow({
   const volume = items.find((item) => item.name === value)
   const status = observed ? MOUNT_STATUS[observed.status] : undefined
   return (
-    <li className="grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-3 py-4 first:pt-0">
+    <li className="@container grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-end gap-x-3 gap-y-3 py-4 first:pt-0">
       <MountMark source={value} product={product} className="mb-0.5" />
-      <Field label="Volume" htmlFor={`volume-${index}`}>
+      <Field className="@max-3xs:col-span-full" label="Volume" htmlFor={`volume-${index}`}>
         <Select
           value={value}
           onValueChange={(resourceId) => onChange({ ...dependency, resourceId })}
@@ -1471,7 +1471,7 @@ function VolumeRow({
           ))}
         </Select>
       </Field>
-      <span className="flex gap-0.5">
+      <span className="flex gap-0.5 @max-3xs:col-start-3 @max-3xs:row-start-1">
         {value && (
           <IconAction label="Open the volume" asChild>
             <Link href={`/docker/volumes/${encodeURIComponent(value)}`}>
@@ -1492,7 +1492,7 @@ function VolumeRow({
       {/* The readings take the status's 12px, so the size and the live
           release's detail sit on one baseline with it rather than a step
           under it. */}
-      <div className="col-[2/-1] flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+      <div className="col-[2/-1] flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs @max-3xs:col-span-full">
         <OwnershipSelect
           value={dependency.ownership}
           onChange={(ownership) => onChange({ ...dependency, ownership })}
@@ -1504,7 +1504,7 @@ function VolumeRow({
             key={observed?.status}
             tone={status.tone}
             label={status.label}
-            className="animate-rise"
+            className="animate-rise @max-3xs:whitespace-normal"
           />
         )}
         {observed?.target && <Tag mono>{observed.target}</Tag>}

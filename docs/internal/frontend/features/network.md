@@ -10,6 +10,12 @@ order and filtering. Previous and next buttons and Alt+↑/↓ no longer switch 
 workbench still has its tool picker. `tests/browser/network-detail.ts` checks the space between
 the gutters, keyboard behavior and the parent link.
 
+When text is enlarged, `DetailList` can put the label and value on separate lines.
+In narrow rows the address comes first, then
+readings and controls. Transfer totals can split between directions. Preserve the
+units, the failed probe's explanation, the exception menu and the VPN download label
+when checking these pages at 320px.
+
 Connections, DNS, Socket history, Protection, Routing, Traffic and VPN use the shared
 [page views](../components/tabs-chips-segments.md#page-views). So do the detail pages for a DNS
 engine, device, egress group, saved run, live or removed tunnel, peer, packet capture, network

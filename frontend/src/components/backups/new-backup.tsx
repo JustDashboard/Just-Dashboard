@@ -19,6 +19,7 @@ import {
   useMemoryState,
   useSessionState,
 } from "@/lib/view-state"
+import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import {
@@ -271,7 +272,7 @@ export function NewBackup() {
   const touched = count > 0 || draft?.named
 
   return (
-    <Page register="flow" fill="xl" rise>
+    <Page register="flow" fill="xl" rise className="@container/backup-page xl:overflow-visible">
       <FlowHeader
         back={BACK}
         question={<BackupQuestion>{QUESTIONS[step]}</BackupQuestion>}
@@ -290,9 +291,25 @@ export function NewBackup() {
       {!draft ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (
-        <div className="grid min-h-0 min-w-0 gap-x-6 gap-y-8 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill xl:items-start">
-          <FlowPanel className="xl:max-h-full xl:min-h-0">
-            <FlowPanelBody key={step} className="xl:min-h-0 xl:overflow-y-auto">
+        // At large type the summary alone can fill the page beside the sidebar.
+        // Keep the whole draft in the page scroll until both columns fit.
+        <div
+          className={cn(
+            "grid min-h-0 min-w-0 shrink-0 grid-cols-1 gap-x-6 gap-y-8 xl:@max-4xl/backup-page:pb-8",
+            "xl:@4xl/backup-page:flex-1 xl:@4xl/backup-page:grid-cols-[minmax(0,1fr)_22rem] xl:@4xl/backup-page:grid-rows-fill xl:@4xl/backup-page:items-start",
+          )}
+        >
+          <FlowPanel className="@container/backup xl:max-h-full xl:min-h-0">
+            <FlowPanelBody
+              key={step}
+              className={cn(
+                "xl:min-h-0 xl:overflow-y-auto",
+                // Both source and destination cards need a readable name beside the mark.
+                "@max-lg/backup:[&_[data-slot=choice-grid]]:grid-cols-1",
+                "@max-3xs/backup:wrap-anywhere @max-3xs/backup:[&_[data-slot=choice-card]]:grid @max-3xs/backup:[&_[data-slot=choice-card]]:grid-cols-1 @max-3xs/backup:[&_[data-slot=choice-card]]:gap-1 @max-3xs/backup:[&_[data-slot=choice-card]_.truncate]:whitespace-normal",
+                "@max-3xs/backup:[&_label:has([role=switch])]:flex-wrap @max-3xs/backup:[&_label:has([role=switch])]:gap-2",
+              )}
+            >
               {step === "what" ? (
                 <WhatFields
                   draft={draft}
@@ -348,14 +365,22 @@ export function NewBackup() {
                       Back
                     </Button>
                   ) : (
-                    <span role="status" className="numeric text-xs text-muted-foreground xl:hidden">
+                    <span
+                      role="status"
+                      className="numeric text-xs text-muted-foreground xl:@4xl/backup-page:hidden"
+                    >
                       {plural(count, "source")} selected
                     </span>
                   )
                 }
               >
                 {last ? (
-                  <Button pending={busy} disabled={Boolean(problem)} onClick={() => void create()}>
+                  <Button
+                    className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
+                    pending={busy}
+                    disabled={Boolean(problem)}
+                    onClick={() => void create()}
+                  >
                     Create backup
                   </Button>
                 ) : (

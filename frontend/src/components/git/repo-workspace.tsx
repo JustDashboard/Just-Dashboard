@@ -94,7 +94,7 @@ const DRAFT_HEADER =
   "pointer-coarse:[&_[data-slot=workbench-name]]:grid pointer-coarse:[&_[data-slot=workbench-name]]:grid-cols-main-end pointer-coarse:[&_[data-slot=workbench-name]]:gap-x-2 pointer-coarse:[&_[data-slot=workbench-name]>:first-child]:contents pointer-coarse:[&_[data-slot=workbench-state]]:row-span-2"
 
 // The group's border clips the usual hit-area, so each button needs its own width.
-const SYNC_BUTTON = "h-full rounded-none px-2.5 pointer-coarse:min-w-11"
+const SYNC_BUTTON = "h-full rounded-none px-2.5 @max-3xs:grow pointer-coarse:min-w-11"
 
 /**
  * One repository, as a place to work rather than a report to read.
@@ -587,11 +587,11 @@ export function RepoWorkspace({
           >
             {/* The folded header gives the checkout, account and menu the
             first row, HEAD and the sync controls the second. The 6px the
-            sync group gains on touch comes from the header padding, so the
-            diff keeps the same height in landscape. */}
+            sync group gains on touch comes from the header padding. Give
+            sync its own line if the branch would narrow to just its mark. */}
             <WorkbenchHeader
               className={cn(
-                "pointer-coarse:py-0.75",
+                "pointer-coarse:py-0.75 @max-3xs:[&_[data-slot=workbench-tools]]:flex-wrap",
                 Object.keys(fileDrafts).length > 0 && DRAFT_HEADER,
                 single && reading && "hidden",
               )}
@@ -683,7 +683,7 @@ export function RepoWorkspace({
                         variant="outline"
                         onClick={() => pick("branches")}
                         className={cn(
-                          "min-w-0 flex-1 justify-start gap-1.5 px-2.5 @4xl:max-w-[18rem] @4xl:flex-none",
+                          "min-w-0 flex-1 justify-start gap-1.5 px-2.5 @max-3xs:basis-40 @4xl:max-w-[18rem] @4xl:flex-none",
                           head.detached && "text-destructive",
                         )}
                       >
@@ -750,7 +750,7 @@ export function RepoWorkspace({
                   <div
                     role="group"
                     aria-label="Sync with the remote"
-                    className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-input bg-control pointer-coarse:h-11.5"
+                    className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-input bg-control @max-3xs:grow pointer-coarse:h-11.5"
                   >
                     <Tooltip>
                       <TooltipTrigger asChild>

@@ -7,6 +7,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { clockLabel, describeTimer, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { SystemdTimer, SystemdUnit } from "@/lib/types"
+import { SCHEDULE_SCROLL, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
@@ -146,7 +147,7 @@ export function TimersPanel({
         {timers.data?.available && list.length === 0 && <EmptyNote>No timers.</EmptyNote>}
         {list.length > 0 && shown.length === 0 && <EmptyNote>No timer is {state}.</EmptyNote>}
         {shown.length > 0 && (
-          <Table className="table-fixed" containerClassName="max-h-[calc(100svh-22rem)]">
+          <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
             <TableHeader className={stickyTableHeader}>
               <TableRow>
                 <TableHead>Timer</TableHead>
@@ -358,7 +359,7 @@ function TimerRow({
               onClick={onOpen}
               aria-label={timer.unit}
               title={timer.unit}
-              className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline"
+              className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
             >
               {timer.unit.replace(/\.timer$/, "")}
             </button>
@@ -386,7 +387,9 @@ function TimerRow({
       >
         {timer.last ? relativeTime(timer.last) : "never"}
       </TableCell>
-      <TableCell>
+      {/* On a compact row this becomes the first cell on the actions line.
+          Match the panel gutter even when toolbar spacing stays fixed. */}
+      <TableCell className="@max-sm/schedules:self-center @max-sm/schedules:pr-0 @max-sm/schedules:pl-[1.25rem]">
         <div className="space-y-0.5">
           <TimerState timer={timer} busy={busy} />
           {/* Armed again at boot is what a timer is expected to be; only

@@ -70,6 +70,44 @@ test("the keyboard and rotation keep the whole variable field and its commands r
   await expect(value).toHaveValue("")
 })
 
+test("the variable editor keeps a field usable above a short keyboard at double text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProject(page)
+  await page.goto("/deploy/7/settings/variables")
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  await page.getByRole("button", { name: "Add variable" }).tap()
+  const editor = page.getByRole("dialog", { name: "Add variable" })
+  await editor.getByLabel("Variable name").fill("DEMO")
+  const value = editor.getByLabel("Value", { exact: true })
+  await value.fill("sample")
+  const cancel = editor.getByRole("button", { name: "Cancel" })
+  for (const height of [375, 222, 375]) {
+    await page.evaluate((height) => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { configurable: true, value: height })
+      viewport.dispatchEvent(new Event("resize"))
+    }, height)
+    await expect.poll(() => editor.evaluate((el) => el.clientHeight)).toBe(height)
+    if (height === 222) await expect(editor).toHaveAttribute("data-scroll-form", "")
+    else {
+      await expect(editor).not.toHaveAttribute("data-scroll-form")
+      expect(await value.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(200)
+      const generate = editor.getByRole("button", { name: "Generate secret" })
+      await expect(generate).toBeInViewport({ ratio: 1 })
+      await expect(cancel).toBeInViewport({ ratio: 1 })
+      await expect(editor.getByRole("button", { name: "Add variable" })).toBeInViewport({
+        ratio: 1,
+      })
+    }
+    await expectUsable(value)
+    await expect(value).toHaveValue("sample")
+  }
+  await cancel.tap()
+  await expect(editor).toHaveCount(0)
+})
+
 test("Back dismisses only the top layer, preserving a variable draft without recording its value", async ({
   page,
 }) => {

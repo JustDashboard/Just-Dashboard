@@ -1412,6 +1412,14 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
     tools.getByRole("switch", { name: "Show this computer's pointer too" }),
   ).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await bar.getByRole("button", { name: "Screen" }).click()
+  await page.setViewportSize({ width: 320, height: 770 })
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  await expect(strip.getByRole("link", { name: "Disconnect" })).toBeInViewport({ ratio: 1 })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((node) => node.clientWidth)).toBeGreaterThan(100)
+  expect(await strip.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
 })
 
 test("the session's strip stays one row with both columns open at 1280px", async ({ page }) => {

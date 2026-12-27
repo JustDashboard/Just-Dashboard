@@ -291,7 +291,7 @@ function AccessListRow({
   const state = listState(list, clientAddress)
   return (
     <ChoiceRow
-      wrapTitle={phone ? "stack" : undefined}
+      wrapTitle={phone}
       onSelect={onOpen}
       verb={`Open ${list.name}`}
       leading={<ProductLogo id={undefined} size="sm" fallback={Shield} />}

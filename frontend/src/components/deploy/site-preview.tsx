@@ -130,6 +130,7 @@ export function SitePreview({
           {live && (
             <Segments<Device>
               label="Preview width"
+              scrollable
               size="inline"
               value={device}
               onChange={setDevice}

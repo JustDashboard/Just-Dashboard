@@ -178,7 +178,7 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className="flex flex-wrap items-center gap-1.5 rounded-md border border-hairline bg-popover px-2.5 py-2 pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
+      className="flex flex-wrap items-center gap-1.5 rounded-md border border-hairline bg-popover px-2.5 py-2 @max-2xs/actions:gap-1! @max-2xs/actions:p-1! pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
     >
       {/* On touch the footer carries the count, leaving a single row for the commands. */}
       <span className="numeric mr-1 text-body font-medium pointer-coarse:hidden" aria-live="polite">
@@ -187,25 +187,25 @@ export function SelectionBar({
       {canWrite && (
         <>
           <Button variant="outline" size="xs" className="pointer-coarse:min-w-11" onClick={onCopy}>
-            <Clipboard className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
-            Copy
+            <Clipboard className="size-3.5 @2xs/actions:@max-xl/actions:pointer-coarse:hidden" />
+            <span className="@max-2xs/actions:sr-only">Copy</span>
           </Button>
           <Button variant="outline" size="xs" className="pointer-coarse:min-w-11" onClick={onCut}>
-            <ArrowMove className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
-            Cut
+            <ArrowMove className="size-3.5 @2xs/actions:@max-xl/actions:pointer-coarse:hidden" />
+            <span className="@max-2xs/actions:sr-only">Cut</span>
           </Button>
         </>
       )}
       <Button variant="outline" size="xs" asChild>
         <a href={archiveHref} download>
-          <FileZip className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
-          Download .zip
+          <FileZip className="size-3.5 @2xs/actions:@max-xl/actions:pointer-coarse:hidden" />
+          <span className="@max-2xs/actions:sr-only">Download .zip</span>
         </a>
       </Button>
       {canDestruct && (
         <Button variant="outline" size="xs" className="text-destructive" onClick={onDelete}>
-          <Trash className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
-          Delete
+          <Trash className="size-3.5 @2xs/actions:@max-xl/actions:pointer-coarse:hidden" />
+          <span className="@max-2xs/actions:sr-only">Delete</span>
         </Button>
       )}
       <span className="flex-1" />

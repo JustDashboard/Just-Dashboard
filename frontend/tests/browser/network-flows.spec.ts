@@ -350,6 +350,10 @@ test.describe("recorded hours on touch screens", () => {
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
+      const observer = page.getByRole("button", { name: "Go to the kernel observer" })
+      await observer.scrollIntoViewIfNeeded()
+      await expectTextFits(observer)
+      await expectPressBoxes(observer)
       await picker.scrollIntoViewIfNeeded()
       await expectTextFits(picker.getByText("Socket hours", { exact: true }))
       await expectPressBoxes(picker)

@@ -20,7 +20,10 @@ import {
   ROW_PRESS,
   RUN_BLEED,
   RUN_FACTS,
+  RUN_MENU_GHOST,
+  RUN_NAME,
   RUN_ROW,
+  RUN_USAGE,
 } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
@@ -137,7 +140,7 @@ export function ContainerList({
   const sections = groups ?? [{ owner: undefined, rows }]
   if (!wide) {
     return (
-      <div data-slot="container-list" className="min-w-0">
+      <div data-slot="container-list" className="@container/owned-list min-w-0">
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -393,9 +396,8 @@ function NarrowRow({
           live={rest.live}
           inline
         />
-        {/* Always a line, so a stopped container's row is as tall as a
-              running one's (list rows never grow). */}
-        <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
+        {/* Reserve a line even while stopped. Large text can wrap the readings. */}
+        <p className={RUN_USAGE}>
           {running && stat ? (
             <>
               {stat.cpuReady !== false && cpu && (
@@ -462,7 +464,7 @@ function Identity({
         name={
           <RowLink
             {...ROW_NAME}
-            className={ROW_PRESS}
+            className={cn(ROW_PRESS, RUN_NAME)}
             title={container.name}
             onClick={() => onOpen(container.id)}
           >
@@ -903,7 +905,7 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
     <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
+      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
     </span>
   )
   return (
@@ -914,6 +916,7 @@ function NarrowGhosts() {
           <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
             <Skeleton className="h-2.5 w-40 max-w-full rounded-sm" />
           </OwnedRowIdentity>
+          <span className={RUN_MENU_GHOST} />
           <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
             {line("h-5", "w-28")}
             {line("h-4", "w-44")}

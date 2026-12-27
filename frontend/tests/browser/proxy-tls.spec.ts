@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import {
   availability,
   certs,
@@ -33,6 +34,31 @@ async function scans(page: Page, report: (url: URL) => object = () => scan) {
 }
 
 const readOnly = { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }
+
+test.describe("a TLS scan on a phone", () => {
+  test.use({ hasTouch: true })
+
+  test("both parts of the target stay editable at double text", async ({ page }) => {
+    await mockShowcase(page)
+    await page.goto("/proxy/tls")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const domain = page.getByLabel("Domain to scan")
+    const port = page.getByLabel("port", { exact: true })
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 780 })
+      for (const input of [domain, port]) {
+        await input.scrollIntoViewIfNeeded()
+        await expect(input).toBeInViewport({ ratio: 1 })
+        await expectPressBox(input)
+        await input.tap()
+        await expect(input).toBeFocused()
+      }
+    }
+    await domain.fill("app.example.com")
+    await port.fill("10443")
+    await expect(page.getByText("Scans app.example.com, port 10443")).toBeVisible()
+  })
+})
 
 test("a watched endpoint's link scans the port it names", async ({ page }) => {
   await mockShowcase(page)

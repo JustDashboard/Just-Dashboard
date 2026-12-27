@@ -73,7 +73,7 @@ export function DatabaseHeader({
       foot
       logo={
         <span className="relative flex shrink-0 rounded-lg">
-          <EngineMark engine={engine} />
+          <EngineMark engine={engine} className="@max-3xs/identity:size-[40px]" />
           {change && (
             <span aria-hidden className="pointer-events-none absolute -inset-px rounded-lg">
               <BorderBeam size={24} duration={3} />
@@ -82,7 +82,12 @@ export function DatabaseHeader({
         </span>
       }
       // The title's box truncates, which clips a ring drawn outside it.
-      title={<ConnectionSwitcher inset className="text-title font-semibold tracking-tight" />}
+      title={
+        <ConnectionSwitcher
+          inset
+          className="text-title font-semibold tracking-tight @max-3xs/identity:gap-[6px] @max-3xs/identity:[&_svg]:size-[16px]"
+        />
+      }
       state={
         <>
           {change ? (

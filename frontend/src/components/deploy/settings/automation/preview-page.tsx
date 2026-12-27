@@ -127,13 +127,13 @@ function PreviewDetail({
     preview.state === "open" ? previewAddress(trigger, preview.providerRef, preview) : undefined
   const list = runs.data?.runs ?? []
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-slot="preview-detail">
+    <div className="@container/preview flex min-w-0 flex-col gap-6" data-slot="preview-detail">
       <section
         aria-label={`About ${preview.environmentSlug}`}
-        className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3"
+        className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-3 @max-3xs/preview:grid @max-3xs/preview:grid-cols-start-main @max-3xs/preview:wrap-anywhere"
       >
         <AuthorFace login={author} trigger={trigger} className="size-10" />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1 @max-3xs/preview:contents">
           <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-lg/6 font-semibold tracking-tight">
             <span className={cn("font-mono", preview.state !== "open" && "text-muted-foreground")}>
               {preview.environmentSlug}
@@ -143,7 +143,7 @@ function PreviewDetail({
               {preview.title && ` · ${preview.title}`}
             </span>
           </h2>
-          <FormFacts>
+          <FormFacts className="@max-3xs/preview:col-span-full @max-3xs/preview:*:flex-wrap @max-3xs/preview:[&_.truncate]:whitespace-normal">
             {author && <FormFact label="By">{author}</FormFact>}
             {revision && (
               <FormFact label="Revision" mono>
@@ -153,7 +153,7 @@ function PreviewDetail({
             <FormFact label="Environment">#{preview.environmentId}</FormFact>
             <FormFact label="Updated">{relativeTime(preview.updatedAt)}</FormFact>
           </FormFacts>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint @max-3xs/preview:col-span-full @max-3xs/preview:[&_.truncate]:whitespace-normal">
             {address && (
               <AddressLine
                 url={address}
@@ -164,7 +164,7 @@ function PreviewDetail({
             <PreviewTags preview={preview} />
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 @max-3xs/preview:col-span-full @max-3xs/preview:flex-wrap">
           <Status tone={isolation.tone} label={isolation.label} />
           {verbs.length > 0 && (
             <VerbBar verbs={verbs} menuLabel={`Actions for ${preview.environmentSlug}`} />

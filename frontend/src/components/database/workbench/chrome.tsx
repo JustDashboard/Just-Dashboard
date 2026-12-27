@@ -197,13 +197,13 @@ function FrameHead({
           of their own — which is not there at all for a page with none. */}
       <div
         className={cn(
-          "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @4xl:flex",
+          "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs:compact-toolbar @4xl:flex",
           compact && "@md:flex",
         )}
       >
         <div
           className={cn(
-            "flex min-w-0 items-center gap-2 @4xl:flex-1",
+            "flex min-w-0 items-center gap-2 @max-2xs:grid @max-2xs:grid-cols-start-main @max-2xs:gap-y-0 @4xl:flex-1",
             compact && "@md:min-w-48 @md:flex-1",
           )}
         >
@@ -226,25 +226,37 @@ function FrameHead({
           <EngineMark
             engine={engine}
             size="sm"
-            className={compact ? "@md:@max-3xl:hidden" : undefined}
+            className={cn(
+              "@max-2xs:row-start-2 @max-2xs:justify-self-center",
+              compact && "@md:@max-3xl:hidden",
+            )}
           />
-          <div className="min-w-0 shrink">
+          <div className="min-w-0 shrink @max-2xs:contents">
             {/* Whether it answers stands beside the name, so the line under
                 them has the block's whole width for the two words a
                 workbench must not lose on a phone. */}
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5 @max-2xs:contents">
               {/* The facts below position their dots. Keep the full switcher
                   target above them, including its lower six pixels. */}
-              <ConnectionSwitcher inset className="font-semibold pointer-coarse:z-raised" />
-              <DatabaseStatusMark status={status} />
+              <ConnectionSwitcher
+                inset
+                className="font-semibold @max-2xs:min-h-11 pointer-coarse:z-raised"
+              />
+              <DatabaseStatusMark
+                status={status}
+                className="@max-2xs:col-start-2 @max-2xs:max-w-full @max-2xs:wrap-anywhere @max-2xs:[&_[data-slot=status]]:whitespace-normal"
+              />
             </div>
             {/* What it is for comes before what it is: "production" and
                 "protected" stay, and the facts after them give way first. */}
-            <div className="flex min-w-0 items-center text-micro text-muted-foreground">
+            <div className="flex min-w-0 items-center text-micro text-muted-foreground @max-2xs:col-span-2">
               {labelled && (
                 <span
                   data-slot="database-labels"
-                  className={cn("flex shrink-0 items-center gap-1.5", compact && "max-w-full")}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 @max-2xs:max-w-full @max-2xs:flex-wrap",
+                    compact && "max-w-full",
+                  )}
                 >
                   <EnvironmentTag environment={conn.environment} className="max-w-32" />
                   {readOnly && <ProtectedTag />}
@@ -252,7 +264,10 @@ function FrameHead({
               )}
               <FactLine
                 nowrap
-                className={cn("min-w-0 shrink-[1000]", labelled && "@max-xl:hidden")}
+                className={cn(
+                  "min-w-0 shrink-[1000] @max-2xs:hidden",
+                  labelled && "@max-xl:hidden",
+                )}
               >
                 {/* After the labels the first fact keeps its dot: an empty
                     first fact stands where the line's first dot is clipped. */}
@@ -281,6 +296,9 @@ function FrameHead({
           data-slot="workbench-verbs"
           className={cn(
             "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap",
+            // Enlarged text would otherwise stack one command per row,
+            // consuming the entire workbench before the first record.
+            "@max-2xs:flex-nowrap @max-2xs:overflow-x-auto @max-2xs:[&_[data-verb-label]]:sr-only",
             compact &&
               "min-h-11 flex-nowrap overflow-x-auto @md:order-none @md:max-w-1/2 @md:@max-3xl:[&_[data-verb-label]]:sr-only [&>:is(a,button)]:min-w-11",
           )}
@@ -508,7 +526,7 @@ export function ObjectHead({
     >
       {/* Match the rail beside it: 40px including its hairline for a mouse,
           or a full 44px tap target above the hairline for a finger. */}
-      <div className="flex min-h-[39px] items-stretch px-1.5 @max-xl/object:flex-wrap pointer-coarse:min-h-11">
+      <div className="flex min-h-[39px] items-stretch px-1.5 @max-xl/object:flex-wrap @max-2xs/object:compact-toolbar pointer-coarse:min-h-11">
         <div
           className={cn(
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",
@@ -536,7 +554,7 @@ export function ObjectHead({
           {kind && <span className="flex shrink-0 items-center">{kind}</span>}
         </div>
         {views && (
-          <div className="flex min-w-0 shrink-0 items-stretch [&_[role=tab]]:h-[39px] pointer-coarse:[&_[role=tab]]:h-11">
+          <div className="flex max-w-full min-w-0 shrink-0 items-stretch [&_[data-slot=view-tabs]]:max-w-full [&_[role=tab]]:h-[39px] pointer-coarse:[&_[role=tab]]:h-11">
             {views}
           </div>
         )}

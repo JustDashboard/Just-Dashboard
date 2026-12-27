@@ -11,7 +11,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
-import { useAccount } from "@/components/system-users/account-page"
+import { ACCESS_ROW, useAccount } from "@/components/system-users/account-page"
 import { groupGrant } from "@/components/system-users/access"
 import { GroupWord, groupProduct } from "@/components/system-users/marks"
 import { Button } from "@/components/ui/button"
@@ -94,7 +94,7 @@ export function RootPanel() {
               None. This account cannot become root.
             </p>
           ) : (
-            <RowList className="animate-rise">
+            <RowList className="@container/access animate-rise">
               {user.rootRoutes.map((route, index) => (
                 <RootRouteRow
                   key={route.ruleId ?? route.via ?? index}
@@ -112,6 +112,7 @@ export function RootPanel() {
               <Field label="This account's own rule">
                 <Segments
                   label="This account's own sudo rule"
+                  scrollable
                   value={data.managed.level}
                   onChange={(level) => void setLevel(level)}
                   options={[
@@ -215,7 +216,7 @@ function RootRouteRow({
   const fixed = readOnly || kind === "uid0" || (kind === "sudo" && rule?.managed)
   return (
     <Row
-      className="[&_.truncate:has([data-slot=explain])]:overflow-visible"
+      className={ACCESS_ROW}
       leading={
         <ProductLogo
           id={kind === "group" ? groupProduct(via ?? "") : undefined}
@@ -232,7 +233,9 @@ function RootRouteRow({
             align="start"
             entry={{ title, body: detail }}
           >
-            <span className="block truncate">{title}</span>
+            <span className="block truncate @max-3xs/access:wrap-anywhere @max-3xs/access:whitespace-normal">
+              {title}
+            </span>
           </Explain>
         ) : (
           <span className={ink}>{title}</span>

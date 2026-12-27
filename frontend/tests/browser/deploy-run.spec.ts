@@ -1221,6 +1221,35 @@ test("a finished run that kept no output says so, without the waiting mark", asy
 test.describe("short touch run", () => {
   test.use({ hasTouch: true, contextOptions: { reducedMotion: "reduce" } })
 
+  test("at 200% text a stage can be chosen and its transcript read", async ({ page }) => {
+    await mockProject(page)
+    await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
+      socket.send(JSON.stringify({ type: "snapshot", data: snapshot(), ts: Date.now() }))
+      const line = {
+        seq: 20,
+        type: "step.log",
+        runId: 84,
+        stepId: 105,
+        ts: now,
+        data: { stream: "stdout", text: "compile\n", truncated: false },
+      }
+      socket.send(JSON.stringify({ type: "events", data: [line], ts: Date.now() }))
+    })
+    await page.setViewportSize({ width: 320, height: 770 })
+    await page.goto("/deploy/7/runs/84")
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const transcript = page.getByRole("group", { name: "Deployment transcript" })
+    const line = transcript.getByText("compile", { exact: true })
+    await expect(line).toBeVisible()
+    expect((await transcript.boundingBox())!.height).toBeGreaterThan(120)
+    const stage = page.getByRole("combobox", { name: "Build log stage" })
+    await stage.tap()
+    await page.getByRole("option", { name: "Build", exact: true }).tap()
+    await expect(stage).toHaveText("Build")
+    await line.scrollIntoViewIfNeeded()
+    await expect(line).toBeInViewport()
+  })
+
   test("turning upright dismisses Summary and preserves the next step choice", async ({ page }) => {
     await mockProject(page)
     await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {

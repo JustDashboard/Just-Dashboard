@@ -271,6 +271,7 @@ export function SourceImage({
                   {offeredStacks.map((stack) => (
                     <ChoiceRow
                       key={stack.name}
+                      wrapTitle
                       verb={`Deploy the ${stack.name} stack`}
                       onSelect={() => deployStack(stack)}
                       busy={busy === `stack:${stack.name}`}
@@ -285,7 +286,7 @@ export function SourceImage({
                         </span>
                       }
                       trailing={
-                        <span className="numeric text-hint text-muted-foreground">
+                        <span className="numeric text-hint text-muted-foreground @max-3xs/choice:max-w-12 @max-3xs/choice:wrap-anywhere">
                           {plural(stack.total || stack.services.length, "service")}
                         </span>
                       }
@@ -296,8 +297,8 @@ export function SourceImage({
             )}
             {!listing && tags.length > 0 && (
               <div className="animate-rise space-y-2">
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="min-w-0 flex-1 basis-24">
                     <GroupRule label="Images" count={tags.length} />
                   </div>
                   <span id="image-selection-hint" className="text-hint text-muted-foreground">
@@ -449,6 +450,7 @@ function ImageRow({
     <ChoiceRow
       verb={`Use ${tag}`}
       onSelect={onSelect}
+      wrapTitle
       busy={busy}
       className="max-sm:gap-2"
       leading={
@@ -465,15 +467,24 @@ function ImageRow({
       // A long registry path used to hide the only difference between two
       // versions. Give the tag first claim on the line, then the repository.
       title={
-        <span className="flex min-w-0 font-mono">
-          <span className="flex min-w-0">
+        <span className="flex min-w-0 font-mono @max-3xs/choice:inline">
+          <span className="flex min-w-0 @max-3xs/choice:inline">
             {path && (
               <span className="hidden truncate text-muted-foreground sm:inline">{path}</span>
             )}
-            <span className="max-w-full shrink-0 truncate">{name}</span>
+            <span className="max-w-full shrink-0 truncate @max-3xs/choice:whitespace-normal">
+              {name}
+            </span>
           </span>
           {version && (
-            <span className={cn("max-w-2/3 shrink-0 truncate", CODE.string)}>{version}</span>
+            <span
+              className={cn(
+                "max-w-2/3 shrink-0 truncate @max-3xs/choice:whitespace-normal",
+                CODE.string,
+              )}
+            >
+              {version}
+            </span>
           )}
         </span>
       }

@@ -12,7 +12,16 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ROW_NAME } from "@/components/ui/table"
-import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
+import {
+  BLEED,
+  ROW,
+  RUN_BLEED,
+  RUN_FACTS,
+  RUN_MENU_GHOST,
+  RUN_NAME,
+  RUN_ROW,
+  RUN_USAGE,
+} from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -115,7 +124,11 @@ export function StackList({
   const maxPorts = useBreakpoint("sm") ? 2 : 1
   if (!wide) {
     return (
-      <div data-slot="stack-list" aria-busy={loading || undefined} className="min-w-0">
+      <div
+        data-slot="stack-list"
+        aria-busy={loading || undefined}
+        className="@container/owned-list min-w-0"
+      >
         {loading ? (
           <NarrowGhosts />
         ) : (
@@ -317,6 +330,14 @@ function notChoosable(row: StackRow) {
     : "No compose file this dashboard can reach, so nothing is run on it from here"
 }
 
+const NAME_LINE = cn(
+  "max-xl:h-6 max-xl:pointer-coarse:h-11",
+  RUN_NAME,
+  "@max-3xs/owned-list:col-span-full @max-3xs/owned-list:row-start-2",
+)
+const PATH_LINE =
+  "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1 @max-3xs/owned-list:row-start-3"
+
 /** A row drawn down rather than across, below `xl`: still a row, its readings a line of words. */
 function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPorts: number }) {
   const { line } = row
@@ -340,8 +361,8 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
       <VerbMenu verbs={verbs} label={`More actions for ${row.name}`} />
       <div data-slot="stack-facts" className={cn(RUN_FACTS, "space-y-1.5")}>
         <State line={line} busy={rest.pending[name]} now={now} live={rest.live} inline />
-        {/* Always a line, so a stopped stack's row is as tall as a running one's. */}
-        <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
+        {/* Reserve a line even while stopped. Large text can wrap the readings. */}
+        <p className={RUN_USAGE}>
           <span>
             {servicesWords(line)}
             {orphans > 0 && <span className="text-warning"> · {orphanWords(orphans)}</span>}
@@ -413,13 +434,13 @@ function Identity({
       <div className="min-w-0 flex-1 max-xl:contents">
         <RowLink
           {...ROW_NAME}
-          className="max-xl:h-6 max-xl:pointer-coarse:h-11"
+          className={NAME_LINE}
           title={row.name === stack.name ? stack.name : `${row.name} (${stack.name})`}
           onClick={() => onOpen(stack.name)}
         >
           {row.name}
         </RowLink>
-        <p className="col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1">
+        <p className={PATH_LINE}>
           {owner.kind === "deployment" && (
             <>
               <span className="shrink-0 text-foreground">
@@ -665,7 +686,7 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
 function NarrowGhosts() {
   const line = (height: string, width: string) => (
     <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
+      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
     </span>
   )
   return (
@@ -675,8 +696,9 @@ function NarrowGhosts() {
           <span className={MARK}>
             <Skeleton className="size-8 shrink-0 rounded-lg" />
           </span>
-          {line("h-6 pointer-coarse:h-11", width)}
-          {line("col-span-full row-start-2 mt-1 h-4", "w-40")}
+          {line(NAME_LINE, width)}
+          {line(PATH_LINE, "w-40")}
+          <span className={RUN_MENU_GHOST} />
           <span className={cn(RUN_FACTS, "space-y-1.5")}>
             {line("h-5", "w-28")}
             {line("h-4", "w-44")}

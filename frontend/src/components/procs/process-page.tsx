@@ -10,6 +10,7 @@ import { ApiError, get } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { duration, plural, timestamp } from "@/lib/format"
 import type { ProcessRow, ProcessTree } from "@/lib/types"
+import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
@@ -363,13 +364,13 @@ function ProcessIdentity({
         </span>
       }
       title={
-        <span className="inline-flex min-w-0 items-baseline gap-2">
+        <span className={COPY_TITLE}>
           <span className="truncate">{row.name}</span>
           <button
             type="button"
             onClick={() => void copyText(String(row.pid), "PID copied")}
             aria-label={`Copy PID ${row.pid}`}
-            className="group inline-flex shrink-0 items-center gap-1 rounded-sm font-mono text-body font-normal text-muted-foreground focus-ring hover:text-foreground"
+            className={COPY_ID}
           >
             {row.pid}
             <Copy aria-hidden className={cn("size-3", rowReveal())} />

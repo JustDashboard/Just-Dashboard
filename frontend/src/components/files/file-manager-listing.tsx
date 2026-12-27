@@ -172,7 +172,7 @@ export function FileManagerListing(props: ListingProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
               transition={{ duration: reducedMotion ? 0 : 0.16 }}
-              className="pointer-events-auto max-w-full"
+              className="pointer-events-auto max-w-full @max-2xs/actions:compact-toolbar"
             >
               <SelectionBar
                 summary={selection}
@@ -193,7 +193,7 @@ export function FileManagerListing(props: ListingProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
                 transition={{ duration: reducedMotion ? 0 : 0.16 }}
-                className="pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-hairline bg-popover px-3 py-2 text-xs pointer-coarse:py-1.5"
+                className="pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-hairline bg-popover px-3 py-2 text-xs @max-2xs/actions:compact-toolbar pointer-coarse:py-1.5"
               >
                 {clip.mode === "cut" ? (
                   <ArrowMove className="size-3.5 text-muted-foreground" />
@@ -290,8 +290,13 @@ export function FileManagerListing(props: ListingProps) {
 
           {listing.data && view === "list" && (
             <div key={path} className="relative min-h-0 flex-1 animate-rise overflow-hidden">
+              {/* When type grows, keep Name and its actions in view. Size moves under
+                  the file name and remains a sort option in More. */}
               <Table
-                className={cn("@max-xl:table-fixed", props.landscape ? "mb-14" : "mb-24")}
+                className={cn(
+                  "@max-xl:table-fixed @max-xs:compact-toolbar",
+                  props.landscape ? "mb-14" : "mb-24",
+                )}
                 containerClassName={cn("h-full", !props.landscape && "pointer-coarse:pb-4")}
               >
                 <TableHeader className={stickyTableHeader}>
@@ -316,7 +321,7 @@ export function FileManagerListing(props: ListingProps) {
                       label="Size"
                       {...sortBy("size")}
                       align="right"
-                      className="@max-xl:w-18 @max-xl:px-1"
+                      className={cn("@max-xl:w-18 @max-xl:px-1", COLUMN.size)}
                     />
                     <SortHead
                       label="Modified"
@@ -329,7 +334,10 @@ export function FileManagerListing(props: ListingProps) {
                       {...sortBy("mode")}
                       className={cn("w-20", COLUMN.mode)}
                     />
-                    <TableHead label="Actions" className="w-px @max-xl:w-24 @max-xl:px-1" />
+                    <TableHead
+                      label="Actions"
+                      className="w-px @max-xl:w-24 @max-xl:px-1 @max-xs:w-28"
+                    />
                   </TableRow>
                 </TableHeader>
                 <TableBody>

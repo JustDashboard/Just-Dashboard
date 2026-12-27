@@ -131,7 +131,7 @@ function DockerConsole() {
 
   return (
     <TerminalViewport className={CONSOLE_HEIGHT}>
-      <Pane className="flex-1">
+      <Pane className="@container/console flex-1">
         <XtermPane
           key={service.containerId}
           flush
@@ -169,7 +169,7 @@ function DockerConsole() {
             </>
           }
         />
-        <PaneFooter className="pointer-coarse:py-0">
+        <PaneFooter className="@max-3xs/console:compact-toolbar pointer-coarse:py-0">
           {/* One line: where the shell is. That it is not the host, and that
               the next release takes the container and this shell with it, is
               behind the mark beside it rather than a paragraph under every
@@ -184,7 +184,7 @@ function DockerConsole() {
               container, and this shell and anything written in it go with it.
             </Explain>
           </p>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1">
             <Button size="xs" variant="ghost" asChild>
               <Link href={`${base}/logs?service=${service.containerId}`}>Logs</Link>
             </Button>

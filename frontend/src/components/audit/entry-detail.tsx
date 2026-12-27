@@ -44,18 +44,18 @@ export function EntryDetail({ entry }: { entry: AuditEntry }) {
   const key = keyWords(entry)
   const record = keyTitle(entry)
   return (
-    <div className="min-w-0 space-y-3">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="@container/record min-w-0 space-y-3 @max-3xs/record:[&_.truncate]:wrap-anywhere @max-3xs/record:[&_.truncate]:whitespace-normal">
+      <div className="flex min-w-0 items-center gap-3 @max-3xs/record:flex-wrap @max-3xs/record:justify-between @max-3xs/record:gap-y-1">
         <ActionMark action={entry.action} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 @max-3xs/record:order-last @max-3xs/record:basis-full">
           <ActionName action={entry.action} className="block text-xs" />
           <p className="truncate text-hint text-muted-foreground">
             <span className="numeric">{timestamp(entry.ts)}</span> · {relativeTime(entry.ts)}
           </p>
         </div>
-        <EntryResult entry={entry} className="shrink-0" />
+        <EntryResult entry={entry} className="max-w-full shrink-0" />
       </div>
-      <DetailList className="border-t border-hairline pt-3">
+      <DetailList stackOnNarrow className="border-t border-hairline pt-3">
         <Detail label="Who" className="wrap-anywhere">
           {actorName(entry)}
           {entry.role && <span className="text-muted-foreground"> · {entry.role}</span>}

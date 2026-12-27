@@ -79,8 +79,9 @@ export function PortsTable({
         framed
       >
         <PanelHeader title={<Definition name="port">Ports</Definition>} count={rows.length} />
-        <Table aria-label="Published ports" className="table-fixed">
-          <TableHeader>
+        {/* At large type put Trace below the mapping so the binding stays pressable. */}
+        <Table aria-label="Published ports" className="table-fixed @max-3xs/ports:block">
+          <TableHeader className="@max-3xs/ports:sr-only">
             <TableRow>
               <TableHead className={cn(OWN_MAPPING, "w-44 pl-5 @4xl/ports:w-52")}>
                 Host binding
@@ -98,7 +99,7 @@ export function PortsTable({
               {trace && <TableHead label="Actions" className="w-20 @xl/ports:w-22" />}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="@max-3xs/ports:block">
             {rows.map((row) => {
               const reach = portAccess(row)
               const { route } = row
@@ -109,7 +110,11 @@ export function PortsTable({
               const firewallTone =
                 firewall.tone === "warning" ? "text-warning" : "text-muted-foreground"
               return (
-                <TableRow key={row.key} title={route?.reasoning}>
+                <TableRow
+                  key={row.key}
+                  title={route?.reasoning}
+                  className="@max-3xs/ports:grid @max-3xs/ports:grid-cols-1 @max-3xs/ports:gap-y-2 @max-3xs/ports:px-3 @max-3xs/ports:py-3 @max-3xs/ports:[&>td]:h-auto @max-3xs/ports:[&>td]:p-0"
+                >
                   <TableCell className={cn(OWN_MAPPING, "py-2.5 pr-2 pl-5")}>
                     <HostBinding row={row} />
                   </TableCell>
@@ -122,12 +127,12 @@ export function PortsTable({
                       !trace && "pr-5 @3xl/ports:pr-2",
                     )}
                   >
-                    <div className="mb-1.5 flex min-w-0 items-center gap-2 font-mono @xl/ports:hidden">
+                    <div className="mb-1.5 flex min-w-0 items-center gap-2 font-mono @max-3xs/ports:flex-wrap @max-3xs/ports:gap-y-1 @xl/ports:hidden @max-3xs/ports:[&>:first-child]:basis-full">
                       <HostBinding row={row} />
                       <span className="shrink-0 text-muted-foreground">→</span>
                       <span className="shrink-0">{inside}</span>
                     </div>
-                    <div className="flex h-4 min-w-0 items-center gap-2">
+                    <div className="flex h-4 min-w-0 items-center gap-2 @max-3xs/ports:h-auto @max-3xs/ports:flex-wrap @max-3xs/ports:gap-y-1 @max-3xs/ports:[&_.truncate]:wrap-anywhere @max-3xs/ports:[&_.truncate]:whitespace-normal">
                       <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
                       {route?.reach === "proxied" && route.sites && route.sites.length > 1 && (
                         <MoreSites sites={route.sites} port={`${row.hostPort}/${row.protocol}`} />
@@ -138,7 +143,7 @@ export function PortsTable({
                     </div>
                     <span
                       className={cn(
-                        "mt-1 block truncate pl-3 text-hint @3xl/ports:hidden",
+                        "mt-1 block truncate pl-3 text-hint @max-3xs/ports:pl-0 @max-3xs/ports:whitespace-normal @3xl/ports:hidden",
                         firewallTone,
                       )}
                     >

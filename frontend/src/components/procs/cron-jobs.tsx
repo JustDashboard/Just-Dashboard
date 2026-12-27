@@ -18,6 +18,7 @@ import { appendJob, removeJob, replaceJob, toggleJob, type JobEdit } from "@/lib
 import { cronLineName, cronProgram, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { CronJob, Crontab } from "@/lib/types"
+import { SCHEDULE_SCROLL, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
@@ -229,7 +230,7 @@ export function CronJobsPanel({
               ) : listed.length === 0 ? (
                 <EmptyNote>No {shown} jobs.</EmptyNote>
               ) : (
-                <Table className="table-fixed" containerClassName="max-h-[calc(100svh-22rem)]">
+                <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       <TableHead>Job</TableHead>
@@ -309,7 +310,7 @@ export function CronJobsPanel({
                 <>
                   <span>Environment</span>
                   {crontab.data.env.map((line) => (
-                    <Tag mono key={line}>
+                    <Tag mono key={line} className="max-w-full wrap-anywhere whitespace-normal">
                       {line}
                     </Tag>
                   ))}
@@ -559,14 +560,17 @@ export function JobCell({
             {...ROW_NAME}
             onClick={onOpen}
             aria-label={`${name}: ${job.command}`}
-            className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline"
+            className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
           >
             {name}
           </button>
         ) : (
           <p className="truncate text-body font-medium">{name}</p>
         )}
-        <p className="truncate font-mono text-hint text-muted-foreground" title={job.command}>
+        <p
+          className="truncate font-mono text-hint text-muted-foreground @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
+          title={job.command}
+        >
           {program.segment}
         </p>
       </div>

@@ -2615,6 +2615,33 @@ test.describe("touch database pager", () => {
     expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height)
   })
 
+  test("enlarged text leaves room to switch databases, open a row and change pages", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 770 })
+    await mockEditor(page)
+    await page.goto(ITEMS)
+    await expect(card(page, 0)).toContainText("Item 1")
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    const switcher = page.getByRole("button", { name: /Switch database/ })
+    await expect(switcher).toBeInViewport({ ratio: 1 })
+    await switcher.tap()
+    await expect(page.getByPlaceholder("Find a database")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(card(page, 0)).toBeInViewport({ ratio: 1 })
+    await expectPressBoxes(paneBar(page).getByRole("button"))
+    const first = card(page, 0)
+    expect(await first.evaluate((row) => row.scrollHeight <= row.clientHeight)).toBe(true)
+    await first.tap()
+    await expect(paneBar(page).getByRole("button", { name: "Details" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+    await showPane(page, "Rows")
+    await page.getByRole("button", { name: "Next page" }).tap()
+    await expect(page.locator("[data-slot=row-cards-foot]")).toContainText("101–")
+  })
+
   test("the page field keeps both edges and a large total fits at 320px", async ({ page }) => {
     await mockEditor(page)
     await page.goto(`${DATA}?schema=public&table=other`)

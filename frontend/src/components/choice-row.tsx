@@ -101,11 +101,10 @@ export function ChoiceRow({
    */
   columns?: boolean
   /**
-   * Allow a second line for the name. With "stack", give the name and
-   * description the full width below the mark and actions when the row
-   * is too narrow to fit all three, as with enlarged text on a phone.
+   * Allow a second line for the name. In a narrow column the name always
+   * gets the full width below the mark and actions, even with large type.
    */
-  wrapTitle?: boolean | "stack"
+  wrapTitle?: boolean
   trailing?: React.ReactNode
   /**
    * A second thing you can do to this row — discard it, rename it — drawn
@@ -157,7 +156,9 @@ export function ChoiceRow({
   const nameClass = cn(
     CHOICE_ROW_TITLE,
     "block max-w-full min-w-0",
-    wrapTitle ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none" : "truncate",
+    wrapTitle
+      ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none"
+      : "truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
   )
   const lineClass =
     "items-center gap-3 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end @max-3xs/choice:gap-y-1"
@@ -167,7 +168,8 @@ export function ChoiceRow({
       <span
         className={cn(
           "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full",
-          columns && "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3",
+          columns &&
+            "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3 @max-3xs/choice:block",
         )}
       >
         {disabled ? (
@@ -288,10 +290,7 @@ export function ChoiceRow({
     <SpotlightBorder>{body}</SpotlightBorder>
   )
   return (
-    <li
-      data-slot="choice-row"
-      className={cn("min-w-0", wrapTitle === "stack" && "@container/choice")}
-    >
+    <li data-slot="choice-row" className="@container/choice min-w-0">
       {/* Capped, so the rows past the first screen arrive together rather
           than a list of forty taking over a second to finish landing. */}
       {index === undefined ? card : <BlurFade delay={Math.min(index, 11) * 0.03}>{card}</BlurFade>}

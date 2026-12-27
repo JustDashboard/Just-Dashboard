@@ -12,6 +12,9 @@ Routes: `/databases`, `/databases/map`, `/databases/new`, `/databases/[id]` (+ `
 `/settings/resources`, `/settings/pooling`, `/settings/parameters`, `/settings/extensions`,
 `/settings/version`, `/settings/danger`)
 
+On the connections list, enlarged text can put each selector on its own line. The card gives
+the name, status and actions separate space and lets the warning and its action wrap.
+
 On a direct visit the section reads the saved connections and driver catalogue while
 `shell/database-context.tsx` requests the summary for the exact positive numeric ID. A summary
 alone never opens a page. The saved row supplies the connection and its protection setting.
@@ -143,7 +146,8 @@ is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.ts
 keeping the selected SQL or Redis filter (`?show=`). The SQL search stays in the browser tab.
 The SQL role list has its own failure notice and retry. Reading it again preserves staged grants.
 The account's identity line shows its mark, name, session state, tags and grants, with a new
-password as its command and the drop in the `⋯` menu. Its view is in `?tab=`. A SQL
+password as its command and the drop in the `⋯` menu. On a phone, roles scroll within
+the line of facts by touch or keyboard. Its view is in `?tab=`. A SQL
 account has Grants (memberships and the privilege matrix, staged and reviewed as the server's
 statements), Sessions (Performance's sessions narrowed to it, each a link to its own page) and
 Settings (its attributes on one save bar, sending only what changed); a key–value user has Rule
@@ -231,7 +235,8 @@ Toggles attach the tab's statement, last result (a small text table), error and 
 sends selected items as `attached` and the chat shows their labels as tags. A statement in an
 answer can open in a tab or go at the cursor. The reader can ask about a failed statement or a
 plan where it appears (`query/attachments.ts`, unit-tested). Both surfaces explain why nothing
-about a protected connection goes to the assistant. Engine capabilities decide which operations
+about a protected connection goes to the assistant. On a short screen the explanation scrolls
+so that *Open settings* stays reachable. Engine capabilities decide which operations
 appear. Protected connections keep their
 write restrictions. A PostgreSQL table's Schema view has a *Row security* reading (`rowSecurity`):
 the switches and policies with a template for each common shape and the server's statement before
@@ -311,7 +316,10 @@ its menu stay separate without rewriting a saved width. Resizing with a pointer 
 stops at that minimum. The initial width and **Fit to content** both leave room for the key
 marks, type tag and menu. A drag lands at the nearest edge of the columns on screen.
 Scroll the pane to reach the pager or staged changes. The same gesture reaches the footer
-beneath row cards on a narrow phone.
+beneath row cards on a narrow phone. Each row and its loading state use 3.25rem so two
+lines stay separate at larger text sizes. The table views scroll horizontally inside the
+object header. In a narrow workbench the switcher and status stack, import and export keep
+their accessible names on icon buttons, and long command groups scroll horizontally.
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,

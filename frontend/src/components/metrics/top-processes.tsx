@@ -47,7 +47,7 @@ const noPin = () => null
  * question the charts beside it are asking rather than always the present.
  * Where history is not recorded it stays on now.
  *
- * A `RankList`: one line each, the figure the list is ordered by in the last
+ * A `RankList`: the figure the list is ordered by in the last
  * column and the other resource before it. The block is eight rows tall
  * waiting, empty and failed alike, so what is under it does not move.
  */
@@ -123,10 +123,11 @@ export function TopProcesses({
       <PanelHeader
         title="Top processes"
         actions={
-          <span className="flex items-center gap-3">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-hint text-muted-foreground">{when}</span>
             <Segments
               label="Order processes by"
+              scrollable
               value={sort}
               onChange={setSort}
               options={[
@@ -135,7 +136,7 @@ export function TopProcesses({
                 { value: "io", label: "I/O" },
               ]}
             />
-          </span>
+          </div>
         }
         link={{ href: "/processes", label: "Processes" }}
       />

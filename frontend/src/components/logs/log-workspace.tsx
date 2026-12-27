@@ -455,7 +455,11 @@ export function LogWorkspace(props: WorkspaceProps) {
   const timeWindow =
     reading && offersWindow ? (
       <TimeWindow
-        className={phone ? "h-10 max-w-[60%] shrink" : undefined}
+        className={
+          phone
+            ? "h-10 max-w-[60%] shrink @max-3xs/logs:min-h-11 @max-3xs/logs:max-w-none @max-3xs/logs:shrink-0"
+            : undefined
+        }
         presets={WINDOW_PRESETS}
         anchor={props.windowLabel}
         value={props.range}
@@ -512,7 +516,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       // Cover scroll edges with the pane's own card. The section around
       // it showed as a dark block after each chip row on a Security page.
       className={cn(
-        "min-h-0 flex-1 [--panel-ground:var(--card)]",
+        "@container/logs min-h-0 flex-1 [--panel-ground:var(--card)] max-sm:overflow-y-auto",
         stack && "overflow-y-auto",
         props.className,
       )}
@@ -573,11 +577,14 @@ export function LogWorkspace(props: WorkspaceProps) {
       {filtered && !phone && lensBar}
 
       {view ? (
-        <div key={refreshToken} className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <div
+          key={refreshToken}
+          className="flex min-h-0 flex-1 flex-col overflow-auto @max-3xs/logs:min-h-full"
+        >
           {view.render()}
         </div>
       ) : mode === "insights" ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto @max-3xs/logs:min-h-full">
           <Insights
             tiles={props.insightTiles}
             sourceId={sourceId}
@@ -751,7 +758,9 @@ function LogModes({
       <div
         className={cn(
           "flex shrink-0 items-center justify-between gap-2",
-          props.short ? "max-w-[48%]" : "px-3 pt-2",
+          props.short
+            ? "max-w-[48%]"
+            : "scroll-affordance px-3 pt-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
         )}
       >
         <Select
@@ -759,7 +768,7 @@ function LogModes({
           onValueChange={onChange}
           size="sm"
           aria-label="Log mode"
-          className="h-10 shrink max-sm:text-body pointer-coarse:text-body"
+          className="h-10 shrink max-sm:text-body @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:text-body"
         >
           {views.map(({ key, label }) => (
             <SelectItem key={key} value={key}>
@@ -772,11 +781,11 @@ function LogModes({
     )
   }
   return (
-    <div className="flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2">
+    <div className="scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11">
       {named ? (
         <div
           className={cn(
-            "@container flex flex-1 items-center gap-2 py-1.5",
+            "@container flex flex-1 items-center gap-2 py-1.5 @max-3xs/logs:flex-none",
             source.kind === "stack" ? "min-w-0" : "min-w-[min(10rem,100%)]",
           )}
         >

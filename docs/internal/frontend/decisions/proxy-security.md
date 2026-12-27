@@ -443,7 +443,7 @@ vertical chain; long header values wrap instead of hiding the verdict. Its scan 
 group, the address and its port, with a hint naming what will be scanned and a native datalist of
 known names; a scan in flight is a line with its elapsed time and an outline Cancel. The Ports page (0.8.7) opens on
 its identity line — "9 listening · 5 internet-facing", the count's make-up its tooltip, the dangerous
-exposure ("2 dangerous services exposed") beside the name as the page's state, then how old the list
+exposure ("2 dangerous services exposed") as the page's state, then how old the list
 is (the protocols and the private networks are the chips over the list, which networks the chip's
 tooltip), with Find a free port as the line's command and
 Refresh, Pause and the two exports in its `⋯` — where four tiles stood; then

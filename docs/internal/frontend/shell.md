@@ -62,7 +62,9 @@ From `xl` the rail stays open. `SidebarProvider` ignores the old `shell.sidebar`
 Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
 and the first workspace controls keep their full targets. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
 in the top strip opens it. The strip is a 48px `<header>` above `<main>`, plus the top safe area.
-Search, the drawer toggle and the linked server switcher each have 44px of height. Inside the
+Search, the drawer toggle and the linked server switcher each have 44px of height. Below
+18rem of available width, the strip keeps these targets and the product mark while the
+version stays available to screen readers. Inside the
 drawer the top, bottom and leading insets keep the controls clear of the screen edges. The
 leading inset is added to the rail width, leaving a strip of backdrop. The header, navigation,
 notices and account scroll together within the visible height, even when the keyboard pans

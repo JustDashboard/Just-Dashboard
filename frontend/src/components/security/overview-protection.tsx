@@ -96,7 +96,7 @@ export function OverviewProtection({
             data-state={layer.state.kind}
             className="flex min-w-0 flex-col gap-1.5 border-b border-hairline px-5 py-3 last:border-b-0"
           >
-            <span className="flex min-w-0 items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center justify-between gap-3 @max-3xs/protection:flex-wrap @max-3xs/protection:gap-y-1 @max-3xs/protection:[&_[data-slot=status]]:whitespace-normal">
               <LayerName layer={layer} />
               <LayerStatus layer={layer} onRetry={retry} />
             </span>
@@ -130,7 +130,7 @@ function LayerStatus({ layer, onRetry }: { layer: Layer; onRetry: (id: LayerId) 
   if (state.kind === "reading") return <Bone className="w-24 text-xs" />
   if (state.kind === "failed")
     return (
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex items-center gap-2 @max-3xs/protection:flex-wrap">
         <Status tone="warning" label={STATE_WORDS.failed} />
         {/* Held to the line's height, so the row is the height of every other. */}
         <Button
@@ -214,7 +214,8 @@ const CARD_LINES: Record<LayerId, readonly FactColumn[]> = {
   connections: ["through", "now", "open"],
 }
 
-const CARD_GRID = "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-hint"
+const CARD_GRID =
+  "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-hint @max-3xs/protection:grid-cols-1 @max-3xs/protection:gap-y-0.5 @max-3xs/protection:[&>div+div>dt]:mt-1"
 
 /** A card's facts on a phone: each column a line, labelled, wrapping rather than cut. */
 function CardFacts({ layer }: { layer: Layer }) {
@@ -234,7 +235,7 @@ function CardFacts({ layer }: { layer: Layer }) {
           <div key={column} className="contents">
             <dt className="text-faint">{COLUMN_LABEL[column]}</dt>
             <dd className="min-w-0">
-              {state.kind === "reading" ? <Bone className="w-32" /> : "\u00a0"}
+              {state.kind === "reading" ? <Bone className="w-32 max-w-full" /> : "\u00a0"}
             </dd>
           </div>
         ))}
@@ -296,7 +297,7 @@ function FactWords({ fact }: { fact: LayerFact }) {
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 shrink-0 items-center gap-1",
+        "inline-flex min-w-0 shrink-0 items-center gap-1 @max-3xs/protection:max-w-full @max-3xs/protection:wrap-anywhere",
         fact.mono && "numeric font-mono",
         fact.tone === "danger" && "text-destructive",
         fact.tone === "warning" && "text-warning",

@@ -271,7 +271,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
       )}
 
       <SheetSection flush title="Details">
-        <DetailList className="gap-y-2.5">
+        <DetailList stackOnNarrow className="gap-y-2.5">
           {(timer.description || run?.Description) && (
             <Detail label="What it is">{timer.description || run?.Description}</Detail>
           )}

@@ -12,7 +12,8 @@ project subpages
 On a phone the project header shows the live release number when it fits beside the source
 and runtime. The time and promotion details stay on Overview and in the deployment history.
 The address keeps its full touch target even when the domain is shortened.
-When enlarged text leaves a phone card less than 16rem wide, the **In progress** list keeps
+Below 16rem, project cards make space for the failure rate and the run stage on separate
+lines while keeping the cards the same height. The **In progress** list keeps
 the timer below Cancel. The project, environment and stage have the full width beneath them.
 The project's **Overview** uses the same layout for its active run, allowing more lines for
 the source, author and progress. The four live readings (`live-readings.tsx`) show traffic,
@@ -25,9 +26,10 @@ Git and Docker use their product marks. Build marks follow the identified framew
 or toolchain. A Railpack build only names a provider's product when the provider is known.
 On phones, *Use URL* jumps to the clone form and *Change template* returns to
 the catalogue. A Docker selection stays available while filtering. The selection and Git clone
-options stick within the list, below the filter and the import shortcuts even in landscape.
-`StickyFlowFooter` measures both footers so keyboard focus stays clear of a wrapped selection
-or expanded clone options.
+options stay below the filter and import shortcuts. `StickyFlowFooter` keeps the focused row
+clear of those controls and [lets them scroll with the list](../recipes/flow-page.md#the-regions-in-order)
+when they would cover it. With enlarged text, **Refresh repositories** moves beside **Use URL**
+and the actions on hostnames and variable values get their own line.
 The [Stacks tab](../../deployments/smart-stacks.md#the-stacks-tab-and-the-stack-page)
 compares presets before the settings and keeps the generated addresses together under the domain.
 The standalone Database tab shows its own progress. Project, Runtime and Variables lead to Review,
@@ -49,7 +51,8 @@ in `project-shell.tsx` to keep project navigation available outside the layout. 
 environment opens at full width with a link back to Automation. Its header shows the pull request,
 revision and any *tailnet* or *production variables* tags above the runs. Once published, its
 address has a dedicated 44px touch target. It stays inline in the preview card so long addresses
-can truncate. Preview and DNS record pages keep shortcut help beside Back on desktop.
+can truncate. Below 16rem of header width, the address gets a separate line and wraps so the
+actions stay reachable. Preview and DNS record pages keep shortcut help beside Back on desktop.
 On media sources, DNS record creation and the project assistant the page owns the primary
 command. The project menu keeps Deploy or the link to the current run. On a phone the run
 header pairs its state with elapsed time and the deployment number. The current step is in
@@ -59,7 +62,9 @@ Below `lg`, *Logs* shows the transcript and *Steps* lists the attempts. Choosing
 number, state and commands stay above the pane. *Summary* opens the full header and release
 path. Back returns from *Summary* to the previous pane, or from *Step details* to the chosen
 row. Turning upright closes *Summary* because the header and release path are visible again.
-The console keeps the search, stage and follow state through rotation. Below `md` in the short
+The console keeps the search, stage and follow state through rotation. In a narrow column
+with enlarged text, its controls scroll horizontally to keep the stage and transcript in reach.
+Below `md` in the short
 layout, *Build log options* holds the filters
 (`run-panes.tsx`, `build-console.tsx`, `deploy-run.spec.ts`).
 
@@ -174,6 +179,12 @@ a product's mark. Settings → General carries *Save as template…* on a deploy
 images (`settings/save-as-template.tsx`): a dialog that reads the live release's plan as it opens
 and says what the template will run, ask when it is chosen and ask on the Variables screen, or why
 it cannot be one. The words are in `templates.ts` (unit-tested). The new-project build step and
+In Build settings, Node, Python, PHP, Java and .NET use the same `RuntimeVersion` picker.
+The choices scroll within the field when space is tight. A saved version outside today's
+list stays visible beside the field's validation message. The stage of each build
+variable, the severity threshold for scanning and the database policy for previews
+also use scrollable `Segments`.
+
 Build settings offer Railpack beside the recipes, a Dockerfile and a static site, with its one-line
 description, its provider (Railpack's detection unless one is chosen) and its configuration file,
 and the run page reads a Railpack prepare step as what Railpack decided — the release, the provider,
@@ -207,7 +218,9 @@ the redirect button (`settings/domains.tsx`, `tests/browser/deploy-domains-row.s
 On a narrow row the password and redirect controls sit beside the hostname. The redirect
 button shows the code and opens the full destination on tap. The line below has room for
 the route, certificate state and days until expiry. The proxy site link in the section heading keeps
-a full touch target when *Add domain* wraps below it (`deploy-touch.spec.ts`).
+a full touch target when *Add domain* wraps below it (`deploy-touch.spec.ts`). Below 16rem
+the hostname takes a line above those controls, the route and expiry can wrap and the
+switches scroll within their track.
 
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
@@ -237,6 +250,8 @@ scrollable line and *Filters* also holds the active chips. From `md` in this lay
 join the project name in the same strip. The totals follow the last request and *Jump to the
 newest* moves into the toolbar to leave room for the rows.
 Response classes stay visible ([request observability](../../deployments/request-observability.md)).
+At enlarged text sizes the inspector can wrap its actions separately from the request path.
+Request and event details can take a full line and the controls leave room for the records.
 Deployments shows runs in progress and filtered history before *Delivery*. Its opening sentence
 counts successful releases in the selected window. The facts give frequency, usual time and recovery
 when available (`deliveryFacts` in `delivery-model.ts`, each fact's basis in its title). A run's row
@@ -380,7 +395,8 @@ key is (`StoreReferenceLabel`). A first read that fails is one settled failure: 
 `ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
 periods — `settings/shutdown.ts`) and the health-check editor. Settings → Storage labels mounts
-*Read only* or *Writable* on phones and shows each configured volume's backup status
+*Read only* or *Writable* on phones. With enlarged type the mount kind can move below
+the source. Each configured volume shows its backup status
 (`settings/volume-backup.ts`). A declared policy's failure
 takes precedence. Its maximum age verdict applies only when `lastRunId` matches the volume's
 `runId`. Otherwise the latest successful job remains unconfirmed for this volume. Any time shown

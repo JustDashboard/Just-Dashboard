@@ -103,7 +103,7 @@ export function FleetSkeleton() {
       />
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
-          <li key={index}>
+          <li key={index} className="@container/project">
             <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
           </li>
         ))}
@@ -480,7 +480,7 @@ function InProgressPanel({
                     <ProductLogo size="sm" fallback={CloudUpload} />
                   )
                 }
-                wrapTitle={!wide && "stack"}
+                wrapTitle={!wide}
                 title={
                   wide ? (
                     item.projectName

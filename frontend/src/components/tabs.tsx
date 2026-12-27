@@ -413,6 +413,7 @@ function PageViewControls<T extends string>({
         // At large text sizes give the name the prefix's space, even when
         // this is the only picker. A companion picker can take another row.
         compact && !workbench && "@container/view-controls",
+        compact && !workbench && !trailing && "max-h-[56px]",
         compact && !workbench && trailing && "h-auto min-h-11 flex-wrap",
         workbench && "h-10",
         workbench && className,
@@ -428,6 +429,8 @@ function PageViewControls<T extends string>({
               data-slot="page-view-picker"
               className={cn(
                 "h-11 min-w-0 shrink justify-start px-3 [--count-ink:currentColor]",
+                !workbench &&
+                  "max-h-[56px] @max-2xs/view-controls:gap-1 @max-2xs/view-controls:px-1.5! @max-2xs/view-controls:py-1",
                 workbench && "hit-area h-9 px-2",
               )}
             >
@@ -481,11 +484,16 @@ function PageViewControls<T extends string>({
           size="sm"
           variant="ghost"
           aria-pressed={focused}
-          className={cn("text-muted-foreground", compact ? "ml-auto" : "mt-2 justify-start px-3")}
+          className={cn(
+            "text-muted-foreground",
+            compact
+              ? "ml-auto @max-2xs/view-controls:size-[48px] @max-2xs/view-controls:gap-0 @max-2xs/view-controls:px-0!"
+              : "mt-2 justify-start px-3",
+          )}
           onClick={() => setFocused(!focused)}
         >
           {focused ? <FullscreenClose aria-hidden /> : <Fullscreen aria-hidden />}
-          {focused ? "Exit focus" : "Focus"}
+          <span className="@max-2xs/view-controls:sr-only">{focused ? "Exit focus" : "Focus"}</span>
         </Button>
       )}
     </div>

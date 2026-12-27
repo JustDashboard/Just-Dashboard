@@ -132,7 +132,9 @@ Keep 16px after the identity. A link in its last line of facts reaches 14px belo
 on touch and needs to clear the view picker.
 The frame can scroll when a warning or the keyboard takes room from the active panel. `READING`
 and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
-gives the tool the whole width without changing the URL or unmounting the panel. Verify
+gives the tool the whole width without changing the URL or unmounting the panel. When the
+controls have less than 18rem the Focus button keeps its icon and accessible name, giving
+the remaining room to the active view. Verify
 the geometry, keyboard behavior and panel lifetime in `page-views.spec.ts`.
 
 ## ViewTabs

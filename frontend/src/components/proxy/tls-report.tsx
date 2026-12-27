@@ -395,12 +395,11 @@ function TLSReport() {
           event.preventDefault()
           if (admin && !busy) run()
         }}
-        className="w-full min-w-0 sm:w-min"
+        className="w-full min-w-0 max-sm:@container/scan sm:w-min"
       >
-        {/* The button sits in the field's row so an error line under the
-            input does not pull it down with it. The hint says what the
-            scan will reach, so a pasted URL or imaps:// shows its port
-            before anything is sent. */}
+        {/* Keep the button aligned with the field above any hint or error.
+            When the port would crowd out the domain, each gets a line.
+            A pasted URL still shows its port before anything is sent. */}
         <Field
           label="Domain to scan"
           htmlFor="tls-domain"
@@ -411,10 +410,11 @@ function TLSReport() {
           }
           error={fieldError && <span className="wrap-anywhere">{fieldError}</span>}
         >
-          <div className="flex min-w-0 items-center gap-2">
-            <InputGroup className="w-full sm:w-96">
+          <div className="flex min-w-0 items-center gap-2 @max-3xs/scan:flex-col @max-3xs/scan:items-stretch">
+            <InputGroup className="w-full sm:w-96 @max-3xs/scan:grid @max-3xs/scan:min-h-23 @max-3xs/scan:grid-cols-start-main @max-3xs/scan:grid-rows-2">
               <InputGroupInput
                 id="tls-domain"
+                className="@max-3xs/scan:col-span-full @max-3xs/scan:border-b @max-3xs/scan:border-hairline"
                 list={admin ? "tls-targets" : undefined}
                 value={fields.domain}
                 onChange={(event) => edit({ domain: event.target.value })}
@@ -431,7 +431,7 @@ function TLSReport() {
                   same edge; empty, it shows the port the address implies. */}
               <label
                 htmlFor="tls-port"
-                className="flex shrink-0 cursor-text items-center border-l border-hairline pl-2.5 text-hint text-muted-foreground select-none"
+                className="flex shrink-0 cursor-text items-center border-l border-hairline pl-2.5 text-hint text-muted-foreground select-none @max-3xs/scan:border-l-0"
               >
                 port
               </label>
@@ -443,7 +443,7 @@ function TLSReport() {
                 aria-invalid={fieldError ? true : undefined}
                 autoComplete="off"
                 inputMode="numeric"
-                className="w-16 flex-none pl-1.5 font-mono sm:text-xs"
+                className="w-16 flex-none pl-1.5 font-mono sm:text-xs @max-3xs/scan:w-full"
               />
             </InputGroup>
             <Button

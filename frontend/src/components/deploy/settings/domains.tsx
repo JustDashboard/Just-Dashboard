@@ -813,6 +813,31 @@ function DomainsForm({
   )
 }
 
+function DomainAddress({ host, scheme }: { host: string; scheme?: "https" | "http" }) {
+  const name =
+    "truncate font-mono text-sm font-medium @max-3xs:wrap-anywhere @max-3xs:whitespace-normal"
+  // A wildcard names every host under it, so there is no one address to open.
+  if (!scheme)
+    return (
+      <span className={cn("mr-auto block", name)} title={host}>
+        {host}
+      </span>
+    )
+  return (
+    <a
+      href={`${scheme}://${host}/`}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Open ${host}`}
+      title={host}
+      className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:underline @max-3xs:h-auto @max-3xs:min-h-11 @max-3xs:basis-full"
+    >
+      <span className={name}>{host}</span>
+      <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+    </a>
+  )
+}
+
 /**
  * One hostname. Wide, it is one line: the issuer's mark, the name with one line
  * of readings under it, the segmented switches, who owns it and its menu, every
@@ -957,30 +982,11 @@ function DomainRow({
         fallback={domain.https ? LockClosed : LockOpen}
         className="animate-rise"
       />
-      {/* Password and redirect open editors. Give them room beside the name
-          so neither they nor the certificate's days can disappear off the end
-          of the readings. On a narrow row the readings get the whole width. */}
+      {/* Password and redirect open editors. When the name needs a full
+          line the controls follow, then the route and certificate. */}
       <div className="min-w-0 @max-3xl:contents">
-        <div className="flex h-6 min-w-0 items-center gap-1 pointer-coarse:h-11">
-          {/* A wildcard is every name under it and none in particular, so there
-            is no address to open. */}
-          {wildcard ? (
-            <span className="mr-auto block truncate font-mono text-sm font-medium" title={host}>
-              {host}
-            </span>
-          ) : (
-            <a
-              href={`${scheme}://${host}/`}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Open ${host}`}
-              title={host}
-              className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
-            >
-              <span className="truncate">{host}</span>
-              <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-            </a>
-          )}
+        <div className="flex h-6 min-w-0 items-center gap-1 @max-3xs:col-span-full @max-3xs:h-auto! @max-3xs:flex-wrap pointer-coarse:h-11">
+          <DomainAddress host={host} scheme={wildcard ? undefined : scheme} />
           {/* The sign-in is a mark on the row and its two fields a layer over
               it, so the list never grows under a row (PGD-26). The mark takes
               the warning ink while the sign-in is incomplete. */}
@@ -1069,7 +1075,7 @@ function DomainRow({
                   aria-label={`Sends visitors from ${host} to ${domain.redirectTo}`}
                   title={`Sends visitors to ${domain.redirectTo} · ${domain.redirectCode ?? 308}`}
                   className={cn(
-                    "inline-flex h-full max-w-48 min-w-11 shrink-0 animate-rise items-center justify-center gap-1 text-xs text-muted-foreground",
+                    "inline-flex h-full max-w-48 min-w-11 shrink-0 animate-rise items-center justify-center gap-1 text-xs text-muted-foreground @max-3xs:h-auto @max-3xs:min-h-11",
                     // A fact that opens something is a link on the line, so
                     // it is underlined at rest (INLINE_LINK), not on hover.
                     INLINE_LINK,
@@ -1143,7 +1149,7 @@ function DomainRow({
             </Popover>
           )}
         </div>
-        <div className="col-span-full flex h-4.5 min-w-0 items-center gap-x-1.5 overflow-x-clip text-xs whitespace-nowrap @sm:@max-3xl:pl-11 pointer-coarse:h-11">
+        <div className="col-span-full flex h-4.5 min-w-0 items-center gap-x-1.5 overflow-x-clip text-xs whitespace-nowrap @max-3xs:h-auto! @max-3xs:flex-wrap @max-3xs:gap-y-1 @max-3xs:whitespace-normal @sm:@max-3xl:pl-11 pointer-coarse:h-11 @max-3xs:[&_[data-slot=status]]:whitespace-normal">
           {/* A name under a handle this server no longer holds does not resolve, so it leads
               the line, and what to do about it is a layer over the row, never a band under it. */}
           {appDomain === "detached" && (
@@ -1220,6 +1226,7 @@ function DomainRow({
       <div className="col-span-full mt-2 flex min-w-0 flex-wrap items-center gap-2 @sm:pl-11 @3xl:contents">
         <ToggleGroup
           type="multiple"
+          scrollable
           variant="outline"
           value={[domain.https && "https", protection && "password", tunnel && "tunnel"].filter(
             (value): value is string => Boolean(value),
@@ -1317,7 +1324,10 @@ function DomainRow({
         {verbs.length > 0 && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${host}`} />}
       </div>
       {error && (
-        <p role="alert" className="col-span-full animate-rise pl-11 text-hint text-destructive">
+        <p
+          role="alert"
+          className="col-span-full animate-rise pl-11 text-hint text-destructive @max-3xs:pl-0"
+        >
           {error}
         </p>
       )}
@@ -1356,7 +1366,7 @@ function CertificateFacts({ route, host }: { route: DeploymentDomainRoute; host:
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- takes the keyboard so that what the line cuts can be read without a pointer
         tabIndex={0}
         className={cn(
-          "block animate-rise truncate rounded-sm focus-ring pointer-coarse:h-11 pointer-coarse:content-center",
+          "block animate-rise truncate rounded-sm focus-ring @max-3xs:h-auto! @max-3xs:max-w-full @max-3xs:whitespace-normal pointer-coarse:h-11 pointer-coarse:content-center @max-3xs:pointer-coarse:min-h-11",
           urgent ? "shrink-0" : "min-w-0",
         )}
       >
@@ -1364,7 +1374,7 @@ function CertificateFacts({ route, host }: { route: DeploymentDomainRoute; host:
         {daysLeft !== undefined && (
           <span
             className={cn(
-              "numeric ml-1.5",
+              "numeric ml-1.5 whitespace-nowrap",
               route.certificate === "expiring" ? "text-warning" : "text-muted-foreground",
             )}
           >
@@ -1631,6 +1641,7 @@ function AddDomainPanel({
         <Field
           label="Hostname"
           htmlFor="add-domain-hostname"
+          className="@container/input-actions"
           info={
             tunnel
               ? "The name's zone must be on Cloudflare. Its route and CNAME to the tunnel are set as the release goes live, with the Cloudflare credentials saved under Certificates."
@@ -2559,6 +2570,7 @@ function RoutePagesForm({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-auto min-h-(--control-h) max-w-full py-1 whitespace-normal"
                 onClick={() => setEditing("maintenance")}
               >
                 Edit {PAGE_LABEL.maintenance}

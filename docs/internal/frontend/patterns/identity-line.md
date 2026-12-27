@@ -19,8 +19,10 @@ under it.
    the brand face: Terminate, Kill, Delete and Drop go behind the `⋯` in the destructive ink, and a
    page whose only verbs are destructive draws no command.
 5. **On a phone it is one row and one line of facts.** The command is its icon, with a tooltip and
-   its words as its name. The line clips, so danger and warning facts come first. Never add a row
-   to fix a truncated name.
+   its words as its name. The line clips, so danger and warning facts come first. Below 16rem of
+   available width let a long status wrap before the supporting facts. If the first fact is a
+   link or button, give it a line below the status so it stays readable and tappable. Keep
+   the command with the title.
 6. **`?` ends the identity line.** It has a row of its own only where it shares that row with a
    back link.
 7. **A section page names the one thing it is about when there is one** (ufw, systemd-resolved),
@@ -73,9 +75,8 @@ needed attention, which is the only one of the three that asks for a decision. T
 `/dashboard/configuration` had four more — amber "do not reload" while it ran, green "the dashboard
 has moved", amber "worth knowing", red "what went wrong" — and none asked for a decision either: the
 state is now the mark beside the headline, the guidance one line of hint, and the error the line of
-the transcript that failed, washed where it sits. A state is a `Status`
-beside the thing it is a state of; what will happen by itself is a line of hint; a tinted box is for
-the third case.
+the transcript that failed, washed where it sits. Put a `Status` beside the thing it describes.
+Use a hint for what happens automatically and a `Notice` when the reader must decide.
 
 A panel header uses `text-title` (§8) and spacing to set the title apart. When the reader needs
 to know its state, put a `Status` in the actions.

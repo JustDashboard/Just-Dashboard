@@ -50,10 +50,24 @@ function CopyValues({ values, label }: { values: string[]; label: string }) {
   )
 }
 
+/** A fixed label and its gap take 9rem before the value and its copy button. */
+export function CertificateDetails({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="@container/cert">
+      <DetailList
+        labelWidth="fixed"
+        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
+      >
+        {children}
+      </DetailList>
+    </div>
+  )
+}
+
 export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   const names = [...facts.dnsNames, ...facts.ipAddresses, ...facts.emails, ...facts.uris]
   return (
-    <DetailList labelWidth="fixed">
+    <CertificateDetails>
       <Detail label="Subject">
         <CopyValue value={facts.subject || "—"} label="Copy subject" />
       </Detail>
@@ -98,7 +112,7 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
           </span>
         )}
       </Detail>
-    </DetailList>
+    </CertificateDetails>
   )
 }
 
@@ -115,7 +129,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
           these sites; chmod 600 it unless something in the group needs it.
         </Notice>
       ) : null}
-      <DetailList labelWidth="fixed">
+      <CertificateDetails>
         <Detail label="Key file">
           <CopyValue value={keyInfo.path} label="Copy key path" />
         </Detail>
@@ -139,7 +153,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
             />
           )}
         </Detail>
-      </DetailList>
+      </CertificateDetails>
     </div>
   )
 }
@@ -470,7 +484,7 @@ export function PemDecoder({
         )}
         {result?.requests.map((csr, index) => (
           <Section key={index} title="Signing request">
-            <DetailList labelWidth="fixed">
+            <CertificateDetails>
               <Detail label="Subject">
                 <CopyValue value={csr.subject || "—"} label="Copy subject" />
               </Detail>
@@ -492,7 +506,7 @@ export function PemDecoder({
                   <Status verdict="critical" label="does not verify" />
                 )}
               </Detail>
-            </DetailList>
+            </CertificateDetails>
           </Section>
         ))}
       </div>

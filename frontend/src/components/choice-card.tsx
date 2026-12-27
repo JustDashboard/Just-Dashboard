@@ -412,15 +412,15 @@ export function ChoiceGrid({
           rove()
         }}
         className={cn(
-          "grid min-w-0 gap-3",
+          "@container/choice-grid grid min-w-0 grid-cols-1 gap-3",
           single && join
             ? cn(
-                "@container/choice-grid grid-cols-1 gap-0 divide-y divide-hairline overflow-hidden rounded-xl border bg-choice-surface",
+                "grid-cols-1 gap-0 divide-y divide-hairline overflow-hidden rounded-xl border bg-choice-surface",
                 join === "narrow" &&
                   "xl:grid-cols-5 xl:gap-3 xl:divide-y-0 xl:overflow-visible xl:rounded-none xl:border-0 xl:bg-transparent",
               )
             : columns === "fill"
-              ? "auto-rows-fr grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+              ? "auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))]"
               : columns === "compact"
                 ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
                 : columns === 2
@@ -495,17 +495,24 @@ export function ProductCard({
       selected={selected}
       disabled={disabled}
       onClick={onClick}
-      className="min-h-0 flex-row items-center gap-3 px-2.5 py-2"
+      className="min-h-0 flex-row items-center gap-3 px-2.5 py-2 @max-3xs/choice-grid:flex-col @max-3xs/choice-grid:items-start @max-3xs/choice-grid:gap-1"
     >
       <ProductLogo id={product} size="sm" fallback={fallback} />
       {/* The rest of the card's width, not its title's: sized to its own
           content, a detail wider than the name ("1.25–1.27" under "Go")
           was clipped mid-glyph rather than given the room beside it. */}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <ChoiceCardTitle className="truncate">{label}</ChoiceCardTitle>
+      <span className="flex max-w-full min-w-0 flex-1 flex-col @max-3xs/choice-grid:wrap-anywhere">
+        <ChoiceCardTitle className="truncate @max-3xs/choice-grid:whitespace-normal">
+          {label}
+        </ChoiceCardTitle>
         {children}
         {detail && (
-          <span className={cn("truncate text-micro text-muted-foreground", mono && "font-mono")}>
+          <span
+            className={cn(
+              "truncate text-micro text-muted-foreground @max-3xs/choice-grid:whitespace-normal",
+              mono && "font-mono",
+            )}
+          >
             {detail}
           </span>
         )}

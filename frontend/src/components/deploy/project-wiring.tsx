@@ -296,7 +296,7 @@ export function ProjectWiring({
                 {runs.length > 0 && (
                   <Link
                     href={`/deploy/${projectId}/deployments`}
-                    className="hit-area inline-flex rounded-sm py-1 focus-ring"
+                    className="hit-area inline-flex max-w-full rounded-sm py-1 focus-ring [&>span]:max-w-full"
                   >
                     <DeploymentRuns runs={runs.slice(0, STRIP)} />
                   </Link>
@@ -412,6 +412,7 @@ export function ProjectWiring({
               )
             }
             eyebrow="Domains"
+            className="[&_[data-slot=certificates-reading]>*]:whitespace-normal"
             // Folded, the certificates are one reading under the lead name.
             hint={folded && <CertificatesReading domains={folded} />}
             title={

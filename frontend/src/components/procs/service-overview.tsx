@@ -653,7 +653,7 @@ function CommandBlock({ properties: p }: { properties: Record<string, string> })
           ))}
         </Well>
         {steps.length > 1 && (
-          <DetailList>
+          <DetailList stackOnNarrow>
             {steps
               .filter((step) => step !== start)
               .map((step) => (
@@ -694,7 +694,7 @@ function HowItRuns({
   const kill = signalOf(p.KillSignal)
   return (
     <Section title="How it runs">
-      <DetailList>
+      <DetailList stackOnNarrow>
         <Detail label="Runs as">
           <span className="font-mono">
             {p.User || (p.DynamicUser === "yes" ? "a dynamic user" : "root")}

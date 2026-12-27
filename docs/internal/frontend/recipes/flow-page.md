@@ -21,7 +21,8 @@ outcome in one sentence, the page is a reading page.
 1. **The head** (`FlowHeader`): the way out to the list the new thing will join (`back`), the
    question as the `h1`, the shortcuts' `?` at the end (`actions`), and the spine (`steps`).
 2. **The spine** (`FlowSteps`): the steps of the state machine underneath, as segments of a rule
-   with their names. Not numbered circles.
+   with their names. When the names no longer fit, show the current name and position under the
+   segments. The ordered list still exposes every name and marks the current step.
 3. **The one focused surface** (`FlowPanel`): the thing being decided on this screen. It is the
    only surface that takes depth, and there is one a screen.
 4. **Supporting facts** beside or under it, as plain panels: what was chosen so far, what the
@@ -32,7 +33,9 @@ outcome in one sentence, the page is a reading page.
    `StickyFlowFooter` inside the same `FlowPanel`. Keep it inside the list's section if the filter
    above must stay clear, as in Git and Docker. Below `xl` it sticks to that section's lower edge.
    The panel uses its measured height to scroll keyboard focus clear of the footer, even when a
-   note wraps or clone options expand. Tab through the list in both phone orientations to check.
+   note wraps or clone options expand. If the panel is narrower than 16rem or the footer takes
+   more than 40% of the available height, it scrolls with the list and reserves no extra space.
+   Check focus and taps in both orientations, with ordinary and enlarged text.
    For a short form use `FlowActions` on its own.
 
 ## Skeleton
@@ -97,7 +100,8 @@ spine cannot drift from what the server thinks is happening.
 ## The phone
 
 Below `xl` the columns stack and the page scrolls as any page does: a phone is not a window to
-hold. The spine keeps its segments and shows the current step's name. A strip of sources runs to
+hold. Below 20rem for four or more steps and 16rem otherwise, the spine gives the current name
+and position a full line. A strip of sources runs to
 the screen's edge and scrolls sideways (`ChipStrip`). A grid of kinds is one column, each card one
 height. The command is the full width at the foot of the surface.
 

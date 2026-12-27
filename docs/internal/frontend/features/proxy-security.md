@@ -381,7 +381,9 @@ says "unreadable" with Retry, and one the reader may not read says "administrato
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
 and the cards switch at the panel’s own width (`@3xl/protection`). At 820px the page gutters
-still leave less than 48rem for the table. Each layer and each boundary row uses a card. A card
+still leave less than 48rem for the table. Each layer and each boundary row uses a card.
+Below 16rem, the status and actions can move onto another line so a long warning stays
+readable. A card
 is a list row and keeps its height: while its read is out or unreadable it holds the fact lines its
 layer can fill (`CARD_LINES`, bones while waiting, blank when unreadable), so an answer that lands
 late takes them rather than pushing the cards below down; only a sparser answer, or a line that

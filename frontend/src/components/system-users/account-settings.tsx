@@ -158,6 +158,7 @@ function ProfileForm() {
     >
       <SettingSection
         title="Profile"
+        className="@container/profile"
         state={
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">
             <span className="inline-flex items-center gap-1.5 font-mono">
@@ -196,17 +197,17 @@ function ProfileForm() {
           </Field>
         </FieldRow>
         <FieldRow>
-          <Field label="Shell" htmlFor="profile-shell">
+          <Field label="Shell" htmlFor="profile-shell" className="@max-3xs/profile:compact-toolbar">
             <Select
               value={shell}
               onValueChange={setShell}
               disabled={readOnly}
               id="profile-shell"
-              className="w-full font-mono"
+              className="w-full font-mono @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
             >
               {shells.map((option) => (
                 <SelectItem key={option} value={option} className="font-mono">
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 @max-3xs/profile:wrap-anywhere @max-3xs/profile:whitespace-normal">
                     <ShellGlyph shell={option} />
                     {option}
                   </span>

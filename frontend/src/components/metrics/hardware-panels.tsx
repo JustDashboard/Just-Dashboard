@@ -443,12 +443,13 @@ export function InterfacesPanel({
       <PanelHeader
         title="Interfaces"
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <span className="numeric text-hint text-muted-foreground">
               {interfaces.filter((n) => n.isUp).length} up
             </span>
             <Segments
               label="Which interfaces to show"
+              scrollable
               value={scope}
               onChange={setScope}
               options={[
@@ -490,15 +491,15 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
   const errors = iface.errIn + iface.errOut
   const drops = iface.dropIn + iface.dropOut
   return (
-    <li className="flex min-w-0 items-center gap-3">
+    <li className="@container/iface flex min-w-0 items-center gap-3">
       <ProductLogo
         id={interfaceProduct(iface.interface)}
         size="sm"
         fallback={KIND_GLYPH[iface.kind] ?? NetworkDevice}
       />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex min-w-0 items-baseline justify-between gap-3">
-          <span className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-baseline justify-between gap-3 @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
+          <span className="flex min-w-0 items-center gap-2 @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
             <span
               role="img"
               aria-label={iface.isUp ? "up" : "down"}
@@ -510,7 +511,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
             <span className="truncate font-mono text-body font-medium">{iface.interface}</span>
             <Tag>{iface.kind}</Tag>
           </span>
-          <span className="numeric flex shrink-0 gap-x-3 text-hint text-muted-foreground">
+          <span className="numeric flex shrink-0 gap-x-3 text-hint text-muted-foreground @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
             <span className="whitespace-nowrap">
               <SeriesKey color={colors.in} />
               <span className="font-medium text-foreground">{rate(iface.recvRate)}</span> in
@@ -521,7 +522,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
             </span>
           </span>
         </div>
-        <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground">
+        <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
           <span className="truncate font-mono" title={iface.addrs.join(", ")}>
             {iface.addrs.join(", ") || "no address"}
           </span>
