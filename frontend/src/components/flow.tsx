@@ -263,6 +263,9 @@ export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWi
       data-slot="sticky-flow-footer"
       className={cn(
         "shrink-0 [--flow-footer:0px] max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface max-xl:not-data-inline:sticky",
+        // Count the home indicator or open docks in the measured height while
+        // pinned. Cancel that space at the natural end of the clipped panel.
+        "max-xl:-mb-(--flow-edge) max-xl:[--flow-edge:max(var(--safe-bottom),var(--bottom-stack,0px))] max-xl:after:block max-xl:after:h-(--flow-edge)",
         className,
       )}
       {...props}

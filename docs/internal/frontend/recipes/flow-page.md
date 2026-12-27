@@ -32,11 +32,15 @@ outcome in one sentence, the page is a reading page.
    When a long list has commands or options that apply to the selection, wrap them in
    `StickyFlowFooter` inside the same `FlowPanel`. Keep it inside the list's section if the filter
    above must stay clear, as in Git and Docker. Below `xl` it sticks to that section's lower edge.
-   The panel uses its measured height to scroll keyboard focus clear of the footer, even when a
-   note wraps or clone options expand. If the panel is narrower than 16rem or the footer takes
-   more than 40% of the available height, it scrolls with the list and reserves no extra space.
+   The footer lifts its commands above the home indicator or open docks. Its measured height
+   includes that space so keyboard focus stays clear even when a note wraps or clone options
+   expand. At the end of the panel the extra space falls outside the clipped edge. If the panel
+   is narrower than 16rem or the footer takes more than 40% of the available height, it scrolls
+   with the list and reserves no extra space.
    Check focus and taps in both orientations, with ordinary and enlarged text.
-   For a short form use `FlowActions` on its own.
+   For a short form use `FlowActions` on its own. `Page register="flow"` keeps the last
+   command above open docks, both when the whole page scrolls and when a wide screen
+   gives each column its own scroller.
 
 ## Skeleton
 

@@ -190,6 +190,43 @@ test.describe("picking sources on a touch phone", () => {
     await saveBar(page).getByRole("button", { name: "Save", exact: true }).tap({ trial: true })
   })
 
+  test("Continue clears the home indicator and floating docks without adding an empty foot", async ({
+    page,
+    browserName,
+  }) => {
+    const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null
+    await cdp?.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34 } })
+    await page.goto("/backups/new")
+    if (!cdp) await page.addStyleTag({ content: ":root { --safe-bottom: 34px }" })
+    await expect(next(page)).toBeVisible()
+    await risen(page)
+
+    const clearance = () =>
+      next(page).evaluate((button) => window.innerHeight - button.getBoundingClientRect().bottom)
+    await expect.poll(clearance).toBeGreaterThanOrEqual(34)
+    await pick(page, "LOL").tap()
+    await expect(next(page)).toBeEnabled()
+    await expect.poll(clearance).toBeGreaterThanOrEqual(34)
+
+    // An open dock reports the whole distance from the bottom, including
+    // the inset. It must lift the command once and leave no gap in the panel.
+    await page.evaluate(() => document.documentElement.style.setProperty("--bottom-stack", "96px"))
+    await expect.poll(clearance).toBeGreaterThanOrEqual(96)
+    await expect.poll(clearance).toBeLessThan(130)
+    await page.locator("[data-workspace-shell-scroll]").evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    await expect
+      .poll(async () => {
+        const box = (await panel(page).boundingBox())!
+        const actions = (await foot(page).boundingBox())!
+        return Math.abs(box.y + box.height - (actions.y + actions.height))
+      })
+      .toBeLessThanOrEqual(2)
+    await next(page).tap()
+    await expect(question(page)).toHaveText(WHERE)
+  })
+
   test("Tab keeps source cards above Continue in portrait and landscape", async ({ page }) => {
     for (const viewport of [
       { width: 320, height: 640 },

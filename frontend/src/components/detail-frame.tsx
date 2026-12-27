@@ -1,7 +1,7 @@
 "use client"
 
 import { useShortTouch } from "@/lib/breakpoints"
-import { Page, PageContext, type Back } from "@/components/page"
+import { Page, PAGE_FOOT, PageContext, type Back } from "@/components/page"
 import { WorkspaceHelp } from "@/components/workspace/workspace"
 import { cn } from "@/lib/utils"
 
@@ -67,5 +67,5 @@ export function DetailHead({
   )
 }
 
-export const READING = "@container/reading w-full min-w-0 px-(--focus-inset) pb-6 md:pb-8"
+export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
 export const WORKBENCH_PANE = "@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card"

@@ -234,8 +234,11 @@ fills the space inside the gutters up to 48rem. Any extra space falls equally on
 side, after the view list and its gap. Keep notices, pending changes and errors on the
 fields' edges. Resource headers, toolbars and full-width views keep their usual width.
 Use `--form-foot` for the usual 5rem minimum or `--form-foot-lg` where a form needs 6rem.
-Both account for the measured bars and docks. A scrolling `Page` contributes its extra space
-once, while a form inside its own scroller gets the full allowance.
+Both account for the measured bars and docks. A scrolling `Page` leaves at least 8px above
+the home indicator or the top of the stack, whichever is higher. It contributes the extra space
+once. The `READING` surface in a fixed workspace does the same. Declare the form allowance
+where the surface adds its padding so the column only contributes its share. A stand-alone
+form inside a fixed frame gets the full allowance.
 
 **Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
 purpose: 32px above and below every section, so 64px and a hairline between one section and the

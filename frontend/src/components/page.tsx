@@ -5,6 +5,13 @@ import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { TabHeading } from "@/components/shell/tab-title"
 
+// Custom properties resolve where they are declared. Recompute the column's
+// share wherever the scrolling surface contributes its own extra space.
+const FORM_FOOT =
+  "[--form-foot:calc(max(5rem,var(--stack-clearance))-var(--page-extra,0px))] [--form-foot-lg:calc(max(6rem,var(--stack-clearance))-var(--page-extra,0px))]"
+
+export const PAGE_FOOT = `${FORM_FOOT} pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]`
+
 /**
  * The frame every page renders into.
  *
@@ -95,17 +102,16 @@ export function Page({
         "group/page mx-auto flex w-full min-w-0 flex-col",
         // A scrolling page and a form inside it share one allowance for bars
         // and docks. A fixed frame leaves all of it to the scrolling column.
-        "[--stack-clearance:calc(var(--bottom-stack,0px)+0.5rem)]",
-        "[--form-foot:calc(max(5rem,var(--stack-clearance))-var(--page-extra,0px))]",
-        "[--form-foot-lg:calc(max(6rem,var(--stack-clearance))-var(--page-extra,0px))]",
+        "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+0.5rem)]",
         // Keep the title at the same height across pages and while a resource
         // loads its views. Only the side and bottom insets grow on a desk.
         fill === "workspace"
           ? "h-full min-h-0 max-w-none overflow-hidden"
           : "max-w-[1640px] gap-6 px-(--page-inset) py-6 page-inset",
-        !fill
-          ? "pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]"
-          : fill !== "workspace" && "md:pb-8",
+        // Detail and flow pages scroll as a single column below xl. On a
+        // desk their final commands still have to clear any floating dock.
+        !fill || fill === "xl" ? PAGE_FOOT : FORM_FOOT,
+        fill === true && "md:pb-8",
         fill === true && "h-full min-h-0 overflow-hidden",
         fill === "xl" && "xl:h-full xl:min-h-0 xl:overflow-hidden",
         rise && "animate-rise",

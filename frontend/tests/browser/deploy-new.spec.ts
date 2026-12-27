@@ -1649,6 +1649,38 @@ test.describe("touch source shortcuts", () => {
     await expect(options).toHaveAttribute("aria-expanded", "false")
   })
 
+  test("the final Import clears a floating dock in both the page and the desktop column", async ({
+    page,
+  }) => {
+    await mockNewProject(page)
+    await page.goto("/deploy/new")
+    await page.addStyleTag({ content: ":root { --bottom-stack: 96px !important }" })
+    const submit = page.getByRole("button", { name: "Import", exact: true })
+    await page.getByRole("textbox", { name: "Clone URL", exact: true }).fill("https://git.test/app")
+    await expect(submit).toBeEnabled()
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1440, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport)
+      // Scroll as far as the layout allows. A tap alone could move the
+      // button to the middle of the window and hide the overlap.
+      await expect
+        .poll(() =>
+          submit.evaluate((button) => {
+            for (let el = button.parentElement; el; el = el.parentElement) {
+              if (getComputedStyle(el).overflowY === "auto") el.scrollTop = el.scrollHeight
+            }
+            return window.innerHeight - button.getBoundingClientRect().bottom
+          }),
+        )
+        .toBeGreaterThanOrEqual(96)
+      await expect(submit).toBeInViewport({ ratio: 1 })
+      await submit.tap({ trial: true })
+    }
+  })
+
   test("large text leaves room to filter, import and edit each hostname", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 770 })
     await mockNewProject(page)
