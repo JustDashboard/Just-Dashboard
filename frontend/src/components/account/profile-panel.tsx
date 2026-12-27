@@ -61,9 +61,9 @@ async function squareImage(file: File): Promise<Blob> {
 }
 
 /**
- * One preview of the draft, beside the picture controls. Updating the picture
- * takes effect immediately. Both names belong to the floating Save bar, and
- * the two lines keep their place as each field changes.
+ * The identity line already shows the saved profile. Preview edited names
+ * below the fields so the first keystroke never shifts the focused control.
+ * Picture changes take effect immediately, outside the names' draft.
  */
 export function ProfileSection({ user }: { user: DashboardUser }) {
   const { refresh } = useAuth()
@@ -152,32 +152,9 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
   }
 
   return (
-    <SettingSection title="Profile" status={dirty ? <EditedTag /> : undefined}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
-          <UserAvatar key={user.avatarVersion} user={draft} size="lg" />
-          <div className="min-w-0 space-y-0.5 text-hint text-muted-foreground">
-            <span
-              role="img"
-              aria-label={`The rail draws this account as ${displayNameOf(draft)}, ${user.role}`}
-              className="flex min-w-0 items-baseline gap-2"
-            >
-              <span
-                className="truncate text-body font-medium text-foreground"
-                title={displayNameOf(draft)}
-              >
-                {displayNameOf(draft)}
-              </span>
-              <span className="shrink-0">in the rail</span>
-            </span>
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="truncate font-mono text-foreground" title={draft.username}>
-                @{draft.username}
-              </span>{" "}
-              <span className="shrink-0">in the audit log</span>
-            </span>
-          </div>
-        </div>
+    <SettingSection
+      title="Profile"
+      actions={
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -208,8 +185,8 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
             onChange={(e) => upload(e.target.files?.[0])}
           />
         </div>
-      </div>
-
+      }
+    >
       {/* A form, so Enter in either field is the bar's Save. */}
       <form
         aria-label="Profile"
@@ -251,6 +228,33 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
             one is never drawn or reached: the floating bar is the control. */}
         <button type="submit" hidden tabIndex={-1} aria-label="Save" />
       </form>
+      {dirty && (
+        <div className="flex min-w-0 items-center gap-3">
+          <UserAvatar key={user.avatarVersion} user={draft} size="lg" />
+          <div className="min-w-0 flex-1 space-y-0.5 text-hint text-muted-foreground">
+            <span
+              role="img"
+              aria-label={`The rail draws this account as ${displayNameOf(draft)}, ${user.role}`}
+              className="flex min-w-0 items-baseline gap-2"
+            >
+              <span
+                className="truncate text-body font-medium text-foreground"
+                title={displayNameOf(draft)}
+              >
+                {displayNameOf(draft)}
+              </span>
+              <span className="shrink-0">in the rail</span>
+            </span>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate font-mono text-foreground" title={draft.username}>
+                @{draft.username}
+              </span>{" "}
+              <span className="shrink-0">in the audit log</span>
+            </span>
+          </div>
+          <EditedTag />
+        </div>
+      )}
     </SettingSection>
   )
 }

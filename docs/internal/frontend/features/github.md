@@ -44,7 +44,7 @@ Under the line, the one thing the state needs:
 
 | State | What the page draws |
 | --- | --- |
-| Loading | The identity line's loading form and the Overview's shape (`HomeSkeleton` reserves the view controls, profile, **Recently pushed** heading and four cards, then the calendar); the route's Suspense fallback is the same (`GitHubListSkeleton`) |
+| Loading | The identity line's loading form and the Overview's shape (`HomeSkeleton` reserves the view controls, **Recently pushed** heading and four cards, calendar and account details); the route's Suspense fallback is the same (`GitHubListSkeleton`) |
 | No App, administrator | `EmptyState` with the mark, one sentence and **Set up** (the setup dialog) |
 | No App, anyone else | The same, saying an administrator sets it up once |
 | No connection | `EmptyState` **Connect GitHub**; where this address is not a registered callback, the connect help in its place (below) |
@@ -57,17 +57,15 @@ The connected page has four views. `useDetailTab(HOME_TABS)` stores the choice i
 and leaves the address bare for Overview. The view list sits beside the content and becomes
 a picker when space is tight. Repositories shows the repository count.
 
-**Overview** (`Overview` in `list-page.tsx`) uses the width left inside the view. From 72rem
-(`@6xl/github`) the 16.5rem profile column sits beside the recent repositories and the calendar.
-Below that width the profile comes first, followed by **Recently pushed** and the calendar.
+**Overview** (`Overview` in `list-page.tsx`) puts the linked account's avatar and name on
+the identity line. **Recently pushed** opens the view, followed by the contribution calendar.
+From 72rem (`@6xl/github`), **Profile** and **App access** share a 16.5rem column beside
+them. At smaller widths these sections follow the calendar, keeping the first repository in
+place while profile data arrives.
 
-- *The profile* (`home/profile.tsx`) shows the account's face, name, login, bio, followers and
-  following. Its face is 112px in the side column, 80px beside the name and 64px on a phone.
-  Company, location and website appear when GitHub has them. The website goes through `blogHref`,
-  which adds a scheme and refuses anything but http and https. Above the repositories, one line of
-  facts and two of bio have a reserved height (`h-17`) to keep the first card still when the
-  profile lands. Below 42rem only the followers, following and first fact share that line.
-  **Reaches** follows the profile in the side column and moves to the foot of a single column.
+- *The profile* (`home/profile.tsx`) shows the bio, followers, following and available company,
+  location and website at every width. The website goes through `blogHref`, which adds a scheme
+  and allows HTTP and HTTPS. **App access** lists the installations below the profile.
   Each installation shows the account's face, login, All or Selected (or Suspended), and
   **Change** (that installation's settings on GitHub). The list ends with **Install** and
   **Refresh access** (`POST …/connections/{id}/refresh`, then the list read again past the

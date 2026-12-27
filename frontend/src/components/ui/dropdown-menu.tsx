@@ -55,7 +55,7 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
-  onPointerDown,
+  onPointerDownCapture,
   onPointerCancel,
   onClick,
   ...props
@@ -69,15 +69,17 @@ function DropdownMenuTrigger({
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
       {...props}
-      onPointerDown={(event) => {
-        onPointerDown?.(event)
+      onPointerDownCapture={(event) => {
+        onPointerDownCapture?.(event)
         if (event.pointerType !== "touch") {
           tap.current = false
           return
         }
         tap.current =
           event.isPrimary && event.button === 0 && !event.ctrlKey && !event.defaultPrevented
-        event.preventDefault()
+        // Skip the primitive's press handler, but keep the native click.
+        // WebKit drops it if pointerdown is cancelled.
+        event.stopPropagation()
       }}
       onPointerCancel={(event) => {
         tap.current = false

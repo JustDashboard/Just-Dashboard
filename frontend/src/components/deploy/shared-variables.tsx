@@ -223,13 +223,16 @@ export function SharedVariables({
   const verbsFor = (variable: DeploymentSharedVariable): Verb[] => {
     const value = revealed[variable.name]
     const isShown = value !== undefined
+    // Below 330px a second action clips STRIPE_SECRET_KEY and its type.
+    // Keep copying direct if it is the only action the account can take.
+    const inlineReference = columnWidth >= 330 || (!canEdit && !canRemove)
     // Copying a reference stays safe even while the value is visible.
     const verbs: Verb[] = [
       {
         key: "reference",
-        label: `Copy reference to ${variable.name}`,
+        label: inlineReference ? `Copy reference to ${variable.name}` : "Copy reference",
         icon: Copy,
-        inline: true,
+        inline: inlineReference,
         run: () => void copyText(variable.reference, "Reference copied"),
       },
     ]
@@ -547,7 +550,7 @@ function SharedRow({
       </span>
     ) : (
       <span className="flex min-w-0 items-center gap-2">
-        {(!waiting || width >= 330) && <span>{type}</span>}
+        <span>{type}</span>
         {waiting && <Status tone="warning" label="Not live yet" />}
       </span>
     )
@@ -575,11 +578,11 @@ function SharedRow({
       description={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1">{value}</span>
-          {full && waiting && (
+          {waiting && (full || revealed !== undefined) && (
             <Status
               key="waiting"
               tone="warning"
-              label="Saved · not live yet"
+              label={full ? "Saved · not live yet" : "Not live yet"}
               className="animate-rise"
             />
           )}

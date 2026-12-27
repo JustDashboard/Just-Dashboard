@@ -107,12 +107,15 @@ Connections opens on its identity line, lists each address as a one-line card, g
 address a page of its own (`/network/connections/[address]`: its sockets, closes and layers, a past
 hour from socket history), and blocks with a reason, an end and an incident
 (`components/network/connections/`); VPN
-opens on its own line and shows one kind at a time as a view in the address (`?tab=wireguard`, the
+opens with a direct **Refresh VPN** action. The header leaves active-view totals to the view
+that owns them. It shows one kind at a time as a view in the address (`?tab=wireguard`, the
 default, `tailscale`, `headscale` where this server runs one, `log`; `components/network/vpn/views.ts`),
 each kind on its own identity line with no tile row, opts in to IPv6 addressing and separate
 egress with per-family evidence and translated-connection counts on the row that switches that
 family's exit. With one active tunnel and no others, the WireGuard view shows the online count on
-the tunnel itself. Peer previews and full lists use `ChoiceRow` links. Back restores the focused
+the tunnel itself. Peer previews and full lists use `ChoiceRow` links. Desktop rows align both
+transfer totals and the last handshake in columns. On phones the totals stack below the status.
+Back restores the focused
 peer and scroll position for that tunnel and view. The rows (`TunnelPeers`) mark stale always-on
 handshakes, captured transports and passed budgets on the peer they are about and wait, before
 their read, at the counts the last one had (`TunnelPeersWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
@@ -198,27 +201,33 @@ none has a `StatGrid`:
   stages **Unknown**. Picking a source opens the check form. Run a check, Enroll a source (the one-use credential
   is shown in the sheet that made it and stays reachable from the source's menu until it expires) and
   Compare are sheets. Revoke needs `destructive` as well as `system.admin` (`network-external.spec.ts`).
-- **Address planning** (`components/network/ipam/`) shows the prefix preview above the pools.
-  Each pool shows exact planned, observed and unavailable counts with owner logos, or **Blocks
+- **Address planning** (`components/network/ipam/`) puts **Preview** beside the prefix. Pools
+  form a plain list of readings. Each pool shows exact planned, observed and unavailable counts
+  with owner logos, or **Blocks
   unknown** without a reading. The active pool and **Reserve a block** share the free-block
   estimate (`PoolEstimate`). **Coverage unknown** precedes it if the pool or any source was
   incompletely read. The form warns that unread allocations may overlap a candidate and requires
-  acknowledgement of reported source gaps (`network-ipam.spec.ts`). Coverage is a framed table.
-  New pool and Reserve are sheets. A reservation's `ChoiceRow` links to Docker or WireGuard
+  acknowledgement of reported source gaps (`network-ipam.spec.ts`). Coverage lists sources and
+  any report limits. An empty list cannot establish that every source was read. **New pool**
+  is in the menu while a pool is active, in the header when all are retired and in the empty
+  state for the first pool. New pool and Reserve are sheets. On phones the owner and status
+  sit below the prefix. A reservation's `ChoiceRow` links to Docker or WireGuard
   creation while reserved (`?ipamReservation=`). The plan's explanation uses `Explain` in its
   control layout to leave the actions menu a separate touch target. Retire and Release need `destructive`.
 - **Socket history** (`components/network/flows/`, `components/network/kernel-observer.tsx`): with the
   recorder off and nothing kept, the page is what would be sampled and kept, one sentence and Start
   recording. The three views (`?tab=`, `flows/views.ts`) are **Socket hours** (the default),
-  **Kernel observer** and **Latest sample**. Socket hours shows the UTC day's recorded, unrecorded
-  and incomplete hours. The 24-hour strip gives the detail for a selected hour. It fits
+  **Kernel observer** and **Latest sample**. Socket hours names the applied UTC day above
+  the rows. Export uses that same day, including while a different date is being edited. The
+  coverage summary beside the filters opens the day's recorded, unrecorded and incomplete hours. The 24-hour strip gives the detail for a selected hour. It fits
   4, 6, 12 or 24 hours per row to the panel width, leaving each hour at least 44px on
   touch screens. Its loading state reserves the same rows. Gaps are
   unknown when coverage is capped. Choose a day in the toolbar or
   open **Filters** for the observed peer IP and container identity. **Apply filters** reads the
   selection and **Cancel** discards the edits. The selected socket hour opens below the rows.
   Totals keep native counters separate from kernel payload observations. Native UDP byte counts
-  are unavailable. The other views include storage totals across the record (`flows-kept.tsx`).
+  are unavailable. The recorder facts link to the kernel observer. The other views lead with
+  their own evidence, followed by storage totals across the record (`flows-kept.tsx`).
   Sampling policy is a sheet, Erase is in the menu, and the opt-in kernel observer keeps its own
   reviewed activation. Latest sample includes the measurement limits (`network-flows.spec.ts`).
 

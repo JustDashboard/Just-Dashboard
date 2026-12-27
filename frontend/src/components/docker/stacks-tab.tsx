@@ -461,7 +461,7 @@ export function StacksTab() {
               onQuery={setQuery}
               counts={counts}
               state={state}
-              onState={toggleState}
+              onState={setState}
               kinds={kinds}
               kind={kind}
               onKind={setKind}

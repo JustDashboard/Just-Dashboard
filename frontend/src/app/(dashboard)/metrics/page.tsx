@@ -1,20 +1,22 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Fact } from "@/components/fact-line"
+import { Explain } from "@/components/explain"
+import { Fact, FactLine } from "@/components/fact-line"
 import { cpuModes } from "@/components/metrics/cpu-modes"
 import { Connection, Cpu, Database, Download, Gauge, Layers, Pause, Play } from "@/components/icons"
-import { bytes, duration, percent, rate } from "@/lib/format"
+import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import type { MetricEvent, Snapshot } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useMetrics } from "@/hooks/use-metrics"
+import { useIsPhone } from "@/hooks/use-mobile"
 import {
   useMetricEvents,
   useMetricsHistory,
   useStorageHistory,
   type HistoryState,
 } from "@/hooks/use-metrics-history"
-import { useMetricsWindow } from "@/hooks/use-metrics-window"
+import { useMetricsWindow, type WindowControls } from "@/hooks/use-metrics-window"
 import {
   historyRows,
   liveRows,
@@ -293,27 +295,30 @@ export default function MetricsPage() {
   const stats = useMemo(() => summarise(rows), [rows])
   const priorStats = useMemo(() => (prior ? summarise(priorRows) : null), [prior, priorRows])
   const trends = useMemo(() => trendsOf(rows), [rows])
+  const span = windowPhrase(win, live)
 
   if (!snapshot || !host || (error && !snapshot)) {
     return (
       <PageState
-        eyebrow="Server"
         title="Metrics"
         error={error && !snapshot ? new Error(error) : undefined}
         skeleton={
           <>
-            <ReadingLines aria-hidden>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <ReadingLine
-                  key={i}
-                  mark={<Skeleton className="size-11 rounded-xl" />}
-                  name={<Bone className="w-12" />}
-                  hint={<Bone className="w-40" />}
-                >
-                  <Bone className="w-24" />
-                </ReadingLine>
-              ))}
-            </ReadingLines>
+            <IdentityHeader loading state command />
+            <Resources controls={controls} span={span.head}>
+              <ReadingLines aria-hidden>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <ReadingLine
+                    key={i}
+                    mark={<Skeleton className="size-11 rounded-xl" />}
+                    name={<Bone className="w-12" />}
+                    hint={<Bone className="w-40" />}
+                  >
+                    <Bone className="w-24" />
+                  </ReadingLine>
+                ))}
+              </ReadingLines>
+            </Resources>
             <Skeleton className="h-64 rounded-xl" />
             <Skeleton className="h-64 rounded-xl" />
           </>
@@ -328,7 +333,35 @@ export default function MetricsPage() {
   const zoom = controls.zoomTo
   const loadThreshold = coreThreshold(cores)
   const sensors = snapshot.sensors ?? []
-  const span = windowPhrase(win, live)
+
+  const processor = host.cpuModel || "Unknown processor"
+  const facts = (
+    <>
+      {recorded.disabled && (
+        <Fact>
+          <Tag tone="warning">history off</Tag>
+        </Fact>
+      )}
+      <Fact className="numeric">
+        {plural(cores, "core")}
+        {host.cpuMhz > 0 ? ` at ${(host.cpuMhz / 1000).toFixed(1)} GHz` : ""}
+      </Fact>
+      <Fact className="numeric">{bytes(snapshot.memory.total, 0)} memory</Fact>
+      <Fact className="numeric">
+        {snapshot.swap.total > 0 ? `${bytes(snapshot.swap.total, 0)} swap` : "no swap"}
+      </Fact>
+      {host.virtualization && (
+        <Fact product={virtualizationProduct(host.virtualization)}>{host.virtualization}</Fact>
+      )}
+      <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
+      {!recorded.disabled && recorded.history && (
+        <Fact className="numeric">
+          sampled every {recorded.history.sampleIntervalSeconds}s, kept{" "}
+          {duration(recorded.history.retentionSeconds)}
+        </Fact>
+      )}
+    </>
+  )
 
   const exportCsv = () => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")
@@ -354,56 +387,29 @@ export default function MetricsPage() {
       <Page rise>
         <PageContext title="Metrics" />
 
-        {/* What this machine is made of. The Overview's line says what it
-          runs; this one says what it runs on, drawn as the processor itself,
-          because every figure below is a share of something named here. The
-          window is not here: it is the first reading's, on the Resources
-          line, as Runtime's is (PGH-27), and on a phone this line no longer
-          wraps to three rows. The shortcuts are the key at its end, where they
-          had been a line of their own above the page. */}
         <IdentityHeader
+          label="About this machine"
           mark={cpuProduct(host.cpuModel, host.kernelArch)}
-          title={host.cpuModel || "Unknown processor"}
-          facts={
+          title={<ProcessorName processor={processor} facts={facts} />}
+          state={<StreamState connection={connection} />}
+          facts={facts}
+          // A firing count can make the bell wider than one icon.
+          className="max-sm:[&_a]:min-w-max max-sm:[&_a_.numeric]:ml-1"
+          command={
             <>
-              <Fact className="numeric">
-                {cores} cores{host.cpuMhz > 0 ? ` at ${(host.cpuMhz / 1000).toFixed(1)} GHz` : ""}
-              </Fact>
-              <Fact className="numeric">{bytes(snapshot.memory.total, 0)} memory</Fact>
-              <Fact className="numeric">
-                {snapshot.swap.total > 0 ? `${bytes(snapshot.swap.total, 0)} swap` : "no swap"}
-              </Fact>
-              {host.virtualization && (
-                <Fact product={virtualizationProduct(host.virtualization)}>
-                  {host.virtualization}
-                </Fact>
-              )}
-              <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
-              <Fact>
-                {recorded.disabled ? (
-                  <Tag tone="warning">history off</Tag>
-                ) : (
-                  recorded.history && (
-                    <span className="numeric">
-                      sampled every {recorded.history.sampleIntervalSeconds}s, kept{" "}
-                      {duration(recorded.history.retentionSeconds)}
-                    </span>
-                  )
-                )}
-              </Fact>
-            </>
-          }
-          aside={
-            <div className="flex max-w-full flex-wrap items-center gap-2">
               <HostAlertsLink />
-              {/* Export the exact window and resolution on screen, peaks included. */}
-              <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={exportCsv}>
+              <Button
+                size="sm"
+                aria-label="Export CSV"
+                disabled={rows.length === 0}
+                onClick={exportCsv}
+              >
                 <Download />
                 Export CSV
               </Button>
-              <WorkspaceHelp compact />
-            </div>
+            </>
           }
+          menu={<WorkspaceHelp />}
         />
 
         <MomentInspector samples={rows} />
@@ -416,26 +422,20 @@ export default function MetricsPage() {
           says better, and went to it: storage to Filesystems, pressure to its
           chart, sockets and open files to Sockets, processes to Load, the
           hottest sensor to Temperatures. */}
-        <Section
-          title="Resources"
-          actions={
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="numeric text-hint text-muted-foreground">{span.head}</span>
-              <StreamState connection={connection} />
-              <span className="flex items-center gap-1">
-                {live && (
-                  <IconAction
-                    label={paused ? "Resume live feed" : "Pause live feed"}
-                    onClick={() =>
-                      setFrozen(paused ? null : { live, rows: liveChartRows, storage: liveStorage })
-                    }
-                  >
-                    {paused ? <Play /> : <Pause />}
-                  </IconAction>
-                )}
-                <RangePicker controls={controls} />
-              </span>
-            </div>
+        <Resources
+          controls={controls}
+          span={span.head}
+          pause={
+            live && (
+              <IconAction
+                label={paused ? "Resume live feed" : "Pause live feed"}
+                onClick={() =>
+                  setFrozen(paused ? null : { live, rows: liveChartRows, storage: liveStorage })
+                }
+              >
+                {paused ? <Play /> : <Pause />}
+              </IconAction>
+            )
           }
         >
           <Readings
@@ -448,7 +448,7 @@ export default function MetricsPage() {
             over={span.over}
             graphics={graphics}
           />
-        </Section>
+        </Resources>
 
         <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
           <NotableMoments rows={rows} events={events} cores={cores} onZoom={zoom} />
@@ -712,6 +712,61 @@ export default function MetricsPage() {
         </Section>
       </Page>
     </Workspace>
+  )
+}
+
+/** On a phone the single facts line can leave off whole facts. The name
+ * opens the full processor model and recording details even on a short line. */
+function ProcessorName({ processor, facts }: { processor: string; facts: React.ReactNode }) {
+  if (!useIsPhone())
+    return (
+      <span className="min-w-0 truncate" title={processor}>
+        {processor}
+      </span>
+    )
+  return (
+    <Explain
+      face="term"
+      label="Machine details"
+      align="start"
+      className="block max-w-full text-left"
+      entry={{ title: processor, body: <FactLine>{facts}</FactLine> }}
+    >
+      <span className="block truncate">{processor}</span>
+    </Explain>
+  )
+}
+
+/** The window belongs with the trends. The socket above keeps feeding
+ * the current readings even while the charts are paused. */
+function Resources({
+  controls,
+  span,
+  pause,
+  children,
+}: {
+  controls: WindowControls
+  span: string
+  pause?: React.ReactNode
+  children: React.ReactNode
+}) {
+  const phone = useIsPhone()
+  const picker = <RangePicker controls={controls} />
+  return (
+    <Section
+      title="Resources"
+      count={
+        <span className="flex items-center gap-3">
+          {span}
+          {pause}
+        </span>
+      }
+      actions={!phone && picker}
+      className="max-sm:gap-3 max-sm:[&>header]:pb-0"
+    >
+      {phone && picker}
+      {children}
+    </Section>
   )
 }
 

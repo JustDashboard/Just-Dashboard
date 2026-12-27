@@ -14,6 +14,7 @@ import {
 } from "@/components/icons"
 import { Page, PageContext } from "@/components/page"
 import { IdentityHeader } from "@/components/identity-header"
+import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -32,11 +33,12 @@ import { plural } from "@/lib/format"
 import {
   flowDateRange,
   flowReading,
+  observerReading,
   yesterdayUTC,
   type FlowReport,
   type FlowSettings,
 } from "@/lib/network/flows"
-import { FlowsKept } from "@/components/network/flows/flows-kept"
+import { FlowCoverage, FlowsKept } from "@/components/network/flows/flows-kept"
 import {
   FlowRowReading,
   FlowsTable,
@@ -61,22 +63,12 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * Reading register: the socket recorder, the hours it has kept and what
  * they measured, with its exact owner evidence and its gaps.
  *
- * The page was a status paragraph, a filter form, a caveat notice, four
- * tiles that read "Unknown" whenever the recorder was off, and seven
- * sections of sentences and five-line table cells. It opens on the recorder
- * itself now — how it stands, since when, how often and for how long — and
- * what it keeps, as reading lines (`flows-kept.tsx`; a wiring picture of what
- * it samples and keeps until 0.9.22, #721). With the recorder off and nothing
- * kept, those lines, one sentence and Start recording are the page.
- * With a record, the day and a filter sheet share the table's toolbar, a
- * socket hour is one line with the chosen one read out under the table, the
- * totals of the rows shown are the table's foot, and the day's recorded
- * hours are a strip. Nothing a reading did not measure is given a figure.
- *
- * Under the line it is three views named in the address (`?tab=`,
- * `flows/views.ts`) rather than five blocks down one column: the day's
- * socket hours, the kernel observer, and the latest sample with what a
- * reading can say. A line of what it keeps opens the view it stands for.
+ * The recorder owns the state and commands. With no record yet, the three
+ * readings explain what starting it will keep. Otherwise the chosen view
+ * leads with its evidence. The day’s coverage belongs to the table, the
+ * observer state to the recorder, and the whole record’s storage totals
+ * follow the kernel observer and latest sample in their respective views.
+ * Each reading still reaches its block across views without a Back step.
  */
 const VIEW = "flex min-w-0 flex-col gap-8 focus-ring"
 
@@ -133,6 +125,7 @@ export function SocketHistoryPage() {
     data?.settings.kernelObserverEnabled || data?.kernelObserver.attachmentsRetained,
   )
   const reading = flowReading(data?.status ?? "unavailable")
+  const observer = data && observerReading(data.kernelObserver.status)
   // Nothing recorded and nothing kept: the page is what recording would do.
   const untouched = Boolean(
     data &&
@@ -274,23 +267,24 @@ export function SocketHistoryPage() {
       : []),
   ]
 
-  // What is kept opens every view: its lines are the way
-  // between the views, so they are the same in each, and the list stands
-  // directly under the line.
   const kept = (
-    <FlowsKept
-      data={data}
-      day={filters.day}
-      loading={loading}
-      showStorage={view !== "hours" || untouched}
-      onJump={jump}
-    />
+    <Panel plain>
+      <PanelHeader title={untouched ? "What recording keeps" : "Retained history"} />
+      <FlowsKept
+        data={data}
+        day={filters.day}
+        loading={loading}
+        showObserver={view !== "observer"}
+        onJump={jump}
+      />
+    </Panel>
   )
 
   return (
     <Page rise>
       <PageContext eyebrow="Network" title="Socket history" />
       <IdentityHeader
+        oneLine
         className="border-b-0 pb-0"
         fallback={ClockRewind}
         title="Socket history"
@@ -313,6 +307,22 @@ export function SocketHistoryPage() {
               <span>the recorder could not be read</span>
             ) : (
               <>
+                {view === "hours" && !untouched && observer && (
+                  <Fact title="Kernel observer · opt-in · payload bytes, when switched on">
+                    <button
+                      type="button"
+                      aria-describedby="flow-observer-purpose"
+                      className="rounded-sm focus-ring hover:text-foreground hover:underline"
+                      onClick={() => jump("flow-observer")}
+                    >
+                      <span className="sr-only">Go to the kernel observer · </span>
+                      {observer.label}
+                    </button>
+                    <span className="sr-only" id="flow-observer-purpose">
+                      Opt-in payload bytes, when switched on
+                    </span>
+                  </Fact>
+                )}
                 <Fact>
                   {data.recordingSince ? (
                     <>
@@ -370,21 +380,25 @@ export function SocketHistoryPage() {
               value={view}
             />
             <TabsContent value="hours" className={VIEW}>
-              {kept}
               {untouched ? (
-                <div
-                  data-slot="flow-off"
-                  className="mx-auto flex max-w-xl flex-col items-center gap-4 pb-2 text-center"
-                >
-                  <p className="text-body text-muted-foreground">
-                    Recording has not been enabled, so no contact or bandwidth conclusion can be
-                    drawn.
-                  </p>
-                  {recordingVerb}
-                </div>
+                <>
+                  {kept}
+                  <div
+                    data-slot="flow-off"
+                    className="mx-auto flex max-w-xl flex-col items-center gap-4 pb-2 text-center"
+                  >
+                    <p className="text-body text-muted-foreground">
+                      Recording has not been enabled, so no contact or bandwidth conclusion can be
+                      drawn.
+                    </p>
+                    {recordingVerb}
+                  </div>
+                </>
               ) : (
                 <>
                   <FlowsTable
+                    day={filters.day}
+                    coverage={<FlowCoverage data={data} onJump={jump} />}
                     rows={rows}
                     loading={loading}
                     truncated={Boolean(data?.truncated)}
@@ -416,7 +430,6 @@ export function SocketHistoryPage() {
               )}
             </TabsContent>
             <TabsContent value="observer" className={VIEW}>
-              {kept}
               {data ? (
                 <KernelObserverPanel
                   observer={data.kernelObserver}
@@ -430,9 +443,9 @@ export function SocketHistoryPage() {
               ) : (
                 <LoadingRows rows={4} />
               )}
+              {kept}
             </TabsContent>
             <TabsContent value="sample" className={VIEW}>
-              {kept}
               {data ? (
                 <>
                   <FlowsSample cycle={data.lastCycle} />
@@ -441,6 +454,7 @@ export function SocketHistoryPage() {
               ) : (
                 <LoadingRows rows={4} />
               )}
+              {kept}
             </TabsContent>
           </Tabs>
         </>

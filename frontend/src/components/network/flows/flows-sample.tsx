@@ -25,11 +25,7 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
       <PanelHeader
         title="Latest native sample"
         actions={
-          cycle && (
-            <span className="text-hint text-muted-foreground">
-              <UTCTime value={cycle.at} form="short" /> · {cycle.elapsedMillis}ms
-            </span>
-          )
+          cycle && <span className="text-hint text-muted-foreground">{cycle.elapsedMillis}ms</span>
         }
       />
       <PanelBody className="space-y-3">

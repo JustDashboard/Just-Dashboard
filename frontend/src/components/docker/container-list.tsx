@@ -21,6 +21,7 @@ import {
   ROW,
   ROW_PRESS,
   RUN_BLEED,
+  RUN_FACTS,
   RUN_ROW,
 } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
@@ -380,17 +381,15 @@ function NarrowRow({
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity container={container} {...rest} />
-      </div>
+      <Identity container={container} {...rest} />
       <VerbMenu verbs={verbs} label={`More actions for ${container.name}`} />
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint pointer-coarse:mt-2">
+      <div data-slot="container-facts" className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
         <State
           container={container}
           busy={rest.pending[container.id]}
@@ -463,7 +462,7 @@ function Identity({
   const ownerWords =
     service && owner.kind !== "deployment" ? `${owner.name}/${service}` : owner.name
   return (
-    <div className="flex min-w-0 items-start gap-3 xl:items-center">
+    <div className="contents min-w-0 items-center gap-3 xl:flex">
       <OwnerMark container={container} owner={owner} />
       <OwnedRowIdentity
         name={
@@ -944,18 +943,16 @@ function NarrowGhosts() {
   return (
     <ul aria-hidden data-slot="container-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={RUN_ROW}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <div className="min-w-0 flex-1">
-            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
-              <Skeleton className="h-2.5 w-40 max-w-full rounded-sm" />
-            </OwnedRowIdentity>
-            <span className="mt-1.5 block space-y-1.5 pointer-coarse:mt-2">
-              {line("h-5", "w-28")}
-              {line("h-4", "w-44")}
-              {line("h-5", "w-20")}
-            </span>
-          </div>
+          <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+            <Skeleton className="h-2.5 w-40 max-w-full rounded-sm" />
+          </OwnedRowIdentity>
+          <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+            {line("h-5", "w-28")}
+            {line("h-4", "w-44")}
+            {line("h-5", "w-20")}
+          </span>
         </li>
       ))}
     </ul>

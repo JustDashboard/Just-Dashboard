@@ -43,12 +43,7 @@ export function FlowsHours({
       <PanelHeader
         title="Recorded hours"
         actions={
-          !loading && (
-            <span className="numeric text-hint text-muted-foreground">
-              {truncated && "At least "}
-              {hours.length} of 24 · {dayWords(day)} UTC
-            </span>
-          )
+          <span className="numeric text-hint text-muted-foreground">{dayWords(day)} UTC</span>
         }
       />
       <PanelBody className="@container/hours space-y-2">

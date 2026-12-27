@@ -217,7 +217,7 @@ known. A failed refresh labels the retained answers. With *Partial results* the 
 unknown checklist and health entries, or unavailable sources if no entry is marked Unknown.
 It still counts any Urgent and Review entries. Only a complete read can say none need attention.
 **Recovery checklist** links directly to Backups. Each check keeps its evidence beside the
-title and status in a wide list and under them on a phone. The full check title can wrap.
+title and status in a wide list and under them on a phone. Titles and evidence wrap. Status stays on the far right in both layouts.
 
 Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
 matching restore check. Count distinct current archive runs across all the jobs for each resource.
@@ -235,8 +235,10 @@ visible even when the local key is missing.
 ## `/dashboard/features`
 
 The account can choose Essentials, Full or individual optional sections, show all tabs and
-reach the detailed Workspace editor. **Compare starting points** explains the presets. The help
-beside **Optional features** explains what hiding a feature keeps available.
+reach the detailed Workspace editor. The header records the scope, preset and count of
+optional pages. Scope and **Starting point** share a line where space allows. **Compare
+starting points** explains the presets. One list groups the switches. The help beside the
+section heading explains what hiding a feature keeps available.
 A local administrator can set defaults for new accounts,
 control background file indexing and open package searches for optional host tools. The scope
 picker labels **My workspace** when available. Other accounts see that label as the section title.
@@ -271,9 +273,10 @@ The panel's own settings. The **Configuration** identity line shows the current 
 address the dashboard answers at and the installation's details. Its menu offers Restart
 and Rebuild with the Compose command and the impact of each action. The settings use a
 single column up to 48rem wide. A manual installation explains how to change `.env` over SSH.
-Pending work and the latest restart outcome come before the settings. A successful run keeps
-the result, caveats and any changed address in view, with stages and transcript in **Restart
-details**. A running or failed restart keeps its stages and output open.
+Pending work and the latest restart outcome come before the settings. A dated line records a
+successful restart and offers Dismiss. Timing, stages and transcript open together. Caveats
+and a changed address remain in view. A running or failed restart keeps stages and output
+open. **Open current address** leads to the running endpoint while the draft previews the new one.
 
 **Stack** precedes the danger zone and follows the request through the browser, tailnet,
 loopback or other network, Caddy and the Next.js and Go processes with their ports and states.
@@ -501,9 +504,9 @@ chips and verdicts use the readings in `components/account/access.ts` (unit-test
 line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
 sign-in, the browser and network this session came in through drawn as themselves, for
 `system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
-name). A single settings column starts with **Profile**. One live preview shows the picture
-and how the edited name and username will appear in the rail and the audit log. The browser
-crops and shrinks the picture before upload. The two names share a draft, an *Edited* marker
+name). A single settings column starts with **Profile**. The section header offers the picture controls.
+When a name changes, a preview below the fields shows how the picture, display name and username
+will appear in the rail and the audit log. The browser crops and shrinks the picture before upload. The two names share a draft, an *Edited* marker
 and the floating save bar. The help beside each explains where it is used.
 
 **Signed in** (`signed-in.tsx`) shows counts and direct links to **All sessions** and **All
@@ -540,7 +543,9 @@ beside Upload, Turn off and Copy.
 
 The **API keys** header shows expiry before the role counts. **In use** counts usable keys and,
 when filtered, how many match. **New key** is in the header or, for the first key, in the empty
-state. Usable keys appear as cards of one height, as Users
+state. On phones the **In use** and **Accounts** headings hold the same **Filters** menu
+for their respective choices. Keys keep search, sort and **Yours** together below it.
+Usable keys appear as cards of one height, as Users
 draws an account (a key opens nothing, so a card carries no arrow and its verbs are behind its `⋯`),
 under chips that count and narrow (All, Used this week, Never used and Expiring soon in amber, each
 while it has a match or is selected) and the revoked or expired ones as the same cards behind a

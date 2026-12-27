@@ -182,6 +182,71 @@ for (const { width, height } of [
   })
 }
 
+test.describe("shared variables on a narrow phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+
+  test("the key, type and pending state fit beside one action, which can still copy the reference", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    if (browserName === "chromium") {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    } else {
+      // WebKit and Firefox do not expose clipboard permissions to Playwright.
+      await page.addInitScript(() => {
+        let copied = ""
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            writeText: async (text: string) => {
+              copied = text
+            },
+            readText: async () => copied,
+          },
+        })
+      })
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await mockProject(page)
+    const { reveals, writes } = await mockShared(page)
+    await page.goto("/deploy/variables")
+    const stripe = sharedRow(page, "Server variables", "STRIPE_SECRET_KEY")
+    await expect(stripe.getByText("Secret", { exact: true })).toBeVisible()
+    await expect(stripe.getByText("Not live yet")).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await risen(page)
+    const before = await stripe.boundingBox()
+    // A visibly ellipsised key still has the complete accessible name.
+    const key = stripe.getByText("STRIPE_SECRET_KEY", { exact: true })
+    const edit = stripe.getByRole("button", { name: "Edit STRIPE_SECRET_KEY" })
+    expect((await key.boundingBox())!.width).toBeLessThanOrEqual(
+      (await edit.boundingBox())!.width + 1,
+    )
+    expect(await overflow(page)).toBeLessThanOrEqual(1)
+
+    await stripe.getByRole("button", { name: /Read by 1/ }).tap()
+    await expect(
+      page.getByRole("list", { name: "Variables reading STRIPE_SECRET_KEY" }),
+    ).toContainText("(not live yet)")
+    await page.keyboard.press("Escape")
+
+    const actions = stripe.getByRole("button", { name: "Actions for STRIPE_SECRET_KEY" })
+    await actions.tap()
+    await page.getByRole("menuitem", { name: "Reveal value" }).tap()
+    await expect(stripe.getByText("revealed-stripe_secret_key")).toBeVisible()
+    await expect(stripe.getByText("Not live yet")).toBeVisible()
+    expect(await stripe.boundingBox()).toEqual(before)
+    await actions.press("Enter")
+    await expect(page.getByRole("menuitem", { name: "Copy value" })).toBeVisible()
+    await page.getByRole("menuitem", { name: "Copy reference", exact: true }).press("Enter")
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe("${{server.STRIPE_SECRET_KEY}}")
+    expect(reveals).toEqual(["STRIPE_SECRET_KEY"])
+    expect(writes).toEqual([])
+  })
+})
+
 test("the server's shared variables name who reads each one and what is not live yet", async ({
   page,
 }) => {

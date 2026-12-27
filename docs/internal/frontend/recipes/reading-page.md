@@ -254,8 +254,8 @@ Reading pages now keep their page name in a screen-reader-only `h1` through `Pag
 provides the visible location. A linked parent remains as a compact way back (`back`), while pages
 without one begin directly with their content. Put a control beside the data it changes: list commands in
 their section header or filter bar, workbench commands in the workbench strip, and empty-list commands
-in the empty state. The Metrics range, pause and export controls sit in the machine identity line;
-the proxy service verbs sit with the engine facts. A detail page's verbs are on its identity line
+in the empty state. Metrics keeps export in the machine identity line and puts the range and pause
+controls beside Resources. Proxy service verbs sit with the engine facts. A detail page's verbs are on its identity line
 (one command, the rest behind `⋯`), never beside the way back. The deployment fleet puts its related
 pages and create command with the list filters; an empty fleet has its create command in the empty
 state.

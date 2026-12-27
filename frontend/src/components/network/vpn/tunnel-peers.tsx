@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo } from "react"
 import { DesktopDevice, Location, WarningFill } from "@/components/icons"
-import { bytes, plural, relativeTime } from "@/lib/format"
+import { InOut } from "@/components/in-out"
+import { plural, relativeTime } from "@/lib/format"
 import type { WGAlert, WGInterface, WGPeer } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { WireMark } from "@/components/wire/wire"
@@ -165,6 +166,7 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
       href={href}
       verb={`Open ${name}`}
       workspaceItem={{ id: href, name }}
+      className="max-sm:gap-2 max-sm:px-2.5"
       leading={
         <span className="relative flex">
           <WireMark tone={tunnel.up ? tone : "neutral"} size="sm">
@@ -189,11 +191,6 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
           <span className="align-top font-mono" title={reach}>
             {reach}
           </span>
-          {moved && (
-            <span className="numeric">
-              {" · "}↓ {bytes(peer.rxBytes)} ↑ {bytes(peer.txBytes)}
-            </span>
-          )}
           {findings.length > 0 && (
             <>
               {" · "}
@@ -209,7 +206,21 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
           )}
         </>
       }
-      trailing={<span className="text-hint text-muted-foreground">{peerSeen(peer)}</span>}
+      trailing={
+        // The pair belongs together. Beside the address the row clipped the
+        // sent figure first, then part of the received one on a small phone.
+        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground md:flex-row md:items-center md:gap-4">
+          <span className="md:order-last md:min-w-32 md:text-right">{peerSeen(peer)}</span>
+          {moved && (
+            <InOut
+              rx={peer.rxBytes}
+              tx={peer.txBytes}
+              unit="bytes"
+              className="max-sm:font-sans sm:text-xs"
+            />
+          )}
+        </span>
+      }
     />
   )
 }

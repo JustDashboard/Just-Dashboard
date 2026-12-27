@@ -26,6 +26,7 @@ type FilterOption<T extends string> = {
 export function FilterChoices<T extends string>({
   all,
   menuLabel,
+  showAll,
   options,
   value,
   onChange,
@@ -34,9 +35,9 @@ export function FilterChoices<T extends string>({
   value: T
   onChange: (next: T) => void
 } & (
-  | { all: FilterOption<T>; menuLabel?: never }
+  | { all: FilterOption<T>; menuLabel?: never; showAll?: boolean }
   // For a narrow column with its own All chip, keep the same menu on a desk.
-  | { all?: never; menuLabel: string }
+  | { all?: never; menuLabel: string; showAll?: never }
 )) {
   const phone = useBelow("sm")
   const menu = phone || !all
@@ -57,7 +58,7 @@ export function FilterChoices<T extends string>({
       )}
     </>
   )
-  if (!options.length) return null
+  if (!options.length && !showAll) return null
   if (menu) {
     const active = options.find((item) => item.value === value)
     return (
@@ -67,11 +68,12 @@ export function FilterChoices<T extends string>({
             selected={!!active}
             aria-pressed={undefined}
             aria-label={menuLabel && active ? `${menuLabel}: ${active.label}` : undefined}
-            className={menuLabel ? "min-w-0 shrink" : undefined}
+            aria-description={active ? undefined : all?.label}
+            className="min-w-0 shrink"
           >
             <span className="truncate">
-              {menuLabel
-                ? (active?.label ?? menuLabel)
+              {menuLabel || showAll
+                ? (active?.label ?? menuLabel ?? "Filters")
                 : active
                   ? `Filters · ${active.label}`
                   : "Filters"}
@@ -91,7 +93,7 @@ export function FilterChoices<T extends string>({
       </DropdownMenu>
     )
   }
-  return options.map((option) => (
+  return (showAll ? [all, ...options] : options).map((option) => (
     <FilterChip
       key={option.value}
       title={option.title}

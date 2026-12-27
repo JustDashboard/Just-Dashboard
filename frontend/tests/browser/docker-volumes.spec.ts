@@ -3,6 +3,7 @@ import { choosePageView } from "./page-views"
 import { CONTAINERS, VOLUMES, mockVolumes, mountLike, volumeLike } from "./docker-volumes-fixture"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
 /**
  * /docker/volumes as the list it is since 10 Dec 2026, drawn as the
@@ -27,6 +28,24 @@ async function open(page: Page, width = 1440, height = 1000) {
   await page.goto("/docker/volumes")
   await expect(rows(page).first()).toBeVisible({ timeout: 20_000 })
 }
+
+test.describe("narrow volume inventory", () => {
+  test.use({ viewport: { width: 320, height: 760 }, hasTouch: true })
+  test("the facts use the whole row and both filters are within reach", async ({ page }) => {
+    await mockVolumes(page)
+    await page.goto("/docker/volumes")
+    const items = page.locator("[data-slot=volume-list] [data-workspace-item]")
+    await expect(items).toHaveCount(VOLUMES.length)
+    await expectInventoryFacts(items)
+    await expectInventoryFilters(
+      items,
+      "All volumes",
+      "Holder: every holder",
+      "No current backup",
+      10,
+    )
+  })
+})
 
 test("the page is the list: no band over it, no frame round it", async ({ page }) => {
   await mockVolumes(page)
@@ -617,8 +636,8 @@ for (const width of [1280, 390]) {
     for (let i = 1; i < boxes.length; i++) {
       expect(boxes[i].top - boxes[i - 1].top).toBe(boxes[0].height)
     }
-    // And a ghost is a row's height, so the list does not move as it lands.
-    expect(boxes[0].height).toBe(width >= 1280 ? 57 : 91)
+    // On a narrow row the 32px mark and 24px holder each have their own line.
+    expect(boxes[0].height).toBe(width >= 1280 ? 57 : 107)
 
     if (width === 1280) {
       // Four containers in two lines: the first by name, the rest counted,

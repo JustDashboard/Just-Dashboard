@@ -85,7 +85,7 @@ import {
   recentRepositories,
   type HomeTab,
 } from "@/components/github/home/model"
-import { AccessList, ProfileColumn } from "@/components/github/home/profile"
+import { AccessList, ProfileDetails } from "@/components/github/home/profile"
 import { REPO_CARD_GRID, RepoCard, RepoCardSkeleton } from "@/components/github/home/repo-card"
 
 const STATES: { key: GitHubListState; label: string }[] = [
@@ -119,8 +119,8 @@ const serverOrigin = () => ""
  * reader already has.
  *
  * Once an account is connected the page has four views in the address
- * (`?tab=`). **Overview** opens with the account's profile and its recently
- * pushed repositories. The contribution calendar follows, then the pull
+ * (`?tab=`). **Overview** opens with the account's recently pushed
+ * repositories. The contribution calendar follows, then the pull
  * requests it opened and is asked to review, the issues assigned to it, and
  * what it did lately. **Repositories** is every repository as a card, with
  * the list's search, filters and order. **Pull requests** and **Issues** are
@@ -474,7 +474,7 @@ export function GitHubListPage() {
       loading={loading}
       mark="github"
       fallback={GitHubMark}
-      title="GitHub"
+      {...overviewIdentity(active && tab === "overview" ? current : undefined, profile.data)}
       facts={facts}
       command={command}
       menu={
@@ -716,6 +716,46 @@ export function GitHubListPage() {
       </Page>
     </Workspace>
   )
+}
+
+/**
+ * The active account belongs in the opening line, above its repositories.
+ * The login remains a fact so switching accounts works in every view.
+ */
+function overviewIdentity(account?: GitHubConnection, profile?: GitHubProfile) {
+  if (!account) return { title: "GitHub" }
+  const name = profile?.name || account.name
+  const link = `@${account.login} on GitHub`
+  return {
+    logo: (
+      <a
+        href={profile?.htmlUrl ?? account.htmlUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={link}
+        title={link}
+        className="hit-area shrink-0 rounded-full focus-ring max-sm:pointer-coarse:after:-inset-2"
+      >
+        <ForgeFace
+          login={account.login}
+          provider="github"
+          account
+          className="size-10 border border-hairline"
+        />
+      </a>
+    ),
+    title:
+      name && name !== account.login ? (
+        <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-top">
+          <span className="shrink-0">GitHub</span>
+          <span className="truncate text-body font-medium text-muted-foreground" title={name}>
+            {name}
+          </span>
+        </span>
+      ) : (
+        "GitHub"
+      ),
+  }
 }
 
 function AccountPicker({
@@ -1158,10 +1198,13 @@ function viewHref(connection: number, tab: HomeTab, filter?: GitHubInboxFilter) 
 /**
  * The year needs 767px for 53 weeks. Only put the profile beside it when
  * the view still has that room after the profile (16.5rem) and gap (3rem).
- * Otherwise the profile leads the page and access follows the activity.
+ * Elsewhere the profile and App access follow the calendar, so the first
+ * repository holds its place while the profile is read.
  */
 const HOME_GRID =
-  "grid min-w-0 gap-8 @6xl/github:grid-cols-[16.5rem_minmax(0,1fr)] @6xl/github:grid-rows-[auto_1fr] @6xl/github:gap-x-12"
+  "grid min-w-0 gap-8 @6xl/github:grid-cols-[minmax(0,1fr)_16.5rem] @6xl/github:gap-x-12"
+const ACCOUNT_DETAILS =
+  "grid min-w-0 self-start gap-8 @2xl/github:grid-cols-2 @6xl/github:row-span-2 @6xl/github:grid-cols-1"
 
 function Overview({
   connection,
@@ -1202,22 +1245,7 @@ function Overview({
   const recent = recentRepositories(repos)
   return (
     <div className={HOME_GRID} data-slot="github-overview">
-      <ProfileColumn
-        connection={connection}
-        profile={profile}
-        className="@6xl/github:col-start-1"
-      />
-      <AccessList
-        connection={connection}
-        installUrl={installUrl}
-        refreshing={refreshingAccess}
-        onRefresh={onRefreshAccess}
-        className="order-last self-start @6xl/github:order-none @6xl/github:col-start-1 @6xl/github:row-start-2"
-      />
-      <div
-        data-slot="github-overview-main"
-        className="flex min-w-0 flex-col gap-10 @6xl/github:col-start-2 @6xl/github:row-span-2 @6xl/github:row-start-1"
-      >
+      <div data-slot="github-overview-main" className="flex min-w-0 flex-col gap-10">
         <Section
           title="Recently pushed"
           link={
@@ -1253,6 +1281,17 @@ function Overview({
           message={profile?.contributionsMessage}
           loading={profileLoading}
         />
+      </div>
+      <div className={ACCOUNT_DETAILS}>
+        <ProfileDetails connection={connection} profile={profile} loading={profileLoading} />
+        <AccessList
+          connection={connection}
+          installUrl={installUrl}
+          refreshing={refreshingAccess}
+          onRefresh={onRefreshAccess}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-10">
         <InboxPreview
           title="Your pull requests"
           kind="pull"
@@ -1294,33 +1333,23 @@ function Overview({
 }
 
 /**
- * The connected page before its reads land, in the Overview's shape: the
- * profile and the full shelf, including its heading, keep the calendar in
- * place as the account arrives (§11).
+ * The shelf and its heading keep the calendar in place while the account
+ * and profile arrive (§11).
  */
 function HomeSkeleton() {
   return (
     <PageViewsWaiting>
       <div aria-hidden className="@container/github">
         <div className={HOME_GRID}>
-          <div className="flex min-w-0 flex-col gap-4 @6xl/github:gap-5">
-            <div className="flex items-center gap-4 @6xl/github:flex-col @6xl/github:items-start">
-              <Skeleton className="size-16 rounded-full sm:size-20 @6xl/github:size-28" />
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-36" />
-                <Skeleton className="h-5 w-24" />
-              </div>
-            </div>
-            <div className="h-17 space-y-2">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-5 w-28" />
-            </div>
-          </div>
           <div className="flex min-w-0 flex-col gap-10">
             <Section title="Recently pushed">
               <RepoCardSkeleton count={4} />
             </Section>
             <ContributionCalendar loading />
+          </div>
+          <div className={ACCOUNT_DETAILS}>
+            <Skeleton className="h-32" />
+            <Skeleton className="h-36" />
           </div>
         </div>
       </div>

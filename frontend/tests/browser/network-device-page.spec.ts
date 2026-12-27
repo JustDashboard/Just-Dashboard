@@ -470,6 +470,89 @@ test.describe("returning to Interfaces", () => {
   })
 })
 
+test.describe("the interface chart legend", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("fits a small phone and keeps its latest reading at larger text", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const now = Math.floor(Date.now() / 1000)
+    const ens3 = [
+      { t: now - 4, rx: 300 * 1024, tx: 100 * 1024 },
+      { t: now - 2, rx: 900 * 1024, tx: 700 * 1024 },
+      { t: now, rx: 480 * 1024, tx: 340 * 1024 },
+    ]
+    await mockNetwork(page, [], {
+      overrides: { "/network/traffic/live": { now, series: { ens3 } } },
+    })
+    await page.goto("/network/interfaces/ens3")
+    const plot = device(page).locator("[data-slot=metric-chart]")
+    const legend = device(page).locator("[data-slot=series-legend]")
+    const headings = legend.getByRole("columnheader")
+    const incoming = legend.getByRole("row", { name: /^In\b/ }).getByRole("cell")
+    const outgoing = legend.getByRole("row", { name: /^Out\b/ }).getByRole("cell")
+    await expect(headings).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
+    await expect(incoming).toHaveText([
+      "In",
+      "300.0 KB/s",
+      "560.0 KB/s",
+      "900.0 KB/s",
+      "480.0 KB/s",
+    ])
+    await expect(outgoing).toHaveText([
+      "Out",
+      "100.0 KB/s",
+      "380.0 KB/s",
+      "700.0 KB/s",
+      "340.0 KB/s",
+    ])
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await risen(page)
+
+    const fits = () => legend.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
+    const latestInView = () =>
+      legend.evaluate((node) => {
+        const frame = node.getBoundingClientRect()
+        return [...node.querySelectorAll("tr > :last-child")].every((cell) => {
+          const box = cell.getBoundingClientRect()
+          return box.right <= frame.right + 1 && box.left >= frame.left - 1
+        })
+      })
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 720 })
+      await expect.poll(fits).toBe(true)
+      await expect(legend).not.toHaveAttribute("tabindex", "0")
+      expect(await latestInView()).toBe(true)
+    }
+
+    const height = (await legend.boundingBox())!.height
+    await plot.press("Home")
+    await expect(headings.last()).toHaveText("At cursor")
+    await expect(incoming.last()).toHaveText("300.0 KB/s")
+    await plot.press("ArrowRight")
+    await expect(incoming.last()).toHaveText("900.0 KB/s")
+    expect(await fits()).toBe(true)
+    expect((await legend.boundingBox())!.height).toBe(height)
+    await plot.press("Escape")
+    await expect(headings.last()).toHaveText("Now")
+    await expect(incoming.last()).toHaveText("480.0 KB/s")
+
+    // With larger text the history can need a sideways scroll. The latest
+    // column must be readable both before and during that scroll.
+    const larger = await page.addStyleTag({ content: "html { font-size: 150% !important }" })
+    await expect(legend).toHaveAttribute("tabindex", "0")
+    expect(await latestInView()).toBe(true)
+    await legend.press("ArrowRight")
+    await expect.poll(() => legend.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0)
+    expect(await latestInView()).toBe(true)
+    await expect(headings.last()).toHaveText("Now")
+    await larger.evaluate((style) => {
+      style.parentNode?.removeChild(style)
+    })
+    await expect.poll(fits).toBe(true)
+    await expect(legend).not.toHaveAttribute("tabindex", "0")
+  })
+})
+
 test.describe("a device's page", () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 

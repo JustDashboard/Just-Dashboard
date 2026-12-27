@@ -292,6 +292,10 @@ Containers, Stacks, Images and Volumes share a sticky `InventoryHeading` in
 Its `SortHeading` pairs `SortButton` with the column's `aria-sort` state. On touch screens
 the 48px heading keeps the 44px targets for selection and sorting separate. Wide rows use
 `VerbActions`. Below `xl` each row groups its available commands in one `VerbMenu` beside the name.
+The owner, image ID or stack path then gets the full line under the name and the next line
+holds the readings. `RUN_ROW` and `RUN_FACTS` in `docker/owned-row.tsx` keep real and loading
+rows aligned. Below `sm` each inventory puts the main group of filters and its counts in one
+**Filters** radio menu. The other filters stay independent.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
 (`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark, "Docker"
@@ -362,8 +366,8 @@ as a table with no frame and a heading that holds to the top of the sheet. Below
 groups the same choices and counts in a radio menu, including **No current backup** when known
 and applicable. The active filter remains available to clear after a failed or empty refresh.
 Containers and Volumes share `OwnedRowIdentity` in `docker/owned-row.tsx`. The name opens the
-detail page and the owner filters the list. Each has its own 24px line under a mouse and 44px
-on touch screens. Loading rows reserve both lines. Links to mounting containers share this spacing.
+detail page and the owner filters the list. The owner spans the row under the name on smaller
+screens. Both have separate 44px targets on touch screens. Loading rows reserve both lines. Links to mounting containers share this spacing.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
 from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
@@ -403,11 +407,11 @@ ten-minute window even when a worker loaded the events earlier in the run. See
 
 ## `/metrics`
 
-Redesigned per design-system §15, last in 0.7.1 to read as the Overview does: the identity line (the
-processor drawn as its vendor's mark, cores, memory, swap, hypervisor, distribution, recording
-cadence, then the pause, export, range and shortcuts controls); a Resources section headed by the
-window the trends cover and the socket's Live state, holding five live readings as reading lines,
-the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
+The machine identity line (§15) pairs the processor with the socket's live status. The hardware
+facts include cores, memory, swap, hypervisor, distribution and recording cadence. A phone keeps
+the details behind the processor control. The header offers Export and, for administrators, the
+alert count with a path to Alerts. **Resources** groups the current span, pause and range. The
+range occupies a separate phone row. The five reading lines use the Overview's words in its hues (they were five `StatTile`s until 14 Dec 2026, #724) — CPU busy
 with a bar per core, memory free, load a core, network in and disk I/O with how busy the disks are
 — each figure gliding to every frame in its sentence, its glyph on its measure's hue, the window on
 screen as its trend at the line's end (a `ReadingLevel` meter where there is no trend yet) and, on a
@@ -1216,7 +1220,7 @@ tester run on the page and draw no working bar.
   beside a list that could not be read), so the first line does not wrap under the list as it
   lands or narrows (a browser's first visit guesses, and so does the first after a server gains or
   loses its second owner: between about 800 and 940px the toolbar then moves a line, once);
-  under it the state chips, the project menu (deployments, compose projects, the dashboard and
+  under it the state chips (**Filters** on a phone), the project menu (deployments, compose projects, the dashboard and
   containers with none, each with its count; a menu button with the chosen chip's face, not a
   toggle) and Clear (an action, not a pressed chip). Nothing under the list repeats the count, the
   order or the readings' pace. `container-list.tsx` is the list: a grid read as a table
@@ -1408,7 +1412,8 @@ that does something.
   layers' size, how many are in use and untagged; the registry's verdict narrowing the list to what
   has an update; Pull as its command and Build behind the menu), then the list, which is the page.
   `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
-  Check now, and Reclaim; under them the use chips (In use; Not in use and Untagged while there is one)
+  Check now, and Reclaim. The count and registry time keep their own phone line while Reclaim
+  loads. Below are the use chips (**Filters** on a phone) (In use; Not in use and Untagged while there is one)
   and a Registry menu of the answers with their counts (drawn while the list is read, while an
   answer is chosen and while any has a count: a registry is asked only about the tags containers
   use, so with none it has nothing to narrow; until it answers, an image in use reads as Not
@@ -1471,7 +1476,8 @@ that does something.
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
   is the page. `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
-  shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed) and,
+  shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed,
+  in **Filters** on a phone) and,
   while there is more than one kind, a Kind menu (Deployments, Compose projects, This dashboard).
   Who owns a stack is known from the containers socket's first frame, so a remembered kind is held,
   the list in its ghosts until that frame, the feed's drop or six seconds (`OWNERS_WAIT_MS`).

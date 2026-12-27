@@ -34,7 +34,9 @@ import {
   type UserScope,
 } from "@/components/account/access"
 import { IdentityHeader } from "@/components/identity-header"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
+import { useBelow } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { RoleChoice } from "@/components/account/role-choice"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
@@ -220,7 +222,6 @@ function UserCard({
 
 /** The chips over the cards, each a narrowing and the tone its count takes while it is not zero. */
 const SCOPES: { key: UserScope; label: string; warn?: boolean }[] = [
-  { key: "all", label: "All" },
   { key: "admin", label: "Administrators" },
   { key: "limited", label: "Limited" },
   { key: "readonly", label: "Read-only" },
@@ -306,6 +307,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   const require2fa = Boolean(status?.require2fa)
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<DashboardUser | null>(null)
+  const phone = useBelow("sm")
   const [scope, setScope] = useState<UserScope>("all")
   const list = useRef<HTMLDivElement>(null)
   const { data, error, loading, refresh } = users
@@ -416,11 +418,22 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   )
 
   const shown = ordered.filter((u) => inUserScope(u, scope))
-  const chips = SCOPES.map((chip) => ({
-    ...chip,
-    label: chip.key === "bare" && require2fa ? "Enrollment required" : chip.label,
-    count: data.filter((u) => inUserScope(u, chip.key)).length,
-  })).filter((chip) => chip.key === "all" || chip.count > 0)
+  const filters = (
+    <ChipStrip role="group" aria-label="Show" bleed={false}>
+      <FilterChoices<UserScope>
+        value={scope}
+        onChange={setScope}
+        all={{ value: "all", label: "All" }}
+        showAll
+        options={SCOPES.map(({ key, label, warn }) => ({
+          value: key,
+          label: key === "bare" && require2fa ? "Enrollment required" : label,
+          count: data.filter((u) => inUserScope(u, key)).length,
+          warning: warn,
+        })).filter((option) => option.count > 0 || option.value === scope)}
+      />
+    </ChipStrip>
+  )
 
   return (
     <>
@@ -433,23 +446,11 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
       <Panel plain ref={list} className="scroll-mt-6">
         <PanelHeader
           title="Accounts"
+          actions={phone ? filters : undefined}
           count={shown.length < data.length && `${shown.length} of ${data.length}`}
         />
         <PanelBody flush className="space-y-3 pt-3">
-          <ChipStrip role="group" aria-label="Show">
-            {chips.map(({ key, label, warn, count }) => (
-              <FilterChip
-                key={key}
-                selected={scope === key}
-                onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-              >
-                {label}
-                {key !== "all" && (
-                  <ChipCount className={cn(warn && "text-warning opacity-100")}>{count}</ChipCount>
-                )}
-              </FilterChip>
-            ))}
-          </ChipStrip>
+          {!phone && filters}
           <ChoiceList className="animate-rise">
             {shown.map((user) => (
               <UserCard

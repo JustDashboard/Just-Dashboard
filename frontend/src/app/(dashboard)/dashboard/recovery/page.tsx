@@ -18,9 +18,11 @@ import { ErrorState, NeedsAdmin } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { usePoll } from "@/hooks/use-poll"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import { get } from "@/lib/api"
+import { BREAKPOINTS } from "@/lib/breakpoints"
 import type { DashboardHealth } from "@/lib/dashboard-health"
 import { plural } from "@/lib/format"
 import type { HostAlerts } from "@/lib/host-alerts"
@@ -34,23 +36,46 @@ const tone: Record<Check["status"], DotTone> = {
 }
 
 function Checks({ rows }: { rows: Check[] }) {
+  const [list, width] = useColumnWidth<HTMLUListElement>()
+  const wide = width >= BREAKPOINTS.sm
   return (
-    <ChoiceList className="@container/recovery">
-      {rows.map((row, index) => (
-        <ChoiceRow
-          key={`${row.title}-${index}`}
-          title={row.title}
-          wrapTitle
-          verb={`Review ${row.title}`}
-          href={row.href}
-          trailing={<Status label={row.status} tone={tone[row.status]} />}
-          className="gap-0.5 py-2 @2xl/recovery:grid @2xl/recovery:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] @2xl/recovery:items-center @2xl/recovery:gap-6"
-        >
-          <p className="min-w-0 text-hint wrap-anywhere text-muted-foreground @2xl/recovery:text-body">
+    <ChoiceList ref={list}>
+      {rows.map((row, index) => {
+        // An explanation may include every last-known alert. Keep it whole
+        // between the check and its status, or below both in a narrow list.
+        const evidence = (
+          <span
+            className={
+              wide
+                ? "block text-body wrap-anywhere whitespace-normal"
+                : "min-w-0 text-hint wrap-anywhere text-muted-foreground"
+            }
+          >
             {row.evidence}
-          </p>
-        </ChoiceRow>
-      ))}
+          </span>
+        )
+        return (
+          <ChoiceRow
+            key={`${row.title}-${index}`}
+            title={row.title}
+            wrapTitle
+            verb={`Review ${row.title}`}
+            href={row.href}
+            columns={wide}
+            description={wide && evidence}
+            trailing={
+              <Status
+                className={wide ? "w-20 justify-end" : undefined}
+                label={row.status}
+                tone={tone[row.status]}
+              />
+            }
+            className={wide ? "gap-6 py-2" : "gap-0.5 py-2"}
+          >
+            {!wide && evidence}
+          </ChoiceRow>
+        )
+      })}
     </ChoiceList>
   )
 }

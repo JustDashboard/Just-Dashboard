@@ -2,27 +2,63 @@
 
 import { Clock, Cpu, Layers } from "@/components/icons"
 import { plural } from "@/lib/format"
+import { Skeleton } from "@/components/ui/skeleton"
 import { flowBytes, observerReading, type FlowReport } from "@/lib/network/flows"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { UTCTime, dayWords } from "@/components/network/flows/marks"
 import { coverageGaps, type FlowAnchor } from "@/components/network/flows/views"
 
-/**
- * The socket table already counts the rows on the open day. The other
- * views link back to it with the storage totals across the whole record.
- */
+/** The coverage of the selected UTC day, independent of the filters on socket rows. */
+export function FlowCoverage({
+  data,
+  onJump,
+}: {
+  data?: FlowReport
+  onJump: (anchor: FlowAnchor) => void
+}) {
+  const hours = data?.coverageHours ?? []
+  const truncated = Boolean(data?.coverageTruncated)
+  return (
+    <div
+      data-slot="flow-coverage"
+      data-loading={!data || undefined}
+      className="flex min-h-6 min-w-0 items-center pointer-coarse:min-h-11"
+    >
+      {data ? (
+        <button
+          type="button"
+          className="numeric hit-area flex min-w-0 flex-wrap items-center gap-x-2 rounded-sm text-left text-hint focus-ring hover:underline"
+          onClick={() => onJump("flow-hours")}
+        >
+          <span className="sr-only">Go to the recorded hours · </span>
+          <span>
+            {truncated && "At least "}
+            {hours.length} of 24 hours recorded
+          </span>
+          {(hours.length > 0 || truncated || data.settings.enabled) && (
+            <span className="text-muted-foreground">{coverageGaps(hours, truncated)}</span>
+          )}
+        </button>
+      ) : (
+        <Skeleton className="h-3 w-60 max-w-full" />
+      )}
+    </div>
+  )
+}
+
+/** The record as a whole, omitting the observer when it is already in view. */
 export function FlowsKept({
   data,
   day,
   loading,
-  showStorage,
+  showObserver,
   onJump,
 }: {
   data?: FlowReport
   /** The UTC day the page is reading, `2026-10-07`. */
   day: string
   loading?: boolean
-  showStorage: boolean
+  showObserver: boolean
   /** Open the view a line stands for, at its block. */
   onJump: (anchor: FlowAnchor) => void
 }) {
@@ -35,37 +71,35 @@ export function FlowsKept({
     when ? { onPress: () => onJump(anchor), label } : {}
   return (
     <ReadingLines data-slot="flows-kept" data-loading={waiting || undefined}>
-      {showStorage && (
-        <ReadingLine
-          {...press("flow-rows", "Go to the socket hours", rows > 0)}
-          mark={<ReadingMark glyph={Layers} hue={rows > 0 ? "var(--chart-1)" : undefined} />}
-          name="Socket hours"
-          hint={
-            rows > 0 && data ? (
-              <span className="numeric">
-                {flowBytes(BigInt(data.retainedBytes))}
-                {data.prunedRows > 0 && ` · ${data.prunedRows} pruned`}
-                {data.retainedFrom && (
-                  <>
-                    {" "}
-                    · from <UTCTime value={data.retainedFrom} form="date" />
-                  </>
-                )}
-              </span>
-            ) : (
-              "a row for each socket and hour"
-            )
-          }
-        >
-          {waiting ? (
-            <NoReading>Reading…</NoReading>
-          ) : rows > 0 ? (
-            <span className="numeric">{plural(rows, "row")}</span>
+      <ReadingLine
+        {...press("flow-rows", "Go to the socket hours", rows > 0)}
+        mark={<ReadingMark glyph={Layers} hue={rows > 0 ? "var(--chart-1)" : undefined} />}
+        name="Socket hours"
+        hint={
+          rows > 0 && data ? (
+            <span className="numeric">
+              {flowBytes(BigInt(data.retainedBytes))}
+              {data.prunedRows > 0 && ` · ${data.prunedRows} pruned`}
+              {data.retainedFrom && (
+                <>
+                  {" "}
+                  · from <UTCTime value={data.retainedFrom} form="date" />
+                </>
+              )}
+            </span>
           ) : (
-            <NoReading>{settings?.enabled ? "Nothing kept yet" : "None kept"}</NoReading>
-          )}
-        </ReadingLine>
-      )}
+            "a row for each socket and hour"
+          )
+        }
+      >
+        {waiting ? (
+          <NoReading>Reading…</NoReading>
+        ) : rows > 0 ? (
+          <span className="numeric">{plural(rows, "row")}</span>
+        ) : (
+          <NoReading>{settings?.enabled ? "Nothing kept yet" : "None kept"}</NoReading>
+        )}
+      </ReadingLine>
       <ReadingLine
         {...press(
           "flow-hours",
@@ -91,19 +125,21 @@ export function FlowsKept({
           <NoReading>None</NoReading>
         )}
       </ReadingLine>
-      <ReadingLine
-        {...press("flow-observer", "Go to the kernel observer", Boolean(data))}
-        mark={
-          <ReadingMark
-            glyph={Cpu}
-            hue={data?.kernelObserver.status === "recording" ? "var(--chart-5)" : undefined}
-          />
-        }
-        name="Kernel observer · opt-in"
-        hint="payload bytes, when switched on"
-      >
-        {observer ? observer.label : <NoReading>Reading…</NoReading>}
-      </ReadingLine>
+      {showObserver && (
+        <ReadingLine
+          {...press("flow-observer", "Go to the kernel observer", Boolean(data))}
+          mark={
+            <ReadingMark
+              glyph={Cpu}
+              hue={data?.kernelObserver.status === "recording" ? "var(--chart-5)" : undefined}
+            />
+          }
+          name="Kernel observer · opt-in"
+          hint="payload bytes, when switched on"
+        >
+          {observer ? observer.label : <NoReading>Reading…</NoReading>}
+        </ReadingLine>
+      )}
     </ReadingLines>
   )
 }

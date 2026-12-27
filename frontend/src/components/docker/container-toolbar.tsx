@@ -1,7 +1,8 @@
 "use client"
 
 import { ChevronDown, Cross } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
 import { StreamState } from "@/components/live-figure"
 import { Status } from "@/components/status-dot"
 import { SearchInput } from "@/components/search-input"
@@ -80,7 +81,7 @@ export function ContainerToolbar({
   onQuery: (query: string) => void
   counts: Record<ContainerBucket, number>
   state: ContainerBucket | ""
-  onState: (state: ContainerBucket) => void
+  onState: (state: ContainerBucket | "") => void
   owners: { owner: ContainerOwner; count: number }[]
   /** The chosen owner's key, or "" for every one. */
   owner: string
@@ -162,27 +163,29 @@ export function ContainerToolbar({
         </div>
       }
       chips={
-        <ChipStrip role="group" aria-label="Filters">
-          {STATES.map(({ value, label, tone }) => {
-            const count = counts[value]
-            if (value !== "running" && count === 0 && state !== value) return null
-            return (
-              <FilterChip key={value} selected={state === value} onClick={() => onState(value)}>
-                <span aria-hidden className={cn("size-1.5 rounded-full", DOT[value])} />
-                {label}
-                {loaded && (
-                  <ChipCount
-                    className={cn(
-                      tone === "danger" && "text-destructive opacity-100",
-                      tone === "warning" && "text-warning opacity-100",
-                    )}
-                  >
-                    {count}
-                  </ChipCount>
-                )}
-              </FilterChip>
-            )
-          })}
+        <ChipStrip
+          role="group"
+          aria-label="Filters"
+          bleed={false}
+          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+        >
+          <FilterChoices<ContainerBucket | "">
+            all={{ value: "", label: "All containers", count: loaded ? total : undefined }}
+            value={state}
+            onChange={onState}
+            options={STATES.filter(
+              ({ value }) => value === "running" || counts[value] > 0 || state === value,
+            ).map(({ value, label, tone }) => ({
+              value,
+              label,
+              count: loaded ? counts[value] : undefined,
+              danger: tone === "danger",
+              warning: tone === "warning",
+              mark: (
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[value])} />
+              ),
+            }))}
+          />
           {owners.length > 1 && (
             <ProjectMenu
               owners={owners}

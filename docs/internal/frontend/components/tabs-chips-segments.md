@@ -220,7 +220,9 @@ above the results. Give it the `all` option, the other `options`, the selected `
 `onChange`. Each item keeps its label, count, mark and warning tone at both sizes. A missing count
 means the result is unknown. Keep an applied filter in the list even when its count reaches zero.
 
-Networks and Volumes use the same choices as individual chips from `sm` up. Pressing the active chip
+Docker inventories, API keys and dashboard users use the same choices as individual chips
+from `sm` up. Set `showAll` to include an explicit **All** chip in a group. A labelled
+`ChipStrip` exposes its label as a group name. Pressing the active chip
 clears it. On a phone **Filters** opens the entire set as radio items with the clearing option first.
 The trigger names the applied filter. Keep independent switches outside this menu.
 Use `menuLabel` to keep this same menu at every width when the filter is secondary to

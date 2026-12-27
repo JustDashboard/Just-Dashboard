@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { connections, json, repositoryList } from "./github-fixture-data"
+import { apiError, connections, json, repositoryList } from "./github-fixture-data"
 import { manyRepositories, mockGitHubPage, setupFor } from "./github-fixture"
 import { stillFrame } from "./risen"
 
@@ -375,7 +375,7 @@ test.describe("connected", () => {
       .click()
     await page.getByRole("menuitemcheckbox", { name: /@mira-dev/ }).click()
     await expect(page).toHaveURL(/\/github\?account=1$/)
-    await expect(page.locator("[data-slot=github-profile]")).toContainText("Mira")
+    await expect(identity(page)).toContainText("Mira")
   })
 
   test("the picker keeps the view the page is on", async ({ page }) => {
@@ -441,6 +441,7 @@ test.describe("connected", () => {
     const { calls } = await mockGitHubPage(page)
     await page.goto("/github")
     const access = page.getByRole("group", { name: "What the App can reach" })
+    await expect(access.getByRole("heading", { name: "App access", level: 2 })).toBeVisible()
     await expect(access).toContainText("northwind")
     await expect(access.locator("[data-slot=github-installation]")).toHaveCount(3)
     await expect(access.locator("[data-slot=github-installation]").nth(1)).toContainText(
@@ -503,15 +504,25 @@ test.describe("the Overview on a phone", () => {
 })
 
 test.describe("the Overview", () => {
-  test("opens on the account's profile and recent repositories before its year", async ({
+  test("keeps the account on the identity line and leads with recent repositories", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mockGitHubPage(page)
     await page.goto("/github")
     await expect(page.getByRole("tab", { name: "Overview", selected: true })).toBeVisible()
+    const head = identity(page)
+    await expect(head).toContainText("Mira")
+    const external = head.getByRole("link", { name: "@mira-dev on GitHub" })
+    await expect(external).toHaveAttribute("href", "https://github.com/mira-dev")
+    await external.focus()
+    await expect(external).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(head.getByRole("button", { name: "New repository" })).toBeFocused()
     const profile = page.locator("[data-slot=github-profile]")
-    await expect(profile).toContainText("Mira")
+    await expect(profile.getByRole("heading", { name: "Profile", level: 2 })).toBeVisible()
+    await expect(profile).not.toContainText("Mira")
+    await expect(profile).not.toContainText("mira-dev")
     await expect(profile).toContainText("Backend and platform work")
     await expect(profile).toContainText("184 followers · 31 following")
     await expect(profile.getByRole("link", { name: "mira.example.net" })).toHaveAttribute(
@@ -539,16 +550,18 @@ test.describe("the Overview", () => {
     await expect(rows(page)).toHaveCount(9)
   })
 
-  test("the profile moves above the year before the calendar loses weeks", async ({ page }) => {
+  test("recent repositories lead and profile details move below the year before it loses weeks", async ({
+    page,
+  }) => {
     const heights: number[] = []
     await mockGitHubPage(page)
-    for (const width of [1920, 1440, 390]) {
+    for (const width of [1920, 1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto("/github")
       const calendar = page.locator("[data-slot=github-contributions] svg")
       await expect(calendar).toBeVisible()
       const weeks = calendar.locator("g")
-      if (width === 390) {
+      if (width <= 390) {
         expect(await weeks.count()).toBeLessThan(53)
         expect(await weeks.count()).toBeGreaterThan(15)
       } else {
@@ -560,12 +573,42 @@ test.describe("the Overview", () => {
       await expect(shelf).toBeVisible()
       const recent = (await shelf.boundingBox())!
       expect(recent.y + recent.height).toBeLessThan(box.y)
-      if (width === 1920) expect(profile.x + profile.width).toBeLessThan(box.x)
-      else expect(profile.y + profile.height).toBeLessThan(box.y)
+      await expect(shelf.getByRole("listitem").first()).toBeInViewport({ ratio: 1 })
+      const details = page.locator("[data-slot=github-profile]")
+      await expect(details.getByText("Lisbon")).toBeVisible()
+      await expect(details.getByRole("link", { name: "mira.example.net" })).toBeVisible()
+      if (width === 1920) expect(profile.x).toBeGreaterThan(box.x + box.width)
+      else expect(profile.y).toBeGreaterThan(box.y + box.height)
       heights.push(Math.round(box.height))
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
     expect(new Set(heights).size).toBe(1)
+  })
+
+  test("a failed profile leaves the repository list usable and Refresh restores the details", async ({
+    page,
+  }) => {
+    await mockGitHubPage(page, {
+      handle: async (route, path, url) => {
+        if (!path.endsWith("/profile") || url.searchParams.has("refresh")) return false
+        await apiError(route, 502, "unavailable", "GitHub did not answer.")
+        return true
+      },
+    })
+    await page.goto("/github")
+    const profile = page.locator("[data-slot=github-profile]")
+    await expect(profile).toContainText("Profile details unavailable.")
+    await expect(identity(page).getByRole("link", { name: "@mira-dev on GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/mira-dev",
+    )
+    await expect(
+      page.getByRole("list", { name: "Recently pushed" }).getByRole("listitem"),
+    ).toHaveCount(4)
+    await identity(page).getByRole("button", { name: "More actions for GitHub" }).click()
+    await page.getByRole("menuitem", { name: "Refresh", exact: true }).click()
+    await expect(profile).toContainText("Backend and platform work")
+    await expect(page.locator("[data-slot=github-contributions] svg")).toBeVisible()
   })
 
   test("pull requests, review requests, assigned issues and the activity", async ({ page }) => {

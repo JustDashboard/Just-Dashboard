@@ -3,6 +3,7 @@ import { ALL, EDGE_IMAGE, mockContainers } from "./docker-containers-fixture"
 import { dockerStats } from "./docker-fixture"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
 /**
  * The Containers page as the list it is since 30 Nov 2026: no band over it
@@ -15,6 +16,18 @@ import { risen } from "./risen"
 const rows = (page: Page) => page.locator("[role=row][data-workspace-item]")
 const row = (page: Page, name: string) => page.locator(`[role=row][data-workspace-name="${name}"]`)
 const bar = (page: Page) => page.getByRole("region", { name: "Chosen containers" })
+
+test.describe("narrow container inventory", () => {
+  test.use({ viewport: { width: 320, height: 760 }, hasTouch: true })
+  test("the facts use the whole row and both filters are within reach", async ({ page }) => {
+    await mockContainers(page)
+    await page.goto("/docker/containers")
+    const items = page.locator("[data-slot=container-list] [data-workspace-item]")
+    await expect(items).toHaveCount(ALL.length)
+    await expectInventoryFacts(items)
+    await expectInventoryFilters(items, "All containers", "Project: every project", "Stopped", 2)
+  })
+})
 
 test("the owner filter and container name each have a full mouse target", async ({ page }) => {
   await mockContainers(page)

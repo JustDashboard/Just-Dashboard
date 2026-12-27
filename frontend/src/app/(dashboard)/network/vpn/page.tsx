@@ -4,6 +4,7 @@ import { StaleNotice } from "@/components/stale"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
+import { IconAction } from "@/components/icon-action"
 import { LockClosed, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -22,7 +23,6 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { VerbMenu } from "@/components/verbs"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
 import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
 
@@ -70,7 +70,7 @@ import { VPNLog } from "@/components/network/vpn/vpn-log"
  * - **Log**: what the tunnels' units, tailscaled and Headscale have written.
  *
  * The page opens on the VPNs as one thing (how many tunnels are up, whether
- * the server is on its tailnet, each kind in a few words), then the view list.
+ * the server is on its tailnet, counts the view leaves out), then the view list.
  * Each view opens on what it is about, with no row of figures over it: a
  * tunnel, the tailnet and Headscale each have their own identity line. With
  * no `?tab=` the page opens on WireGuard, as it always began with it.
@@ -251,7 +251,7 @@ function NetworkVPNContent() {
 /**
  * The line the page opens on, whichever view is open: the VPNs on this server
  * as one thing, with how many tunnels are up and whether it is on its tailnet
- * beside the name, then each kind in a few words under its own mark. It is
+ * beside the name, then the readings the open view does not already give. It is
  * drawn from the first frame, so the read fills the line rather than moving
  * the views under it.
  */
@@ -269,11 +269,10 @@ function Identity({
   headscale: boolean
   onRefresh: () => void
 }) {
-  const menu = (
-    <VerbMenu
-      label="VPN actions"
-      verbs={[{ key: "refresh", label: "Refresh", icon: RefreshClockwise, run: onRefresh }]}
-    />
+  const refresh = (
+    <IconAction label="Refresh VPN" type="button" onClick={onRefresh}>
+      <RefreshClockwise aria-hidden />
+    </IconAction>
   )
   if (!vpn)
     return (
@@ -288,12 +287,13 @@ function Identity({
             <Fact>WireGuard and Tailscale on this server</Fact>
           </IdentityFacts>
         }
-        menu={menu}
+        aside={refresh}
       />
     )
   const reading = vpnReading(vpn)
   const tunnels = vpn.wireguard.interfaces
-  // A single live tunnel already puts this count beside its name in its own view.
+  // Each open view already reports its own totals. Several tunnels still
+  // need a combined reading, and a down tunnel says "Down" in place of a count.
   const countOnTunnel = view === "wireguard" && tunnels.length === 1 && tunnels[0].up
   const peers = tunnels.flatMap((tunnel) => tunnel.peers)
   const tailnet = tailnetState(vpn.tailscale)
@@ -315,17 +315,19 @@ function Identity({
                   : `${plural(tunnels.length, "tunnel")} · ${peers.filter((p) => p.online).length} of ${plural(peers.length, "peer")} online`}
             </Fact>
           )}
-          <Fact product="tailscale">
-            {!vpn.tailscale.installed
-              ? "not installed"
-              : `${vpn.tailscale.tailnet || "tailnet"} · ${tailnet.label.toLowerCase()}`}
-          </Fact>
-          {headscale && (
+          {view !== "tailscale" && (
+            <Fact product="tailscale">
+              {!vpn.tailscale.installed
+                ? "not installed"
+                : `${vpn.tailscale.tailnet || "tailnet"} · ${tailnet.label.toLowerCase()}`}
+            </Fact>
+          )}
+          {headscale && view !== "headscale" && (
             <Fact product="headscale">{plural(vpn.headscale.nodes.length, "node")}</Fact>
           )}
         </IdentityFacts>
       }
-      menu={menu}
+      aside={refresh}
     />
   )
 }

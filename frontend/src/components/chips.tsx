@@ -123,6 +123,7 @@ export function ChipStrip({
   return (
     <div
       data-chip-strip=""
+      role={props["aria-label"] || props["aria-labelledby"] ? "group" : undefined}
       className={cn(
         "flex min-w-0 scroll-px-(--strip-edge) [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",
         "max-sm:[&_:focus-visible]:outline-offset-[-2px]",

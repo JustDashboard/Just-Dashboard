@@ -346,7 +346,9 @@ for (const width of [1280, 390]) {
     await expect(page.getByText(/No software is installed\./)).toBeVisible()
     expect(saved).toEqual([])
   })
+}
 
+for (const width of [1280, 390, 320]) {
   test(`the active feature scope is named once and locked while editing at ${width}`, async ({
     page,
   }) => {
@@ -356,17 +358,35 @@ for (const width of [1280, 390]) {
     const personal = page.getByRole("radio", { name: "My workspace" })
     const server = page.getByRole("radio", { name: "Server defaults" })
     await expect(personal).toBeChecked()
+    const line = page.getByRole("region", { name: "About features" })
+    await expect(line).toContainText("Your account")
+    await expect(line).toContainText("Full")
     await expect(page.getByRole("heading", { name: "My workspace" })).toHaveCount(0)
+    await expect(page.getByRole("heading", { name: "Optional features" })).toHaveCount(0)
+    const firstPage = page.getByRole("switch", { name: "Deployments", exact: true })
+    await expect(firstPage).toBeInViewport({ ratio: 1 })
+    const scope = (await personal.boundingBox())!
+    const preset = (await page
+      .getByRole("radio", { name: "Essentials", exact: true })
+      .boundingBox())!
+    if (width >= 640) expect(Math.abs(scope.y - preset.y)).toBeLessThan(3)
+    else expect(preset.y).toBeGreaterThan(scope.y + scope.height)
+    expect((await firstPage.boundingBox())!.y - preset.y).toBeLessThan(160)
     await page.getByRole("button", { name: "Compare starting points" }).click()
     await expect(page.getByRole("dialog", { name: "Compare starting points" })).toContainText(
       "Full adds every optional page and tab",
     )
     await page.keyboard.press("Escape")
-    await page.getByRole("switch", { name: "Show all tabs" }).click()
+    await page.getByRole("switch", { name: "Show all tabs" }).press("Space")
     await expect(server).toBeDisabled()
+    await expect(line).toContainText("Custom selection")
+    await expect(line).toContainText("Edited")
     await page.getByRole("button", { name: "Discard", exact: true }).click()
-    await server.click()
+    await expect(line).not.toContainText("Edited")
+    await server.press("Space")
     await expect(server).toBeChecked()
+    await expect(line).toContainText("New accounts")
+    await expect(line).toContainText("Essentials")
     await expect(
       page.getByText(/Existing workspaces and running services stay as they are/),
     ).toBeVisible()

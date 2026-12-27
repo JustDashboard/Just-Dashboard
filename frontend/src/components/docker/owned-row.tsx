@@ -2,7 +2,8 @@
  * Container and volume lists open the resource by name and filter by owner.
  * Give each line 24px under a mouse and 44px under a finger. Borrow from
  * the row's padding at either end so the desktop list keeps its density.
- * Ghosts take the same two lines.
+ * Below xl the name and owner join the row grid. Only the name shares a
+ * line with the mark and menu. The owner can use the entire line below.
  */
 export function OwnedRowIdentity({
   name,
@@ -12,9 +13,9 @@ export function OwnedRowIdentity({
   children: React.ReactNode
 }) {
   return (
-    <div className="@container -my-1 flex min-w-0 flex-1 flex-col pointer-coarse:-my-2">
+    <div className="-my-1 flex min-w-0 flex-1 flex-col max-xl:contents pointer-coarse:-my-2">
       <div className="flex h-6 min-w-0 items-center pointer-coarse:h-11">{name}</div>
-      <div className="flex h-6 min-w-0 items-center gap-1.5 text-hint text-muted-foreground pointer-coarse:h-11">
+      <div className="@container col-span-full row-start-2 flex h-6 min-w-0 items-center gap-1.5 text-hint text-muted-foreground pointer-coarse:h-11">
         {children}
       </div>
     </div>
@@ -31,4 +32,10 @@ export const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairli
 // whole run steps out, so the top and bottom hairlines meet the same edge.
 export const BLEED = "-mx-3 rounded-md px-3"
 export const RUN_BLEED = "-mx-3 border-t border-hairline"
-export const RUN_ROW = "rounded-md border-b border-hairline px-3"
+
+// In a narrow inventory the mark, name and menu share the first line.
+// The identity wrappers use display: contents so the owner, path or ID
+// can occupy the entire second line. Ghosts use the very same grid.
+export const RUN_ROW =
+  "grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md border-b border-hairline px-3 py-3"
+export const RUN_FACTS = "col-span-full mt-1.5 min-w-0 text-hint"

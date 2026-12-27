@@ -302,7 +302,10 @@ in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* ope
 Each project links to its Variables page. *Not live yet* marks a pending change on the row and
 identifies the readers still using the earlier value.
 
-The inline copy button always copies the reference, even with the value visible. The row menu
+**Copy reference** always copies the reference, even with the value visible. Below 330px
+of available list width it joins the existing row menu to leave more room for the key. Readers
+without a menu retain the direct button. A pending secret keeps both its type and its warning.
+The row menu
 offers an administrator *Reveal value* (audited), then *Hide value* and *Copy value*. Editing
 requires `system.admin` and removal requires `destructive`. The editor shows the name as a reference
 and takes the Secret/Config type and value. An edit may leave the value empty to keep the sealed

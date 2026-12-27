@@ -5,6 +5,7 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
+import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
 import { pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -71,14 +72,6 @@ const COLUMNS = {
   plain:
     "xl:grid-cols-[minmax(0,1fr)_11rem_9rem_6.5rem_5.5rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_14rem_10rem_7rem_6rem_6.75rem]",
 }
-
-/** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/** The step a row's wash reaches past its words on both sides, as on the Containers list. */
-const BLEED = "-mx-3 rounded-md px-3"
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
 
 /** How many containers a wide row names before it counts the rest. */
 const NAMED = 2
@@ -280,17 +273,15 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
       className={cn(
         // The menu stands beside the name only: the readings take the row's
         // whole width under them, and its verbs are words in the menu.
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity image={image} />
-      </div>
+      <Identity image={image} />
       <VerbMenu verbs={rest.verbs(image)} label={`More actions for ${tag ?? shortId(image.id)}`} />
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1 text-hint">
+      <div data-slot="image-facts" className={cn(RUN_FACTS, "space-y-1")}>
         {/* Who runs it and what its registry says, on a line that is always
             there, so an image nobody uses is as tall as one in use. */}
         <p className="flex h-5 min-w-0 items-center gap-2 overflow-hidden">
@@ -338,16 +329,14 @@ function Identity({ image }: { image: DockerImage }) {
   const tag = primaryTag(image)
   const version = imageVersion(image)
   const others = image.repoTags.filter((t) => t !== tag && t !== "<none>:<none>").length
-  // The name's line is 24px, and the link takes all of it (`leading-6`): a
-  // finger pressing the name presses a box, not a 20px line of text, and
-  // `truncate` clips anything drawn past it.
+  // The link fills its line because truncation clips a larger press box.
   const link =
-    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline"
+    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline max-xl:pointer-coarse:leading-11"
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <ImageLogo image={image} />
-      <div className="min-w-0 flex-1">
-        <div className="flex h-6 min-w-0 items-center gap-2">
+      <div className="min-w-0 flex-1 max-xl:contents">
+        <div className="flex h-6 min-w-0 items-center gap-2 max-xl:pointer-coarse:h-11">
           {tag ? (
             <Link
               {...ROW_NAME}
@@ -373,7 +362,7 @@ function Identity({ image }: { image: DockerImage }) {
             </>
           )}
         </div>
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+        <p className="col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1">
           <span className="shrink-0 font-mono">{shortId(image.id)}</span>
           {version && !tag?.endsWith(`:${version}`) && (
             <>
@@ -565,15 +554,13 @@ function NarrowGhosts() {
   return (
     <ul aria-hidden data-slot="image-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={RUN_ROW}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-24")}
-            <span className="mt-1.5 block space-y-1">
-              {line("h-5", "w-36")}
-              {line("h-4", "w-28")}
-            </span>
+          {line("h-6 pointer-coarse:h-11", width)}
+          {line("col-span-full row-start-2 mt-1 h-4", "w-24")}
+          <span className={cn(RUN_FACTS, "space-y-1")}>
+            {line("h-5", "w-36")}
+            {line("h-4", "w-28")}
           </span>
         </li>
       ))}

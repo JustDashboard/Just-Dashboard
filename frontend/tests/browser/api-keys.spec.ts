@@ -587,7 +587,7 @@ test("closing a dialog hands the keyboard back to what opened it", async ({ page
  * In use counts the keys, and each key is a card of one height, as the
  * Users page draws an account.
  */
-for (const width of [1280, 390]) {
+for (const width of [1280, 390, 320]) {
   test(`In use counts the matching key cards of one height at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockKeys(page)
@@ -607,10 +607,16 @@ for (const width of [1280, 390]) {
     await expect(line).toContainText("2 revoked or expired")
     await expect(page.getByRole("button", { name: "New key" })).toHaveCount(1)
     await expect(line.getByRole("button", { name: "New key" })).toBeVisible()
-    await page
-      .getByRole("group", { name: "Show", exact: true })
-      .getByRole("button", { name: /Expiring soon/ })
-      .click()
+    const filters = page.getByRole("group", { name: "Show", exact: true })
+    if (width < 640) {
+      const trigger = filters.getByRole("button", { name: "Filters" })
+      await expect(trigger).toBeInViewport({ ratio: 1 })
+      await trigger.click()
+      await page.getByRole("menuitemradio", { name: /Expiring soon/ }).click()
+      await expect(filters.getByRole("button")).toHaveAccessibleName("Expiring soon")
+    } else {
+      await filters.getByRole("button", { name: /Expiring soon/ }).click()
+    }
     await expect(inUse).toContainText("1 of 4 keys")
     await expect(rows(page)).toHaveCount(1)
     await page.getByRole("button", { name: "Clear filters" }).click()

@@ -3,6 +3,7 @@ import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, vpn, type Mutation } from "./network-fixture"
 import { history, now, openMaturity } from "./network-vpn-maturity-fixture"
+import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -110,6 +111,7 @@ for (const width of [1280, 390]) {
       await expect(line).toHaveCount(0)
       await expect(own).toContainText("1 tunnel · 2 of 5 peers online")
       await expect(tailnet).toContainText("vps-edge-01.tail1234.ts.net")
+      await expect(own).not.toContainText("4 of 6 online")
       await expect(tailnet).toContainText("4 of 6 online")
       await expect(tailnet).toContainText("ana@example.com")
       const draft = page.getByRole("textbox", { name: "A network to offer" })
@@ -178,6 +180,51 @@ for (const width of [1280, 390]) {
     })
   })
 }
+
+test.describe("VPN on a small phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 800 } })
+
+  test("a direct refresh reads VPN without opening the tunnel's menu", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations)
+    await page.goto("/network/vpn")
+    await expect(identity(page, "wg0")).toContainText("online")
+    const refresh = identity(page, "the VPNs").getByRole("button", { name: "Refresh VPN" })
+    await expectPressBox(refresh)
+    const read = page.waitForRequest("**/api/v1/network/vpn", { timeout: 5000 })
+    await refresh.tap()
+    expect((await read).method()).toBe("GET")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    expect(mutations).toEqual([])
+  })
+
+  for (const path of ["/network/vpn", "/network/vpn/wg0"]) {
+    test(`peer addresses and both totals fit their cards on ${path}`, async ({ page }) => {
+      await mockNetwork(page)
+      await page.goto(path)
+      const rows = page.locator("[data-slot=tunnel-peers] [data-slot=choice-row]")
+      await expect(rows).toHaveCount(5)
+      await expect(rows.getByRole("link")).toHaveCount(5)
+      const tablet = rows.filter({ hasText: "Tablet" })
+      await expect(tablet).toContainText("10.8.0.4/32")
+      await expect(tablet).toContainText("↓ 19.1 MB ↑ 381.5 MB")
+      await stillFrame(page)
+      // A page without horizontal scroll can still cut a number mid-unit.
+      const cards = await rows.evaluateAll((items) =>
+        items.map((row) => ({
+          height: row.getBoundingClientRect().height,
+          clipped: [row, ...row.querySelectorAll(".truncate")].some(
+            (box) => box.scrollWidth > box.clientWidth + 1,
+          ),
+        })),
+      )
+      expect(cards.some((card) => card.clipped)).toBe(false)
+      expect(new Set(cards.map((card) => card.height)).size).toBe(1)
+      await tablet.getByText("↑ 381.5 MB").tap()
+      await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/3$/)
+    })
+  }
+})
 
 test("a tunnel's peers wait on the rows the last visit had", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

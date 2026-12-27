@@ -46,8 +46,9 @@ table where it is read:
   record's newest entry is not that time: it can be a hold, a verify or a simulation.
 - **External checks**: `external-picture.tsx` (removed); the approved services are reading lines,
   each the last check's outcome (`external-services.tsx`).
-- **Socket history**: `flows-picture.tsx` (removed); what is kept is three reading lines
-  (`flows-kept.tsx`), the collector's start a fact on the line.
+- **Socket history**: The applied day heads the rows. Coverage links to the hour strip, and the
+  recorder facts link to the observer. Storage totals belong with the sample and observer,
+  after their own readings (`flows-kept.tsx`).
 - **Gateway**: `gateway/picture.tsx` (removed); the forwards table says where traffic goes.
 - **An interface**: `device-picture.tsx` (removed) is `device-ends.tsx`, what the device leads to and what is
   on this server as two panels of reading lines.
@@ -295,9 +296,8 @@ pixels each, under a row of six equal buttons and a switch. Where each went
   holds, connections, protected addresses), which only the form showed before. What the rules would
   do now (`advice`) is a notice above the table when they would act.
 
-**The VPN page is one kind of VPN at a time** since 2026-11-14: it opens on its own line (VPN, how
-many tunnels are up and whether the server is on its tailnet, then each kind in a few words under its
-mark), and under it WireGuard, Tailscale, Headscale (where this server runs one) and the log are views
+**The VPN page is one kind of VPN at a time** since 2026-11-14: it opens with a direct **Refresh VPN** action.
+The identity line keeps the summary for the other views. WireGuard, Tailscale, Headscale (where this server runs one) and the log are views
 named in the address (`?tab=`, `vpn/views.ts`), WireGuard first as it always was. Each view still opens
 on its own identity line. The tailnet's view stays in the document once opened, so a draft of its
 offers under the save bar outlives a look at a tunnel. A session opened through Just Hub is refused a
@@ -318,11 +318,10 @@ family facts and a paragraph. Where each went (`components/network/vpn/`):
   sign-in", never `NeedsLogin`) and its facts; while it waits to be signed in, the address it waits
   at is the line's command. A Headscale this server runs opens on a third. The "Moved" and "Exit"
   tiles are a fact on the tunnel's line and the hub of its picture.
-- **The picture is straight under the line, on `WireFlow`** (`tunnel-picture.tsx`, 250 hand-laid
-  lines before): devices, the tunnel with where its clients dial, sites. What the alert box listed is
-  a mark on the peer it is about (an amber corner on its tile and the finding in a few words,
-  `findingWords`), with the sentence on that peer's page. The VPN page draws six peers a side and
-  sends the rest to the tunnel's page, the ones that need a look first (`drawnPeers`).
+- **Peer lists sit below the tunnel identity.** `TunnelPeers` replaces `WireFlow`. The VPN page
+  draws up to six peers on each side with the ones needing attention first. The tunnel page
+  shows all peers. Each row links to the full peer, carrying its finding, handshake status
+  and transfers. A phone puts transfers below status to keep the address legible.
 - **Internet exit is a row per address family** (`tunnel-exit.tsx`): the family's network, where
   its exit leaves, the connections it translated, whether its rules were verified, and the switch
   that turns that family's exit on or off. Two lines in every state. What the readings do not prove

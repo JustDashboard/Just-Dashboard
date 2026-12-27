@@ -492,6 +492,11 @@ test.describe("network row touch targets", () => {
     for (const reason of [/made without --attachable/, /cannot judge a removal/]) {
       await expect(menu.getByRole("menuitem", { name: reason })).toBeDisabled()
       await expect(menu.getByText(reason)).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press("ArrowDown")
+      await expect(menu.getByRole("menuitem", { name: reason })).toBeFocused()
+      await page.keyboard.press("Enter")
+      await expect(menu).toBeVisible()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
     }
     await page.keyboard.press("Escape")
     await expect(menu).toBeHidden()

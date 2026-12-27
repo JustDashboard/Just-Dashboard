@@ -65,7 +65,15 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByText("AMD EPYC 7B13")).toBeVisible()
   await expect(page.getByText("sampled every 15s, kept 7d")).toBeVisible()
   await expect(page.getByText("Click a chart to pin a moment")).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Metrics shortcuts" })).toBeVisible()
+  const identity = page.getByRole("region", { name: "About this machine" })
+  await expect(identity.getByRole("button", { name: "Metrics shortcuts" })).toBeVisible()
+  await expect(identity.getByRole("button", { name: "Export CSV" })).toBeEnabled()
+  await expect(identity.getByRole("link", { name: "Alerts" })).toHaveAttribute(
+    "href",
+    "/metrics/alerts",
+  )
+  await expect(identity.locator("[data-slot=identity-state]")).toContainText("Live")
+  await expect(identity.locator("[data-slot=identity-facts]")).toContainText("16 GB memory")
 
   // The failed deploy is a moment.
   await expect(page.getByText("api deploy failed")).toBeVisible()
@@ -352,6 +360,54 @@ test.describe("touch process rankings", () => {
       })
       await expect(cards.locator("[data-slot=rank-row]").first()).toHaveCSS("height", "32px")
     }
+  })
+})
+
+test.describe("the Metrics controls on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("a firing count, export and the full machine details stay in reach", async ({ page }) => {
+    await page.route("**/api/v1/system/alerts", (route) =>
+      route.fulfill({
+        json: { subjects: Array.from({ length: 12 }, () => ({ state: "firing" })) },
+      }),
+    )
+    await page.goto("/metrics")
+    const line = page.getByRole("region", { name: "About this machine" })
+    const name = line.getByRole("button", { name: host.cpuModel })
+    const alerts = line.getByRole("link", { name: "Alerts, 12 firing" })
+    const csv = line.getByRole("button", { name: "Export CSV" })
+    const resources = page.getByRole("heading", { name: "Resources" })
+    const span = page.getByText("Last hour", { exact: true })
+    await expect(csv).toBeEnabled()
+    await expect(alerts.getByText("12", { exact: true })).toBeVisible()
+    await expectPressBoxes(name.or(alerts).or(csv))
+    const centres = await name
+      .or(alerts)
+      .or(csv)
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          return box.top + box.height / 2
+        }),
+      )
+    expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1)
+    const offset = (await span.boundingBox())!.y - (await resources.boundingBox())!.y
+    expect(Math.abs(offset)).toBeLessThan(4)
+
+    await name.tap()
+    const details = page.getByRole("dialog", { name: "Machine details" })
+    await expect(details).toContainText(host.cpuModel)
+    await expect(details).toContainText("16 GB memory")
+    await expect(details).toContainText("sampled every 15s, kept 7d")
+    await page.keyboard.press("Escape")
+    await expect(details).toBeHidden()
+    await page.getByRole("radio", { name: "Live", exact: true }).tap()
+    const pause = page.getByRole("button", { name: "Pause live feed" })
+    await expectPressBoxes(pause)
+    await pause.tap()
+    await expect(page.getByRole("button", { name: "Resume live feed" })).toBeInViewport()
+    await expect(page.getByRole("radio", { name: "7d" })).toBeInViewport({ ratio: 1 })
   })
 })
 

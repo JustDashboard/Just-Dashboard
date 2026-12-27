@@ -875,8 +875,9 @@ test.describe("landscape chip targets", () => {
     // In landscape the open menu can cover the trigger. A tap must open it
     // without choosing the row that happens to land under the finger.
     await page.touchscreen.tap(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2 - 21)
-    await expect(type).toHaveAttribute("aria-expanded", "true")
-    await expect(type).toHaveAccessibleName("Source type")
+    const menu = page.getByRole("menu", { name: "Source type", exact: true })
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole("menuitemradio", { checked: true })).toHaveCount(0)
     await page.getByRole("menuitemradio", { name: /^Compose stacks/ }).tap()
     await expect(type).toHaveAccessibleName("Source type: Compose stacks")
     await checkEdges(strip)

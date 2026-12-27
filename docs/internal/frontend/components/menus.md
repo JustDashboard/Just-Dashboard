@@ -147,6 +147,10 @@ trigger with separate wide and narrow labels announces **Site filters** once.
 
 ## Accessibility
 
+If a disabled action shows a reason on the next line, keep it in the arrow-key order
+with `aria-disabled` and prevent selection. This keeps the explanation reachable even if
+all commands in the menu are unavailable.
+
 The ellipsis is named (`label`, "More actions" by default; `menuLabel` names it after its row where a
 surface draws several). Items are Radix menu items: arrows move, Enter chooses, Escape closes and
 the keyboard goes back to the trigger. If the reader has already moved focus during the exit

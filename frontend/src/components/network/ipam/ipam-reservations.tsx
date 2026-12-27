@@ -3,7 +3,7 @@
 import { Explain } from "@/components/explain"
 import { useRouter } from "next/navigation"
 import { ArrowRight, Bridge, Copy, Globe, Layers, Trash, type Icon } from "@/components/icons"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
@@ -62,8 +62,8 @@ export function IPAMReservations({
   onRelease: (row: IPAMReservation) => void
 }) {
   const router = useRouter()
-  // From `sm` a card is one line; narrower, how the hand-off stands takes a
-  // second line under the block on every card alike.
+  // The owner and the hand-off each get the width of a phone card below
+  // the prefix. Its explanation and menu keep separate control targets.
   const wide = useBreakpoint("sm")
   const held = reservations.filter((row) => row.state !== "released").length
   return (
@@ -79,13 +79,9 @@ export function IPAMReservations({
           )
         }
       />
-      <PanelBody>
+      <PanelBody flush>
         {loading ? (
-          <div aria-hidden className="space-y-2">
-            {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-16 rounded-xl" />
-            ))}
-          </div>
+          <ChoiceListSkeleton rows={2} lines={2} band={2} />
         ) : reservations.length === 0 ? (
           <EmptyNote>No planning reservations.</EmptyNote>
         ) : (
@@ -93,6 +89,11 @@ export function IPAMReservations({
             {reservations.map((row) => {
               const link = reservationLink(row)
               const creates = row.owner === "docker_network" ? "Docker" : "WireGuard"
+              const owner = (
+                <span className="wrap-anywhere">
+                  <span className="font-mono">{row.resource}</span> · {ownerLabel[row.owner]}
+                </span>
+              )
               const verbs: Verb[] = []
               if (link)
                 verbs.push({
@@ -124,18 +125,15 @@ export function IPAMReservations({
                     <ProductLogo
                       id={OWNER_PRODUCT[row.owner]}
                       fallback={OWNER_GLYPH[row.owner]}
-                      className="size-9 rounded-lg [&_img]:size-5 [&_svg]:size-4"
+                      className="size-9 rounded-lg max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
                     />
                   }
-                  title={<span className="font-mono">{row.prefix}</span>}
+                  title={<span className="font-mono max-sm:text-hint">{row.prefix}</span>}
+                  wrapTitle
                   verb={link ? `Open ${creates} creation for ${row.resource}` : row.prefix}
                   href={link}
                   disabled={!link}
-                  description={
-                    <>
-                      <span className="font-mono">{row.resource}</span> · {ownerLabel[row.owner]}
-                    </>
-                  }
+                  description={wide ? owner : undefined}
                   trailing={
                     <span className="flex items-center gap-2">
                       {wide && (
@@ -159,11 +157,14 @@ export function IPAMReservations({
                   }
                 >
                   {!wide && (
-                    <Status
-                      tone={STATE_TONE[row.state]}
-                      label={reservationState[row.state]}
-                      className="min-w-0"
-                    />
+                    <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
+                      {owner}
+                      <Status
+                        tone={STATE_TONE[row.state]}
+                        label={reservationState[row.state]}
+                        className="min-w-0 whitespace-normal"
+                      />
+                    </div>
                   )}
                 </ChoiceRow>
               )
@@ -205,7 +206,7 @@ export function IPAMCoverageTable({
       <PanelHeader
         title="Coverage"
         count={
-          loading
+          loading || coverage.length === 0
             ? undefined
             : gaps === 0
               ? "every source read"
@@ -221,11 +222,11 @@ export function IPAMCoverageTable({
           )
         }
       />
-      <PanelBody>
+      <PanelBody flush>
         {loading ? (
           <div aria-hidden className="divide-y divide-hairline">
             {[0, 1].map((i) => (
-              <div key={i} className="flex h-10 items-center gap-6">
+              <div key={i} className="flex min-h-20 items-center gap-6 sm:min-h-10">
                 <Skeleton className="h-3.5 w-28" />
                 <Skeleton className="h-3.5 w-20" />
                 <Skeleton className="h-3.5 w-64 max-sm:hidden" />
@@ -237,12 +238,13 @@ export function IPAMCoverageTable({
         ) : (
           <ul aria-label="Sources" className="divide-y divide-hairline">
             {coverage.map((row, i) => (
-              <li key={i} className="flex h-10 min-w-0 items-center gap-x-4 text-body">
-                <span className="w-24 shrink-0 truncate font-mono sm:w-32" title={row.source}>
-                  {row.source}
-                </span>
+              <li
+                key={i}
+                className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body sm:min-h-10 sm:grid-cols-[8rem_7rem_minmax(0,1fr)]"
+              >
+                <span className="font-mono wrap-anywhere">{row.source}</span>
                 <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
-                <span className="min-w-0 truncate text-muted-foreground" title={row.detail}>
+                <span className="min-w-0 wrap-anywhere text-muted-foreground max-sm:col-span-full max-sm:text-hint">
                   {row.detail}
                 </span>
               </li>

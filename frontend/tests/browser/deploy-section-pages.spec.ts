@@ -331,6 +331,13 @@ test("a read-only account sees the four pages and no control it cannot use", asy
   for (const name of ["Add variable", /^Edit /, /^Actions for/, "Reveal value"]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0)
   }
+  // The sole allowed action still fits directly beside the name.
+  await page.setViewportSize({ width: 320, height: 640 })
+  const variable = row(page, "Server variables", "PUBLIC_API_URL")
+  await expect(
+    variable.getByRole("button", { name: "Copy reference to PUBLIC_API_URL" }),
+  ).toBeVisible()
+  await expect(variable.getByRole("button", { name: /^Actions for/ })).toHaveCount(0)
 })
 
 test("an empty page asks its first question, with no picture over it", async ({ page }) => {

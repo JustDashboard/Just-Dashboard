@@ -371,14 +371,19 @@ for (const width of [1280, 390]) {
     await page.goto("/account")
     const profile = page.locator("[data-slot=setting]").first()
     await expect(profile.getByRole("heading", { name: "Profile" })).toBeVisible()
-    await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(1)
+    await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(0)
     await expect(profile.getByLabel("Username", { exact: true })).toBeInViewport({ ratio: 1 })
-    await expectTextFits(profile.getByText("in the audit log", { exact: true }))
+    await expect(profile.getByText("in the audit log", { exact: true })).toHaveCount(0)
     const activity = page.getByRole("button", { name: /3 sessions.*2 API keys/ })
     await expectTextFits(activity)
     await expect(activity).toHaveAttribute("aria-expanded", "false")
     const bar = page.getByRole("region", { name: "Save changes" })
-    await page.getByLabel("Name", { exact: true }).fill("Ion P.")
+    const name = page.getByLabel("Name", { exact: true })
+    const before = await name.boundingBox()
+    await name.fill("Ion P.")
+    await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(1)
+    await expectTextFits(profile.getByText("in the audit log", { exact: true }))
+    expect((await name.boundingBox())!.y).toBe(before!.y)
     await expect(
       page.getByRole("img", { name: "The rail draws this account as Ion P., admin" }),
     ).toBeVisible()
@@ -584,6 +589,25 @@ test.describe("account controls on a phone", () => {
     await help.tap({ position: { x: 2, y: 22 } })
     await expect(page.getByRole("dialog", { name: "What recovery codes are for" })).toBeVisible()
     await expect(page.locator("#disable-pw")).toHaveCount(0)
+  })
+
+  test("the user filter shares the Accounts heading and can return to everyone", async ({
+    page,
+  }) => {
+    await mockAccount(page, session(true))
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/account/users")
+    const head = page.locator("[data-slot=panel-header]").filter({ hasText: "Accounts" })
+    const trigger = head.getByRole("group", { name: "Show" }).getByRole("button")
+    await expect(trigger).toHaveAccessibleName("Filters")
+    await expectPressBox(trigger)
+    await trigger.tap()
+    await page.getByRole("menuitemradio", { name: /^Enrollment required/ }).tap()
+    await expect(page.locator("[data-slot=choice-row]")).toHaveCount(2)
+    await expectTextFits(trigger)
+    await trigger.tap()
+    await page.getByRole("menuitemradio", { name: "All", exact: true }).tap()
+    await expect(page.locator("[data-slot=choice-row]")).toHaveCount(4)
   })
 
   test("the full role fits and only another account's sign-in can be switched", async ({

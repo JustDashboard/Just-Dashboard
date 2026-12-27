@@ -39,8 +39,9 @@ A grid of single-choice cards without `mode="single"` is a row of toggle buttons
 Use joined options for account templates, roles and key kinds. Each option is one radio button.
 The name stays paired with its mark and the hint is its accessible description. The whole row
 selects it, including the hint. Keep links, extra actions and further settings outside this group.
-The chosen row has a check at the end and a distinct ground. On wide template grids the selected
-border carries the same meaning as in the Build settings.
+The chosen row has a check at the end and a distinct ground. Wide template grids keep the
+check alongside the selected border. In forced colours it uses the system highlight colours.
+A disabled group keeps the selected option legible and quiets the others.
 
 ## States
 

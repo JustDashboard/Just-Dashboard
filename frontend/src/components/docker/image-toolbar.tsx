@@ -1,7 +1,8 @@
 "use client"
 
 import { ChevronDown, Cross, RefreshClockwise } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
 import { SearchInput } from "@/components/search-input"
 import { ListToolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
@@ -68,7 +69,7 @@ export function ImageToolbar({
   onQuery: (query: string) => void
   counts: Record<Chip, number>
   use: Use
-  onUse: (use: Chip) => void
+  onUse: (use: Use) => void
   /** How many images gave each registry answer. */
   answers: Partial<Record<Freshness, number>>
   state: Freshness | ""
@@ -101,26 +102,30 @@ export function ImageToolbar({
       }
       actions={
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:shrink-0">
-          {/* Said only while narrowed: the identity line already says how
-              many there are. Its room is held from `sm` either way, so the
-              line does not move when a key narrows the list. */}
-          <span
-            aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last max-sm:empty:hidden sm:min-w-28 sm:text-right"
-          >
-            {said ? `${shown} of ${total} shown` : ""}
-          </span>
-          {/* Keep both actions together on a phone. The time can take the next
-              line without pushing Reclaim past the right edge. */}
+          {/* On a phone the time and count share a line below the two
+              controls. Reserve it while the registry and reclaim reads land. */}
           <span className="contents text-hint text-muted-foreground sm:flex sm:items-center sm:gap-1">
-            <span className="whitespace-nowrap max-sm:order-last max-sm:empty:hidden">
-              {checking ? (
-                <TextShimmer>Asking the registries…</TextShimmer>
-              ) : checkFailed ? (
-                <span className="text-warning">Registries not reached</span>
-              ) : (
-                checkedAt && <>checked {relativeTime(checkedAt)}</>
+            <span
+              className={cn(
+                "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 max-sm:order-last max-sm:min-h-4 max-sm:basis-full",
+                loaded && !said && !checkedAt && !checking && !checkFailed && "max-sm:hidden",
               )}
+            >
+              <span
+                aria-hidden={said ? undefined : true}
+                className="numeric max-sm:empty:hidden sm:min-w-28 sm:text-right"
+              >
+                {said ? `${shown} of ${total} shown` : ""}
+              </span>
+              <span className="whitespace-nowrap empty:hidden">
+                {checking ? (
+                  <TextShimmer>Asking the registries…</TextShimmer>
+                ) : checkFailed ? (
+                  <span className="text-warning">Registries not reached</span>
+                ) : (
+                  checkedAt && <>checked {relativeTime(checkedAt)}</>
+                )}
+              </span>
             </span>
             <Button size="xs" variant="ghost" disabled={checking} onClick={onCheck}>
               <RefreshClockwise
@@ -133,18 +138,25 @@ export function ImageToolbar({
         </div>
       }
       chips={
-        <ChipStrip role="group" aria-label="Filters">
-          {USES.map(({ value, label, dot }) => {
-            const count = counts[value]
-            if (value !== "running" && count === 0 && use !== value) return null
-            return (
-              <FilterChip key={value} selected={use === value} onClick={() => onUse(value)}>
-                <span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
-                {label}
-                {loaded && <ChipCount>{count}</ChipCount>}
-              </FilterChip>
-            )
-          })}
+        <ChipStrip
+          role="group"
+          aria-label="Filters"
+          bleed={false}
+          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+        >
+          <FilterChoices<Use>
+            all={{ value: "all", label: "All images", count: loaded ? total : undefined }}
+            value={use}
+            onChange={onUse}
+            options={USES.filter(
+              ({ value }) => value === "running" || counts[value] > 0 || use === value,
+            ).map(({ value, label, dot }) => ({
+              value,
+              label,
+              count: loaded ? counts[value] : undefined,
+              mark: <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />,
+            }))}
+          />
           {/* A registry is asked only about the tags in use: with none, there
               is no answer to narrow by, and no menu. */}
           {(!loaded ||

@@ -475,6 +475,20 @@ function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
       </Tooltip>
     )
   }
+  if (verb.disabled && verb.hint) {
+    // The hint explains a refusal. Leave it in the menu's arrow-key order
+    // even when every command is unavailable.
+    return (
+      <Item
+        aria-disabled
+        data-held=""
+        className="text-muted-foreground focus:text-muted-foreground"
+        onSelect={(event: Event) => event.preventDefault()}
+      >
+        {face}
+      </Item>
+    )
+  }
   // Let the menu close and return focus after a choice.
   return (
     <Item

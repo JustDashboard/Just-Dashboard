@@ -85,14 +85,15 @@ import { VerbMenu } from "@/components/verbs"
  * modified colour while it holds a change that is not applied. The allowlist
  * is drawn as the networks it lets in, each as where its addresses are
  * (`config/allowlist.tsx`). What `.env` holds that the running stack does
- * not is the strip at the column's head. An edit raises the settings pages'
+ * not is the strip at the column's head. A successful restart folds
+ * only its history. An edit raises the settings pages'
  * one floating bar, whose command here is *Apply and restart*; it asks the
  * same question, with the same list of changes, that it always asked.
  *
  * **Four readings used to sit under the title** — Answers at, Certificate,
  * Port, Two-factor — and §15 pass 2 is dropped here the way `/git` drops it,
- * by naming where each went. The address is the identity line's first fact and the
- * Address section's head, beside the field that sets it. The certificate's
+ * by naming where each went. The live address is the identity line's first
+ * fact. Address previews a changed destination beside its fields. The certificate's
  * state is the Certificate section's head, with its issuer's mark, and the
  * issuer again on the proxy's row of the stack. The port is on the proxy's
  * row, with the two loopback ports on the services that listen on them.
@@ -440,22 +441,19 @@ function Configuration() {
           }
         >
           {run && (
-            <SettingSection title={running ? "Restarting" : "Last restart"}>
-              <RestartProgress
-                run={run}
-                log={report.log}
-                restarting={restarting}
-                onDismiss={
-                  admin
-                    ? () => {
-                        dismiss().catch((err) =>
-                          notify.error("Could not dismiss", errorMessage(err)),
-                        )
-                      }
-                    : undefined
-                }
-              />
-            </SettingSection>
+            <RestartProgress
+              key={run.id}
+              run={run}
+              log={report.log}
+              restarting={restarting}
+              onDismiss={
+                admin
+                  ? () => {
+                      dismiss().catch((err) => notify.error("Could not dismiss", errorMessage(err)))
+                    }
+                  : undefined
+              }
+            />
           )}
           <SettingSection
             title="Certificate"
@@ -533,9 +531,9 @@ function Configuration() {
                   <a
                     href={report.endpoint}
                     title={report.endpoint}
-                    className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
+                    className="hit-area inline-flex items-center gap-1 rounded-sm focus-ring transition-colors hover:text-foreground"
                   >
-                    <EndpointText url={report.endpoint} />
+                    Open current address
                     <External aria-hidden className="size-3 shrink-0" />
                   </a>
                 ) : (

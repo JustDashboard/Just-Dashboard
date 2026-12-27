@@ -118,7 +118,7 @@ export function ChoiceCard({
       <JoinedChoice
         {...props}
         {...choice}
-        aria-label={verb}
+        aria-label={verb ?? props["aria-label"]}
         selected={selected}
         disabled={disabled}
         onClick={onClick}
@@ -260,7 +260,9 @@ function JoinedChoice({
       className={cn(
         "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:-outline-offset-2",
         split && "xl:rounded-xl xl:border xl:bg-choice-surface xl:hover:border-flow-lit",
-        selected ? "bg-accent" : "hover:bg-accent/60",
+        selected
+          ? "bg-accent"
+          : "enabled:hover:bg-accent/60 disabled:text-faint disabled:[&_*]:text-faint!",
         split && selected && "xl:border-brand xl:bg-accent",
         className,
       )}
@@ -286,7 +288,8 @@ function JoinedChoice({
         className={cn(
           "grid size-4 shrink-0 place-items-center rounded-full border",
           selected ? "border-brand bg-brand text-brand-foreground" : "border-input",
-          split && "xl:hidden",
+          "forced-colors:border-[ButtonText]",
+          selected && "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]",
         )}
       >
         {selected && <Check className="size-3" />}

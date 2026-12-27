@@ -1074,8 +1074,8 @@ same identity line with the processor as its mark.
 **Metrics took the Overview's readings in 0.7.1**, at the operator's request, because beside the
 Overview it read as the dead page of the two: ten grey tiles over still meters, and every chart a
 pale line in the same few hues whatever it measured. Its readings are now the Overview's — a
-`Resources` section headed by the window the trends cover and the socket's `Status live`, holding
-five tiles (CPU with a bar per core, memory, load, network, disk I/O), each figure a `LiveFigure`
+`Resources` section headed by the window the trends cover. The live connection state sits
+beside the machine name. Range and pause control the section's five readings (CPU with a bar per core, memory, load, network, disk I/O), each figure a `LiveFigure`
 gliding to every frame, keyed by its line's colour and carrying the window on screen as its
 `TileTrend`, so picking 24h redraws five shapes before a chart is read. A tile with no line yet
 (load on the live feed, anything while the record is off) keeps a meter against its ceiling. The

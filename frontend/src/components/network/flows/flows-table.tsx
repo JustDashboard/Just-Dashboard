@@ -4,7 +4,8 @@ import { useState } from "react"
 import { Field } from "@/components/form"
 import { SidePanel } from "@/components/side-panel"
 import { Explain } from "@/components/explain"
-import { ArrowRight, Download } from "@/components/icons"
+import { ArrowRight, Download, Filter } from "@/components/icons"
+import { IconAction } from "@/components/icon-action"
 
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -21,6 +22,7 @@ import {
   TableRow,
   stickyTableHeader,
 } from "@/components/ui/table"
+import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
   flowBytes,
@@ -31,7 +33,7 @@ import {
   flowTotals,
   type FlowRow,
 } from "@/lib/network/flows"
-import { UTCTime, counted } from "@/components/network/flows/marks"
+import { UTCTime, counted, dayWords } from "@/components/network/flows/marks"
 
 export type FlowFilters = { day: string; address: string; containerId: string }
 
@@ -65,6 +67,8 @@ const peerOf = (row: FlowRow) =>
  * channels and are totalled apart; a figure nothing measured reads "Unknown".
  */
 export function FlowsTable({
+  day,
+  coverage,
   rows,
   loading,
   truncated,
@@ -77,6 +81,9 @@ export function FlowsTable({
   selected,
   onSelect,
 }: {
+  /** The applied UTC day. The editable date can already name a different one. */
+  day: string
+  coverage: React.ReactNode
   rows: FlowRow[]
   loading: boolean
   /** The period has more matching rows than are shown. */
@@ -93,45 +100,33 @@ export function FlowsTable({
 }) {
   const [pending, setPending] = useState<FlowFilters | null>(null)
   const filters = Number(Boolean(draft.address)) + Number(Boolean(draft.containerId))
+  const filterLabel = filters ? `Filters (${filters})` : "Filters"
   const totals = flowTotals(rows)
   const observed = flowKernelTotals(rows)
   return (
+    // The column headings stay with the table as its rows scroll inside this frame.
     <Panel framed id="flow-rows" aria-label="Socket hours" className="scroll-mt-6">
       <PanelHeader
-        title="Socket hours"
-        count={!loading && rows.length > 0 ? rows.length : undefined}
+        title={`${dayWords(day)} UTC`}
+        count={!loading && rows.length > 0 ? plural(rows.length, "row") : undefined}
+        className="pb-0"
         actions={
-          <>
-            {truncated && (
-              <span className="text-hint text-warning">
-                Displayed rows are capped
-                <span className="sr-only">
-                  . The period has more matching rows; narrow the peer or container filter.
-                </span>
-              </span>
-            )}
-            {truncated && (
-              <Explain label="About the cap">
-                The period has more matching rows. These figures cover only the rows below; narrow
-                the peer or container filter. Exports have separate row and byte caps.
-              </Explain>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              pending={exporting}
-              onClick={onExport}
-            >
-              <Download className="size-3.5" />
-              Export bounded JSON
-            </Button>
-          </>
+          <IconAction
+            label="Export bounded JSON"
+            size="sm"
+            className="text-muted-foreground max-sm:w-(--control-h) max-sm:px-0"
+            disabled={disabled}
+            pending={exporting}
+            onClick={onExport}
+          >
+            <Download className="size-3.5" />
+            <span className="max-sm:hidden">Export bounded JSON</span>
+          </IconAction>
         }
       />
-      <PanelToolbar>
+      <PanelToolbar className="@container/period justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-1">
         <form
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+          className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full"
           onSubmit={(event) => {
             event.preventDefault()
             if (flowDateRange(draft.day)) onRead(draft)
@@ -143,7 +138,7 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="min-w-40 flex-1 sm:max-w-44"
+            className="min-w-40 flex-1 sm:w-44 sm:flex-none"
           />
           <Button
             type="submit"
@@ -154,10 +149,34 @@ export function FlowsTable({
           >
             Read<span className="hidden sm:inline"> period</span>
           </Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setPending(draft)}>
-            Filters{filters > 0 && ` (${filters})`}
-          </Button>
+          <IconAction
+            type="button"
+            size="sm"
+            variant="outline"
+            label={filterLabel}
+            className="@max-xs/period:w-11 @max-xs/period:px-0"
+            onClick={() => setPending(draft)}
+          >
+            <Filter className="@xs/period:hidden" />
+            <span className="@max-xs/period:hidden">{filterLabel}</span>
+            {filters > 0 && <span className="@xs/period:hidden">{filters}</span>}
+          </IconAction>
         </form>
+        {coverage}
+        {truncated && (
+          <div className="flex basis-full items-center gap-2 text-hint text-warning">
+            <span>
+              Displayed rows are capped
+              <span className="sr-only">
+                . The period has more matching rows; narrow the peer or container filter.
+              </span>
+            </span>
+            <Explain label="About the cap">
+              The period has more matching rows. These figures cover only the rows below; narrow the
+              peer or container filter. Exports have separate row and byte caps.
+            </Explain>
+          </div>
+        )}
       </PanelToolbar>
       <SidePanel
         open={pending !== null}
@@ -514,25 +533,28 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
     ],
   )
   return (
-    <Panel plain aria-label="Selected socket hour">
+    <Panel plain aria-label="Selected socket hour" className="@container/reading">
       <PanelHeader
-        title={
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate">{flowOwnerName(row.socket.owner)}</span>
-            <span className="truncate font-mono text-hint font-normal text-muted-foreground">
-              {row.socket.protocol.toUpperCase()} {row.socket.state} · {localOf(row)} →{" "}
-              {peerOf(row)}
-            </span>
-          </span>
-        }
+        title={flowOwnerName(row.socket.owner)}
         actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
       />
-      <PanelBody>
-        <dl className="grid gap-x-10 md:grid-cols-2">
+      <PanelBody flush>
+        <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
+          <div className="col-span-full min-w-0 border-b border-hairline pb-3 text-hint">
+            <dt className="sr-only">Socket</dt>
+            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-mono break-all">
+              <span className="text-muted-foreground">
+                {row.socket.protocol.toUpperCase()} {row.socket.state}
+              </span>
+              <span>
+                {localOf(row)} → {peerOf(row)}
+              </span>
+            </dd>
+          </div>
           {facts.map(([name, value]) => (
             <div
               key={name}
-              className="grid min-w-0 grid-cols-[minmax(0,11rem)_minmax(0,1fr)] gap-3 border-b border-hairline py-2 text-body"
+              className="grid min-w-0 grid-cols-[min(38%,11rem)_minmax(0,1fr)] gap-3 border-b border-hairline py-2 text-body"
             >
               <dt className="text-muted-foreground">{name}</dt>
               <dd className="min-w-0 break-words">{value}</dd>

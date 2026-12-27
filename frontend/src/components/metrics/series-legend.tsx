@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useMemo, useSyncExternalStore } from "react"
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { cn } from "@/lib/utils"
 import { getCrosshair, getServerCrosshair, subscribeCrosshair } from "@/lib/metrics/crosshair"
 import { seriesFormat, type ChartRowLike, type Series } from "@/components/metrics/metric-chart"
@@ -48,11 +48,53 @@ export const SeriesLegend = memo(function SeriesLegend({
     [rows, hovered],
   )
 
-  if (rows.length === 0) return null
+  // A long series name or larger text can still need a sideways scroll.
+  // Only then does the legend need its own keyboard stop. A new reading
+  // can change the table's width without changing the plot's.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [scrollable, setScrollable] = useState(false)
+  const hasRows = rows.length > 0
+  useEffect(() => {
+    const node = scroller.current
+    if (!hasRows || !node || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() =>
+      setScrollable(node.scrollWidth > node.clientWidth + 1),
+    )
+    observer.observe(node)
+    if (node.firstElementChild) observer.observe(node.firstElementChild)
+    return () => observer.disconnect()
+  }, [hasRows])
+
+  if (!hasRows) return null
+
+  // Keep the current reading at the plot's right edge even when the
+  // history needs more room. The panel may be plain or framed.
+  const latest = cn(
+    "sticky right-0 [background-color:var(--panel-ground,var(--background))]",
+    scrollable && "border-l border-hairline",
+  )
 
   return (
-    <div className={cn("min-w-0 overflow-x-auto", className)}>
-      <table className="w-full min-w-[19rem] border-separate border-spacing-0 text-hint">
+    <div
+      ref={scroller}
+      data-slot="series-legend"
+      role={scrollable ? "group" : undefined}
+      aria-label={scrollable ? "Chart readings, scroll horizontally" : undefined}
+      tabIndex={scrollable ? 0 : undefined}
+      className={cn(
+        "@container/legend min-w-0 overflow-x-auto",
+        scrollable && "scroll-affordance focus-ring-inset",
+        className,
+      )}
+    >
+      <table
+        className={cn(
+          "w-full border-separate border-spacing-0 text-hint whitespace-nowrap",
+          // Four rates with units, and In / Out, fit a 320px phone at the
+          // same type size when the label and figures share smaller gaps.
+          "@max-sm/legend:[&_tr>:first-child]:pr-0 @max-sm/legend:[&_tr>:not(:first-child)]:pl-1.5",
+        )}
+      >
         <thead>
           {/* Micro, and with no rule under it. The header is a key to four
               columns of two-digit numbers, not a table heading — at hint size
@@ -67,7 +109,13 @@ export const SeriesLegend = memo(function SeriesLegend({
             {/* The header changes with the pointer rather than a column
                 appearing and disappearing, which would shift the other three
                 sideways every time the mouse crossed a chart. */}
-            <th className={cn("pb-1 pl-3 text-right font-normal", cursor && "text-foreground")}>
+            <th
+              className={cn(
+                "pb-1 pl-3 text-right font-normal",
+                latest,
+                cursor && "text-foreground",
+              )}
+            >
               {cursor ? "At cursor" : lastLabel}
             </th>
           </tr>
@@ -87,7 +135,7 @@ export const SeriesLegend = memo(function SeriesLegend({
                       className="size-2 shrink-0 rounded-full"
                       style={{ background: s.color }}
                     />
-                    <span className="truncate text-muted-foreground group-hover/legend:text-foreground">
+                    <span className="text-muted-foreground group-hover/legend:text-foreground">
                       {s.label}
                     </span>
                   </span>
@@ -102,6 +150,7 @@ export const SeriesLegend = memo(function SeriesLegend({
                 <td
                   className={cn(
                     "numeric py-px pl-3 text-right",
+                    latest,
                     cursor ? "font-medium text-foreground" : "text-muted-foreground",
                   )}
                 >

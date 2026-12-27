@@ -14,6 +14,7 @@ import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ROW_NAME } from "@/components/ui/table"
+import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -92,14 +93,6 @@ const COLUMNS = {
   plain:
     "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
 }
-
-/** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/** The step a row's wash reaches past its words on both sides, as on the Containers list. */
-const BLEED = "-mx-3 rounded-md px-3"
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
 
 /** A fixed box for a stack's marks, so every name starts on one edge whether it is one product or four. */
 const MARKS = "flex w-[4.25rem] shrink-0 items-center"
@@ -341,17 +334,15 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
       data-workspace-item={`stack:${name}`}
       data-workspace-name={row.name}
       className={cn(
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen, "stack:")}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity row={row} {...rest} compact />
-      </div>
+      <Identity row={row} {...rest} compact />
       <VerbMenu verbs={verbs} label={`More actions for ${row.name}`} />
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint">
+      <div data-slot="stack-facts" className={cn(RUN_FACTS, "space-y-1.5")}>
         <State line={line} busy={rest.pending[name]} now={now} live={rest.live} inline />
         {/* Always a line, so a stopped stack's row is as tall as a running one's. */}
         <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
@@ -400,7 +391,7 @@ function Identity({
     <span className="min-w-0 truncate">matches {found.join(", ")}</span>
   )
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <span className={compact ? MARK : MARKS}>
         {owner.project ? (
           <ProjectMark deployment={owner.project} size="sm" />
@@ -423,15 +414,16 @@ function Identity({
           />
         )}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-xl:contents">
         <RowLink
           {...ROW_NAME}
+          className="max-xl:h-6 max-xl:pointer-coarse:h-11"
           title={row.name === stack.name ? stack.name : `${row.name} (${stack.name})`}
           onClick={() => onOpen(stack.name)}
         >
           {row.name}
         </RowLink>
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+        <p className="col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1">
           {owner.kind === "deployment" && (
             <>
               <span className="shrink-0 text-foreground">
@@ -720,18 +712,16 @@ function NarrowGhosts() {
   return (
     <ul aria-hidden data-slot="stack-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={RUN_ROW}>
           <span className={MARK}>
             <Skeleton className="size-8 shrink-0 rounded-lg" />
           </span>
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-40")}
-            <span className="mt-1.5 block space-y-1.5">
-              {line("h-5", "w-28")}
-              {line("h-4", "w-44")}
-              {line("h-5", "w-20")}
-            </span>
+          {line("h-6 pointer-coarse:h-11", width)}
+          {line("col-span-full row-start-2 mt-1 h-4", "w-40")}
+          <span className={cn(RUN_FACTS, "space-y-1.5")}>
+            {line("h-5", "w-28")}
+            {line("h-4", "w-44")}
+            {line("h-5", "w-20")}
           </span>
         </li>
       ))}

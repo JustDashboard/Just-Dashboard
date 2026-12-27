@@ -18,6 +18,7 @@ import {
   ROW,
   ROW_PRESS,
   RUN_BLEED,
+  RUN_FACTS,
   RUN_ROW,
 } from "@/components/docker/owned-row"
 import { pressInventoryRow } from "@/components/docker/shared"
@@ -352,20 +353,21 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       data-workspace-name={volume.name}
       data-reclaimable={prunable(volume) || undefined}
       className={cn(
-        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors",
+        "group transition-colors",
         RUN_ROW,
         rowGround(false, marked),
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
-      <div className="col-span-2 min-w-0">
-        <Identity volume={volume} widest={false} {...rest} />
-      </div>
+      <Identity volume={volume} widest={false} {...rest} />
       <VerbMenu verbs={rest.verbs(volume)} label={`More actions for ${volume.name}`} />
       <p
         data-slot="volume-facts"
-        className="col-span-2 col-start-2 mt-1.5 flex h-5 min-w-0 items-center gap-1.5 text-hint text-muted-foreground pointer-coarse:mt-2"
+        className={cn(
+          RUN_FACTS,
+          "flex h-5 items-center gap-1.5 text-muted-foreground pointer-coarse:mt-2",
+        )}
       >
         <StandingWord volume={volume} />
         {backup && (
@@ -430,7 +432,7 @@ function Identity({
     )
   }
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3 max-xl:pointer-coarse:items-start">
+    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
       <span className={MARK}>
         <ProductLogo id={volumeProduct(volume, productOf)} fallback={Database} size="sm" />
       </span>
@@ -801,16 +803,14 @@ function NarrowGhosts() {
   return (
     <ul aria-hidden data-slot="volume-ghosts" className={RUN_BLEED}>
       {GHOSTS.slice(0, 6).map((width, index) => (
-        <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
+        <li key={index} className={RUN_ROW}>
           <span className={MARK}>
-            <Skeleton className="size-7 shrink-0 rounded-md" />
+            <Skeleton className="size-8 shrink-0 rounded-md" />
           </span>
-          <div className="min-w-0 flex-1">
-            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
-              <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
-            </OwnedRowIdentity>
-            <span className="mt-1.5 block pointer-coarse:mt-2">{line("h-5", "w-28", true)}</span>
-          </div>
+          <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+            <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
+          </OwnedRowIdentity>
+          <span className={cn(RUN_FACTS, "pointer-coarse:mt-2")}>{line("h-5", "w-28", true)}</span>
         </li>
       ))}
     </ul>

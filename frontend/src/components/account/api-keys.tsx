@@ -53,6 +53,8 @@ import {
   type KeyOrder,
 } from "@/components/account/key-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
+import { useBelow } from "@/lib/breakpoints"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
 import { cn } from "@/lib/utils"
@@ -286,7 +288,6 @@ function CallExample() {
 }
 
 const SCOPES: { key: KeyFilter; label: string; warn?: boolean }[] = [
-  { key: "all", label: "All" },
   { key: "week", label: "Used this week" },
   { key: "unused", label: "Never used", warn: true },
   { key: "idle", label: "Unused for 30 days", warn: true },
@@ -390,6 +391,7 @@ export function ApiKeysView({
   const { status, can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const now = useNow(30_000)
+  const phone = useBelow("sm")
   const [scope, setScope] = useState<KeyFilter>("all")
   const [query, setQuery] = useState("")
   const [order, setOrder] = useState<KeyOrder>("newest")
@@ -521,6 +523,20 @@ export function ApiKeysView({
   )
   const inactive = orderKeys(spent.filter(matches), order)
   const filtered = Boolean(query.trim() || mine || scope !== "all")
+  const filters = usable.length > 0 && (
+    <ChipStrip role="group" aria-label="Show" bleed={false}>
+      <FilterChoices<KeyFilter>
+        value={scope}
+        onChange={setScope}
+        all={{ value: "all", label: "All", count: candidates.length }}
+        showAll
+        options={SCOPES.map(({ key, label, warn }) => {
+          const count = candidates.filter((token) => inKeyFilter(token, key, now)).length
+          return { value: key, label, count, warning: warn && count > 0 }
+        }).filter((option) => option.count > 0 || option.value === scope)}
+      />
+    </ChipStrip>
+  )
   const clear = () => {
     setQuery("")
     setScope("all")
@@ -572,7 +588,8 @@ export function ApiKeysView({
           <Panel plain id="keys" className="scroll-mt-6">
             <PanelHeader
               title="In use"
-              actions={
+              actions={phone ? filters : undefined}
+              count={
                 <span className="numeric text-hint text-muted-foreground" aria-live="polite">
                   {filtered
                     ? `${shown.length} of ${plural(usable.length, "key")}`
@@ -626,30 +643,7 @@ export function ApiKeysView({
                     )}
                   </>
                 }
-                chips={
-                  usable.length > 0 && (
-                    <ChipStrip role="group" aria-label="Show">
-                      {SCOPES.map(({ key, label, warn }) => {
-                        const count = candidates.filter((token) =>
-                          inKeyFilter(token, key, now),
-                        ).length
-                        if (key !== "all" && count === 0 && scope !== key) return null
-                        return (
-                          <FilterChip
-                            key={key}
-                            selected={scope === key}
-                            onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-                          >
-                            {label}
-                            <ChipCount className={cn(warn && count > 0 && "text-warning")}>
-                              {count}
-                            </ChipCount>
-                          </FilterChip>
-                        )
-                      })}
-                    </ChipStrip>
-                  )
-                }
+                chips={!phone && filters}
               />
               {usable.length === 0 ? (
                 <EmptyState

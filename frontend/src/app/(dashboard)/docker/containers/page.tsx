@@ -495,7 +495,7 @@ export default function ContainersPage() {
             onQuery={setQuery}
             counts={counts}
             state={filter}
-            onState={toggleFilter}
+            onState={setFilter}
             owners={projects}
             owner={stackFilter}
             onOwner={chooseOwner}

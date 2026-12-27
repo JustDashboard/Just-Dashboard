@@ -42,31 +42,36 @@ export function IPAMPreviewField({
   return (
     <div className="space-y-3">
       <form
-        className="flex min-w-0 flex-wrap items-center gap-2"
+        className="flex min-w-0 items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault()
           if (value.trim() && !busy) onPreview()
         }}
       >
-        {/* The whole row on a phone, so the placeholder is read whole; the
-            button wraps under it. */}
-        <div className="relative min-w-0 max-sm:basis-full sm:max-w-sm sm:flex-1">
-          <MagnifyingGlass
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-          />
+        <div className="max-w-sm min-w-0 flex-1">
           <Input
             aria-label="Prefix to preview"
             value={value}
             onChange={(event) => onChange(event.target.value)}
-            className="pl-8 font-mono"
+            className="font-mono placeholder:font-sans"
             disabled={busy}
-            placeholder="10.0.0.0/24 or fd00::/64"
+            placeholder="IPv4 or IPv6 prefix"
+            title="10.0.0.0/24 or fd00::/64"
             spellCheck={false}
           />
         </div>
-        <Button variant="outline" type="submit" pending={busy} disabled={busy || !value.trim()}>
-          Preview overlap
+        <Button
+          type="submit"
+          variant="outline"
+          aria-label="Preview overlap"
+          className="max-sm:h-11"
+          pending={busy}
+          disabled={busy || !value.trim()}
+        >
+          <MagnifyingGlass aria-hidden />
+          <span>
+            Preview<span className="max-sm:hidden"> overlap</span>
+          </span>
         </Button>
       </form>
       {error && (
@@ -79,9 +84,11 @@ export function IPAMPreviewField({
           data-testid="ipam-preview"
           className="space-y-2 rounded-lg border border-hairline px-4 py-3"
         >
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:flex">
             <Status tone={TONE[preview.status]} label={reading.label} />
-            <span className="truncate font-mono text-body">{preview.prefix}</span>
+            <span className="min-w-0 font-mono text-body wrap-anywhere max-sm:order-last max-sm:col-span-full">
+              {preview.prefix}
+            </span>
             <IconAction label="Dismiss preview" className="ml-auto" onClick={onDismiss}>
               <Cross />
             </IconAction>
@@ -94,12 +101,16 @@ export function IPAMPreviewField({
                 return (
                   <li
                     key={i}
-                    className="flex h-9 min-w-0 items-center gap-2 font-mono text-hint"
+                    className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 font-mono text-hint wrap-anywhere"
                     title={`${conflict.prefix} · ${conflict.owner} · ${conflict.resource} · ${conflict.basis}`}
                   >
-                    {product && <ProductGlyph id={product} />}
-                    <span className="shrink-0 text-foreground">{conflict.prefix}</span>
-                    <span className="truncate text-muted-foreground">
+                    <span className="min-w-0 text-foreground">
+                      {product && (
+                        <ProductGlyph id={product} className="mr-2 inline align-text-bottom" />
+                      )}
+                      {conflict.prefix}
+                    </span>
+                    <span className="min-w-0 text-muted-foreground">
                       {conflict.owner} · {conflict.resource} · {conflict.basis}
                     </span>
                   </li>
