@@ -103,6 +103,14 @@ blocks and the lines of the one growing rather than every line; the steps' runni
 their own clocks, so the page's second does not draw the console again. Find, a selection across
 blocks, Copy, Download and the scroll position see one transcript.
 
+The last block keeps its measured height, even when the reader pauses at the end. Estimating a
+hundred lines for a batch of ten would send the scroll position past the end and back. While
+*Follow* is on, a resize observer watches both the scroll area and its contents so the newest
+line stays in view when output arrives, text wraps again or the reader returns from another pane.
+A queued scroll event can arrive after the next batch. Pause only when the reader has moved at
+least 32px up from the last position the console set and is also that far from the new end.
+Returning to the end resumes *Follow*.
+
 **Accessibility.** The lines are an `ol` of `li`, so a screen reader can count and step through
 them. In the build console the blocks and their lists are `role="none"` and each line says
 `role="listitem"`, so a step's list still holds only its lines.

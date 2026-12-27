@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import {
   deployment,
   json,
@@ -1013,9 +1013,7 @@ test("is responsive from 390 to 1280 wide with no sideways scroll", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test("on a phone the console keeps its place and its following while another stop is read", async ({
-  page,
-}) => {
+async function openPhoneConsole(page: Page) {
   await mockProject(page)
   const lines = (from: number, count: number) =>
     Array.from({ length: count }, (_, index) => ({
@@ -1040,7 +1038,61 @@ test("on a phone the console keeps its place and its following while another sto
   await page.goto("/deploy/7/runs/84")
 
   const transcript = page.getByRole("group", { name: "Deployment transcript" })
-  await expect(transcript.getByText("build line 179", { exact: true })).toBeInViewport()
+  const follow = page.getByRole("button", { name: "Follow", exact: true })
+  const last = transcript.getByText("build line 179", { exact: true })
+  await expect(last).toBeInViewport()
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
+
+  // Lines can reflow after they arrive without the pane itself resizing.
+  // Increase their height without depending on the timing of a font load.
+  await transcript.evaluate((el) => {
+    el.style.lineHeight = "36px"
+  })
+  await expect(last).toBeInViewport()
+  return { transcript, follow, last, send }
+}
+
+test("on a phone the console follows reflowed lines until the reader pauses or scrolls up", async ({
+  page,
+}) => {
+  const { transcript, follow, last, send } = await openPhoneConsole(page)
+
+  // Pausing at the end must leave that line in view as output arrives.
+  await follow.click()
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  send(5)
+  const next = transcript.getByText("build line 184", { exact: true })
+  await expect(next).toBeAttached()
+  await expect(last).toBeInViewport()
+  await expect(next).not.toBeInViewport()
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  await follow.click()
+  await expect(next).toBeInViewport()
+
+  // Reading earlier output survives both a new batch and a resize. Going
+  // back to the end resumes following without another button press.
+  await transcript.evaluate((el) => {
+    el.parentElement!.scrollTop = 0
+  })
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  send(25)
+  const newest = transcript.getByText("build line 209", { exact: true })
+  await expect(newest).toBeAttached()
+  await page.setViewportSize({ width: 360, height: 700 })
+  await expect(transcript.getByText("build line 100", { exact: true })).toBeInViewport()
+  await expect(follow).toHaveAttribute("aria-pressed", "false")
+  await transcript.evaluate((el) => {
+    const pane = el.parentElement!
+    pane.scrollTop = pane.scrollHeight
+  })
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
+  await expect(newest).toBeInViewport()
+})
+
+test("on a phone the console keeps its place and its following while another stop is read", async ({
+  page,
+}) => {
+  const { transcript, follow, last, send } = await openPhoneConsole(page)
   const header = page.locator("[data-slot=run-identity]")
   await expect(header.locator("[data-slot=identity-state]")).toBeInViewport({ ratio: 1 })
   const number = header.getByText(/^Deployment #\d+$/)
@@ -1054,6 +1106,8 @@ test("on a phone the console keeps its place and its following while another sto
   const stage = page.getByRole("combobox", { name: "Build log stage" })
   await stage.click()
   await page.getByRole("option", { name: "Build", exact: true }).click()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
   await search.fill("line")
 
   // Read the steps while the build writes on.
@@ -1062,6 +1116,7 @@ test("on a phone the console keeps its place and its following while another sto
   // The steps stand alone in the pane: no desk "Details" head over them.
   await expect(page.getByRole("heading", { name: "Details" })).toHaveCount(0)
   send(20)
+  await expect(page.locator("#build-logs #build-line-199-0")).toBeAttached()
   await expect(transcript).toBeHidden()
 
   // Back on the logs: the search is still the reader's, and the console,
@@ -1069,10 +1124,7 @@ test("on a phone the console keeps its place and its following while another sto
   await bar.getByRole("button", { name: "Logs" }).click()
   await expect(search).toHaveValue("line")
   await expect(stage).toHaveText("Build")
-  await expect(page.getByRole("button", { name: "Follow", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
+  await expect(follow).toHaveAttribute("aria-pressed", "true")
   await expect(transcript.getByText("build line 199", { exact: true })).toBeInViewport()
 })
 

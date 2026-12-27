@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Copy, Download, Logs, SettingsSliders } from "@/components/icons"
 import { Pane, PaneFooter, PaneHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
@@ -144,9 +144,9 @@ export const BuildConsole = memo(function BuildConsole({
   const [wrap, setWrap] = useState(true)
   const [time, setTime] = useState(true)
   const body = useRef<HTMLDivElement>(null)
-  // Where following last put the scroll, so a scroll event is read as the
-  // reader's only when it went up from there — lines landing between the
-  // scroll and its event must not read as the reader leaving the end.
+  const content = useRef<HTMLDivElement>(null)
+  // A scroll event may arrive after more lines. Compare it with the end the
+  // reader saw, allowing the same small shift as at the new end.
   const followedTo = useRef(0)
   // On a phone the elapsed column is a sixth of a 326px line, and its chip the
   // one the toolbar's second row has no room for.
@@ -203,31 +203,25 @@ export const BuildConsole = memo(function BuildConsole({
   // A line's number past which it rose into place, for the memoised rows.
   const arrivedAfter = arrivedFrom > 0 ? (drawn[arrivedFrom - 1]?.line.number ?? 0) : 0
 
-  useEffect(() => {
-    if (!follow || !body.current) return
-    body.current.scrollTop = body.current.scrollHeight
-    followedTo.current = body.current.scrollTop
-  }, [visible, follow])
-
-  // A hidden console (a phone's pane while another stop is read) has no box,
-  // so the lines that land meanwhile cannot be followed. When it is shown
-  // again, or resized, its box changes size, and a console that was
-  // following goes back to the last line.
-  const following = useRef(follow)
-  useEffect(() => {
-    following.current = follow
-  }, [follow])
-  useEffect(() => {
+  // A batch, a rewrapped line or a pane becoming visible can all move the
+  // end. Follow the size of both boxes and leave them alone while paused.
+  const hasLines = visible.length > 0
+  useLayoutEffect(() => {
     const el = body.current
-    if (!el) return
-    const observer = new ResizeObserver(() => {
-      if (!following.current || el.clientHeight === 0) return
+    if (!el || !follow) return
+    const toEnd = () => {
+      if (el.clientHeight === 0) return
       el.scrollTop = el.scrollHeight
       followedTo.current = el.scrollTop
-    })
+    }
+    // Replacing the stage picker briefly gives the transcript another
+    // toolbar row. Its final size may be unchanged, so pin it here too.
+    toEnd()
+    const observer = new ResizeObserver(toEnd)
     observer.observe(el)
+    if (content.current) observer.observe(content.current)
     return () => observer.disconnect()
-  }, [])
+  }, [follow, hasLines, selectedStep])
 
   // A search or the errors filter could hide the line; following would pull
   // the console away from it again.
@@ -436,22 +430,24 @@ export const BuildConsole = memo(function BuildConsole({
             // Hidden, it has no box: what the browser reports then is not
             // the reader leaving the end.
             if (el.clientHeight === 0) return
-            const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 32
-            // Following stops the moment the reader scrolls up, or a build
-            // still writing yanks them back down with every line; it resumes
-            // when they come back to the end.
+            const tolerance = 32
+            const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < tolerance
             if (atEnd) {
               if (!follow) setFollow(true)
-            } else if (follow && el.scrollTop < followedTo.current) {
+            } else if (follow && followedTo.current - el.scrollTop >= tolerance) {
               setFollow(false)
             }
           }}
-          className="min-h-0 min-w-0 flex-1 overflow-auto bg-surface-sunken"
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-auto bg-surface-sunken",
+            follow && "[overflow-anchor:none]",
+          )}
         >
           {visible.length ? (
             // A group of lists, one per step: the lines are the only list
             // items, and the step rules between them are for the eye.
             <div
+              ref={content}
               role="group"
               aria-label="Deployment transcript"
               className={cn("pb-3 font-mono text-xs leading-6", !wrap && "min-w-max")}
@@ -479,6 +475,7 @@ export const BuildConsole = memo(function BuildConsole({
                       <ConsoleBlock
                         key={block[0].id}
                         rows={block}
+                        last={block.at(-1) === visible.at(-1)}
                         focusSeq={focusSeq}
                         wrap={wrap}
                         needle={needle}
@@ -564,6 +561,7 @@ function blocks(rows: ConsoleRow[]) {
 
 type BlockProps = {
   rows: ConsoleRow[]
+  last: boolean
   focusSeq?: string
   wrap: boolean
   needle: string
@@ -573,26 +571,37 @@ type BlockProps = {
 }
 
 /**
- * A hundred lines of a step's list, laid out and painted only while on screen
- * (`content-visibility`), and drawn again only when a line of it changed.
+ * A hundred lines of a step's list. Only the last block and those on
+ * screen need layout, and only a block whose contents or state changed
+ * needs to render again.
  *
  * A browser lays a list out by walking every child, and three thousand lines
  * in one list cost tens of milliseconds a frame even with each line skipped
  * on its own. In blocks it walks thirty, and the lines of the one block that
- * is growing; a block off screen is not styled or laid out at all. The lines
+ * is growing. Older blocks off screen can skip style and layout. The lines
  * stay in the page — the browser's find, a selection across blocks, Copy and
  * the scroll position all see one transcript — and stay the list's only
  * items: the block and its list are presentation, each line says it is one.
  */
 const ConsoleBlock = memo(
-  function ConsoleBlock({ rows, focusSeq, wrap, needle, arrivedAfter, stampCh, zero }: BlockProps) {
+  function ConsoleBlock({
+    rows,
+    last,
+    focusSeq,
+    wrap,
+    needle,
+    arrivedAfter,
+    stampCh,
+    zero,
+  }: BlockProps) {
     return (
       <li
         role="none"
-        // One size for every block, guessed from a full one at a line's
-        // height until it has been drawn once: a size that followed the
-        // growing block's line count restyled the block on every line.
-        style={BLOCK_STYLE}
+        // An unseen block estimates 100 lines. Pinning to that estimate
+        // makes the scroll jump back when the first few lines are measured.
+        // Keep the last block measured even when pausing at the end. A
+        // change of height there would look like scrolling back to the end.
+        style={last ? undefined : BLOCK_STYLE}
       >
         <ol role="none" className="[&>li:first-child]:mt-0 [&>li:first-child]:border-t-0">
           {rows.map((row) => (
@@ -617,6 +626,7 @@ const ConsoleBlock = memo(
     before.rows.length === after.rows.length &&
     before.rows[0] === after.rows[0] &&
     before.rows.at(-1) === after.rows.at(-1) &&
+    before.last === after.last &&
     before.focusSeq === after.focusSeq &&
     before.wrap === after.wrap &&
     before.needle === after.needle &&

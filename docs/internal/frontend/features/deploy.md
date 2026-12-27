@@ -65,10 +65,10 @@ Below `lg`, *Logs* shows the transcript and *Steps* lists the attempts. Choosing
 number, state and commands stay above the pane. *Summary* opens the full header and release
 path. Back returns from *Summary* to the previous pane, or from *Step details* to the chosen
 row. Turning upright closes *Summary* because the header and release path are visible again.
-The console keeps the search, stage and follow state through rotation. In a narrow column
-with enlarged text, its controls scroll horizontally to keep the stage and transcript in reach.
-Below `md` in the short
-layout, *Build log options* holds the filters
+The console keeps the search, stage and follow state through rotation. *Follow* keeps the newest
+line in view when the text reflows. Scroll up to read earlier lines and return to the end to
+resume. In a narrow column with enlarged text, the controls scroll horizontally to keep the
+stage and transcript in reach. Below `md` in the short layout, *Build log options* holds the filters
 (`run-panes.tsx`, `build-console.tsx`, `deploy-run.spec.ts`).
 
 On a touch screen the project name opens the project and the address below it opens the
