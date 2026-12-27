@@ -640,7 +640,9 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
   await mockProxy(page, { included: true })
   await inStep(page)
   await page.goto("/proxy/sites/app.example.com?tab=settings")
-  const column = page.locator("[data-slot=site-settings]")
+  const frame = page.locator("[data-slot=page]")
+  const column = frame.locator("[data-slot=site-settings]")
+  await expect(frame).toHaveCSS("padding-bottom", "24px")
   await expect(column).toHaveCSS("padding-bottom", "96px")
   await page.getByLabel("Send it to").fill("http://127.0.0.1:4000")
   await expect(bar(page).getByRole("button", { name: "Save and reload" })).toBeInViewport({
@@ -651,9 +653,16 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
   await risen(page)
   const top = (await bar(page).boundingBox())!.y
   expect(844 - top).toBeGreaterThan(96)
+  // On a phone the page and the form scroll together. Keep the page inset
+  // and reserve the wrapped bar once across both layers.
   await expect
-    .poll(() => column.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)))
-    .toBeCloseTo(844 - top + 8, 0)
+    .poll(() =>
+      column.evaluate((el) => {
+        const bottom = (node: Element) => Number.parseFloat(getComputedStyle(node).paddingBottom)
+        return bottom(el) + bottom(el.closest("[data-slot=page]")!)
+      }),
+    )
+    .toBeCloseTo(24 + 844 - top + 8, 0)
   await page.locator("[data-workspace-shell-scroll]").evaluate((shell) => {
     shell.scrollTop = shell.scrollHeight
   })
@@ -673,6 +682,10 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
       }),
     ).toBe(true)
   }
+  await bar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(bar(page)).toBeHidden()
+  await expect(frame).toHaveCSS("padding-bottom", "24px")
+  await expect(column).toHaveCSS("padding-bottom", "96px")
 })
 
 /** A route on the Docker Caddy ingress, which has no file on the host. */

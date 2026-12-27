@@ -169,7 +169,10 @@ Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file e
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
 parts that hold unsaved changes (`site-sections.ts`, unit-tested) and one floating bar holding the
-form's saves (`site-settings.tsx`). Leaving with unsaved changes through a link or dashboard Search
+form's saves (`site-settings.tsx`). On phones the page and settings column
+[share the space](../components/forms.md) above the bar. The phone test checks that the last
+field scrolls clear of the bar and Discard restores the usual page and column padding.
+Leaving with unsaved changes through a link or dashboard Search
 asks first. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
 another file, and lands on the site's page where there is no file. On Settings the identity line does not offer Edit, as its command or in its menu: the
