@@ -660,7 +660,20 @@ test("Create stack is the line's one command and opens its form", async ({ page 
     .click()
   const dialog = page.getByRole("dialog", { name: "Create stack" })
   await expect(dialog.getByLabel("Name")).toBeVisible()
-  await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled()
+  const create = dialog.getByRole("button", { name: "Create" })
+  await expect(create).toBeDisabled()
+  await page.setViewportSize({ width: 320, height: 740 })
+  await expect(dialog).toContainText("compose.yaml")
+  await expect(dialog).toContainText("Nothing runs until you bring the stack up")
+  await expect(dialog.getByLabel("Directory")).toHaveAccessibleDescription(
+    /first configured Compose directory/,
+  )
+  await dialog.getByLabel("Name").fill("_invalid")
+  await expect(dialog.getByLabel("Name")).toHaveAttribute("aria-invalid", "true")
+  await expect(create).toBeDisabled()
+  await dialog.getByLabel("Name").fill("my-app")
+  await expect(create).toBeEnabled()
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test("the address that opened a stack's sheet lands on the stack's page", async ({ page }) => {

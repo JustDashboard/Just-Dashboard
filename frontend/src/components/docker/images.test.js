@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test"
 import {
   assignments,
+  suggestTag,
+  tagError,
   cleanupAside,
   cleanupFreesTheirImages,
   cleanupFreesTheirUntagged,
   cleanupHeld,
+  reclaimFailures,
   cleanupReach,
   DEFAULT_IMAGE_SORT,
   foldPull,
@@ -452,4 +455,41 @@ test("a cleanup's choice reaches what its prunes take with it", () => {
   expect(cleanupAside("containers", set("containers"))).toBeUndefined()
   expect(cleanupAside("dangling-images", set("dangling-images"))).toBeUndefined()
   expect(cleanupAside("unused-images", set("unused-images", "containers"))).toBeUndefined()
+})
+
+test("a second name keeps a registry port distinct from a tag", () => {
+  expect(suggestTag("registry.test:5000/api")).toBe("registry.test:5000/api:previous")
+  expect(suggestTag("nginx:alpine")).toBe("nginx:alpine-previous")
+  expect(suggestTag("a1".repeat(6))).toBe("kept:" + "a1".repeat(6))
+  for (const name of ["nginx:alpine-previous", "registry.test:5000/api:1.2", "api"])
+    expect(tagError(name)).toBeUndefined()
+  for (const name of [
+    "api:",
+    ":missing",
+    "app:bad tag",
+    "app@sha256:abc",
+    "https://example.test/app",
+  ])
+    expect(tagError(name)).toBeDefined()
+})
+
+test("a retry covers only failed reclaim operations, including an unnamed daemon failure", () => {
+  expect(
+    reclaimFailures(
+      ["unused-images", "dangling-images", "build-cache", "containers"],
+      [{ kind: "containers" }, { kind: "", error: "images refused" }, { kind: "build cache" }],
+    ),
+  ).toEqual([{ key: "unused-images", error: "images refused" }])
+  expect(
+    reclaimFailures(
+      ["dangling-images", "build-cache"],
+      [
+        { kind: "images", error: "in use" },
+        { kind: "build cache", error: "busy" },
+      ],
+    ),
+  ).toEqual([
+    { key: "dangling-images", error: "in use" },
+    { key: "build-cache", error: "busy" },
+  ])
 })

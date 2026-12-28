@@ -204,11 +204,14 @@ export async function runCleanup(categories: string[], phrase?: string) {
     { confirm: phrase },
   )
   const failed = res.reports.filter((r) => r.error)
-  if (failed.length && res.reclaimed === 0) {
+  // Removing a tag or a network can succeed without freeing a single byte.
+  if (failed.length && res.reclaimed === 0 && !res.reports.some((report) => report.items.length)) {
     notify.error(`Nothing was removed — ${failed.map((f) => f.error).join("; ")}`)
   } else if (failed.length) {
     notify.warning(`Reclaimed ${bytes(res.reclaimed)}; some parts did not run`, {
-      description: failed.map((report) => `${report.kind}: ${report.error}`).join("; "),
+      description: failed
+        .map((report) => (report.kind ? `${report.kind}: ${report.error}` : report.error))
+        .join("; "),
     })
   } else {
     notify.success(
@@ -221,7 +224,7 @@ export async function runCleanup(categories: string[], phrase?: string) {
 }
 
 /**
- * One category, on one line.
+ * One category, with its full name in the Images review.
  *
  * It used to be a block: a label, the cost sentence wrapped to however many
  * lines it happened to need, and — for the two categories that have them — a
@@ -243,7 +246,6 @@ export function CategoryRow({
   onToggle,
   disabled,
   aside,
-  countOnPhone = true,
 }: {
   category: CleanupCategory
   selected: boolean
@@ -252,17 +254,13 @@ export function CategoryRow({
   disabled?: boolean
   /** What the row goes with or takes with it as the choice stands (`cleanupAside`). */
   aside?: CleanupAside
-  /**
-   * The item count's column on a phone, where it carries "destroys data". A
-   * list with no such kind leaves it to a reader, and its names the room.
-   */
-  countOnPhone?: boolean
 }) {
   const empty = category.items === 0
   return (
     <li
       className={cn(
         "flex min-w-0 items-center gap-3 px-4 py-2.5",
+        "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1 @max-md/reclaim:px-0 @max-3xs/reclaim:compact-toolbar",
         ROW_BLEED,
         empty && "opacity-50",
         category.destroys && !empty && "bg-wash-danger",
@@ -284,12 +282,19 @@ export function CategoryRow({
           className="flex min-w-0 items-center gap-2 text-body font-medium"
         >
           {/* The name stays whole beside the words, which give way first. */}
-          <span className={cn("truncate", aside?.words && "sm:shrink-0")}>{category.label}</span>
+          <span
+            className={cn(
+              "truncate @max-md/reclaim:wrap-anywhere @max-md/reclaim:whitespace-normal",
+              aside?.words && "sm:shrink-0 @max-md/reclaim:shrink",
+            )}
+          >
+            {category.label}
+          </span>
           {/* Said beside the name, and on a phone only to a reader, with the
               whole sentence a tap away under the `?`: the box that cannot be
               cleared says why, and one that takes more says what. */}
           {aside?.words && (
-            <span className="min-w-0 truncate font-normal text-muted-foreground max-sm:sr-only">
+            <span className="min-w-0 truncate font-normal text-muted-foreground max-sm:sr-only @max-md/reclaim:sr-only">
               {aside.words}
             </span>
           )}
@@ -310,31 +315,29 @@ export function CategoryRow({
         <CategoryExplain category={category} empty={empty} aside={aside} />
       </div>
       {/* Fixed columns rather than an auto-sized pair, so eight gigabytes and a
-          dash sit on the same right edge and the list can be read down. */}
-      <span className="numeric w-20 shrink-0 text-right text-body font-medium">
-        {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
-      </span>
-      <span
-        className={cn(
-          "numeric w-16 shrink-0 text-right text-hint text-muted-foreground",
-          countOnPhone ? "max-sm:w-20" : "max-sm:sr-only",
-        )}
-      >
-        {category.destroys ? (
-          <>
-            <span aria-hidden className="text-destructive sm:hidden">
-              destroys data
-            </span>
-            <span className="max-sm:hidden">
+          dash sit on the same right edge. In the narrower Reclaim review,
+          keep both readings together beneath the full category name. */}
+      <div className="contents @max-md/reclaim:col-start-2 @max-md/reclaim:flex @max-md/reclaim:min-w-0 @max-md/reclaim:flex-wrap @max-md/reclaim:items-baseline @max-md/reclaim:gap-x-3">
+        <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+          {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
+        </span>
+        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-20 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+          {category.destroys ? (
+            <>
+              <span aria-hidden className="text-destructive sm:hidden">
+                destroys data
+              </span>
+              <span className="max-sm:hidden">
+                {category.items} {category.items === 1 ? "item" : "items"}
+              </span>
+            </>
+          ) : (
+            <>
               {category.items} {category.items === 1 ? "item" : "items"}
-            </span>
-          </>
-        ) : (
-          <>
-            {category.items} {category.items === 1 ? "item" : "items"}
-          </>
-        )}
-      </span>
+            </>
+          )}
+        </span>
+      </div>
     </li>
   )
 }

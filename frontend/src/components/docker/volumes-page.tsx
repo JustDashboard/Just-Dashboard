@@ -15,7 +15,6 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DockerIdentity, useDockerHost } from "@/components/docker/docker-identity"
 import { VerdictButton } from "@/components/verdict-button"
-import { FormNote } from "@/components/form"
 import { Definition } from "@/components/docker/explain"
 import { useVolumeReclaim, useVolumeVerbs } from "@/components/docker/volume-actions"
 import { InventorySort } from "@/components/docker/inventory-toolbar"
@@ -45,14 +44,12 @@ import {
 } from "@/components/docker/volumes"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Fact } from "@/components/fact-line"
-import { Modal } from "@/components/modal"
+import { PromptDialog } from "@/components/prompt-dialog"
 import { Page, PageContext } from "@/components/page"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
 
@@ -516,62 +513,27 @@ function NewVolumeDialog({
   onOpenChange: (open: boolean) => void
   onCreated: () => void
 }) {
-  const [name, setName] = useState("")
-  const [busy, setBusy] = useState(false)
-
-  const create = async () => {
-    setBusy(true)
-    try {
-      await post("/docker/volumes/", { name })
-      notify.success(`${name} created`)
-      onCreated()
-      onOpenChange(false)
-      setName("")
-    } catch (err) {
-      notify.error("Could not create the volume", err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <Modal
+    <PromptDialog
       open={open}
-      onOpenChange={(o) => !busy && onOpenChange(o)}
-      size="sm"
+      onOpenChange={onOpenChange}
       title="Create volume"
-      description="Storage Docker manages, ready to mount into a container. Empty until something writes to it."
-      footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={create} disabled={busy || !name.trim()} pending={busy}>
-            Create
-          </Button>
-        </>
+      label="Name"
+      placeholder="my-app-data"
+      mono
+      hint="Docker manages the storage. Name it after what will be in it. Volumes outlive the containers that use them."
+      validate={(value) =>
+        value.trim() && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value.trim())
+          ? "Start with a letter or digit, then use letters, digits, underscores, dots or dashes."
+          : undefined
       }
-    >
-      <div className="space-y-1.5">
-        <Label htmlFor="volume-name" className="text-xs">
-          Name
-        </Label>
-        <Input
-          id="volume-name"
-          value={name}
-          spellCheck={false}
-          className="font-mono"
-          placeholder="my-app-data"
-          onChange={(e) => setName(e.target.value)}
-          // Not while the first press is still being answered: Enter twice
-          // made the volume and then failed making it again.
-          onKeyDown={(e) => e.key === "Enter" && name.trim() && !busy && create()}
-        />
-        <FormNote>
-          Name it after what will be in it. Volumes outlive the containers that use them, and in six
-          months the name is all you will have to go on.
-        </FormNote>
-      </div>
-    </Modal>
+      verb="Create"
+      refusal="Could not create the volume"
+      onSubmit={async (name) => {
+        await post("/docker/volumes/", { name })
+        notify.success(`${name} created`)
+        onCreated()
+      }}
+    />
   )
 }
