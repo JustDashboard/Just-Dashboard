@@ -72,7 +72,7 @@
       "GitHubPanel": 638
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 991
+      "RepoWorkspace": 986
     },
     "src/components/github/list-page.tsx": {
       "GitHubListPage": 578

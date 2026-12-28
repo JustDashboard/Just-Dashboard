@@ -134,6 +134,10 @@ the comment count and the author's face. A row in a repository the page lists op
 request or issue open (`?tab=pulls&pull=n`, `?tab=issues&issue=n`, `inboxHref`); any other opens on
 GitHub. Thirty a page, **Show more**. An `incomplete` search is a warning over the list.
 
+The selected relationship reserves space for its count while GitHub answers.
+On a touch screen the relationship and state rows have separate 44px press
+areas, including when the selected chip is scrolled into view.
+
 Nothing here polls: GitHub's rate limit is the reader's own. The App and the connections are read
 on arrival; the list, the profile and the events on arrival and on Refresh (each past the server's
 cache then); the pull requests and issues when their view or preview is drawn (the server keeps

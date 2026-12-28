@@ -930,6 +930,58 @@ test.describe("pull requests and issues", () => {
   }
 })
 
+test.describe("inbox filters under a finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  for (const kind of ["pull", "issue"]) {
+    test(`the ${kind} relationship and state own both row edges and survive navigation`, async ({
+      page,
+    }) => {
+      await mockGitHubPage(page)
+      await page.goto("/github?tab=" + kind + "s")
+      const view = page.locator("[data-slot=github-inbox-" + kind + "]")
+      for (const [key, label] of [
+        ["created", "Created"],
+        ["review", "Review requests"],
+        ["assigned", "Assigned"],
+        ["mentioned", "Mentioned"],
+      ]) {
+        if (kind === "issue" && key === "review") continue
+        const chip = view.getByRole("button", { name: new RegExp("^" + label) })
+        await chip.tap()
+        for (const state of ["Closed", "Open"]) {
+          const radio = view.getByRole("radio", { name: state })
+          await radio.tap()
+          await expect(radio).toBeChecked()
+          await expect(chip).toHaveAttribute("aria-pressed", "true")
+          await expect(chip).toHaveAccessibleName(new RegExp("^" + label + " [0-9]+$"))
+          await chip.scrollIntoViewIfNeeded()
+          await expectPressBox(chip)
+          await expectPressBox(radio)
+          const url = new URL(page.url())
+          expect(url.searchParams.get("filter")).toBe(key === "created" ? null : key)
+          expect(url.searchParams.get("state")).toBe(state === "Closed" ? "closed" : null)
+        }
+      }
+      await view.getByRole("button", { name: "Assigned" }).tap()
+      await view.getByRole("radio", { name: "Closed" }).tap()
+      await expect(page).toHaveURL(/filter=assigned&state=closed/)
+      await page.reload()
+      await expect(view.getByRole("button", { name: /^Assigned/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      await expect(view.getByRole("radio", { name: "Closed" })).toBeChecked()
+      await page.goto("/github")
+      await page.goBack()
+      await expect(view.getByRole("button", { name: /^Assigned/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      await expect(view.getByRole("radio", { name: "Closed" })).toBeChecked()
+    })
+  }
+})
+
 test.describe("new repository", () => {
   test("holds GitHub's name rule, says the name it will use, and opens it", async ({ page }) => {
     const { calls } = await mockGitHubPage(page)

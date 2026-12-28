@@ -44,7 +44,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { workspaceTab } from "@/hooks/use-query-selection"
 import { useConfirm } from "@/components/confirm-dialog"
 import { FileTree, type ConfirmRequest as TreeConfirmRequest } from "@/components/files/file-tree"
-import { SourceBranch, SourceCommit, SourceFork, SourcePull } from "@/components/git/glyphs"
+import { SourceBranch, SourceCommit, SourceFork } from "@/components/git/glyphs"
 import { branchLabel, CommitAuthors } from "@/components/git/marks"
 import { AheadBehind } from "@/components/git/ahead-behind"
 import { ChangesPanel } from "@/components/git/changes-panel"
@@ -898,11 +898,9 @@ export function RepoWorkspace({
                             <Pencil />
                           </TabGlyph>
                           Changes
-                          {changeCount > 0 && (
-                            <ChipCount className="text-git-modified opacity-100">
-                              {changeCount}
-                            </ChipCount>
-                          )}
+                          <ChipCount className="min-w-[2ch] text-left text-git-modified opacity-100">
+                            {changeCount || null}
+                          </ChipCount>
                         </>
                       ),
                     },
@@ -936,12 +934,9 @@ export function RepoWorkspace({
                             <GitHubMark />
                           </TabGlyph>
                           GitHub
-                          {openPulls > 0 && (
-                            <ChipCount className="inline-flex items-center gap-0.5 text-pull-open opacity-100">
-                              <SourcePull aria-hidden className="size-3" />
-                              {openPulls}
-                            </ChipCount>
-                          )}
+                          <ChipCount className="min-w-[2ch] text-left text-pull-open opacity-100">
+                            {openPulls || null}
+                          </ChipCount>
                         </>
                       ),
                     },

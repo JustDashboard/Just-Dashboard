@@ -64,7 +64,7 @@ export const REPO_GRID =
  *
  * **Every card is one shape.** Nothing on it is a list that grows: the
  * worktrees are counted here and listed in a section of their own under the
- * shelves (`worktree-list.tsx`), and the foot is one line of one height —
+ * shelves (`worktree-list.tsx`), and the foot keeps the room for one request —
  * the first request, the rest counted beside it, or why there is none. A
  * card that grew with its worktrees made every card in its row as tall, for
  * nothing, because the grid's rows stretch to their tallest card. The
@@ -268,12 +268,12 @@ export function RepoCard({
             </p>
           </>
         }
-        // What is waiting to be merged, on one line of one height whatever it
+        // What is waiting to be merged, with room kept for both lines on a narrow card, whatever it
         // holds — the first request, the rest counted — so a card with ten
         // requests is the height of one with none and never stretches the row
         // it stands in.
         foot={
-          <div className="border-t border-hairline px-2 pt-2 pb-2">
+          <div className="@container/pulls border-t border-hairline px-2 py-2">
             {first ? (
               // The container swallows the press: the row and each verb in
               // it is a control of its own, and none of them is "open the
@@ -281,9 +281,9 @@ export function RepoCard({
               <div
                 role="presentation"
                 onClick={(event) => event.stopPropagation()}
-                className="flex h-[2.875rem] min-w-0 items-center gap-1"
+                className="flex min-h-[2.875rem] min-w-0 items-center gap-1 @max-sm/pulls:min-h-24"
               >
-                <ChoiceList aria-label={`Pull requests in ${repo.name}`} className="flex-1">
+                <ChoiceList aria-label={`Pull requests in ${repo.name}`} className="min-w-0 flex-1">
                   <PullRequestRow
                     compact
                     pull={first}
@@ -295,7 +295,7 @@ export function RepoCard({
                   <Button
                     size="xs"
                     variant="ghost"
-                    className="numeric shrink-0 text-muted-foreground"
+                    className="numeric shrink-0 text-muted-foreground pointer-coarse:min-w-11"
                     aria-label={more}
                     title={more}
                     onClick={() => onOpenPull(repo.path)}
@@ -306,7 +306,7 @@ export function RepoCard({
               </div>
             ) : (
               <p
-                className="flex h-[2.875rem] min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground"
+                className="flex min-h-[2.875rem] min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground @max-sm/pulls:min-h-24"
                 // gh could not answer for this checkout — not signed in as
                 // its owner, most often: its own sentence is a hover away.
                 title={pulls?.error}

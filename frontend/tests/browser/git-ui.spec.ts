@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBoxes, expectPressBox } from "./press-box"
+import { heldResponse } from "./progress-recording"
 
 /**
  * The Git page's claims, checked in a browser.
@@ -595,6 +597,58 @@ test("discarding a file uses ordinary confirmation", async ({ page }) => {
 
 test.describe("changed files on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  for (const width of [320, 360, 390, 430]) {
+    test(`wrapped repository filters keep every pixel and the shelf stays put at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 925 })
+      await mockGit(page, undefined, [
+        app,
+        lib,
+        { ...lib, path: "/srv/web", name: "web", remote: "https://github.com/acme/web.git" },
+      ])
+      const summary = await heldResponse(
+        page,
+        "/git/pull-requests",
+        {
+          available: true,
+          repos: [
+            {
+              path: app.path,
+              repository: "acme/app",
+              pulls: [pr(12, "Add caching"), pr(13, "Fix login")],
+              deployments: [],
+            },
+          ],
+        },
+        200,
+        "GET",
+      )
+      await page.goto("/git")
+      const group = page.getByRole("group", { name: "Repository filters" })
+      const all = group.getByRole("button", { name: "All 3" })
+      const pull = group.getByRole("button", { name: /^Pull requests/ })
+      const appCard = page.locator('[data-workspace-item="/srv/app"]')
+      await expect(pull).toBeDisabled()
+      await expect(appCard).toBeVisible()
+      await all.focus()
+      await expectPressBox(all)
+      const before = await Promise.all([appCard.boundingBox(), pull.boundingBox()])
+      summary.release()
+      await expect(pull).toHaveAccessibleName("Pull requests 1")
+      await expectPressBoxes(group.getByRole("button"))
+      await expect(all).toBeFocused()
+      expect((await appCard.boundingBox())!.y).toBe(before[0]!.y)
+      expect(await pull.boundingBox()).toEqual(before[1])
+      await pull.tap()
+      await expect(page.getByRole("button", { name: "lib", exact: true })).toHaveCount(0)
+      const box = (await all.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+      await expect(all).toHaveAttribute("aria-pressed", "true")
+      await expect(page.getByRole("button", { name: "lib", exact: true })).toBeVisible()
+    })
+  }
 
   test("the edge of Stage still stages, and only the file menu can ask to delete", async ({
     page,

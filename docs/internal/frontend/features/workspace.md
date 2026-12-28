@@ -896,6 +896,11 @@ Detached, Pull requests and Worktrees, with worktrees in a section of their own;
 `service.control` and the GitHub account beside them. A selected checkout takes the whole page as
 its workspace (`repo-workspace.tsx`).
 
+For a GitHub remote the **Pull requests** filter reserves its place before
+the summary arrives. Its count is the number of checkouts with open requests.
+Each wrapped filter line owns a full 44px touch row. Inside a checkout the
+Changes and GitHub tabs also keep space for their counts during refresh.
+
 The repository's row needs 868px for all three columns. The file tree takes at least 208px,
 the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
 **Show repository views** switch the left column between the tree and the list while the preview
