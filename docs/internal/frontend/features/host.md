@@ -563,8 +563,8 @@ a real ping, pause, resume or forget it. A hub session sees status only. An olde
 this field leaves the panel out. See [outage alerts](../../../guides/administration.md#hear-when-the-server-goes-offline).
 
 **Implementation:** `app/(dashboard)/metrics/alerts/`, `components/metrics/alerts-page.tsx`,
-`heartbeat-panel.tsx` and `alerts-link.tsx`, the alerts kit, `components/alerts/` (`kit.tsx` and `kinds.ts` over this page's
-`AlertKinds`; `alert-parts.tsx`), shared with `/proxy/alerts`,
+`heartbeat-panel.tsx` and `alerts-link.tsx`, the [alerts kit](../components/alerts.md)
+shared with `/proxy/alerts` (`components/alerts/` over this page's `AlertKinds`),
 `lib/host-alerts.ts`; backend in
 [`../backend/observability-security.md`](../../backend/observability-security.md#host-alerts-told-when-the-machine-itself-goes-wrong)
 

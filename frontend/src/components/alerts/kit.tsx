@@ -46,6 +46,11 @@ import {
  */
 export const PAIRED_HEAD = "min-h-8"
 
+// At large text sizes a subject or channel can lose its entire name to
+// its mark and button. Keep the mark together and give each action a line.
+export const ALERT_CARDS =
+  "@container/alerts @max-3xs/alerts:[&>ul>li]:grid @max-3xs/alerts:[&>ul>li]:grid-cols-1 @max-3xs/alerts:[&>ul>li]:wrap-anywhere @max-3xs/alerts:[&>ul>li>:first-child]:justify-self-start @max-3xs/alerts:[&_[data-slot=status]]:whitespace-normal"
+
 /**
  * A rule's tile: what it watches, drawn as that product where it is one, with
  * the kind's own glyph in the corner (Let's Encrypt with a clock is a
@@ -139,7 +144,7 @@ export function KindCard<K extends string>({
       <KindTile kinds={kinds} kind={kind} engine={engine} size="sm" />
       {/* The tooltip is the words' own: a ChoiceCard keeps `title` for its name. */}
       <span className="flex min-w-0 flex-1 flex-col" title={spec.detail ?? spec.hint}>
-        <ChoiceCardTitle className="truncate">{spec.label}</ChoiceCardTitle>
+        <ChoiceCardTitle className="wrap-anywhere">{spec.label}</ChoiceCardTitle>
         <ChoiceCardHint className="truncate leading-snug">
           {absent ? NOT_HERE : (spec.fact ?? spec.hint)}
         </ChoiceCardHint>
@@ -414,7 +419,7 @@ export function RuleForm<K extends string>({
             >
               <KindTile kinds={kinds} kind={option} engine={engine} size="sm" />
               <span className="min-w-0 space-y-0.5" title={kinds.kinds[option].detail}>
-                <ChoiceCardTitle className="block truncate">
+                <ChoiceCardTitle className="block wrap-anywhere">
                   {kinds.kinds[option].label}
                 </ChoiceCardTitle>
                 <ChoiceCardHint className="line-clamp-2">

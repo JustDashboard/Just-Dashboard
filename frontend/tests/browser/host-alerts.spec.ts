@@ -244,6 +244,71 @@ test("the page says what is watched, leads with what fires and says what it cann
   await expect(form.getByLabel("Down for")).toHaveValue("2")
 })
 
+test("mutes keep live readings in order and a failed refresh keeps the last complete list", async ({
+  page,
+}) => {
+  await mockHost(page)
+  const live = everyState.subjects[0]
+  const reading = (name: string, state: string, muted: boolean) => ({
+    ...live,
+    subject: name,
+    label: name,
+    state,
+    muted,
+  })
+  let stale = false
+  await page.route("**/api/v1/system/alerts", (route) =>
+    stale
+      ? route.fulfill({ status: 503, json: { error: { message: "Could not refresh" } } })
+      : json(route, {
+          ...everyState,
+          subjects: [
+            reading("starting", "pending", true),
+            live,
+            reading("stopped", "firing", true),
+            reading("restarted", "quiet", true),
+          ],
+          history: [
+            {
+              ...live,
+              id: 89,
+              ruleId: 87,
+              kind: "retired_check",
+              event: "host.alert.recovered",
+              createdAt: iso(now),
+              delivered: 1,
+              failed: 0,
+            },
+          ],
+        }),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, [slack]))
+  await page.route("**/api/v1/system/alerts/mutes", async (route) => {
+    stale = true
+    await json(route, {})
+  })
+  await page.goto("/metrics/alerts")
+  const active = page.getByRole("list", { name: "Firing", exact: true }).getByRole("listitem")
+  await expect(active).toContainText(["shop-api-1", "stopped", "starting"])
+  await expect(identity(page)).toContainText("1 firing")
+  await expect(identity(page)).not.toContainText("holding")
+  const history = page.getByRole("list", { name: "Alert history" })
+  await expect(history).toContainText("retired_check (rule removed)")
+  await expect(history).toContainText("Resolved")
+  const muted = page.getByRole("list", { name: "Muted", exact: true })
+  await expect(muted.getByRole("listitem")).toHaveCount(1)
+  const change = page.waitForRequest("**/api/v1/system/alerts/mutes")
+  const refused = page.waitForResponse(
+    (response) => response.status() === 503 && response.url().endsWith("/system/alerts"),
+  )
+  await muted.getByRole("button", { name: "Unmute restarted" }).click()
+  expect((await change).postDataJSON()).toEqual({ ruleId: 1, subject: "restarted", muted: false })
+  await refused
+  await expect(muted).toContainText("restarted")
+  await expect(active).toContainText(["shop-api-1", "stopped", "starting"])
+  await expect(history).toContainText("retired_check (rule removed)")
+})
+
 test("a channel no rule tells says so on its own row", async ({ page }) => {
   await mockHost(page)
   const rule = {

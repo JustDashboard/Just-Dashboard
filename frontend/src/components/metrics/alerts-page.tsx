@@ -49,10 +49,7 @@ import {
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, FormNote } from "@/components/form"
-import { ProductLogo } from "@/components/product-logo"
 import { Bone } from "@/components/bone"
 import { IdentityHeader } from "@/components/identity-header"
 import { HeartbeatPanel } from "@/components/metrics/heartbeat-panel"
@@ -67,26 +64,14 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
-import { Skeleton } from "@/components/ui/skeleton"
+import { VerbMenu, type Verb } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  ALL_CLEAR_HEIGHT,
-  AllClear,
-  ChannelTests,
-  HistoryRow,
-  NothingTold,
-  SubjectCard,
-} from "@/components/alerts/alert-parts"
-import {
-  AlertsWatched,
-  KindCards,
-  KindTile,
-  PAIRED_HEAD,
-  RuleForm,
-  RuleSheet,
-  isFiring,
-} from "@/components/alerts/kit"
+import { AllClear } from "@/components/alerts/alert-parts"
+import { AlertChannelPanel } from "@/components/alerts/alert-channel-panel"
+import { AlertHistory } from "@/components/alerts/alert-history"
+import { AlertList } from "@/components/alerts/alert-list"
+import { useRuleSheet } from "@/components/alerts/use-rule-sheet"
+import { AlertsWatched, KindCards, KindTile, RuleForm, RuleSheet } from "@/components/alerts/kit"
 import {
   reaches,
   type AlertArea,
@@ -184,31 +169,16 @@ export function HostAlertsPage() {
     { enabled: admin },
   )
   const { confirm, dialog } = useConfirm()
-  const [editing, setEditing] = useState<{ rule?: HostAlertRule; kind?: HostAlertKind }>()
-  // A counter keyed into the form, so a New form never inherits a stale draft.
-  const [session, setSession] = useState(0)
+  const { edit, sheet, form, session } = useRuleSheet<HostAlertRule>(alerts.refresh)
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState<string>()
 
   const data = alerts.data
   const channelList = channels.data ?? []
   const rules = data?.rules ?? []
-  const ruleOf = (id: number) => rules.find((rule) => rule.id === id)
   const subjects = data?.subjects ?? []
-  // Firing first, then those holding before they are told.
-  const active = subjects
-    .filter((s) => s.state !== "quiet")
-    .sort((a, b) => Number(b.state === "firing") - Number(a.state === "firing"))
-  const muted = subjects.filter((s) => s.state === "quiet" && s.muted)
-  const firingOf = (rule: HostAlertRule) =>
-    subjects.filter((s) => s.ruleId === rule.id && isFiring(s)).length
   const cadence = cadenceWords(data?.intervalSeconds ?? 60)
   const metrics = data?.metrics ?? true
-
-  const edit = (next: { rule?: HostAlertRule; kind?: HostAlertKind }) => {
-    setSession((n) => n + 1)
-    setEditing(next)
-  }
 
   const check = async () => {
     setChecking(true)
@@ -237,19 +207,6 @@ export function HostAlertsPage() {
       setBusy(undefined)
     }
   }
-
-  const subjectCard = (subject: HostAlertSubject) => (
-    <SubjectCard
-      key={`${subject.ruleId}:${subject.subject}`}
-      subject={subject}
-      href={hostAlertHref(subject)}
-      kindLabel={HOST_ALERT_WORDS[subject.kind]?.label ?? subject.kind}
-      tile={(tone) => <KindTile kinds={HOST_KINDS} kind={subject.kind} tone={tone} />}
-      admin={admin}
-      busy={busy === `mute:${subject.ruleId}:${subject.subject}`}
-      onMute={(on) => void setMuted(subject, on)}
-    />
-  )
 
   const testChannel = async (channel: NotificationChannel) => {
     setBusy(`test:${channel.id}`)
@@ -351,8 +308,7 @@ export function HostAlertsPage() {
     },
   ]
 
-  const closeForm = () => setEditing(undefined)
-  const { firing, holding } = hostAlertCounts(active)
+  const { firing, holding } = hostAlertCounts(subjects)
   const paused = rules.filter((rule) => !rule.enabled).length
   const on = rules.length - paused
   const waiting = alerts.loading && !data
@@ -471,226 +427,79 @@ export function HostAlertsPage() {
             onAdd={(kind) => edit({ kind })}
           />
 
-          <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:gap-x-10 [&>*]:min-w-0">
-            <div className="min-w-0 space-y-8">
-              <Panel plain aria-label="Firing">
-                <PanelHeader
-                  title="Firing"
-                  className={PAIRED_HEAD}
-                  actions={
-                    (firing > 0 || holding > 0) && (
-                      <span className="numeric text-hint text-muted-foreground">
-                        <span className={cn("font-medium", firing > 0 && "text-destructive")}>
-                          {firing}
-                        </span>{" "}
-                        firing
-                        {holding > 0 && (
-                          <>
-                            {" · "}
-                            <span className="font-medium text-warning">{holding}</span> holding
-                          </>
-                        )}
-                      </span>
-                    )
-                  }
-                />
-                <PanelBody>
-                  {waiting ? (
-                    <Skeleton className={cn(ALL_CLEAR_HEIGHT, "rounded-xl")} />
-                  ) : active.length === 0 ? (
-                    <AllClear rules={rules.length} cadence={cadence} />
-                  ) : (
-                    <ul aria-label="Firing" className="animate-rise space-y-2">
-                      {active.map(subjectCard)}
-                    </ul>
+          <AlertList
+            kinds={HOST_KINDS}
+            rules={rules}
+            subjects={subjects}
+            admin={admin}
+            busy={busy}
+            onMute={setMuted}
+            subjectHref={hostAlertHref}
+            firingActions={
+              (firing > 0 || holding > 0) && (
+                <span className="numeric text-hint text-muted-foreground">
+                  <span className={cn("font-medium", firing > 0 && "text-destructive")}>
+                    {firing}
+                  </span>{" "}
+                  firing
+                  {holding > 0 && (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-warning">{holding}</span> holding
+                    </>
                   )}
-                </PanelBody>
-              </Panel>
-
-              <Panel plain aria-label="Rules">
-                <PanelHeader
-                  title="Rules"
-                  className={PAIRED_HEAD}
-                  count={
-                    rules.length > 0 &&
-                    `${plural(rules.length, "rule")}${paused > 0 ? ` · ${paused} paused` : ""}`
-                  }
+                </span>
+              )
+            }
+            waiting={waiting}
+            quiet={<AllClear rules={rules.length} cadence={cadence} />}
+            lineFor={(rule) => ({
+              condition: describeHostAlert(rule.kind, rule.params),
+              audience: (
+                <ChannelNames
+                  ids={rule.channels}
+                  channels={channelList}
+                  className="flex-nowrap align-bottom"
                 />
-                <PanelBody>
-                  {waiting ? (
-                    <div aria-hidden className="space-y-2">
-                      {[0, 1, 2].map((index) => (
-                        <Skeleton key={index} className="h-15.5 rounded-xl" />
-                      ))}
-                    </div>
-                  ) : rules.length === 0 ? (
-                    <KindCards kinds={HOST_KINDS} onAdd={(kind) => edit({ kind })} />
-                  ) : (
-                    <ChoiceList aria-label="Alert rules" className="animate-rise">
-                      {rules.map((rule) => {
-                        const fires = firingOf(rule)
-                        const words = HOST_ALERT_WORDS[rule.kind]
-                        const unjudged = rule.enabled ? rule.unjudged : undefined
-                        return (
-                          <ChoiceRow
-                            key={rule.id}
-                            leading={
-                              <KindTile
-                                kinds={HOST_KINDS}
-                                kind={rule.kind}
-                                tone={fires > 0 ? "danger" : undefined}
-                                className={cn(!rule.enabled && "opacity-50 grayscale")}
-                              />
-                            }
-                            title={words.label}
-                            verb={`Edit ${words.label}`}
-                            onSelect={() => edit({ rule })}
-                            description={
-                              // Why it cannot be judged takes the line: under
-                              // it, it made this row a line taller than the
-                              // rest. What the rule watches is in its form.
-                              unjudged ? (
-                                <span
-                                  className="text-warning"
-                                  title={`${describeHostAlert(rule.kind, rule.params)}. ${unjudged}`}
-                                >
-                                  {unjudged}
-                                </span>
-                              ) : (
-                                <>
-                                  {describeHostAlert(rule.kind, rule.params)}
-                                  {" · "}
-                                  <ChannelNames
-                                    ids={rule.channels}
-                                    channels={channelList}
-                                    className="flex-nowrap align-bottom"
-                                  />
-                                </>
-                              )
-                            }
-                            trailing={
-                              !rule.enabled ? (
-                                <Status tone="stopped" label="Paused" />
-                              ) : fires > 0 ? (
-                                <Status tone="danger" label={`${fires} firing`} />
-                              ) : rule.unjudged ? (
-                                <Status tone="warning" label="Cannot judge" />
-                              ) : (
-                                <Status tone="running" label="Watching" />
-                              )
-                            }
-                            actions={
-                              <VerbActions
-                                dim
-                                verbs={verbsFor(rule)}
-                                menuLabel={`Actions for ${words.label}, ${describeHostAlert(rule.kind, rule.params)}`}
-                              />
-                            }
-                          />
-                        )
-                      })}
-                    </ChoiceList>
-                  )}
-                </PanelBody>
-              </Panel>
-
-              {muted.length > 0 && (
-                <Panel plain aria-label="Muted">
-                  <PanelHeader
-                    title="Muted"
-                    className={PAIRED_HEAD}
-                    count={`${muted.length} nobody is told about`}
-                  />
-                  <PanelBody>
-                    <ul aria-label="Muted" className="space-y-2">
-                      {muted.map(subjectCard)}
-                    </ul>
-                  </PanelBody>
-                </Panel>
-              )}
-            </div>
-
-            <div className="min-w-0 space-y-8">
-              <Panel plain aria-label="Recently told">
-                <PanelHeader
-                  title="Recently told"
-                  className={PAIRED_HEAD}
-                  count={history.length > 0 && `newest ${Math.min(history.length, 100)}`}
-                />
-                <PanelBody>
-                  {waiting ? (
-                    <Skeleton className="h-28 rounded-xl" />
-                  ) : history.length === 0 ? (
-                    <NothingTold />
-                  ) : (
-                    <ul aria-label="Alert history" className="animate-rise">
-                      {history.slice(0, 12).map((event) => (
-                        <HistoryRow
-                          key={event.id}
-                          event={event}
-                          firing={event.event === "host.alert.firing"}
-                          kindLabel={HOST_ALERT_WORDS[event.kind]?.label ?? event.kind}
-                          tile={
-                            HOST_ALERT_WORDS[event.kind] ? (
-                              <KindTile kinds={HOST_KINDS} kind={event.kind} size="sm" />
-                            ) : (
-                              <ProductLogo size="sm" fallback={Bell} />
-                            )
-                          }
-                          ruleGone={!ruleOf(event.ruleId)}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                </PanelBody>
-              </Panel>
-
-              {data?.heartbeat && (
-                <HeartbeatPanel heartbeat={data.heartbeat} refresh={alerts.refresh} />
-              )}
-
-              <Panel plain aria-label="Channels">
-                <PanelHeader
-                  title="Channels"
-                  className={PAIRED_HEAD}
-                  link={{ href: "/deploy/notifications", label: "Notifications" }}
-                />
-                <PanelBody>
-                  {channels.loading && !channels.data ? (
-                    <Skeleton className="h-28 rounded-xl" />
-                  ) : (
-                    <ChannelTests
-                      channels={channelList}
-                      rules={data ? rules : undefined}
-                      error={channels.error && !channels.data ? channels.error : undefined}
-                      onRetry={channels.refresh}
-                      admin={admin}
-                      busy={busy}
-                      onTest={(channel) => void testChannel(channel)}
-                    />
-                  )}
-                </PanelBody>
-              </Panel>
-            </div>
-          </div>
+              ),
+              warning: rule.enabled ? rule.unjudged : undefined,
+              status: rule.unjudged ? <Status tone="warning" label="Cannot judge" /> : undefined,
+              verbs: verbsFor(rule),
+              onEdit: () => edit({ rule }),
+            })}
+            belowRules={
+              rules.length === 0 && (
+                <KindCards kinds={HOST_KINDS} onAdd={(kind) => edit({ kind })} />
+              )
+            }
+          >
+            <AlertHistory
+              kinds={HOST_KINDS}
+              waiting={waiting}
+              events={history.slice(0, 12)}
+              count={Math.min(history.length, 100)}
+              rules={rules}
+              firing={(event) => event.event === "host.alert.firing"}
+            />
+            {data?.heartbeat && (
+              <HeartbeatPanel heartbeat={data.heartbeat} refresh={alerts.refresh} />
+            )}
+            <AlertChannelPanel
+              waiting={channels.loading && !channels.data}
+              channels={channelList}
+              rules={data ? rules : undefined}
+              error={channels.error && !channels.data ? channels.error : undefined}
+              onRetry={channels.refresh}
+              admin={admin}
+              busy={busy}
+              onTest={testChannel}
+            />
+          </AlertList>
         </>
       )}
 
-      <RuleSheet open={Boolean(editing)} editing={Boolean(editing?.rule)} onClose={closeForm}>
-        {editing && (
-          <HostRuleForm
-            key={session}
-            rule={editing.rule}
-            kind={editing.kind}
-            channels={channelList}
-            metrics={metrics}
-            onDone={() => {
-              closeForm()
-              alerts.refresh()
-            }}
-            onCancel={closeForm}
-          />
-        )}
+      <RuleSheet {...sheet}>
+        {form && <HostRuleForm key={session} {...form} channels={channelList} metrics={metrics} />}
       </RuleSheet>
       {dialog}
     </Page>

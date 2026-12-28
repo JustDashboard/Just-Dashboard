@@ -248,6 +248,46 @@ test("a paused rule is distinct from an empty alert list or a successful check",
   await expect(page.getByText("Checks start when you add a rule.")).toHaveCount(0)
 })
 
+test("on a narrow phone editing returns to the rule with coverage and the saved values intact", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  await mockProxy(page, { included: true })
+  await page.route("**/api/v1/proxy/alerts", (route) =>
+    json(route, {
+      ...noRules,
+      rules: [
+        { id: 7, kind: "upstream_down", params: { minutes: 15 }, channels: [17], enabled: true },
+      ],
+    }),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, []))
+  await page.goto("/proxy/alerts")
+  await page.addStyleTag({ content: "html { font-size: 150% }" })
+  const coverage = page.getByRole("button", { name: "Rule coverage" })
+  await coverage.press("Enter")
+  const edit = page.getByRole("button", { name: "Edit Upstream down", exact: true })
+  await edit.press("Enter")
+  const sheet = page.getByRole("dialog", { name: "Edit alert" })
+  await expect(sheet).toContainText("Some selected channels aren’t listed")
+  await expect(sheet).not.toContainText("every channel you add later")
+  const name = sheet.getByText("Watched TLS grade below minimum", { exact: true })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  const minutes = sheet.getByLabel("Down for")
+  await expect(minutes).toHaveValue("15")
+  await minutes.fill("60")
+  await expect(sheet.getByRole("button", { name: "Save alert" })).toBeInViewport()
+  await minutes.press("Escape")
+  await expect(sheet).toHaveCount(0)
+  await expect(edit).toBeFocused()
+  await expect(coverage).toHaveAttribute("aria-expanded", "true")
+  await edit.press("Enter")
+  await expect(minutes).toHaveValue("15")
+  await sheet.getByRole("button", { name: "Cancel" }).press("Enter")
+  await expect(edit).toBeFocused()
+})
+
 test("the line counts the rules that are on, what fires and who is told", async ({ page }) => {
   await mockProxy(page, { included: true })
   const now = new Date().toISOString()

@@ -26,3 +26,34 @@ how to validate its fields, what to send and when to refresh.
 
 `tests/browser/database-alerts.spec.ts` and `deploy-alerts.spec.ts` check both entry points,
 keyboard selection, enlarged phone text, validation and the requests sent on save.
+
+## Reading the host and proxy
+
+`AlertList` in `metrics/alerts-page.tsx` and `proxy/alerts-page.tsx` draws *Firing*, *Rules*
+and *Muted*. Its children occupy the second column, below the first on a phone. The page
+passes its own kind table, readings, quiet state, header actions and rule details. Its
+`lineFor` supplies the condition, audience, exceptional state and actions for that rule.
+A paused rule says *Paused*. An enabled rule shows its firing count before any exceptional
+state. A host rule the server cannot judge puts the reason on the condition line. Proxy
+keeps *Not on this server* and its coverage disclosure. The host keeps its watched areas
+above the list, its heartbeat between history and channels and its own loading placeholders.
+
+`groupSubjects` puts firings before pending readings, in server order within each group.
+A mute leaves an active reading in place but excludes it from the rule's firing count.
+Only quiet mutes belong in *Muted*. Each page keeps its own totals, cadence, source queries,
+history limits, permission gates, destructive confirmations and delivery actions.
+
+`AlertHistory` receives the page's window of events, the count and a predicate for a firing.
+It retains the raw name of a kind no longer offered. `AlertChannelPanel` uses `ChannelTests`
+with the page's retry and test handlers. Leave the rules undefined until read so that
+channels arriving first do not claim that no rule tells them. `ALERT_CARDS` gives actions
+their own line when a subject or channel is too narrow to share it.
+
+For an administrator editing a rule, `useRuleSheet` supplies `RuleSheet` and a fresh key for
+each form. `RuleForm` draws the page's choice of kinds around its own fields. The page
+remains mounted, so closing the sheet returns focus without resetting expanded coverage.
+The narrower database and traffic forms take just the editor parts above.
+
+`components/alerts/kinds.test.js` checks grouping and eligibility. The host and proxy
+browser specs cover loading, denied access, empty and firing lists, mutes, refresh failures,
+unavailable kinds, focus return and channel delivery.

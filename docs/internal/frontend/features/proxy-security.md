@@ -47,8 +47,8 @@ after a successful detail read confirms a matching key. It still requires an exp
 Alerts (`/proxy/alerts`, administrators) leads with **Firing**, the affected subjects, reasons and
 **Mute**. Under **Rules**, **Rule coverage** opens the five areas the rules watch
 (`AlertsWatched`). **Add rule** offers the ten kinds in the sheet that also edits a rule. Each
-channel has a test (the parts that do not know the proxy's kinds are the alerts kit,
-`components/alerts/kit.tsx`, `kinds.ts` and `alert-parts.tsx`, shared with `/metrics/alerts`); the overview's line says what
+channel has a test. The page shares its [alerts kit](../components/alerts.md) with
+`/metrics/alerts` and supplies the proxy's available kinds and rules. The overview's line says what
 fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts and
 the list of sockets. Each row names the networks that reach the program. Under 20rem, the owner
 and interface can wrap and the full listening address has its own line. Each port has its own page
