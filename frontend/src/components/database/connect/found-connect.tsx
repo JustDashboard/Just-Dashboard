@@ -21,7 +21,12 @@ import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Engine } from "@/components/database/engine"
-import { instanceWhere } from "@/components/database/connect/inventory"
+import { ConnectionRefusal } from "@/components/database/connect/connection-refusal"
+import {
+  hostAccountScope,
+  instanceAddress,
+  instanceWhere,
+} from "@/components/database/connect/inventory"
 import { ACCOUNT_NAME, CONNECTION_NAME } from "@/components/database/connect/rules"
 import type {
   DbHostConnectRequest,
@@ -85,12 +90,18 @@ export function FoundConnectDialog({
   // to make, and what the dashboard does from here is read the one there is.
   const accounts = engine.kind !== "keyvalue"
   const endpoint = instance.endpoints.find((one) => one.primary)
+  const target = endpoint?.port
+    ? `${endpoint.host || "127.0.0.1"}:${endpoint.port}`
+    : instanceAddress(instance) || instance.name
   const nameOk = name.trim() === "" || CONNECTION_NAME.test(name.trim())
   const ready =
     nameOk &&
     (mode === "password"
       ? password !== ""
-      : !accounts || (ACCOUNT_NAME.test(account.trim()) && accountPassword.length >= 8))
+      : choice &&
+        Boolean(endpoint?.port) &&
+        instance.driver !== "" &&
+        (!accounts || (ACCOUNT_NAME.test(account.trim()) && accountPassword.length >= 8)))
 
   const submit = async () => {
     if (!ready || busy) return
@@ -161,13 +172,54 @@ export function FoundConnectDialog({
       description={`${engine.label} was found on this server and states no password the dashboard can read.`}
       footer={
         <>
-          <p className="mr-auto min-w-0 flex-1 basis-40 text-hint text-muted-foreground">
-            Nothing is saved until the sign-in works.
+          <p
+            id={`${id}-review`}
+            data-slot="found-review"
+            aria-live="polite"
+            className="min-w-0 basis-full text-hint wrap-anywhere text-muted-foreground"
+          >
+            {mode === "password" ? (
+              <>
+                Sign in{" "}
+                {user.trim() && (
+                  <>
+                    as <span className="font-mono text-foreground">{user.trim()}</span>{" "}
+                  </>
+                )}
+                on <span className="font-mono text-foreground">{target}</span> with the existing
+                password. The account stays unchanged.
+              </>
+            ) : accounts ? (
+              <>
+                <span className="font-mono text-foreground">{account.trim() || "…"}</span> on{" "}
+                <span className="font-mono text-foreground">{target}</span>.{" "}
+                {hostAccountScope(instance.driver, superuser)}{" "}
+                <span className="text-foreground">
+                  If this account exists, its password will be reset.
+                </span>
+              </>
+            ) : (
+              <>
+                Read the configured password for{" "}
+                <span className="font-mono text-foreground">{target}</span> and sign in.
+              </>
+            )}
           </p>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+            className="@max-sm/overlay:w-full"
+          >
             Cancel
           </Button>
-          <Button disabled={!ready} pending={busy} onClick={() => void submit()}>
+          <Button
+            aria-describedby={`${id}-review`}
+            disabled={!ready}
+            pending={busy}
+            onClick={() => void submit()}
+            className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-sm/overlay:w-full"
+          >
             {mode === "account" ? <Sparkles /> : <Key />}
             {mode === "account"
               ? accounts
@@ -178,7 +230,7 @@ export function FoundConnectDialog({
         </>
       }
     >
-      <div className="grid gap-5">
+      <fieldset className="grid min-w-0 gap-5" disabled={busy}>
         <div className="flex min-w-0 items-center gap-3">
           <EngineMark engine={engine} size="sm" />
           <div className="min-w-0 space-y-0.5">
@@ -200,9 +252,7 @@ export function FoundConnectDialog({
         </div>
 
         {error ? (
-          <Notice title="It refused the sign-in" tone="danger">
-            <span className="break-words whitespace-pre-wrap">{error}</span>
-          </Notice>
+          <ConnectionRefusal title="It refused the sign-in" reason={error} />
         ) : (
           message && (
             <Notice title="What it states did not sign in" tone="warning">
@@ -216,7 +266,10 @@ export function FoundConnectDialog({
             <ChoiceCard
               verb={accounts ? "Make an account from this server" : "Read its password"}
               selected={mode === "account"}
-              onClick={() => setMode("account")}
+              onClick={() => {
+                setMode("account")
+                setError(undefined)
+              }}
               mark={Sparkles}
               title={accounts ? "Make an account" : "Read its password"}
               description={
@@ -228,7 +281,10 @@ export function FoundConnectDialog({
             <ChoiceCard
               verb="I know a password"
               selected={mode === "password"}
-              onClick={() => setMode("password")}
+              onClick={() => {
+                setMode("password")
+                setError(undefined)
+              }}
               mark={Key}
               title="I know a password"
               description="Sign in with an account that already has one."
@@ -242,7 +298,7 @@ export function FoundConnectDialog({
               <Field
                 label="Account to make"
                 htmlFor={`${id}-account`}
-                hint="Created if missing; its password is reset if it exists."
+                hint="Created if missing. Its password is reset if it exists."
                 error={
                   account.trim() !== "" && !ACCOUNT_NAME.test(account.trim())
                     ? "Letters, digits and underscores, starting with a letter."
@@ -332,7 +388,7 @@ export function FoundConnectDialog({
             is.
           </FormNote>
         )}
-      </div>
+      </fieldset>
     </Modal>
   )
 }

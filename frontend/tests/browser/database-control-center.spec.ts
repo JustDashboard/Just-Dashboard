@@ -1244,6 +1244,94 @@ test.describe("found on this server", () => {
     ])
   })
 
+  for (const entry of ["/databases", "/databases/new?mode=found"]) {
+    test(`the host account review follows its privilege and sign-in mode from ${entry}`, async ({
+      page,
+    }) => {
+      const server = await mockFleet(page)
+      server.answer("POST /databases/host/grant", () =>
+        refusal(400, "bad_request", "The server refused the account"),
+      )
+      await page.goto(entry)
+      const trigger = page.getByRole("button", { name: "Connect postgresql@17-main" })
+      await trigger.click()
+      const dialog = page.getByRole("dialog")
+      const review = dialog.locator("[data-slot=found-review]")
+      const submit = dialog.getByRole("button", { name: "Make the account and connect" })
+      await expect(submit).toHaveAccessibleDescription(
+        /just_dashboard on 127.0.0.1:5438.*Server administrator.*PostgreSQL superuser.*password will be reset/,
+      )
+      for (const [width, size] of [
+        [320, 16],
+        [390, 16],
+        [430, 16],
+        [390, 32],
+      ]) {
+        await page.setViewportSize({ width, height: 640 })
+        await page.evaluate((px) => {
+          document.documentElement.style.fontSize = `${px}px`
+        }, size)
+        await submit.scrollIntoViewIfNeeded()
+        await expect(submit).toBeInViewport({ ratio: 0.99 })
+        if (size === 16) await expect(review).toBeInViewport({ ratio: 0.99 })
+        const bounds = await review.evaluate((el) => {
+          const action = el.parentElement!.querySelector("button:last-child")!
+          return {
+            before: el.getBoundingClientRect().bottom <= action.getBoundingClientRect().top,
+            fits: [el, action].every((node) => node.scrollWidth <= node.clientWidth + 1),
+          }
+        })
+        expect(bounds).toEqual({ before: true, fits: true })
+      }
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = ""
+      })
+      await dialog.getByLabel("Account to make").fill("reporting")
+      await dialog.getByRole("switch", { name: /Make it an administrator/ }).click()
+      await expect(submit).toHaveAccessibleDescription(
+        /reporting on .*Sign-in only.*Existing privileges stay.*password will be reset/,
+      )
+      await submit.click()
+      await expect(dialog.getByRole("alert")).toBeFocused()
+      await expect(dialog.getByRole("alert")).toContainText("The server refused the account")
+      await expect(dialog.getByLabel("Account to make")).toHaveValue("reporting")
+      expect(server.bodies("POST /databases/host/grant")).toMatchObject([
+        { user: "reporting", superuser: false, port: 5438 },
+      ])
+      await dialog.getByRole("button", { name: "I know a password" }).click()
+      await dialog.getByLabel("User", { exact: true }).fill("existing")
+      await expect(review).toContainText(
+        "Sign in as existing on 127.0.0.1:5438 with the existing password",
+      )
+      await expect(review).not.toContainText(/administrator|reset/i)
+      await expect(dialog.getByRole("alert")).toHaveCount(0)
+      await dialog.getByRole("button", { name: "Cancel" }).click()
+      await expect(trigger).toBeFocused()
+      expect(server.bodies("POST /databases/inventory/connect")).toEqual([])
+    })
+  }
+
+  test("each phone discovery action names its destination", async ({ page }) => {
+    await mockFleet(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/databases/new?mode=found")
+    for (const [name, action] of [
+      ["search-db", "Open stack"],
+      ["memcached", "Open container"],
+      ["data.db", "Open file"],
+    ]) {
+      const face = foundRow(page, name).locator("[data-slot=found-verb]")
+      await expect(face).toHaveText(action)
+      expect(
+        await face.evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth + 1 &&
+            el.getBoundingClientRect().right <= window.innerWidth,
+        ),
+      ).toBe(true)
+    }
+  })
+
   test("starts what is down, opens a file, ignores and brings back, and scans on request", async ({
     page,
   }) => {
@@ -2077,7 +2165,11 @@ test.describe("adding a database", () => {
   }) => {
     const server = await mockFleet(page)
     await page.goto("/databases/new?mode=found")
-    await page.getByRole("button", { name: "Connect all 2" }).click()
+    const all = page.getByRole("button", { name: "Connect all 2" })
+    await expect(all).toHaveAccessibleDescription(
+      /orders-db, sessions.*port-only matches.*need a password/,
+    )
+    await all.click()
     await expect(page.getByText("Connected 2 databases")).toBeVisible()
     expect(server.sent.map((one) => one.call)).toEqual(["POST /databases/sync"])
   })
