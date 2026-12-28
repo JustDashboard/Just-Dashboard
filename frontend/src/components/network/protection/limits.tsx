@@ -275,22 +275,22 @@ export function LimitModal({
   const figures = [rate, burst, max, global].every((t) => t.trim() === "" || /^\d+$/.test(t.trim()))
   const limited = whole(rate) > 0 || whole(max) > 0 || whole(global) > 0
   const ready = name.trim() && ports.trim() && figures && limited
+  const body: LimitRequest = {
+    name: name.trim(),
+    protocol,
+    ports: ports.trim(),
+    rate: whole(rate),
+    per,
+    burst: whole(rate) > 0 ? whole(burst) : 0,
+    perSource,
+    maxConnections: whole(max),
+    globalConnections: whole(global),
+    profile,
+    action,
+  }
   const submit = async () => {
     setBusy(true)
     setError(undefined)
-    const body: LimitRequest = {
-      name: name.trim(),
-      protocol,
-      ports: ports.trim(),
-      rate: whole(rate),
-      per,
-      burst: whole(rate) > 0 ? whole(burst) : 0,
-      perSource,
-      maxConnections: whole(max),
-      globalConnections: whole(global),
-      profile,
-      action,
-    }
     try {
       if (limit) await put(`/network/protection/limits/${limit.id}`, body)
       else await post("/network/protection/limits", body)
@@ -499,6 +499,14 @@ export function LimitModal({
             {!limited && (name || ports) && (
               <p className="text-hint text-muted-foreground">
                 A limit needs a rate, a number open at once, or both.
+              </p>
+            )}
+            {ready && writable && (
+              <p
+                aria-label="Limit summary"
+                className="text-hint wrap-anywhere text-muted-foreground"
+              >
+                <strong className="text-foreground">{body.name}</strong> · {limitSentence(body)}
               </p>
             )}
             {capacity && <Capacity capacity={capacity} />}

@@ -284,6 +284,15 @@ export function ExceptionModal({
             </Select>
           </Field>
         </FieldRow>
+        {ready && (
+          <p className="text-hint wrap-anywhere text-muted-foreground">
+            <span className="font-mono text-foreground">{address.trim()}</span> ·{" "}
+            {scope === ALL
+              ? "Every list and limit"
+              : (lists.find((list) => scope === `blocklist:${list.id}`)?.name ?? scope)}{" "}
+            · {EXPIRY_CHOICES.find((choice) => (choice.value || "never") === expiry)?.label}
+          </p>
+        )}
         {error && (
           <p role="alert" className="animate-rise text-body text-destructive">
             {error}

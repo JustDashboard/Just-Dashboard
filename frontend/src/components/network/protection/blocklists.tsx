@@ -392,7 +392,8 @@ export function BlocklistModal({
     ...(kind === "manual" ? {} : { refresh }),
     ...(signed ? { signatureUrl: signatureUrl.trim(), publicKey: publicKey.trim() } : {}),
   })
-  const bodyKey = JSON.stringify(body())
+  const proposed = body()
+  const bodyKey = JSON.stringify(proposed)
   const preview = previewed?.key === bodyKey ? previewed.preview : undefined
   const runPreview = async () => {
     setPreviewing(true)
@@ -665,6 +666,29 @@ export function BlocklistModal({
             </Field>
           </fieldset>
 
+          {writable && ready && (
+            <div
+              aria-label="Blocklist sources"
+              className="min-w-0 space-y-1 text-hint wrap-anywhere"
+            >
+              <p className="font-medium">{proposed.name}</p>
+              <p className="max-h-32 overflow-y-auto text-muted-foreground">
+                {kind === "feed"
+                  ? (presets.find((p) => p.id === proposed.preset)?.url ?? proposed.url)
+                  : kind === "country"
+                    ? countriesWord(countries, countries.length)
+                    : proposed.entries.join(", ")}
+              </p>
+              {proposed.refresh && (
+                <p className="text-muted-foreground">
+                  Refresh{" "}
+                  {REFRESH_CHOICES.find((item) => item.value === proposed.refresh)?.label ??
+                    proposed.refresh}
+                  {signed && " · Signature required"}
+                </p>
+              )}
+            </div>
+          )}
           {writable && (
             <div className="flex flex-wrap items-center gap-2">
               <Button

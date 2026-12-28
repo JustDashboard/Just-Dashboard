@@ -119,6 +119,10 @@ test("a forward made by hand sends exactly what the form says", async ({ page })
   await sheet.getByLabel("Target port").fill("3001")
   await sheet.getByRole("button", { name: /Always/ }).click()
   await sheet.getByLabel("Allowed sources").fill("203.0.113.0/24, 198.51.100.7")
+  const effect = sheet.locator("dl[aria-label=Translation]")
+  await expect(effect).toContainText("TCP on ens3 :3000 → 10.0.4.12:3001")
+  await expect(effect).toContainText("from 203.0.113.0/24, 198.51.100.7")
+  await expect(effect).toContainText("always replace")
   await sheet.getByRole("button", { name: "Forward port" }).click()
   const saves = () => mutations.filter((m) => m.path !== "/network/gateway/preview")
   await expect.poll(() => saves().length).toBe(1)
@@ -319,6 +323,7 @@ test("a country blocklist sends lower-case codes", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: /China/ }).click()
   await search.fill("russia")
   await dialog.getByRole("checkbox", { name: /Russia/ }).click()
+  await expect(dialog.getByLabel("Blocklist sources")).toContainText("China · Russia")
   await dialog.getByRole("button", { name: "Make list" }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0]).toEqual({
@@ -343,6 +348,7 @@ test("a feed is picked by its preset and a manual list by its addresses", async 
   let dialog = page.getByRole("dialog")
   await dialog.getByRole("button", { name: /A feed/ }).click()
   await dialog.getByRole("button", { name: /FireHOL level 1/ }).click()
+  await expect(dialog.getByLabel("Blocklist sources")).toContainText("FireHOL level 1")
   await dialog.getByRole("button", { name: "Make list" }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0].body).toEqual({
@@ -359,6 +365,7 @@ test("a feed is picked by its preset and a manual list by its addresses", async 
   await dialog.getByRole("button", { name: /Addresses I type/ }).click()
   await dialog.getByLabel("Addresses and networks").fill("198.51.100.9\n203.0.113.0/24")
   await dialog.getByLabel("Name").fill("Noise")
+  await expect(dialog.getByLabel("Blocklist sources")).toContainText("198.51.100.9, 203.0.113.0/24")
   await dialog.getByRole("button", { name: "Make list" }).click()
   await expect.poll(() => mutations.length).toBe(2)
   expect(mutations[1].body).toEqual({
@@ -456,6 +463,10 @@ test("a rate limit sends what the form says", async ({ page }) => {
   await dialog.getByLabel("New connections").fill("30")
   await dialog.getByLabel("Open at once, per address").fill("20")
   await dialog.getByRole("radio", { name: "Reject" }).click()
+  await expect(dialog.getByLabel("Limit summary")).toContainText(
+    "Postgres · 5432/tcp · 30 new connections a minute per address",
+  )
+  await expect(dialog.getByLabel("Limit summary")).toContainText("reject")
   await dialog.getByRole("button", { name: "Make limit" }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0]).toEqual({
@@ -688,6 +699,9 @@ test.describe("installed, measured and previewed", () => {
         sources: [],
       },
     })
+    // Editing retires the previous result even before the new preview can be submitted.
+    await sheet.getByLabel("Target address").clear()
+    await expect(impacts).toHaveCount(0)
     // Previewing changes nothing.
     expect(mutations.filter((m) => m.path !== "/network/gateway/preview")).toEqual([])
   })
@@ -703,6 +717,9 @@ test.describe("installed, measured and previewed", () => {
     await page.getByRole("option", { name: "ens3" }).click()
     await sheet.getByRole("button", { name: /One-to-one/ }).click()
     await sheet.getByLabel("Public address or network").fill("203.0.113.26")
+    await expect(sheet.locator("dl[aria-label=Translation]")).toContainText(
+      "IPv4 on ens3 · 10.0.4.26 ↔ 203.0.113.26 · both directions",
+    )
     await sheet.getByRole("button", { name: "Share network" }).click()
     await expect
       .poll(() => mutations.filter((m) => m.path === "/network/gateway/nat").length)

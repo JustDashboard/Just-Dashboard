@@ -15,9 +15,7 @@ import { flowWord, impactTone, layerTone } from "@/components/network/gateway/re
  * old translation, and the host's other chains as modeled for this flow.
  */
 export function useGatewayPreview(body: unknown, enabled: boolean) {
-  const [state, setState] = useState<{ preview?: GatewayPreview; pending: boolean }>({
-    pending: false,
-  })
+  const [state, setState] = useState<{ key: string; preview?: GatewayPreview }>()
   // The body object is rebuilt on every render; its content is what changes.
   const key = JSON.stringify(body ?? null)
   const latest = useRef(body)
@@ -28,13 +26,14 @@ export function useGatewayPreview(body: unknown, enabled: boolean) {
     if (!enabled || latest.current === undefined) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      setState((s) => ({ ...s, pending: true }))
       post<GatewayPreview>("/network/gateway/preview", latest.current, {
         signal: controller.signal,
       })
-        .then((preview) => setState({ preview, pending: false }))
+        .then((preview) => {
+          if (!controller.signal.aborted) setState({ key, preview })
+        })
         .catch(() => {
-          if (!controller.signal.aborted) setState({ pending: false })
+          if (!controller.signal.aborted) setState({ key })
         })
     }, 400)
     return () => {
@@ -42,7 +41,11 @@ export function useGatewayPreview(body: unknown, enabled: boolean) {
       controller.abort()
     }
   }, [key, enabled])
-  return state
+  // Never pair evidence for the old target with the proposed translation.
+  return {
+    preview: enabled && state?.key === key ? state.preview : undefined,
+    pending: enabled && state?.key !== key,
+  }
 }
 
 const SEVERITY_WORD: Record<GatewayImpact["severity"], string> = {

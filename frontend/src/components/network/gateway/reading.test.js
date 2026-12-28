@@ -7,6 +7,7 @@ import {
   sourcesWord,
   splitList,
   targetProduct,
+  translationEffect,
 } from "./reading"
 
 const forward = (fields) => ({
@@ -166,4 +167,34 @@ test("a phone forward leads with exposure even when its name and source list are
   f.sources = ["2001:db8:100::/48", "192.0.2.0/24"]
   expect(forwardFacts(f, true)[1]).toBe("2 sources")
   expect(forwardFacts(f, false)[1]).toBe(f.sources.join(", "))
+})
+
+test("a translation review keeps both endpoints, family, direction and any source restriction", () => {
+  const incoming = translationEffect(
+    forwardRequest(
+      forward({
+        target: "2001:db8::8",
+        interface: "wan0",
+        sourceNat: "never",
+        targetPort: "443",
+        sources: ["2001:db8:8::/48", "2001:db8:9::/48", "2001:db8:a::/48"],
+      }),
+    ),
+  )
+  expect(incoming).toContain("TCP on wan0 :8080 → [2001:db8::8]:443")
+  expect(incoming).toContain("2001:db8:a::/48")
+  expect(incoming).toContain("keep the visitor’s address")
+  const outgoing = { source: "10.0.0.0/24", interface: "wan1", destinations: ["192.0.2.0/24"] }
+  expect(translationEffect(outgoing)).toContain("outbound, only to 192.0.2.0/24")
+  expect(translationEffect({ ...outgoing, toAddress: "203.0.113.1" })).toContain(
+    "10.0.0.0/24 → 203.0.113.1",
+  )
+  expect(
+    translationEffect({
+      source: "fd00::/64",
+      interface: "wan0",
+      mode: "nptv6",
+      translated: "2001:db8:1::/64",
+    }),
+  ).toBe("IPv6 on wan0 · fd00::/64 ↔ 2001:db8:1::/64 · both directions")
 })

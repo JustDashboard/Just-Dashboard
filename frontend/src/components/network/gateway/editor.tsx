@@ -160,3 +160,22 @@ export function GatewayDevice({
     </Field>
   )
 }
+
+export function GatewayEffect({ current, draft }: { current?: string; draft: string }) {
+  return (
+    <dl aria-label="Translation" className="space-y-2 text-hint wrap-anywhere">
+      {current && draft !== current && (
+        <div>
+          <dt className="text-muted-foreground">Saved</dt>
+          <dd>{current}</dd>
+        </div>
+      )}
+      <div>
+        <dt className="text-muted-foreground">
+          {draft === current ? "Translation" : "Proposed translation"}
+        </dt>
+        <dd>{draft}</dd>
+      </div>
+    </dl>
+  )
+}

@@ -266,3 +266,28 @@ export function externalWord(e: ExternalEvidence) {
     ? `${who} connected to ${hostPort(e.address, String(e.port))}`
     : `${who} could not connect to ${hostPort(e.address, String(e.port))}`
 }
+
+/** The exact two sides of a draft. This is the request, independent of the host's impact preview. */
+export function translationEffect(entry: ForwardRequest | NATRequest) {
+  if ("ports" in entry) {
+    const visitor = {
+      auto: "automatic source NAT",
+      always: "always replace the visitor’s address",
+      never: "keep the visitor’s address",
+    }[entry.sourceNat]
+    return [
+      `${PROTOCOL_WORD[entry.protocol]} on ${entry.interface || "any device"} :${entry.ports} → ${hostPort(entry.target, targetPortOf(entry))}`,
+      entry.sources.length ? `from ${entry.sources.join(", ")}` : "from anyone",
+      visitor,
+    ].join(" · ")
+  }
+  const family = entry.source.includes(":") ? "IPv6" : "IPv4"
+  const mapped = entry.mode === "one-to-one" || entry.mode === "nptv6"
+  const effect = mapped
+    ? `${entry.source} ↔ ${entry.translated}`
+    : `${entry.source} → ${entry.toAddress || "the device’s address"}`
+  const scope = entry.destinations?.length
+    ? `only to ${entry.destinations.join(", ")}`
+    : "all destinations"
+  return `${family} on ${entry.interface} · ${effect} · ${mapped ? "both directions" : `outbound, ${scope}`}`
+}

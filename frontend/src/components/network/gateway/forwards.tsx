@@ -9,7 +9,12 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
-import { GatewayAddress, GatewayDevice, GatewayEditor } from "@/components/network/gateway/editor"
+import {
+  GatewayAddress,
+  GatewayDevice,
+  GatewayEditor,
+  GatewayEffect,
+} from "@/components/network/gateway/editor"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Input } from "@/components/ui/input"
@@ -30,6 +35,7 @@ import {
   forwardTitle,
   hostPort,
   splitList,
+  translationEffect,
   targetPortOf,
   type ForwardRequest,
 } from "@/components/network/gateway/reading"
@@ -429,6 +435,12 @@ export function ForwardSheet({
           only filter it has.
         </Notice>
 
+        {ready && (
+          <GatewayEffect
+            current={forward && translationEffect(forwardRequest(forward))}
+            draft={translationEffect(body())}
+          />
+        )}
         <ImpactList preview={preview} pending={pending} />
 
         {forward && <ForwardReadiness forward={forward} writable={writable} onChanged={onSaved} />}

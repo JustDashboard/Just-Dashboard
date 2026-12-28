@@ -12,7 +12,12 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
-import { GatewayAddress, GatewayDevice, GatewayEditor } from "@/components/network/gateway/editor"
+import {
+  GatewayAddress,
+  GatewayDevice,
+  GatewayEditor,
+  GatewayEffect,
+} from "@/components/network/gateway/editor"
 import { Status } from "@/components/status-dot"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -31,6 +36,7 @@ import {
   natWord,
   ownerOf,
   splitList,
+  translationEffect,
   type NATMode,
   type NATRequest,
 } from "@/components/network/gateway/reading"
@@ -416,6 +422,12 @@ export function NATSheet({
           />
         )}
 
+        {ready && (
+          <GatewayEffect
+            current={entry && translationEffect(natRequest(entry))}
+            draft={translationEffect(body())}
+          />
+        )}
         <ImpactList preview={preview} pending={pending} />
 
         {family && message ? (
