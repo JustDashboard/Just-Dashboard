@@ -979,10 +979,10 @@ function RestoreFilesDialog({
     : destination.trim().length > 0
 
   const submit = () => {
-    onOpenChange(false)
     void confirm({
       title: inPlace ? "Put the files back where they came from" : "Restore into a directory",
       confirmLabel: "Restore",
+      onDone: () => onOpenChange(false),
       workingLabel: "Restoring files from the backup…",
       description: inPlace ? (
         <div className="space-y-2">
@@ -999,7 +999,7 @@ function RestoreFilesDialog({
                 {targets
                   .filter((target) => target.exists)
                   .map((target) => (
-                    <li key={target.archivePath} className="truncate">
+                    <li key={target.archivePath} className="wrap-anywhere">
                       {target.target}
                     </li>
                   ))}
@@ -1013,7 +1013,7 @@ function RestoreFilesDialog({
                 {targets
                   .filter((target) => target.creates)
                   .map((target) => (
-                    <li key={target.archivePath} className="truncate">
+                    <li key={target.archivePath} className="wrap-anywhere">
                       {target.creates === "volume"
                         ? `volume ${target.volume}`
                         : `${target.target} and the directories above it`}
@@ -1026,8 +1026,8 @@ function RestoreFilesDialog({
       ) : (
         <p>
           Unpacks {paths.length > 0 ? `${paths.length} selected entries` : "the archive"} into{" "}
-          <span className="font-mono">{destination.trim()}</span>, overwriting files that already
-          exist there.
+          <span className="font-mono wrap-anywhere">{destination.trim()}</span>, overwriting files
+          that already exist there.
         </p>
       ),
       action: async (confirmation) => {
@@ -1056,9 +1056,14 @@ function RestoreFilesDialog({
       title={`Restore files from run ${run.id}`}
       description="Choose where the files go: a directory of your choosing, or their original paths."
       footer={
-        <Button onClick={submit} disabled={!ready}>
-          Continue
-        </Button>
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={!ready}>
+            Continue
+          </Button>
+        </>
       }
     >
       <div className="space-y-4">
@@ -1067,7 +1072,7 @@ function RestoreFilesDialog({
             <p className="eyebrow">Restoring {paths.length} selected</p>
             <ul className="max-h-24 overflow-y-auto font-mono text-xs text-muted-foreground">
               {paths.map((p) => (
-                <li key={p} className="truncate">
+                <li key={p} className="wrap-anywhere">
                   {p}
                 </li>
               ))}
@@ -1104,7 +1109,7 @@ function RestoreFilesDialog({
             <ul className="space-y-1 text-xs" aria-label="Where each source goes">
               {targets.map((target) => (
                 <li key={target.archivePath} className="min-w-0">
-                  <span className="block truncate font-mono">
+                  <span className="block font-mono wrap-anywhere">
                     {target.archivePath} →{" "}
                     {target.creates === "volume" ? `volume ${target.volume}` : target.target}
                   </span>
@@ -1217,44 +1222,48 @@ function RestoreDatabaseDialog({
       title={`Restore a database from run ${run.id}`}
       description="Pick the dump and the database it goes back into."
       footer={
-        <Button
-          variant="destructive"
-          disabled={!selected || !target}
-          onClick={() => {
-            if (!selected) return
-            onOpenChange(false)
-            void confirm({
-              title: `Restore ${selected.name} into ${target}`,
-              confirmLabel: "Restore database",
-              workingLabel: `Restoring ${target} from the backup…`,
-              description: (
-                <p>
-                  The <span className="font-mono">{selected.method}</span> dump of{" "}
-                  <span className="font-mono">{selected.database}</span> ({bytes(selected.bytes)})
-                  replaces the contents of <span className="font-mono">{target}</span> on{" "}
-                  {selected.name}. Review the target before restoring.
-                </p>
-              ),
-              action: async (confirmation) => {
-                const res = await post<{ output: string }>(
-                  `/backups/runs/${run.id}/restore-database`,
-                  {
-                    connectionId: selected.connectionId,
-                    database: database.trim() || undefined,
-                    dump: imported ? selected.archivePath : undefined,
-                  },
-                  { confirm: confirmation },
-                )
-                notify.success(`Restored ${selected.name} into ${target}`, {
-                  description: res.output || undefined,
-                })
-                onDone()
-              },
-            })
-          }}
-        >
-          Continue
-        </Button>
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!selected || !target}
+            onClick={() => {
+              if (!selected || !target) return
+              void confirm({
+                title: `Restore ${selected.name} into ${target}`,
+                confirmLabel: "Restore database",
+                onDone: () => onOpenChange(false),
+                workingLabel: `Restoring ${target} from the backup…`,
+                description: (
+                  <p className="wrap-anywhere">
+                    The <span className="font-mono">{selected.method}</span> dump of{" "}
+                    <span className="font-mono">{selected.database}</span> ({bytes(selected.bytes)})
+                    replaces the contents of <span className="font-mono">{target}</span> on{" "}
+                    {selected.name}. Review the target before restoring.
+                  </p>
+                ),
+                action: async (confirmation) => {
+                  const res = await post<{ output: string }>(
+                    `/backups/runs/${run.id}/restore-database`,
+                    {
+                      connectionId: selected.connectionId,
+                      database: database.trim() || undefined,
+                      dump: imported ? selected.archivePath : undefined,
+                    },
+                    { confirm: confirmation },
+                  )
+                  notify.success(`Restored ${selected.name} into ${target}`, {
+                    description: res.output || undefined,
+                  })
+                  onDone()
+                },
+              })
+            }}
+          >
+            Continue
+          </Button>
+        </>
       }
     >
       <div className="space-y-4">
@@ -1327,7 +1336,11 @@ function RestoreDatabaseDialog({
         <Field
           label="Target database"
           htmlFor="restore-db-target"
-          hint="Blank restores over the dumped database. Naming another database on the same server is the safe way to rehearse a recovery."
+          hint={
+            imported
+              ? "Leave blank to use the selected connection’s database. Use a separate database for a recovery drill."
+              : "Leave blank to replace the original database. Use a separate database for a recovery drill."
+          }
         >
           <Input
             id="restore-db-target"

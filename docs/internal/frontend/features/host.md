@@ -168,7 +168,10 @@ answers add up to in a column beside it from `xl` when the content has at least 
 Otherwise the summary follows the choices. With enlarged type the filters can scroll on their
 own line and long lists use the page scroll. Below `xl`, `StickyFlowFooter` keeps the focused
 source clear of **Continue** and [releases the footer](../recipes/flow-page.md#the-regions-in-order)
-when the reader needs the space.
+when the reader needs the space. In short touch layouts the heading and actions take less room
+and the source picker uses the editor’s type menu. On phones the source list leaves space to
+reach Options. A keyboard that shrinks the visual viewport moves the active field above both
+the keyboard and the action bar. Long destinations and encryption choices wrap in the summary.
 On the first step the live count beside **Continue** includes each chosen resource once,
 even when it brings several paths and a dump, plus each extra folder and direct dump selection
 (`selectedSources` in `resource-picks.ts`). New backup and Import share `backup-question.tsx` to
@@ -203,7 +206,7 @@ the operator called intimidating.
 saved job's identity line gives its name, state, schedule, destination and encryption status.
 Below it the three groups share one settings column and save bar. In a narrow editor
 **All**, **Picked** and the **Source type** menu can wrap below the search field. The
-new-job flow keeps its own filters. Both pickers show one column of sources below 32rem.
+new-job flow keeps its own filters on taller screens. Both pickers show one column of sources below 32rem.
 Below 16rem the name, path and coverage note can wrap under the mark. Each heading summarises
 the original values as *Saved*, or *Saved when opened* during a revision conflict. The same field
 differences drive the save bar count and the unsaved or refused state on changed sections.
@@ -216,7 +219,9 @@ archives (on by default for S3 and B2): its card and identity line say so, an en
 a lock in the run list and an Encryption block in its inspector, and the Backup key panel under the jobs
 shows the server's key, what depends on it and whether a copy has been exported, with a confirmed
 Export key… for an administrator (`components/backups/backup-key.tsx`, `encryption.ts`), and Import
-key… for one exported elsewhere, listed beside it.
+key… for one exported elsewhere, listed beside it. Import asks the reader to compare the public
+key and protect the private key before submitting. The standalone dialog groups Cancel and
+Import in the footer. Closing discards the draft, and a refusal leaves the guidance in place.
 
 **Import from a destination** opens `/backups/import` for an administrator
 (`components/backups/import-backup.tsx`, `import-destination.tsx`, `import-catalogue.tsx` and the
@@ -228,7 +233,8 @@ archives of a job, then choose whether to keep a local copy before importing. Th
 the destination, archive count, bytes and exclusions. Local copies must go to a different folder
 from the originals. Only reviewed keys are submitted. Each result links to that job’s newest
 imported run. The page
-holds credentials, the SFTP host key and the selection in memory. Reload starts at Destination.
+holds credentials, the SFTP host key and the selection in memory. Changing the destination
+discards the old archive selection. Reload starts at Destination.
 
 An imported job's card and page show its origin and offer only Test destination and Remove
 imported job. Its runs restore through the same dialogs. An in-place restore says what it
@@ -242,6 +248,12 @@ replaces the list until Back, which returns focus to the run. The selected id in
 the group even when a poll adds a new run (`run-model.ts`). If a linked run is missing from recent
 history, the page offers the available runs and leaves restore closed. Choosing another run clears
 the restore request from the link. Backups returns to the list of jobs.
+
+For files the reader chooses a different directory or an in-place restore. For a database the
+reader selects a dump and names its target. Both dialogs offer **Cancel** and **Continue**.
+Only the following confirmation offers the destructive action, with the final target and what
+will change. Cancelling review returns to the filled-in form. A restore check remains a separate
+drill.
 
 `job-runs.tsx` uses Deploy's `Segment` for each attempt and `TranscriptRow` for numbered, wrapping
 output. A running backup shows elapsed time while it waits for the log. The job header and
