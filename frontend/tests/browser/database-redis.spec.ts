@@ -2810,3 +2810,126 @@ test.describe("touch Redis members", () => {
     })
   }
 })
+
+test.describe("compact Redis readings", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("client identity, last command and Disconnect stay on one client", async ({ page }) => {
+    const address = "[2001:db8:1111:2222:3333:4444:5555:6666]:51000"
+    const redis = await mockRedis(page, {
+      clients: [
+        {
+          id: 7,
+          addr: address,
+          name: "worker",
+          user: "default",
+          db: 0,
+          command: "BLPOP",
+          flags: "b",
+          ageSeconds: 600,
+          idleSeconds: 2,
+          totalMemory: 20000,
+          self: false,
+        },
+        {
+          id: 9,
+          addr: "127.0.0.1:40000",
+          name: "",
+          user: "default",
+          db: 0,
+          command: "CLIENT LIST",
+          flags: "N",
+          ageSeconds: 0,
+          idleSeconds: 0,
+          totalMemory: 30000,
+          self: true,
+        },
+      ],
+    })
+    await page.goto(`${PERFORMANCE}?view=clients`)
+    const list = page.getByRole("list", { name: "Connected clients" })
+    const worker = list.getByRole("button", { name: /Details for client 7 / })
+    const self = list.getByRole("button", { name: /Details for client 9 / })
+    await expect(self).toContainText("this dashboard")
+    await expect(worker).toContainText(address)
+    await expect(worker).toContainText("blocked")
+    await expect(worker).toContainText("BLPOP")
+    await expect(list.getByRole("button", { name: /Actions for/ })).toHaveCount(1)
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expectPressBox(worker)
+      expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await worker.press("Enter")
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText(address)
+    await expect(dialog).toContainText("db0")
+    await expect(dialog).toContainText("Memory")
+    await page.keyboard.press("Escape")
+    await expect(worker).toBeFocused()
+    await list.getByRole("button", { name: /Actions for client 7 / }).click()
+    await page.getByRole("menuitem", { name: "Disconnect" }).click()
+    await expect(dialog).toContainText(address)
+    expect(redis.asked("/redis/clients/kill")).toHaveLength(0)
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click()
+    await expect.poll(() => redis.asked("/redis/clients/kill").at(-1)?.body).toEqual({ id: 7 })
+  })
+
+  test("command details return to the selected ranking and a missing count stays unknown", async ({
+    page,
+  }) => {
+    await mockRedis(page)
+    await page.route("**/api/v1/databases/4/redis/commandstats", (route) =>
+      json(route, {
+        commands: [
+          { command: "GET", calls: 10, usec: 100, usecPerCall: 10, failed: 0, p50Us: 3, p99Us: 48 },
+          { command: "SLOWLOG GET", calls: 1, usec: 50, usecPerCall: 50 },
+        ],
+        totalCalls: 11,
+        totalUsec: 150,
+        sampledAtMs: Date.now(),
+      }),
+    )
+    // The Redis view picker replaces its address. Enter Performance via
+    // the sidebar to leave a real same-document entry under the detail.
+    await page.goto(KEYS)
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.getByRole("link", { name: /^Performance/ }).tap()
+    await expect(page).toHaveURL(/\/databases\/4\/performance/)
+    await choosePageView(page, "Commands")
+    const rows = page.getByRole("list", { name: "Command rankings" }).getByRole("listitem")
+    await expect(rows.first()).toContainText("Failed 0")
+    await page.getByRole("button", { name: "Time per call" }).click()
+    await expect(rows.first()).toContainText("SLOWLOG GET")
+    await expect(rows.first()).toContainText("Time per call 50 µs")
+    await expect(rows.first()).toContainText("Failed —")
+    const get = rows.last().getByRole("button")
+    await get.press("Space")
+    await expect(page.getByRole("dialog")).toContainText("48 µs")
+    await page.evaluate(() => history.back())
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(get).toBeFocused()
+    await expect(rows.first()).toContainText("SLOWLOG GET")
+    await expect(page.getByRole("button", { name: "Time per call" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+  })
+
+  test("each numbered database keeps its key count, expiry details and Data link", async ({
+    page,
+  }) => {
+    await mockRedis(page)
+    await page.goto(`${PERFORMANCE}?db=7`)
+    const list = page.getByRole("list", { name: "Database readings" })
+    const details = list.getByRole("button", { name: "Details for db7" })
+    await expect(details).toContainText("Keys 41")
+    await expect(details).toContainText("selected")
+    await details.click()
+    await expect(page.getByRole("dialog")).toContainText("Set to expire")
+    await expect(page.getByRole("dialog")).toContainText("Average time left")
+    await page.keyboard.press("Escape")
+    await list.getByRole("button", { name: "Open db7 in Data" }).click()
+    await expect(page).toHaveURL(/\/data\?.*db=7/)
+  })
+})

@@ -1251,7 +1251,7 @@ test("the page opens on recorded activity and offers the views its engine has", 
   await visit(page, "/databases/1/performance")
   await expect(views(page)).toHaveAttribute("aria-orientation", "vertical")
   await expect(view(page, /^Locks/)).toHaveText(/Locks\s*1/)
-  await expect(view(page, /^Sessions/)).toHaveText(/Sessions\s*12/)
+  await expect(view(page, /^Sessions/)).toHaveText(/Sessions\s*5/)
   await tick(page)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
@@ -1266,6 +1266,11 @@ test("the page opens on recorded activity and offers the views its engine has", 
     /^Replication$/,
   ])
   await expect(view(page, /^Overview$/)).toHaveAttribute("aria-selected", "true")
+  // The list only sees five sessions. Its count must not claim the server's
+  // independently sampled total.
+  const sampled = page.getByRole("group", { name: "Sessions", exact: true })
+  await expect(sampled.getByRole("columnheader", { name: "Last sample" })).toBeVisible()
+  await expect(sampled.getByRole("row", { name: /Open/ })).toContainText("12")
   // The charts show saved activity as soon as the page opens.
   await expect(region(page, "Activity")).toContainText(/recorded, kept for 7 days/)
   await expect(page.getByRole("heading", { name: "Sessions", level: 2 })).toBeVisible()
@@ -1937,6 +1942,7 @@ test("a view that could not be read says so and is tried again; one that stops u
   await tick(page)
   // The rows stay; the header says they are the reading before.
   await expect(region(page, "Sessions").getByText("Not updating")).toBeVisible()
+  await expect(selectedView(page)).toHaveText(/^Sessions$/)
   await expect(sessionRow(page, "52")).toBeVisible()
   await expect(sessionRow(page, "40,77")).toBeVisible()
 })
@@ -2074,10 +2080,9 @@ test("tables show what the engine keeps, flag what is overdue, and run its maint
       name: "Rows 2.2 MB, Indexes 976.6 KB, Large values 8.0 KB",
     }),
   ).toBeVisible()
-  await expect(orders.getByRole("link", { name: "Open in Data" })).toHaveAttribute(
-    "href",
-    "/databases/1/data?schema=public&table=orders",
-  )
+  await expect(
+    orders.getByRole("link", { name: "Open in Data: public.orders", exact: true }),
+  ).toHaveAttribute("href", "/databases/1/data?schema=public&table=orders")
   // The choice inside an action is one control on its row, and the answer
   // already chosen is the one that does not stop the table.
   await choosePageView(page, "Maintenance")
@@ -2285,7 +2290,7 @@ test("session filters use the live list while charts use recorded statistics", a
 test("the session controls and rows stay in place while statistics update", async ({ page }) => {
   await holdTime(page)
   const first = held<null>()
-  await mockOps(page, {
+  const ops = await mockOps(page, {
     answers: {
       "GET 1/stats/history": async (call: number) => {
         if (call === 0) await first.until
@@ -2309,7 +2314,7 @@ test("the session controls and rows stay in place while statistics update", asyn
       .toMatch(/none|matrix\(1, 0, 0, 1, 0, 0\)/)
     return controls(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
   }
-  // The live list supplies the count until the recorded sample arrives.
+  // The list supplies the count even after the independently sampled total changes.
   const row = () =>
     sessionRow(page, "52").evaluate((el) => Math.round(el.getBoundingClientRect().top))
   await expect(selectedView(page)).toContainText(/Sessions\s*5/)
@@ -2318,8 +2323,8 @@ test("the session controls and rows stay in place while statistics update", asyn
   first.release(null)
   for (const count of [12, 13, 14]) {
     if (count > 12) await tick(page)
-    // Wait for the page to render each answer before measuring or advancing the clock.
-    await expect(selectedView(page)).toContainText(String(count))
+    await expect.poll(() => ops.calls.get("GET 1/stats/history")).toBe(count - 11)
+    await expect(selectedView(page)).toContainText(/Sessions\s*5/)
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
     expect(await strip()).toBe(stripTop)
     expect(await row()).toBe(rowTop)
@@ -4147,4 +4152,61 @@ test("Performance's lists and the pages they open, for the record @shots", async
       drawn("About session 52"),
     )
   }
+})
+
+test.describe("touch controls for MySQL sessions and indexes", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a statement and its session have separate press boxes and confirmations", async ({
+    page,
+  }) => {
+    const ops = await mockOps(page, {
+      answers: {
+        "GET 2/activity": ACTIVITY,
+        "GET 2/locks": LOCKS,
+        "GET 2/stats": stats,
+      },
+    })
+    await visit(page, "/databases/2/performance?view=locks")
+    const cancel = page.getByRole("button", { name: "Cancel the statement of session 201" })
+    const terminate = page.getByRole("button", { name: "Terminate session 201" })
+    for (const width of [320, 360, 390, 430, 820]) {
+      await page.setViewportSize({ width, height: 844 })
+      await cancel.scrollIntoViewIfNeeded()
+      await expectPressBoxes(cancel.or(terminate))
+    }
+    for (const [control, command] of [
+      [cancel, "Cancel statement"],
+      [terminate, "Terminate session"],
+    ] as const) {
+      const box = (await control.boundingBox())!
+      await page.touchscreen.tap(
+        box.x + box.width / 2 + (control === cancel ? 21 : -21),
+        box.y + box.height / 2,
+      )
+      await expect(dialog(page)).toContainText(command)
+      await expect(dialog(page)).toContainText("Session 201")
+      await dialog(page).getByRole("button", { name: "Cancel", exact: true }).click()
+      await expect(dialog(page)).toHaveCount(0)
+    }
+    expect(ops.sent).toEqual([])
+  })
+
+  test("index health and database scope have independent touch lines", async ({ page }) => {
+    await mockOps(page, {
+      answers: {
+        "GET 2/activity": ACTIVITY,
+        "GET 2/indexstats": INDEXSTATS,
+        "GET 2/stats": stats,
+        "GET 2/maintenance": POSTGRES_ACTIONS,
+      },
+    })
+    await visit(page, "/databases/2/performance?view=indexes")
+    const health = page.getByRole("group", { name: "Indexes by what is wrong with them" })
+    const scope = page.getByRole("group", { name: "Narrow to one of the databases" })
+    await expectPressBoxes(health.getByRole("button").first().or(scope.getByRole("button").first()))
+    await health.getByRole("button", { name: /Duplicate/ }).tap()
+    await expect(page).toHaveURL(/flag=duplicate/)
+    await expect(scope.getByRole("button").first()).toHaveAttribute("aria-pressed", "true")
+  })
 })

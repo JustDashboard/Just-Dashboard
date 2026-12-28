@@ -2,7 +2,7 @@
 
 import { joinRecorded } from "@/components/database/home/samples"
 import { SectionError, SectionFrame } from "@/components/database/kit"
-import { redisRecorded, redisStats } from "@/components/database/redis/api"
+import { redisClients, redisRecorded, redisStats } from "@/components/database/redis/api"
 import { ClientsView } from "@/components/database/redis/performance/clients"
 import { CommandsView } from "@/components/database/redis/performance/commands"
 import { MemoryView } from "@/components/database/redis/performance/memory"
@@ -20,6 +20,7 @@ import { useRedis } from "@/components/database/redis/use-redis"
 import { Notice } from "@/components/state"
 import { ViewTabs } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
+import { Stale } from "@/components/stale"
 import { usePoll } from "@/hooks/use-poll"
 import { useMemo, useState } from "react"
 
@@ -74,6 +75,11 @@ export function RedisPerformance() {
   const asked = param("view")
   const view: View = views.some((entry) => entry.id === asked) ? (asked as View) : "overview"
 
+  // INFO counts a different instant and can include the connection reading it.
+  const clients = usePoll((signal) => redisClients(id, signal), 5000, [id], {
+    enabled: view === "clients",
+  })
+
   if (stats.error && samples.length === 0) {
     return (
       <SectionError
@@ -83,8 +89,6 @@ export function RedisPerformance() {
       />
     )
   }
-
-  const clients = newest?.counters.connected_clients
 
   return (
     <SectionFrame section="performance">
@@ -97,21 +101,22 @@ export function RedisPerformance() {
           views={views.map((entry) => ({
             key: entry.id,
             label: entry.label,
-            count: entry.id === "clients" ? clients : undefined,
+            count:
+              entry.id === "clients" && view === "clients" && !clients.error
+                ? clients.data?.length
+                : undefined,
           }))}
           value={view}
           onValueChange={(next) => select({ view: next === "overview" ? null : next })}
           hideWhenSingle
         >
           <TabsContent value={view} className="relative min-w-0">
-            {stats.error && (
-              <p
-                role="status"
-                className="absolute inset-x-0 bottom-full truncate text-hint leading-4 text-warning"
-              >
-                The last reading failed, so the figures are a few seconds old: {stats.error.message}
-              </p>
-            )}
+            <Stale
+              form="strip"
+              error={stats.error}
+              subject="server statistics"
+              onRetry={stats.refresh}
+            />
             {view === "overview" ? (
               <OverviewView
                 redis={redis}
@@ -124,7 +129,7 @@ export function RedisPerformance() {
             ) : view === "slowlog" ? (
               <SlowlogView redis={redis} />
             ) : view === "clients" ? (
-              <ClientsView redis={redis} />
+              <ClientsView redis={redis} clients={clients} />
             ) : view === "commands" ? (
               <CommandsView redis={redis} />
             ) : (

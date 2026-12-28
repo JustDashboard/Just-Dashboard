@@ -3126,3 +3126,23 @@ test.describe("short touch Documents", () => {
     })
   }
 })
+
+test("compact database breakdown keeps document counts, sizes and destinations together", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await mockMongo(page)
+  await page.goto(`${PERFORMANCE}?db=reporting`)
+  const list = page.getByRole("list", { name: "Database readings" })
+  const details = list.getByRole("button", { name: "Details for reporting" })
+  await expect(details).toContainText("Documents 40")
+  await expect(details).toContainText("selected")
+  expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await details.press("Enter")
+  await expect(page.getByRole("dialog")).toContainText("On disk")
+  await expect(page.getByRole("dialog")).toContainText("Indexes")
+  await page.keyboard.press("Escape")
+  await expect(details).toBeFocused()
+  await list.getByRole("button", { name: "Open reporting in Documents" }).click()
+  await expect(page).toHaveURL(/\/data\?.*db=reporting/)
+})

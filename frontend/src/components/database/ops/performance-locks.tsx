@@ -8,7 +8,7 @@ import { useViewState } from "@/lib/view-state"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Disclosure, FormNote } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -296,7 +296,7 @@ function LockRow({
             </p>
           )}
         </div>
-        <span className="flex shrink-0 items-center gap-0.5">
+        <PlainActions>
           {offered.cancel && (
             <IconAction
               label={`Cancel the statement of session ${node.pid}`}
@@ -313,7 +313,7 @@ function LockRow({
               <Cross />
             </IconAction>
           )}
-        </span>
+        </PlainActions>
       </div>
       {node.waiters.length > 0 && (
         // The rule down the left is the queue: everything behind it waits on

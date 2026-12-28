@@ -231,7 +231,11 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
           }
           command={
             <Button size="sm" asChild>
-              <Link href={href("data", { schema: table.schema, table: table.table })}>
+              <Link
+                href={href("data", { schema: table.schema, table: table.table })}
+                aria-label={`Open in Data: ${qualified(table.schema, table.table)}`}
+                title={`Open in Data: ${qualified(table.schema, table.table)}`}
+              >
                 <GridSquare />
                 <span>
                   <span className="max-sm:sr-only">Open in </span>Data

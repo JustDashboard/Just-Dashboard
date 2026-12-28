@@ -171,6 +171,7 @@ export const ViewChart = memo(function ViewChart({
   events,
   note,
   wide,
+  lastLabel,
   className,
 }: {
   view: ChartView
@@ -178,6 +179,7 @@ export const ViewChart = memo(function ViewChart({
   events?: MetricEvent[]
   note: string
   wide?: boolean
+  lastLabel?: string
   className?: string
 }) {
   const rows = useMemo(
@@ -239,6 +241,7 @@ export const ViewChart = memo(function ViewChart({
       <ChartPanel
         plain
         title={view.label}
+        lastLabel={lastLabel}
         actions={reading}
         rows={rows}
         series={view.series}

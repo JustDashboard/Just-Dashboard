@@ -331,6 +331,21 @@ opened the sheets these were (`?statement=`, `?object=`, `?session=`) are sent o
 list of Performance draws a bar per row: a share is a figure in its own column, and what a view's
 footnote said is a fact on its title line (`ops/performance-words.tsx`).
 
+The SQL Sessions count comes from the current list. A failed read leaves it uncounted
+and the list marks any retained data as stale. The session chart labels the last recorded
+sample separately. A connection that exposes both commands has two independent touch targets
+for cancelling the statement and ending the session. The statement statistics dialog shows
+the preload, restart and extension steps in order (`ops/setup-sequence.tsx`). Only the current
+step carries the SQL or interruption warning for the next action.
+
+Redis and MongoDB database readings switch to one row per database when their column gets
+narrow (`ops/performance-readings.tsx`). Open the row for the other measurements, or use
+*Open* to reach that database in Data. Redis client rows include the address, last command
+and connection state. The current client has no Disconnect action. While Clients is open
+its count is the list's. Command rows show the selected ranking and failures, with an
+unreported count distinct from zero. Closing a detail returns to that reading in the same
+order. Wide panels keep their comparison columns.
+
 The Tables view fits columns to its available width (`ops/performance-storage.ts`). With the
 sidebar in a drawer, a 1152px window gives the table more room than a 1280px window with
 the sidebar open. Below 560px of table space each table becomes a list item.
