@@ -46,6 +46,14 @@ controls for administrators to check now or stop watching
 (`components/network/watched-probes.tsx`, `lib/watched-probes.ts`), started from the TCP port
 check's **Watch on a schedule**.
 
+`DiagnosticFacts` keeps the outcome and tool or port on the first compact line and gives
+the target or capture interface and family their own line. **Rename**, **Run and save** and
+**Save this result** use
+`PromptDialog` with a visible Cancel. The second action snapshots the selected diagnostic and
+starts it only on submission. The third saves the server-held result by ID without a new
+measurement. **Retention policy** reviews both the finished-run count and the age in hours.
+A failed stage names the stage and shows the recorded reason when available.
+
 Each packet capture keeps a bounded, immutable scope, dated progress and cleanup, a private PCAP and
 a separately redacted support export. **Captures** counts all captures above search on a phone,
 where each row's details start with state, protocol and port. **New capture** moves from the header
@@ -59,7 +67,12 @@ selected owned repair with mandatory reconnection. Egress groups (`components/ne
 a list and a page a group: `/network/egress` opens on an identity line (how many of the six slots
 are used, how many carry traffic, how many switch on their own, members proven) over one card a
 group (the carrying member, how many members are down, how it switches, its verbs in a menu).
-Below 16rem of card width the warning can wrap below the group name so both stay readable.
+The warning stays with its group when the line wraps. **New egress group** keeps one draft
+through **Members**, **Traffic**, **Probes**, **Recovery** and **Review**. The pinned footer
+moves between steps without writing. Review links back to each section, and the first invalid
+field gets focus in its step. Editing an existing group starts at Members and goes straight to
+Review. Only the final action sends the group. A refused request leaves the draft open and
+dismissing a changed draft asks before discarding it. Creation leaves the group disabled.
 `/network/egress/[name]` is the group: the carrying member as its state, **Run simulation** as the
 command, then views in the address (`?tab=`). **Members** shows the measuring cadence, round
 trip, loss, recent samples, advice, readiness and bindings. Each member's state is separate
@@ -112,8 +125,10 @@ state. UDP peers have no byte counts. Every container opens its own page (`/netw
 attributed peers and a link to Docker), each queue is a one-line card whose sheet holds
 its evidence for any account and the form for an administrator: what the next change does with it
 (kernel default, preserved fq_codel, refused foreign tree) and the parameters drift changed in
-place, CAKE shows its measured per-class delay and takes
-an upload profile, congestion control is compared on live sockets before and after a switch, eBPF
+place. CAKE shows its measured per-class delay. The upload and download forms share
+`CakeFields` and the numeric limits in `cake-profile.ts`. Each direction keeps its own profile,
+rate units, validation and write. Congestion control is compared on live sockets before and
+after a switch. eBPF
 programs open into maps, attachments and cost with the dashboard's observer marked. **Time per run**
 says **Timing unavailable** unless both the average and run count are positive. Help explains the
 kernel timing setting and its overhead. An install is followed by configured/active/verified phases
@@ -129,7 +144,11 @@ default, `tailscale`, `headscale` where this server runs one, `log`; `components
 each kind on its own identity line with no tile row, opts in to IPv6 addressing and separate
 egress with per-family evidence and translated-connection counts on the row that switches that
 family's exit. With one active tunnel and no others, the WireGuard view shows the online count on
-the tunnel itself. Peer previews and full lists use `ChoiceRow` links. Desktop rows align both
+the tunnel itself. The first tunnel is set up inline. Subsequent tunnels use a dialog with a
+persistent action row and a UDP firewall note. Device and site creation repeat the tunnel and
+its network. A replacement configuration stays open until acknowledged. The tailnet's
+**Stop offering** action identifies its prefix and has a separate touch target from **Keep**.
+Peer previews and full lists use `ChoiceRow` links. Desktop rows align both
 transfer totals and the last handshake in columns. On phones the totals stack below the status.
 Back restores the focused
 peer and scroll position for that tunnel and view. The rows (`TunnelPeers`) mark stale always-on
@@ -214,7 +233,8 @@ through `IdentityFacts`) whose state is the page's verdict and whose one command
   lines, each the last check's outcome (`external-services.tsx`, `reading.ts`: reached, a measured
   stage refused, partly unknown, in flight, or no measurement, which is never red). On a desktop
   the selected check opens below the table. A phone row keeps the IP family and port beside
-  the service and shows the age of the check beside its DNS, TCP and TLS stages. The menu
+  the service and shows the age and a written outcome for each of DNS, TCP and TLS. The
+  full comparison needs 56rem of panel width, so larger text also gets compact rows. The menu
   button’s accessible name includes the family, port and time. Selecting a check takes
   the pane (`?check=`). Back or
   **Back to checks** returns focus to its row. **Compare** is on the list when at least two results
@@ -251,7 +271,8 @@ through `IdentityFacts`) whose state is the page's verdict and whose one command
   state. Narrow lists keep the hour beside the owner, give the endpoints
   their own line and say **Bytes unavailable** once for native UDP. The owner opens the
   selected socket hour below the rows. Totals keep native counters separate from kernel
-  payload observations. The 24-hour strip also gives retention totals across all days.
+  payload observations. The selected socket's heading wraps the full owner name. The
+  24-hour strip also gives retention totals across all days.
   Even with no socket rows, stored sampling cycles can take space or a pruning count
   can remain. Show those figures while there is still storage or a count to report.
   The recorder facts link to the kernel observer. The other views lead with
@@ -271,8 +292,10 @@ backend as netfilter, the filter it drives, says what its log counted as two rea
 refused and rate-limited (`firewall-log-readings.tsx`, each a press that narrows the log), saves
 defaults through the page's save bar with inbound confirmation and preflight, and offers ufw's install where
 there is no firewall. Gateway's line carries the forwarding families, the forwards and NAT in force
-and firewall admission as a word with the policy evidence behind it; each row carries its own state
-word. On a touch screen the NAT counters have their own press area below **Share a network**
+and distinguishes the firewall chain policy from the number of affected enabled entries for
+each address family. Each row carries its own state word. Forward and NAT sheets share
+interface and address controls. Each describes its own original and proposed effect, with a
+fresh preview required after an edit. On a touch screen the NAT counters have their own press area below **Share a network**
 when the header wraps. Drift puts comparisons before inspection history, with state filters, search and a
 **Comparison scope** picker with counts. A scope that empties on inspection stays selected until
 cleared. The boot unit is one line with its activation behind a press, and the repair plan is
@@ -329,7 +352,9 @@ Every block waits for the first read at the height it had on the last visit (`gh
 `network-dns-services.spec.ts`.
 
 The DNS page's Services view mounts `components/network/dns/services.tsx` for administrators, including while
-the host resolver reading is unavailable. Native connections default read-only; replacement requires
+the host resolver reading is unavailable. A compact service line leads with the DNS listener
+and identifies the admin port separately. A connected engine shows **Read-only** or
+**Reviewed changes** ahead of the endpoint. Native connections default read-only. Replacement requires
 the complete native credential and selected custom CA again. A connected engine is a page of its own,
 `/network/dns/services/<id>` (`components/network/dns/engine-page.tsx`,
 `engine-views.ts`): the product and version on the identity line, Review a change as its
@@ -343,7 +368,8 @@ native evidence basis and unknowns. Overview pairs **Last read** with the genera
 engine leaves client DNS transport **Unmeasured**.
 A retained native change's review is part of Changes
 (`?change=<id>`). Back returns to Services. The connection's form, the owned Docker setup's form and an owned setup's review
-stay sheets.
+stay sheets. Native credentials, owned setup and temporary split DNS use pinned actions and
+ask before discarding changes. A refused credential submission clears secrets before retry.
 Apply requires a fresh matching owner/policy, unchanged reviewed intent and explicit confirmation;
 an attempted apply stays held across navigation/reload through account-scoped browser attempt IDs.
 Only explicit native `verified` state reports verification. Owned removal separately names the
@@ -441,19 +467,20 @@ to **Policy rules** and a target field (`route-lookup.tsx`). An address or netwo
 narrows the routes to those covering it and the history to the changes touching it. A literal
 address is also put to the kernel
 (`GET /network/routing/lookup`, when the typing pauses and every fifteen seconds after), with the
-packet's source and mark behind the field's sliders. Below 16rem the sliders move
-under the target and show the label **Source and mark**. The answer sits under the question.
+packet's source and mark behind **Filters**. The answer sits under the question and repeats the
+active source and mark.
 With no target it shows this browser's reply path and whether it was evaluated or inferred.
 Routes follow in a framed table
-(`route-tables.tsx`), the routing table a column and a chip, the device and its source on one mono
-line, Edit and Remove on the dashboard's own rows and why a guarded row stays behind an `ⓘ` a
-keyboard reaches. **Policy rules** lists both families in priority order, the selected family first,
+(`route-tables.tsx`). Without a target, **Both families** states the scope. A routing-table
+filter shows matching counts on chips or in a compact selector. The device and source share a
+column. Edit and Remove appear on the dashboard's own rows. A keyboard-accessible `ⓘ`
+explains why a guarded row stays. **Policy rules** lists both families in priority order, the selected family first,
 including the local rule at priority zero. A lookup marks the table the kernel named and identifies
 a specific rule only when just one looks there (`policyRows` in `route-reading.ts`). Press a rule's
 lookup text for its selectors, route count, default route and lookup answer where available.
-Routes and BGP neighbours use a table when their panel has 768px of space. Policy rules need
-640px. The loading rows and the results measure the same panel. The Routes header keeps
-the touch targets for table filters clear of the help button, including when the chips wrap.
+Routes and BGP neighbours use a table when their panel has 48rem of space. Policy rules need
+40rem. The loading rows and the results measure the same panel. The Routes header keeps
+the touch targets for table filters clear of the help button.
 With less space, each route or rule takes two lines. Press a table's destination or either line of a compact route
 to read the complete addresses, device, source and comment. The table keeps multipath
 and unreachable labels under Via, clear of long addresses. Editing and removing a

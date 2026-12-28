@@ -207,8 +207,8 @@ to `OutcomeStrip` directly.
 ## The phone
 
 None of these change on a phone. Tag's text is 11px, on a phone as on a desk. A row's state
-word that has no room at its end moves to the head of the second line (`PhoneState` on the
-diagnostic pages).
+word that has no room at its end leads the compact facts. In Network, `DiagnosticFacts` pairs the
+outcome with the test or port, then gives the capture interface or saved target a separate line.
 
 ## Accessibility
 
