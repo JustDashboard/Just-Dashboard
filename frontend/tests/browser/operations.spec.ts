@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { iso, json, now, user } from "./host-fixture"
 
-async function fixture(page: Page, viewer = false) {
+async function fixture(page: Page, viewer = false, output = ["Repository unreachable"]) {
   const startedAt = iso(now - 90000)
   const job = {
     id: "job-5",
@@ -9,7 +9,7 @@ async function fixture(page: Page, viewer = false) {
     kind: "apt",
     status: "failed",
     startedAt,
-    lines: 1,
+    lines: output.length,
   }
   const run = { id: 41, runNumber: 3, projectId: 7, requestedAt: startedAt, state: "queued" }
   const requests: string[] = []
@@ -43,7 +43,7 @@ async function fixture(page: Page, viewer = false) {
       case "/jobs/job-5":
         return json(route, {
           job,
-          lines: [{ seq: 1, stream: "stderr", text: "Repository unreachable", at: startedAt }],
+          lines: output.map((text, i) => ({ seq: i + 1, stream: "stderr", text, at: startedAt })),
         })
       case "/deploy/":
         return json(route, {
@@ -114,7 +114,13 @@ for (const width of [1280, 390]) {
     await expect(search).toHaveCount(0)
     await expect(all).toHaveCount(0)
     idle = false
-    await page.getByRole("button", { name: "Refresh", exact: true }).click()
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true })
+    await expect(refresh.locator("svg")).toBeVisible()
+    if (width === 390) {
+      const box = await refresh.boundingBox()
+      expect(box?.width).toBe(box?.height)
+    }
+    await refresh.click()
     await search.fill("nothing matches this")
     await expect(page.getByText("No matching operations")).toBeVisible()
     await expect(all).toBeVisible()
@@ -208,4 +214,27 @@ test("a disconnected console follows the completed job from the next poll", asyn
   finished = true
   await expect(output).toContainText("Could not restart web", { timeout: 20000 })
   await expect(output).toContainText("Compose exited with status 7")
+})
+
+test("long job output wraps and scrolls inside the dialog on a phone", async ({ page }) => {
+  const lines = Array.from({ length: 32 }, (_, i) => `repository-${i}-${"a".repeat(96)}`)
+  await fixture(page, false, lines)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto("/dashboard/operations")
+  const open = page.getByRole("button", { name: "Open Refresh repositories" })
+  await open.click()
+  const output = page.getByRole("dialog", { name: "Job output" })
+  const log = output.getByRole("log", { name: "Refresh repositories" })
+  await expect(log).toContainText(lines.at(-1)!)
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect
+    .poll(() => log.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1)
+  const shell = page.locator("[data-workspace-shell-scroll]")
+  const before = await shell.evaluate((el) => el.scrollTop)
+  await log.evaluate((el) => (el.scrollTop = 0))
+  await expect(log.getByText(lines[0])).toBeInViewport()
+  await page.keyboard.press("Escape")
+  await expect(open).toBeFocused()
+  expect(await shell.evaluate((el) => el.scrollTop)).toBe(before)
 })
