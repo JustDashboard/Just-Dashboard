@@ -105,7 +105,7 @@ export {
   HSTS_MAX_AGES,
   HSTS_DEFAULT_MAX_AGE,
   HSTS_PRELOAD_MAX_AGE,
-} from "@/components/proxy/site-form/hsts"
+} from "@/components/hsts-fields-model"
 export { HeaderListField } from "@/components/proxy/site-form/headers"
 
 /**

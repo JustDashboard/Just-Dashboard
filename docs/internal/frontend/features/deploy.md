@@ -240,6 +240,12 @@ the hostname takes a line above those controls, the route and expiry can wrap an
 switches scroll within their track. At that width each response header field gets a full line.
 Each added pair wraps beside its remove button.
 
+*Access and headers* offers [HSTS](../components/forms.md#hsts) when a served domain uses
+HTTPS or a saved policy still needs to be removable. The route names the domains that send
+the header, skips redirects and keeps the status and server refusal beside the controls.
+The [ingress](../../deployments/caddy-ingress.md#per-name-schemes-and-hsts) applies the policy
+to HTTPS responses.
+
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
 *Address* `Segments` above the Hostname field once the server holds an active address: the zone's

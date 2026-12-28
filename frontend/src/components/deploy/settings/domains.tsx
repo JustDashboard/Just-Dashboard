@@ -114,17 +114,12 @@ import { EdgeRulesForm } from "@/components/deploy/settings/edge-rules"
 import { recordHref } from "@/components/deploy/settings/dns-record-model"
 import { ServiceRoute } from "@/components/deploy/service-route"
 import { useServiceTitles } from "@/components/deploy/stack/use-stack"
-import {
-  HSTS_DEFAULT_MAX_AGE,
-  HSTS_MAX_AGES,
-  HSTS_PRELOAD_MAX_AGE,
-} from "@/components/proxy/site-form/hsts"
+import { HSTSFields } from "@/components/hsts-fields"
 import { HeaderListField } from "@/components/proxy/site-form"
 import { ListField } from "@/components/list-field"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { PAGE_LABEL, PageEditor } from "@/components/proxy/page-editor"
 import { siteHref } from "@/components/proxy/site-tabs"
-import { useConfirm } from "@/components/confirm-dialog"
 import {
   gatesHere,
   hstsOffered,
@@ -132,7 +127,6 @@ import {
   routeAccessState,
   savedHSTS,
   signInConflicts,
-  withPreload,
 } from "@/components/deploy/settings/route-access"
 import {
   readTailnetEntry,
@@ -2048,28 +2042,8 @@ function RouteHSTS({
   refusal?: string
   disabled: boolean
 }) {
-  const { confirm, dialog } = useConfirm()
   const https = domains.filter((domain) => domain.https && !domain.redirectTo)
   const plain = domains.filter((domain) => !domain.https && !domain.redirectTo)
-  const maxAge = hsts?.maxAge || HSTS_DEFAULT_MAX_AGE
-  const listed = HSTS_MAX_AGES.some((age) => age.value === maxAge)
-  const update = (patch: Partial<DeploymentRouteHSTS>) => hsts && onChange({ ...hsts, ...patch })
-  const askPreload = () =>
-    hsts &&
-    confirm({
-      title: "Ask browsers to preload HSTS",
-      description: (
-        <>
-          The header will carry <code className="font-mono">preload</code>, which lets{" "}
-          {https[0]?.hostname ?? "the domain"} be submitted to the list browsers ship with. Once it
-          is in, every subdomain must serve HTTPS, and leaving the list takes months of browser
-          releases. The policy is raised to at least a year and covers subdomains, as the list
-          requires.
-        </>
-      ),
-      confirmLabel: "Turn on preload",
-      action: async () => onChange(withPreload(hsts)),
-    })
   const sentOn =
     https.length > 0
       ? `Sent on ${https.map((domain) => domain.hostname).join(", ")}`
@@ -2090,73 +2064,29 @@ function RouteHSTS({
         onCheckedChange={(on) => onChange(on ? { includeSubDomains: true } : undefined)}
       >
         {hsts && (
-          <div className="space-y-3">
-            <Field
-              label="Remember for"
-              htmlFor="route-hsts-max-age"
-              hint="Start short while checking every subdomain works over HTTPS, then raise it."
-              trailing={
-                <Status
-                  key={hstsPolicyState(hsts)}
-                  tone="running"
-                  label={hstsPolicyState(hsts)}
-                  className="animate-rise"
-                />
-              }
-            >
-              <Select
-                value={String(maxAge)}
-                onValueChange={(value) =>
-                  update({
-                    maxAge: Number(value) === HSTS_DEFAULT_MAX_AGE ? undefined : Number(value),
-                  })
-                }
-                disabled={disabled}
-                id="route-hsts-max-age"
-                className="w-full"
-              >
-                {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
-                {HSTS_MAX_AGES.map((age) => (
-                  <SelectItem
-                    key={age.value}
-                    value={String(age.value)}
-                    disabled={hsts.preload && age.value < HSTS_PRELOAD_MAX_AGE}
-                  >
-                    {age.label}
-                  </SelectItem>
-                ))}
-              </Select>
-            </Field>
-            <OptionList>
-              <OptionRow
-                title="Include subdomains"
-                hint="Every name under the HTTPS domains must serve HTTPS too, including ones on other servers."
-                checked={Boolean(hsts.includeSubDomains)}
-                disabled={disabled}
-                onCheckedChange={(on) =>
-                  update({
-                    includeSubDomains: on || undefined,
-                    preload: on ? hsts.preload : undefined,
-                  })
-                }
+          <HSTSFields
+            id="route-hsts-max-age"
+            domain={https[0]?.hostname}
+            disabled={disabled}
+            value={hsts}
+            onChange={(change) => onChange({ ...hsts, ...change })}
+            trailing={
+              <Status
+                key={hstsPolicyState(hsts)}
+                tone="running"
+                label={hstsPolicyState(hsts)}
+                className="animate-rise"
               />
-              <OptionRow
-                title="Preload"
-                hint="Lets the domain be built into browsers. Needs a year and subdomains; very slow to undo."
-                checked={Boolean(hsts.preload)}
-                disabled={disabled}
-                onCheckedChange={(on) => (on ? askPreload() : update({ preload: undefined }))}
-              />
-            </OptionList>
+            }
+          >
             {refusal && (
               <FormNote role="alert" tone="danger">
                 {refusal}
               </FormNote>
             )}
-          </div>
+          </HSTSFields>
         )}
       </OptionRow>
-      {dialog}
     </OptionList>
   )
 }

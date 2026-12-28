@@ -121,6 +121,26 @@ clause is the ⓘ's.
   goes quiet and the sentence says why the act cannot be taken, or what comes first. `children`
   outlives the row's own block, so the confirmation an act opens goes there.
 
+## HSTS
+
+Use `HSTSFields` inside an enabled HSTS option. The deployment route in
+`deploy/settings/domains.tsx` and the site in `proxy/site-form/encryption.tsx` each own
+HTTPS eligibility, the outer switch, review and save. The field group takes the age
+control’s `id`, a domain for the warning, a controlled `value` and an `onChange` callback.
+A change lists only the affected settings. An explicit `undefined` clears an override.
+A site stores the inverse of *Include subdomains*. A route supplies its current policy
+as the trailing status and keeps any refusal beside the options. A reader without edit
+access gets the disabled controls. The lifetime tip stays inline in the new-site flow
+and moves behind the info button in site Settings.
+
+*Remember for* keeps an existing custom duration and omits the six-month default when
+chosen. Turning on *Preload* first opens a confirmation with Cancel focused. The domain
+wraps inside the warning on a phone. Accepting includes subdomains and raises the lifetime
+to at least a year, preserving a longer one. Shorter options stay disabled until preload
+is cleared. Turning subdomains off clears preload too. The page still has to save the
+draft. `hsts-fields.test.js`, `route-access.test.js` and `tests/browser/hsts-fields.spec.ts`
+check these dependencies, keyboard access, previews and pending or refused saves.
+
 ## States
 
 - **A field:** empty, typed, invalid (the error replaces the hint, the edge turns red through

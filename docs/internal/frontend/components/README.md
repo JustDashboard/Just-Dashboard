@@ -209,6 +209,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FieldChecks`, `FieldCheck` | [Forms and settings](forms.md) | `components/form.tsx` | The rules a value has to meet, lit as they are met and spoken as they change. | keep |
 | `FormSection`, `FormSections` | [Forms and settings](forms.md) | `components/form.tsx` | A titled part of a longer form, and a run of them held to the fields' width. | keep |
 | `Disclosure` | [Forms and settings](forms.md) | `components/form.tsx` | A part of a form folded away until it is wanted. | keep |
+| `HSTSFields` | [Forms and settings](forms.md#hsts) | `components/hsts-fields.tsx` | Controlled lifetime, coverage and preload confirmation for a site or deployment route. | keep |
+| `HSTSValues` (type), `HSTS_MAX_AGES`, `HSTS_DEFAULT_MAX_AGE`, `HSTS_PRELOAD_MAX_AGE`, `withPreload` | [Forms and settings](forms.md#hsts) | `components/hsts-fields-model.ts` | Shared HSTS lifetimes and the dependent settings when preload is confirmed. | keep |
 | `OptionList`, `OptionRow` | [Forms and settings](forms.md) | `components/form.tsx` | A switch with its sentence, in a run ruled apart. | keep |
 | `FormFacts`, `FormFact` | [Forms and settings](forms.md) | `components/form.tsx` | What a form operates on, as data under its title. | keep |
 | `Statement` | [Forms and settings](forms.md) | `components/form.tsx` | The statement a form will run, shown before it runs. | keep |

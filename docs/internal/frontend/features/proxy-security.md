@@ -197,6 +197,9 @@ It moves into the form below 22rem of visible width or 30rem of visible height, 
 the keyboard opens. Where it floats, the page and settings column
 [share the space](../components/forms.md) above the bar. The phone test checks that the last
 field scrolls clear of the bar and Discard restores the usual page and column padding.
+The HTTPS part and the new-site flow use the same [HSTS fields](../components/forms.md#hsts)
+as deployment routes. Only a site with TLS sends an HSTS policy. The form translates
+*Include subdomains* to the site’s own-name exception (`hstsOwnNameOnly`).
 Leaving with unsaved changes through a link or dashboard Search
 asks first. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
