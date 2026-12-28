@@ -3819,3 +3819,32 @@ test("a late push cannot silently retarget a merge on the first row", async ({ p
   await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toBeDisabled()
   expect(mock.calls.some((c) => c.path.endsWith("/merge"))).toBe(false)
 })
+
+test("the phone header distinguishes repositories called api under two owners", async ({
+  page,
+}) => {
+  await mockGitHubRepo(page, {
+    patch: {
+      "acme-labs/design-system": {
+        name: "api",
+        fullName: "acme-labs/api",
+        htmlUrl: "https://github.com/acme-labs/api",
+      },
+    },
+  })
+  await page.setViewportSize({ width: 320, height: 740 })
+  for (const owner of ["northwind", "acme-labs"]) {
+    await page.goto("/github/" + owner + "/api?account=1")
+    const identity = page.getByRole("region", { name: "About " + owner + "/api" })
+    const visibleOwner = identity
+      .locator("[data-slot=identity-facts]")
+      .getByText(owner, { exact: true })
+    await expect(visibleOwner).toBeVisible()
+    await expect(visibleOwner).toBeInViewport()
+    await expect(identity.getByText("api", { exact: true })).toBeVisible()
+    await expect(
+      identity.getByRole("button", { name: "More actions for " + owner + "/api" }),
+    ).toBeVisible()
+    expect(await identity.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  }
+})

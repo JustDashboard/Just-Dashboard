@@ -968,6 +968,9 @@ In Changes, **Stage** and **Unstage** each have a separate 44px touch target. Wi
 the menu named for an unstaged, unconflicted file offers **Discard** for a tracked file or
 **Delete** for an untracked one. Each confirmation names the path and explains the loss.
 Discarding one file restores its staged version, or its last commit if nothing is staged.
+The **Discard all** choices name the checkout and branch and cover both staged and unstaged
+tracked changes. Only **Discard everything** deletes untracked files too. Ctrl+Enter and
+Cmd+Enter share Commit's eligibility checks and stay inactive during another operation.
 
 When Changes has at most 24rem of height, the files and commit form share one scroller.
 In a narrow column, the author and Amend move above the commit buttons. In a partial diff,

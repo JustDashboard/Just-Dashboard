@@ -1042,3 +1042,46 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     },
   )
 }
+
+test("Discard all identifies the checkout, the staged work and whether untracked files remain", async ({
+  page,
+}) => {
+  const seen = await mockGit(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  const panel = page.locator("[data-slot=changes-panel]")
+  for (const [action, consequence] of [
+    ["Discard tracked changes", "Untracked files are left alone."],
+    ["Discard everything", "Untracked files are deleted as well."],
+  ] as const) {
+    await panel.getByRole("button", { name: "Discard all", exact: true }).click()
+    await page.getByRole("menuitem", { name: action }).click()
+    const dialog = page.getByRole("dialog", { name: action })
+    await expect(dialog).toContainText("/srv/app")
+    await expect(dialog).toContainText("staged and unstaged")
+    await expect(dialog).toContainText("main")
+    await expect(dialog).toContainText(consequence)
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  }
+  expect(seen.some((r) => r.path === "/git/reset")).toBe(false)
+})
+
+test("Commit from the keyboard waits for the first request to finish", async ({ page }) => {
+  await mockGit(page)
+  const held = await heldResponse(
+    page,
+    "/git/commit",
+    { command: "git commit", ok: true, output: "Done." },
+    200,
+    "POST",
+  )
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  const field = page.getByRole("textbox", { name: "Commit message", exact: true })
+  await field.fill("Fix the checkout")
+  await field.press("Control+Enter")
+  await expect.poll(held.calls).toBe(1)
+  await expect(page.getByRole("button", { name: "Commit", exact: true })).toBeDisabled()
+  await field.press("Control+Enter")
+  held.release()
+  await expect(field).toHaveValue("")
+  expect(held.calls()).toBe(1)
+})
