@@ -25,6 +25,34 @@ export type InspectionControls = {
 }
 type Place = { key: string; offset: number; detail: number; action: string }
 
+// At scrollTop zero the browser will follow a prepend, even if the reader
+// is inspecting the first row. Keep that row's place as the feed changes.
+// Measuring against the scroller also accounts for any anchoring the browser
+// already did away from the top, and leaves the reader free to scroll.
+function useRowAnchor(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  key: string | undefined,
+  index: number,
+) {
+  const anchor = useRef<{ key: string; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const list = scrollRef.current
+    const row = list?.querySelector<HTMLElement>(`[data-inspect-row="${index}"]`)
+    if (!list || !row || !key) {
+      anchor.current = null
+      return
+    }
+    const top = () => row.getBoundingClientRect().top - list.getBoundingClientRect().top
+    if (anchor.current?.key === key) list.scrollTop += top() - anchor.current.top
+    const remember = () => {
+      anchor.current = { key, top: top() }
+    }
+    remember()
+    list.addEventListener("scroll", remember)
+    return () => list.removeEventListener("scroll", remember)
+  }, [scrollRef, key, index])
+}
+
 function useInspectionRoom() {
   const { measure, width, height } = useLogSize()
   const phone = useBelow("lg")
@@ -86,6 +114,7 @@ export function LogInspection<T>({
   const restore = useRef(arrival)
   const [held, hold] = useState<{ key: string; entry: T; walked: boolean }>()
   const selected = held ? keys.indexOf(held.key) : -1
+  useRowAnchor(scrollRef, held?.key, selected)
   const alone = single && !!held
   const active = useRef<string | null>(null)
   const pending = useRef<{ place: Place; fallback: HTMLElement } | null>(null)

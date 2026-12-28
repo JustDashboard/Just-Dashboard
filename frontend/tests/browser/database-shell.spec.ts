@@ -316,6 +316,9 @@ test("empty query logs say which window is empty once and keep the server log's 
   page,
 }) => {
   await mockDatabases(page)
+  await page.route(/\/databases\/1\/statements\?/, (route) =>
+    route.fulfill({ json: { supported: true, statements: [], totalMs: 0 } }),
+  )
   await page.goto("/databases/1/logs")
   const ranges = page.getByRole("group", { name: "Window" })
   const empty = page.locator("[data-slot=page] [data-slot=empty-state]")
@@ -329,6 +332,11 @@ test("empty query logs say which window is empty once and keep the server log's 
       await chip.click()
       await expect(empty).toHaveText(`No slow statements in the last ${range}`)
     }
+    await page.getByRole("button", { name: "Top statements", exact: true }).click()
+    await expect(page.getByText(/Nothing has been counted yet/)).toBeVisible()
+    await expect(ranges).toHaveCount(0)
+    await page.getByRole("button", { name: "Latest", exact: true }).click()
+    await expect(ranges.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true")
   }
 })
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { json, mockHost, user } from "./host-fixture"
 import { deploymentRequests } from "./deploy-fixture"
 import { expectPressBox } from "./press-box"
@@ -400,6 +400,7 @@ test("equal-time statements keep their identity across sort, shape, History and 
   const rows = page.locator("[data-inspect-row]")
   const inspector = page.locator("[data-slot=query-inspector]")
   await expect(rows).toHaveCount(2)
+  await expect(page.getByRole("button", { name: "Top statements" })).toHaveCount(0)
   await page.getByRole("button", { name: "7d", exact: true }).click()
   await risen(page)
   const y = (await rows.nth(1).boundingBox())!.y
@@ -815,6 +816,66 @@ test("on a phone a request record is the pane, reached from the sources on the b
   await expect(chart).toBeVisible()
 })
 
+test("a live arrival keeps the selected request in place and its expiry keeps the facts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockViews(page)
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/deploy\/7\/requests\/stream/, (socket) => {
+    sockets.push(socket)
+  })
+  await page.route("**/api/v1/deploy/7/requests?*", (route) => {
+    const data = deploymentRequests(new URL(route.request().url()))
+    return json(route, {
+      ...data,
+      entries: Array.from({ length: 50 }, (_, i) => ({
+        ...data.entries[1],
+        seq: 9917 - i,
+        path: `/api/before/${i}`,
+      })),
+    })
+  })
+  await page.goto("/logs?requests=deploy:7")
+  const live = page.getByRole("button", { name: "Live", exact: true })
+  await live.click()
+  await expect.poll(() => sockets.length).toBe(1)
+  const list = page.locator("[data-slot=request-rows]")
+  const selected = list.locator("[data-inspect-row]").filter({ hasText: "/api/before/0" })
+  const inspector = page.locator("[data-slot=request-inspector]")
+  await selected.click()
+  await expect(inspector).toContainText("/api/before/0")
+  await risen(page)
+  const y = (await selected.boundingBox())!.y
+  await page.getByRole("button", { name: "Pause", exact: true }).click()
+  sockets[0].send(
+    JSON.stringify({
+      type: "requests",
+      data: [{ time: iso(0), path: "/api/after", method: "GET", status: 200, seq: 9918 }],
+    }),
+  )
+  await expect(page.getByText("1 held", { exact: true })).toBeVisible()
+  await expect(list).not.toContainText("/api/after")
+  await page.getByRole("button", { name: "Resume", exact: true }).click()
+  await expect(list).toContainText("/api/after")
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  expect((await selected.boundingBox())!.y).toBe(y)
+  const newer = inspector.getByRole("button", { name: "Newer request" })
+  await newer.click()
+  await expect(inspector).toContainText("/api/after")
+  await expect(newer).toBeDisabled()
+  // The live-only row is absent from the fixed window. Keep the open
+  // request, never pick its replacement by index or focus a different row.
+  await live.click()
+  await expect(list).not.toContainText("/api/after")
+  await expect(inspector).toContainText("/api/after")
+  await expect(newer).toBeDisabled()
+  await expect(inspector.getByRole("button", { name: "Older request" })).toBeDisabled()
+  await inspector.getByRole("button", { name: "Close the request" }).click()
+  await expect(list).toBeFocused()
+  await expect(list.locator("[aria-pressed=true]")).toHaveCount(0)
+})
+
 test.describe("inspection in a narrow or short request reader", () => {
   test.use({ hasTouch: true })
 
@@ -877,6 +938,18 @@ test.describe("inspection in a narrow or short request reader", () => {
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         ),
       ).toBeLessThanOrEqual(0)
+      if (width === 320) {
+        const last = list.last()
+        await last.scrollIntoViewIfNeeded()
+        await expectPressBox(last)
+        const bottom = await rows.evaluate((el) => el.scrollTop)
+        await last.tap()
+        await expect(inspector).toContainText("/api/items/39")
+        await expect(inspector.getByRole("button", { name: "Older request" })).toBeDisabled()
+        await page.keyboard.press("Escape")
+        await expect(last).toBeFocused()
+        expect(await rows.evaluate((el) => el.scrollTop)).toBe(bottom)
+      }
     })
   }
 })

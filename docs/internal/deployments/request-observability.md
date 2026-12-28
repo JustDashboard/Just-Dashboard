@@ -827,7 +827,10 @@ the window reaches back further than the record, when the record starts and how 
 All five readers open a pressed request in the same **inspector** (`request-inspector.tsx`).
 The inspector has its own scroll beside the list when the pane has room. In a single pane
 **Back to the requests** returns focus to the selected row at the same offset. The header,
-chart and neighbouring rows keep their places. The proxy's combined record names the site
+chart and neighbouring rows keep their places. A live arrival above the selection keeps that
+row in place, including when resuming a paused stream. If the selected request leaves the
+window its details stay open, both arrows are disabled and closing returns focus to the list.
+The proxy's combined record names the site
 in the inspector and has no Live or Export cursor. Only a deployment record can ask for
 the additional proxy record, and only with `system.admin`.
 The inspector reads in the order the questions come:
@@ -969,7 +972,7 @@ device, the address on its network, the site that sent them, the pages they open
 many — each narrowing the window to its address. The address list is **Addresses** now, keeping Block. On Insights the readings and both charts scroll with
 the lists under them, in one scroller under the filter bar: pinned above the lists, they left a pane of
 fixed height a strip a few rows tall to scroll the lists in. In the host's and a site's panes the
-chart stays over the rows, which own their scroll.
+chart stays over the rows where it fits. In a short or narrow pane it opens from the filters.
 
 `TrafficFacets` (Insights) draws each reading as a `RankList` (`components/rank-list.tsx`): a name, its
 figure and its share of the whole in columns that end on the head's right edge, with no bar per row.
