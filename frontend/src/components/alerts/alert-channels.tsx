@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import type { NotificationChannel } from "@/lib/types"
 import { ChannelGlyph } from "@/components/deploy/vocabulary"
@@ -35,28 +36,38 @@ export function AlertChannels({
   /** Name the service beside each address, or count the selection below the list. */
   detail: "service" | "count"
 }) {
-  const missing = selected.some((id) => !channels.some((channel) => channel.id === id))
+  // A channel can disappear between polls. Keep its switch after a press
+  // so the keyboard stays on it and the change can be undone before saving.
+  const [kept, setKept] = useState<number[]>([])
+  const unavailable = [...new Set([...kept, ...selected])].filter(
+    (id) => !channels.some((channel) => channel.id === id),
+  )
+  const missing = unavailable.filter((id) => selected.includes(id))
+  const toggle = (id: number, on: boolean) =>
+    onSelected(on ? [...selected, id] : selected.filter((held) => held !== id))
+
   return (
     <Field label="Tell" group>
-      {missing && (
-        <FormNote tone="warning">
-          Some selected channels aren’t listed. Saving keeps them selected.
-        </FormNote>
-      )}
-      {channels.length === 0 ? (
-        <FormNote>
-          {!missing &&
-            "No notification channels yet — the rule reaches every channel you add later. "}
-          <Link
-            href="/deploy/notifications"
-            className="text-foreground underline-offset-2 hover:underline"
-          >
-            Add a channel
-          </Link>
-        </FormNote>
-      ) : (
-        <div data-slot="alert-channels" className="space-y-1.5">
+      <div data-slot="alert-channels" className="space-y-1.5">
+        {missing.length > 0 && (
+          <FormNote tone="warning">
+            Some selected channels aren’t listed. If they were removed, turn them off before saving.
+            {missing.length === selected.length && " Choosing none tells every enabled channel."}
+          </FormNote>
+        )}
+        {(channels.length > 0 || unavailable.length > 0) && (
           <OptionList>
+            {unavailable.map((id) => (
+              <OptionRow
+                key={id}
+                title={`Unavailable channel #${id}`}
+                checked={selected.includes(id)}
+                onCheckedChange={(on) => {
+                  setKept(unavailable)
+                  toggle(id, on)
+                }}
+              />
+            ))}
             {channels.map((channel) => (
               <OptionRow
                 key={channel.id}
@@ -74,23 +85,32 @@ export function AlertChannels({
                   </>
                 }
                 checked={selected.includes(channel.id)}
-                onCheckedChange={(on) =>
-                  onSelected(
-                    on ? [...selected, channel.id] : selected.filter((id) => id !== channel.id),
-                  )
-                }
+                onCheckedChange={(on) => toggle(channel.id, on)}
               />
             ))}
           </OptionList>
-          {(selected.length === 0 || detail === "count") && (
+        )}
+        {channels.length === 0 ? (
+          <FormNote>
+            {selected.length === 0 &&
+              "No notification channels yet — the rule reaches every channel you add later. "}
+            <Link
+              href="/deploy/notifications"
+              className="text-foreground underline-offset-2 hover:underline"
+            >
+              Add a channel
+            </Link>
+          </FormNote>
+        ) : (
+          (selected.length === 0 || detail === "count") && (
             <FormNote className={detail === "service" ? "animate-rise" : undefined}>
               {selected.length === 0
                 ? "None chosen: every enabled channel is told."
                 : `${selected.length} chosen.`}
             </FormNote>
-          )}
-        </div>
-      )}
+          )
+        )}
+      </div>
     </Field>
   )
 }

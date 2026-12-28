@@ -300,15 +300,37 @@ test.describe("database alerts on a phone", () => {
     const alerts = watching()
     alerts.rules[0].channels = [76]
     const { sent } = await mockAlerts(page, { alerts })
+    const attempts: number[][] = []
+    await page.route("**/api/v1/databases/alerts/rules/11", (route) => {
+      const { channels } = route.request().postDataJSON()
+      attempts.push(channels)
+      if (!channels.includes(76)) return route.fallback()
+      return route.fulfill({
+        status: 422,
+        json: {
+          error: { code: "invalid_alert", message: "Notification channel 76 does not exist." },
+        },
+      })
+    })
     await visit(page)
     await page.addStyleTag({ content: "html { font-size: 150% }" })
     await page.getByRole("button", { name: /^Edit Disk filling up/ }).press("Enter")
     const sheet = page.getByRole("dialog", { name: "Edit alert" })
     const tell = sheet.getByRole("group", { name: "Tell", exact: true })
     await expect(tell).toContainText("Some selected channels aren’t listed")
-    await expect(tell).not.toContainText("every enabled channel")
+    await expect(tell).toContainText("Choosing none tells every enabled channel.")
+    await expect(tell).not.toContainText("None chosen")
+    const missing = tell.getByRole("switch", { name: "Unavailable channel #76" })
+    await expect(missing).toBeChecked()
     const cooldown = sheet.getByLabel("Cooldown in minutes")
     await cooldown.fill("invalid")
+    // Keep the field and the draft through the space a keyboard takes and returns.
+    await page.setViewportSize({ width: 390, height: 460 })
+    await cooldown.scrollIntoViewIfNeeded()
+    await expect(cooldown).toBeFocused()
+    await expect(cooldown).toBeInViewport()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(cooldown).toHaveValue("invalid")
     const save = sheet.getByRole("button", { name: "Save alert" })
     await expect(save).toBeInViewport()
     await save.press("Enter")
@@ -319,12 +341,19 @@ test.describe("database alerts on a phone", () => {
     await tell.getByRole("switch", { name: "on-call" }).press("Space")
     await expect(save).toBeInViewport()
     await save.press("Enter")
+    await expect(sheet.getByRole("alert")).toContainText("Notification channel 76 does not exist.")
+    expect(attempts).toEqual([[76, 4]])
+    await missing.press("Space")
+    await expect(missing).not.toBeChecked()
+    await expect(missing).toBeFocused()
+    await expect(tell).not.toContainText("aren’t listed")
+    await save.press("Enter")
     await expect(sheet).toHaveCount(0)
     expect(sent).toMatchObject([
       {
         method: "PUT",
         path: "/databases/alerts/rules/11",
-        body: { channels: [76, 4], cooldownMinutes: 15, kind: "disk", threshold: 90, minutes: 5 },
+        body: { channels: [4], cooldownMinutes: 15, kind: "disk", threshold: 90, minutes: 5 },
       },
     ])
   })

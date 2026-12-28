@@ -14,13 +14,14 @@ how to validate its fields, what to send and when to refresh.
 - `AlertChannels` takes the available channels, selected IDs and a change handler.
   The *Tell* group names each switch by its channel. Database and traffic rules show the
   service beside the target (`detail="service"`). Host and proxy rules count selected
-  channels (`detail="count"`). A paused channel can remain selected. An ID absent from the
-  list stays in the selection and the editor warns about it. Only an empty selection means
-  every enabled channel. An empty list links to Notification channels.
+  channels (`detail="count"`). A paused channel can remain selected. A saved ID absent from
+  the list keeps its own *Unavailable channel* switch. Clearing it is explicit and reversible
+  while editing. When all selected channels are missing, the warning explains that an empty
+  selection reaches every enabled channel. An empty list links to Notification channels.
 - `RuleEditor` wraps the feature's fields in a form. Its footer repeats the rule above the
   commands on phones, and keeps Cancel and Add or Save tied to that form even when the
   footer is rendered outside the body. The feature supplies the sentence, editing and
-  saving states and callbacks. Databases passes `noValidate` to report its own field errors.
+  saving states and callbacks. The database form passes `noValidate` to report its own field errors.
   Each caller keeps its sheet width, heading and focus return, including the second entry
   from the project's Logs.
 

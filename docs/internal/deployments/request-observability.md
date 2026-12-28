@@ -493,7 +493,9 @@ or what is firing and since when — naming the channels each rule tells by thei
 so in amber when a rule tells no channel at all. With no rule yet, the first is written in a sheet
 on the page itself, opening on the reading as it stands so the line is chosen against it, and the
 form in it is Automation's own (`AlertForm`, drawn in `add-alert-sheet.tsx`), so one rule has one
-form wherever it opens.
+form wherever it opens. The [shared editor](../frontend/components/alerts.md) keeps a
+selected channel visible if it disappears from the list. The operator can clear that
+selection explicitly before saving. The traffic form still chooses the threshold and window.
 
 Automation lists firing rules first. Each rule shows its threshold, state and latest reading
 even on a phone. Except for silence rules, wide rows with a reading add a meter with a tick

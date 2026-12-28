@@ -307,6 +307,15 @@ test("mutes keep live readings in order and a failed refresh keeps the last comp
   await expect(muted).toContainText("restarted")
   await expect(active).toContainText(["shop-api-1", "stopped", "starting"])
   await expect(history).toContainText("retired_check (rule removed)")
+
+  // At double text the mark and Mute used to squeeze the name to a column one letter wide.
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.addStyleTag({ content: "html { font-size: 200% }" })
+  const first = active.first()
+  const name = first.getByText("shop-api-1", { exact: true })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((node) => node.getClientRects().length)).toBeLessThanOrEqual(2)
+  expect(await first.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
 })
 
 test("a channel no rule tells says so on its own row", async ({ page }) => {

@@ -88,6 +88,10 @@ If you roll back to 0.9.27 and it sends and records a recovery, upgrading again 
 queued alerts for that rule and subject. During normal operation a recovery waits for the
 earlier firing on each channel.
 
+In a rule's **Tell** list, an **Unavailable channel** is still selected if its switch is on.
+If you removed that channel, turn its switch off and select a replacement before saving.
+Leaving the selection empty tells every enabled channel.
+
 ## Hear when the server goes offline
 
 A server that has lost power or its network connection cannot send its own alert. **Server heartbeat**
