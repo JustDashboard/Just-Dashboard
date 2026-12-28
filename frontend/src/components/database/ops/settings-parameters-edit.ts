@@ -56,6 +56,26 @@ export type ParameterChange = {
   problem?: string
 }
 
+/** Only the server's reading belongs in restart review, even if that row also has a draft. */
+export function parameterReport(
+  pending: readonly Parameter[],
+  changes: readonly ParameterChange[],
+) {
+  return {
+    waiting: pending.map((one) => ({
+      name: one.name,
+      mono: true,
+      state: "restart",
+      configured: one.configured,
+    })),
+    edits: changes.map((change) => ({
+      name: change.parameter.name,
+      mono: true,
+      state: "reset" in change.edit ? "reset" : "changed",
+    })),
+  }
+}
+
 /**
  * The rows whose draft differs from what the server has, in the list's
  * order. A value typed back to what it was is not a change, and a reset of a

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   configBody,
   parameterChanges,
+  parameterReport,
   rangeWords,
   settingBody,
   shownValue,
@@ -120,5 +121,15 @@ describe("the line under a value", () => {
     expect(rangeWords(DELAY)).toBe("10 to 10000")
     expect(rangeWords({ min: "0" })).toBe("0 to …")
     expect(rangeWords({})).toBeUndefined()
+  })
+})
+
+test("a draft for a waiting parameter stays out of restart review", () => {
+  const name = "max_connections"
+  const waiting = parameter(name, { value: "100", configured: "200", pending: true })
+  const changes = parameterChanges([waiting], { [name]: { value: "300" } })
+  expect(parameterReport([waiting], changes)).toEqual({
+    waiting: [{ name, mono: true, state: "restart", configured: "200" }],
+    edits: [{ name, mono: true, state: "changed" }],
   })
 })

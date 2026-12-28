@@ -29,6 +29,7 @@ import { isDown } from "@/components/database/ops/performance-parts"
 import {
   configBody,
   parameterChanges,
+  parameterReport,
   rangeWords,
   settingBody,
   shownValue,
@@ -365,17 +366,7 @@ export function ParametersSection() {
   }
 
   usePendingReport("parameters", {
-    waiting: pending.map((one) => ({
-      name: one.name,
-      mono: true,
-      state: "restart",
-      configured: one.configured,
-    })),
-    edits: changes.map((change) => ({
-      name: change.parameter.name,
-      mono: true,
-      state: "reset" in change.edit ? "reset" : "changed",
-    })),
+    ...parameterReport(pending, changes),
     refresh: list.refresh,
     ready: data !== undefined || down || list.error !== undefined,
   })
