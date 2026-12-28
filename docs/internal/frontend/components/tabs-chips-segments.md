@@ -352,6 +352,7 @@ the only single-choice `ToggleGroup`. Pressing the selected segment keeps it sel
 | `options` | `{ value, label, ariaLabel?, title?, icon?, mono?, disabled? }[]`. Use `ariaLabel` to spell out a short time range or name an icon. Use `title` for a longer preset description on hover. A disabled option stays visible. |
 | `onChange` | Hears a new choice only. |
 | `onReselect` | Hears the chosen segment pressed again, for one that opens something (a typed range). |
+| `activation` | Defaults to `automatic`. The arrow keys move and choose in one step, skip unavailable answers and wrap at the ends. Use `manual` when changing the choice immediately performs an operation, reveals a secret, replaces a draft or moves focus elsewhere. Arrows then move focus and Space or Enter confirms. |
 | `size` | `inline`, 24px (32 under a finger, pressing as 44), in a toolbar or a row; `sm`, 32/40, beside a section title or over a chart (the default); `field`, 36/44, on a form's line beside an input. |
 | `fill` | Shares the whole width equally. With `fill="auto"` on phones each label takes the space it needs first, then the choices share the remaining width. |
 | `scrollable` | Keeps the track on one line with edge fades and brings the active option back into view after rotation. Combined with `fill`, each option reserves its full label before the track shares the rest of the width. The track keeps the height set by `size`. |

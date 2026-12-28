@@ -75,6 +75,7 @@ export function ValueType({
 }) {
   return (
     <Segments<Sensitivity>
+      activation="manual"
       label="Value type"
       size="field"
       value={value}

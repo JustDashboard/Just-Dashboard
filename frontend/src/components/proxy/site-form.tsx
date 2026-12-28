@@ -1009,6 +1009,7 @@ function SiteFormBody({
     <>
       {spec.kind === "proxy" && (
         <Segments
+          activation="manual"
           label="How many servers"
           fill
           value={spec.pool ? "pool" : "one"}

@@ -213,6 +213,7 @@ export function PublicAddress({
         <div className="space-y-3">
           {choices.length > 1 && (
             <Segments
+              activation="manual"
               label="Address"
               className="max-sm:[&>button]:px-2 [&>button:not(:last-child)]:shrink"
               value={chosen?.value ?? "own"}

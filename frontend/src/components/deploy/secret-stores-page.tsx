@@ -953,6 +953,7 @@ function StoreForm({
       <FormSection title="Sign-in">
         {vaultLike && (
           <Segments
+            activation="manual"
             label="Sign in with"
             size="field"
             value={draft.settings.auth ?? "token"}

@@ -169,6 +169,7 @@ export function ProfilerView({
           <Field label="Record" hint={LEVEL_HINT[data.level]}>
             {maySet ? (
               <Segments
+                activation="manual"
                 label="Profiler level"
                 value={`${data.level}`}
                 disabled={busy}

@@ -403,6 +403,7 @@ function CheckEditor({
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Segments
+          activation="manual"
           label={`Health check ${n} kind`}
           value={kind}
           options={KINDS}

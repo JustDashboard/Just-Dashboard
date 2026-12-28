@@ -190,6 +190,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             )}
             <div className="flex min-w-0 items-center gap-2">
               <Segments
+                activation="manual"
                 label="Starting point"
                 fill="auto"
                 className="sm:w-fit"

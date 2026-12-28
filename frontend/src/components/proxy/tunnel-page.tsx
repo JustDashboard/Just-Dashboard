@@ -533,6 +533,7 @@ function Setup({
         ) : (
           <>
             <Segments
+              activation="manual"
               label="How to connect"
               scrollable
               value={way}

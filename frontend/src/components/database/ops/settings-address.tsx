@@ -393,6 +393,7 @@ function AddressForm() {
 
         {!file && (
           <Segments
+            activation="manual"
             scrollable
             label="How the address is edited"
             value={shape}

@@ -269,6 +269,29 @@ test("the history lists versions beside Monaco's diff, and the address carries t
   await expect(diff).toContainText("workers 1")
 })
 
+test("comparison arrows select once and leave a disabled baseline alone", async ({ page }) => {
+  const state = await mockVersions(page)
+  await page.goto(historyUrl("e3"))
+  const now = page.getByRole("radio", { name: "Now", exact: true })
+  const prior = page.getByRole("radio", { name: "Before it" })
+  await expect(now).toHaveAttribute("tabindex", "0")
+  await expect(prior).toHaveAttribute("tabindex", "-1")
+  await now.press("ArrowRight")
+  await expect(prior).toBeFocused()
+  await expect(prior).toHaveAttribute("aria-checked", "true")
+  await expect(prior).toHaveAttribute("tabindex", "0")
+  await expect(page).toHaveURL(/against=previous/)
+  await prior.press("ArrowRight")
+  await expect(now).toBeFocused()
+  await expect(now).toHaveAttribute("aria-checked", "true")
+  await page.goto(historyUrl("e1"))
+  await expect(prior).toBeDisabled()
+  await now.press("ArrowDown")
+  await expect(now).toBeFocused()
+  await expect(now).toHaveAttribute("aria-checked", "true")
+  expect(state.restores).toHaveLength(0)
+})
+
 test("restore sends the revision it compared with, and a conflict restores nothing", async ({
   page,
 }) => {

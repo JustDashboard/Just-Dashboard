@@ -889,6 +889,7 @@ export function AddConstraintDialog({ detail, onClose, onDone }: TableFormProps)
       {kinds.length > 1 && (
         <Field label="Kind">
           <Segments
+            activation="manual"
             label="Kind of constraint"
             value={draft.type}
             options={kinds}

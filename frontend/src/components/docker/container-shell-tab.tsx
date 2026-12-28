@@ -109,6 +109,7 @@ export function ContainerShellTab({
             </span>
             {!imageRoot && (
               <Segments
+                activation="manual"
                 label="Run as"
                 size="inline"
                 className="mr-1 ml-auto shrink-0"

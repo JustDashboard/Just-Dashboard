@@ -89,6 +89,7 @@ export function RealIPSection({
         >
           {realIp && (
             <Segments
+              activation="manual"
               label="Which proxy"
               fill
               value={realIp.source}

@@ -111,6 +111,7 @@ export function RootPanel() {
             <div className="space-y-3 pt-4">
               <Field label="This account's own rule">
                 <Segments
+                  activation="manual"
                   label="This account's own sudo rule"
                   scrollable
                   value={data.managed.level}

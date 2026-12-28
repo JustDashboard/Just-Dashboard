@@ -621,9 +621,19 @@ test.describe("an account", () => {
 
   test("the account's own sudo rule is one segmented choice", async ({ page }) => {
     await open(page, "/system-users/user/zoro")
+    const writes: Request[] = []
+    page.on("request", (request) => {
+      if (request.method() !== "GET" && request.url().endsWith("/zoro/sudo")) writes.push(request)
+    })
+    const noPassword = page.getByRole("radio", { name: "No password" })
+    await page.getByRole("radio", { name: "Asks for password" }).press("ArrowRight")
+    await expect(noPassword).toBeFocused()
+    await expect(noPassword).toHaveAttribute("aria-checked", "false")
+    expect(writes).toEqual([])
     const sent = write(page, (r) => r.url().endsWith("/zoro/sudo"))
-    await page.getByRole("radio", { name: "No password" }).click()
+    await noPassword.press("Space")
     expect((await sent).postDataJSON()).toEqual({ level: "nopassword", commands: [] })
+    expect(writes).toHaveLength(1)
   })
 
   test("a daemon's account is read-only until asked, and then says so to the server", async ({

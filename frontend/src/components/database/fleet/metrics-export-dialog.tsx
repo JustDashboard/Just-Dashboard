@@ -220,6 +220,7 @@ function MetricsExportDialog({
               >
                 <div className="space-y-1.5">
                   <Segments
+                    activation="manual"
                     label="Keep history for"
                     fill
                     value={String(report.retentionDays)}
