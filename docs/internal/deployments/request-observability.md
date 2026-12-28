@@ -794,7 +794,9 @@ Requests and Insights open on the window's controls (`RequestsWorkspace`'s filte
 field with Pages only, **Everyone / People / Bots** as `Segments` over the API's `who`, the
 narrowings as chips, the window, Took, Live and Export). Below `sm`, deployment Logs groups the
 audience and HTTP methods under **Filters**, which shows the active choices. The path, Pages only
-and response classes stay visible. On a touch screen under 30rem tall, **Filters** also holds
+and response classes stay visible. The field measures the space left beside Pages only and
+shortens **Filter by path** to **Path** when the full prompt would clip.
+On a touch screen under 30rem tall, **Filters** also holds
 the active filter chips, the filter bar scrolls horizontally and the totals follow the last
 request. Jump to the newest then sits with the other commands so scrolling leaves the same
 height for the rows. On **Requests** the rows follow at once and

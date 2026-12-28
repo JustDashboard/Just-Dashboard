@@ -448,6 +448,7 @@ test.describe("enlarged project logs", () => {
     expect((await rows.boundingBox())!.height).toBeGreaterThan(150)
     const field = page.getByLabel("Filter requests by path")
     expect((await field.boundingBox())!.width).toBeGreaterThan(120)
+    await expect(field).toHaveAttribute("placeholder", "Path")
     await expectPressBox(page.getByRole("button", { name: "Pages only" }))
     await expect(first.getByText("/api/checkout", { exact: true })).toBeInViewport({ ratio: 0.98 })
     await first.tap()

@@ -62,6 +62,7 @@ import { useRequestBlocks } from "@/components/deploy/use-request-blocks"
 import { RequestChart, type ChartMarker } from "@/components/deploy/request-chart"
 import { RequestConsole } from "@/components/deploy/request-console"
 import { LogInspection } from "@/components/logs/inspection"
+import { useFilterHint } from "@/components/logs/use-log-size"
 import { RowPopover } from "@/components/row-popover"
 import { RequestInspector } from "@/components/deploy/request-inspector"
 import { WindowHeadline } from "@/components/deploy/window-headline"
@@ -762,6 +763,7 @@ function RequestFilterBar({
 }) {
   const shortTouch = useShortTouch() || short
   const grouped = useBelow("sm") || compact || shortTouch
+  const [pathRef, pathHint] = useFilterHint("Filter by path", "Path")
   const network = query.client ? networkOf(query.client) : undefined
   const Place = network ? NETWORK_GLYPH[network.kind] : undefined
   const agent = query.agent ? agentProduct(query.agent) : undefined
@@ -931,7 +933,7 @@ function RequestFilterBar({
       <InputGroup
         className={
           shortTouch
-            ? "min-w-52 flex-1"
+            ? "min-w-56 flex-1"
             : grouped
               ? "flex-1 @max-2xs/requests:min-w-full"
               : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0 @max-2xs/requests:min-w-full"
@@ -941,9 +943,10 @@ function RequestFilterBar({
           <MagnifyingGlass />
         </InputGroupAddon>
         <InputGroupInput
+          ref={pathRef}
           value={query.path}
           onChange={(event) => onQueryChange({ ...query, path: event.target.value })}
-          placeholder="Filter by path"
+          placeholder={pathHint}
           aria-label="Filter requests by path"
           className="font-mono placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
         />

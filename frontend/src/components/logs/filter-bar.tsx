@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { Check, ChevronDown, Cross, MagnifyingGlass, SettingsSliders } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -41,7 +41,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { Select, SelectItem } from "@/components/ui/select"
-import { useLogSize } from "@/components/logs/use-log-size"
+import { useFilterHint, useLogSize } from "@/components/logs/use-log-size"
 
 const CONTEXT_CHOICES = [0, 2, 5, 10].map((lines) => ({
   value: String(lines),
@@ -64,35 +64,6 @@ export function claimPane(id: string) {
 function ownsSlash(id: string) {
   const owner = activePane && panes.includes(activePane) ? activePane : panes[0]
   return owner === id
-}
-
-// Match controls, Clear and Search take different shares of the field.
-// Measure the input's own text area, including when only the font changes.
-function useFilterHint(hint: string, short: string) {
-  const ref = useRef<HTMLInputElement>(null)
-  const [placeholder, setPlaceholder] = useState(short)
-  useLayoutEffect(() => {
-    const field = ref.current!
-    const canvas = document.createElement("canvas").getContext("2d")
-    if (!canvas) return
-    const measure = () => {
-      const style = getComputedStyle(field)
-      const width =
-        field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-      const fits = (text: string) => Math.ceil(canvas.measureText(text).width) + 2 <= width
-      setPlaceholder(fits(hint) ? hint : fits(short) ? short : short.split(" ")[0])
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(field)
-    document.fonts.addEventListener("loadingdone", measure)
-    return () => {
-      observer.disconnect()
-      document.fonts.removeEventListener("loadingdone", measure)
-    }
-  }, [hint, short])
-  return [ref, placeholder] as const
 }
 
 /**
