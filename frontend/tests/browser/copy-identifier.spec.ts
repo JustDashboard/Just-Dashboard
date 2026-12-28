@@ -69,7 +69,7 @@ test.describe("a value under a finger", () => {
       .toBe("nginx.service")
   })
 
-  test("the short SHA stays put, a refusal clears success and neither press follows the link", async ({
+  test("the short SHA stays put and a late clipboard reply cannot undo a refusal", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
@@ -83,12 +83,29 @@ test.describe("a value under a finger", () => {
     await expect(sha).toHaveAccessibleName(`Copy ${HEAD_SHA}, copied`)
     expect(await sha.boundingBox()).toEqual(box)
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(HEAD_SHA)
+    // A permission prompt for one write may still be open when a later press fails.
+    const pending = await page.evaluateHandle(() => {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => promise },
+      })
+      return resolve
+    })
+    await sha.tap()
     await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", { value: undefined })
     })
     await sha.tap()
     await expect(page.getByText("Could not copy", { exact: true })).toBeVisible()
     await expect(sha).toHaveAccessibleName(`Copy ${HEAD_SHA}`)
+    await pending.evaluate(async (allow) => {
+      allow()
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    })
+    await pending.dispose()
+    await expect(sha).toHaveAccessibleName(`Copy ${HEAD_SHA}`)
+    await expect(sha).toHaveText(HEAD_SHA.slice(0, 7))
     await expect(page).toHaveURL(/\/github\/northwind\/api\?account=1&tab=commits$/)
   })
 })
