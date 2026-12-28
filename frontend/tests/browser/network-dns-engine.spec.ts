@@ -1,5 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
+import { doubleNetworkText } from "./network-reflow"
+import { expectTextFits } from "./text-fit"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   dnsChange,
@@ -267,6 +269,7 @@ test("an engine's phone Overview separates management HTTPS from client traffic"
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const control = await mockDNSServicePage(page)
+  control.view.connection.endpoint = "https://[2001:db8:beef:cafe:1234:5678:90ab:cdef]:8443"
   const snapshot = control.view.snapshot!
   snapshot.transport = {
     state: "verified_https",
@@ -288,6 +291,14 @@ test("an engine's phone Overview separates management HTTPS from client traffic"
   await expect(overview.getByText(/Management completed verified TLS/)).toBeVisible()
   await expect(overview.getByText("Client DNS transport")).toBeVisible()
   await expect(overview.getByText("Unmeasured", { exact: true })).toBeVisible()
+  await doubleNetworkText(page)
+  await expectTextFits(overview.getByText(control.view.connection.endpoint, { exact: true }))
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await overview.getByRole("button", { name: "Copy management origin" }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(control.view.connection.endpoint)
+  expect(await overview.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 })
 
 test("a first read that fails says so on the line and offers it again", async ({ page }) => {
