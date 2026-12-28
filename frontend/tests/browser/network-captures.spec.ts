@@ -186,6 +186,10 @@ test("a refused launch preserves its full bounded IPv6 filter and incident befor
   await page.getByLabel("Artifact byte limit", { exact: true }).fill("65536")
   await page.getByText("Snapshot and incident", { exact: true }).click()
   await pick(page, "Related saved diagnostic", "Related private path")
+  await expect(
+    dialog.getByText(/Original bytes · 20 packets · 10 s · 65536 B total/),
+  ).toBeInViewport()
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Start capture", exact: true }).click()
   await expect(dialog).toContainText("Native interface replaced")
   await expect(page.getByLabel("Capture name", { exact: true })).toHaveValue(run.name)
@@ -318,6 +322,9 @@ for (const width of [390, 1280]) {
       const portBox = (await port.boundingBox())!
       expect(portBox.x + portBox.width).toBeLessThan((await actions.boundingBox())!.x)
       await expect(first).toContainText("Completed · UDP 8443")
+      const target = first.getByText("ens3 · IPv6", { exact: true })
+      await expect(target).toBeVisible()
+      expect((await target.boundingBox())!.y).toBeGreaterThan(portBox.y)
     }
     const [a, b] = [await rows.nth(0).boundingBox(), await rows.nth(1).boundingBox()]
     expect(a!.height).toBe(b!.height)

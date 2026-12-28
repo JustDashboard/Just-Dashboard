@@ -233,7 +233,7 @@ function AddressMain({
     <Button
       size="sm"
       variant="destructive"
-      disabled={blocking || !blocksRead}
+      disabled={!blocksRead}
       aria-label="Block at the firewall"
       onClick={() => setBlocking(true)}
     >

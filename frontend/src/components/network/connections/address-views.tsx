@@ -32,11 +32,10 @@ import {
   processProduct,
 } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
-import { EmptyNote, ErrorState, Notice } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 
 import { toolHref } from "@/components/security/address-verbs"
-import { Select, SelectItem } from "@/components/ui/select"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import {
   reached,
@@ -44,7 +43,7 @@ import {
   stateWords,
   transportWords,
 } from "@/components/network/connections/model"
-import { HistoryOff } from "@/components/network/connections/recorded"
+import { RecordedHistory } from "@/components/network/connections/recorded"
 import { portDestination, PortLinks } from "@/components/network/connections/rows"
 
 const endpoint = (addr: string, port: number) =>
@@ -580,84 +579,47 @@ export function AddressPast({
     () => foldHistoricalFlows(rows, (row) => flowOwnerName(row.socket.owner))[0],
     [rows],
   )
-  const coverage = report.data?.coverageHours.find((c) =>
-    c.hour.startsWith(chosen.from.slice(0, 13)),
-  )
-  const off = report.data && !report.data.settings.enabled && report.data.rows.length === 0
   return (
-    <div aria-label="Recorded sockets" role="region" className="flex min-w-0 flex-col gap-3 pb-6">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <Select
-          value={chosen.from}
-          onValueChange={onHour}
-          className="w-full font-mono sm:w-72"
-          size="sm"
-          aria-label="Which hour"
-        >
-          {hours.map((h) => (
-            <SelectItem key={h.from} value={h.from} className="font-mono">
-              {h.label}
-            </SelectItem>
-          ))}
-        </Select>
-        {report.data && !off && (
-          <span className="flex items-center gap-3 text-hint text-muted-foreground">
-            <span className="numeric">{plural(rows.length, "socket")}</span>
-            {folded && <InOut rx={folded.rxBytes} tx={folded.txBytes} unit="bytes" />}
-          </span>
-        )}
-      </div>
-      {report.data && (
-        <StaleNotice
-          error={report.error}
-          refresh={report.refresh}
-          lastSuccess={report.lastSuccess}
-          reading="socket history"
-        />
-      )}
-      {!report.data ? (
-        report.error ? (
-          <ErrorState error={report.error} onRetry={report.refresh} retryable />
-        ) : (
-          <LoadingRows rows={3} />
+    <RecordedHistory
+      label="Recorded sockets"
+      report={report}
+      hours={hours}
+      hour={chosen.from}
+      onHour={onHour}
+      summary={
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
+          <span className="numeric">{plural(rows.length, "socket")}</span>
+          {folded && <InOut rx={folded.rxBytes} tx={folded.txBytes} unit="bytes" />}
+        </span>
+      }
+      empty={
+        rows.length ? undefined : (
+          <>
+            Socket history kept nothing of{" "}
+            <span className="font-mono wrap-anywhere">{address}</span> in this hour.
+          </>
         )
-      ) : off ? (
-        <HistoryOff />
-      ) : rows.length === 0 ? (
-        <EmptyNote className="border-t border-hairline">
-          Socket history kept nothing of {address} in this hour.
-        </EmptyNote>
-      ) : (
-        <SocketList
-          aria-label={`Recorded sockets with ${address}`}
-          className="border-t border-hairline"
-        >
-          {rows.map((row) => {
-            const s = row.socket
-            return (
-              <SocketLine
-                key={row.id}
-                tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort ?? "—"}`}
-                words={[
-                  flowOwnerName(s.owner),
-                  `seen ${relativeTime(row.firstSeen)} to ${relativeTime(row.lastSeen)}`,
-                ]}
-                carried={<InOut rx={row.rxBytes} tx={row.txBytes} unit="bytes" />}
-              />
-            )
-          })}
-        </SocketList>
-      )}
-      {report.data && !off && (
-        <p className="text-hint text-muted-foreground">
-          {coverage
-            ? `${plural(coverage.samples, "sample")} in this hour${coverage.failedSources ? `, ${plural(coverage.failedSources, "failed source")}` : ""}${coverage.discardedIntervals ? `, ${plural(coverage.discardedIntervals, "discarded interval")}` : ""}. `
-            : "No sample was taken in this hour. "}
-          {report.data.truncated && "More rows were kept than are shown. "}
-          Sockets that opened and closed between two samples are not in the record; UDP has no byte
-          counters.
-        </p>
-      )}
-    </div>
+      }
+    >
+      <SocketList
+        aria-label={`Recorded sockets with ${address}`}
+        className="border-t border-hairline"
+      >
+        {rows.map((row) => {
+          const s = row.socket
+          return (
+            <SocketLine
+              key={row.id}
+              tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort ?? "—"}`}
+              words={[
+                flowOwnerName(s.owner),
+                `seen ${relativeTime(row.firstSeen)} to ${relativeTime(row.lastSeen)}`,
+              ]}
+              carried={<InOut rx={row.rxBytes} tx={row.txBytes} unit="bytes" />}
+            />
+          )
+        })}
+      </SocketList>
+    </RecordedHistory>
   )
 }

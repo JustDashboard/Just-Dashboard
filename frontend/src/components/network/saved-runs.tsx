@@ -38,7 +38,7 @@ import {
   type RunScope,
 } from "@/lib/network/runs-view"
 import { useSessionState, useViewState } from "@/lib/view-state"
-import { PhoneState, toolGlyph } from "./diagnostic-marks"
+import { DiagnosticFacts, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 
 import { useRunActions } from "./run-actions"
@@ -324,11 +324,12 @@ function RunRow({ run, onChanged }: { run: DiagnosticRun; onChanged: () => void 
       href={runHref(run.id)}
       busy={!diagnosticFinished(run)}
       description={
-        <>
-          <PhoneState tone={reading.tone}>{reading.label}</PhoneState>
-          {`${runTool(run)} · `}
-          <span className="font-mono">{runRequestLine(run)}</span>
-        </>
+        <DiagnosticFacts
+          tone={reading.tone}
+          state={reading.label}
+          subject={runTool(run)}
+          target={runRequestLine(run)}
+        />
       }
       trailing={
         <span className="flex items-center gap-4">
@@ -337,9 +338,9 @@ function RunRow({ run, onChanged }: { run: DiagnosticRun; onChanged: () => void 
             at={run.createdAt}
             units={2}
             live={false}
-            className="w-24 truncate text-right text-hint text-muted-foreground max-lg:hidden"
+            className="w-24 truncate text-right text-hint text-muted-foreground @max-4xl/choice:hidden"
           />
-          <span className="flex w-44 justify-end max-sm:hidden">
+          <span className="flex w-44 justify-end @max-2xl/choice:hidden">
             <Status label={reading.label} tone={reading.tone} />
           </span>
         </span>

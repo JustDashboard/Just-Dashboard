@@ -50,7 +50,7 @@ import {
 import type { NetworkLink } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 import { CaptureCreate } from "./capture-create"
-import { PhoneState, interfaceMark } from "./diagnostic-marks"
+import { DiagnosticFacts, interfaceMark } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 
 const CAPTURE_QUERY_KEY = "network.captures.query"
@@ -311,15 +311,16 @@ function CaptureRow({
       href={captureHref(run.id)}
       busy={!captureFinished(run)}
       description={
-        <span className="font-mono">
-          <PhoneState tone={reading.tone}>{word}</PhoneState>
-          <span>{captureFilter(run.request).title}</span> · {run.request.interface} ·{" "}
-          {familyWord(run.request.family)}
-        </span>
+        <DiagnosticFacts
+          tone={reading.tone}
+          state={word}
+          subject={<span className="font-mono">{captureFilter(run.request).title}</span>}
+          target={`${run.request.interface} · ${familyWord(run.request.family)}`}
+        />
       }
       trailing={
         <span className="flex items-center gap-4">
-          <span className="numeric w-32 truncate text-right text-hint text-muted-foreground max-md:hidden">
+          <span className="numeric w-32 truncate text-right text-hint text-muted-foreground @max-3xl/choice:hidden">
             {run.result
               ? `${plural(run.result.packets, "packet")} · ${bytes(run.result.bytes)}`
               : "—"}
@@ -329,9 +330,9 @@ function CaptureRow({
             at={run.createdAt}
             units={2}
             live={false}
-            className="w-24 truncate text-right text-hint text-muted-foreground max-lg:hidden"
+            className="w-24 truncate text-right text-hint text-muted-foreground @max-4xl/choice:hidden"
           />
-          <span className="flex w-28 justify-end max-sm:hidden">
+          <span className="flex w-28 justify-end @max-2xl/choice:hidden">
             <Status tone={reading.tone} label={word} />
           </span>
         </span>
