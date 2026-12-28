@@ -550,28 +550,44 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     ).toBeVisible()
   })
 
-  test("an administrator sees every account's choice and can end one", async ({ page }) => {
-    const world = await mockSettings(
+  for (const width of [1280, 390]) {
+    test(`an administrator sees every account's choice and can end one at ${width}`, async ({
       page,
-      { enabled: true, offered: true, users: ["owner", "maria"] },
-      { grants: [{ userId: 2, username: "maria", hubUser: "maria", since: iso(now - 3_600_000) }] },
-    )
-    await page.goto("/dashboard/hub?tab=signin")
-    const section = page.locator("section", {
-      has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      const world = await mockSettings(
+        page,
+        { enabled: true, offered: true, users: ["owner", "maria"] },
+        {
+          grants: [{ userId: 2, username: "maria", hubUser: "maria", since: iso(now - 3_600_000) }],
+        },
+      )
+      await page.goto("/dashboard/hub?tab=signin")
+      const section = page.locator("section", {
+        has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
+      })
+      const row = section.getByRole("listitem").filter({ hasText: "maria" })
+      await expect(row).toContainText("by hub user maria")
+      const remove = row.getByRole("button", { name: "Remove" })
+      await remove.click()
+      const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+      await expect(dialog).toHaveAccessibleName("Stop Just Hub signing in as maria")
+      await expect(dialog).toContainText("Every session the hub opened for that account ends now")
+      const cancel = dialog.getByRole("button", { name: "Cancel" })
+      await expect(cancel).toBeFocused()
+      await cancel.click()
+      await expect(remove).toBeFocused()
+      expect(world.calls).toEqual([])
+
+      await remove.click()
+      await dialog.getByRole("button", { name: "Remove" }).click()
+      await expect(row).toHaveCount(0)
+      expect(world.calls[world.calls.length - 1]).toEqual({
+        method: "DELETE",
+        path: "/dashboard/hub/signin/2",
+      })
     })
-    const row = section.getByRole("listitem").filter({ hasText: "maria" })
-    await expect(row).toContainText("by hub user maria")
-    await row.getByRole("button", { name: "Remove" }).click()
-    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
-    await expect(dialog).toContainText("Every session the hub opened for that account ends now")
-    await dialog.getByRole("button", { name: "Remove" }).click()
-    await expect(row).toHaveCount(0)
-    expect(world.calls[world.calls.length - 1]).toEqual({
-      method: "DELETE",
-      path: "/dashboard/hub/signin/2",
-    })
-  })
+  }
 
   test("an idle link pauses it: no form, and a choice already made can still be ended", async ({
     page,
