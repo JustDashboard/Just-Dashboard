@@ -17,6 +17,7 @@ import {
   SITES_SHOWN,
   cardAnswering,
   cardKind,
+  compactExposure,
   siteEncryption,
   siteHour,
   siteStanding,
@@ -271,12 +272,7 @@ function SiteCard({
   const answering = cardAnswering(backend, { kind, destination })
   const line = [kind, answering, destination].filter(Boolean).join(" · ")
   // Keep exposure beside health whenever the TLS column no longer fits.
-  const risk =
-    encryption.word === "Plain HTTP"
-      ? encryption.word
-      : encryption.tone && encryption.detail
-        ? `TLS · ${encryption.detail}`
-        : undefined
+  const risk = compactExposure(encryption)
   return (
     <ChoiceRow
       href={target.href}

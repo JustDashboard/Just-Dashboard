@@ -23,7 +23,8 @@ import { Segments } from "@/components/segments"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Disclosure, Field, FormFact, FormFacts, FormNote, FormSection } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
-import { Modal } from "@/components/modal"
+import { OutputReading, useNginxOutput } from "@/components/proxy/nginx-output"
+import { CopyButton } from "@/components/copy"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
@@ -75,7 +76,12 @@ export function AccessListsPanel() {
     editing: null,
     session: 0,
   })
-  const [output, setOutput] = useState<{ title: string; text: string } | null>(null)
+  const { showOutput, outputDialog } = useNginxOutput(
+    (name) =>
+      document.querySelector<HTMLElement>(
+        `#access-lists [data-slot="choice-press"][aria-label="Open ${CSS.escape(name)}"]`,
+      ) ?? document.querySelector<HTMLElement>("#access-lists button:not(:disabled)"),
+  )
   const openForm = (editing: AccessList | null) =>
     setForm((f) => ({ open: true, editing, session: f.session + 1 }))
 
@@ -165,17 +171,9 @@ export function AccessListsPanel() {
         names={lists.map((list) => list.name)}
         clientAddress={data?.clientAddress ?? ""}
         onSaved={refresh}
-        onOutput={setOutput}
+        showOutput={showOutput}
       />
-      <Modal
-        open={output !== null}
-        onOpenChange={(open) => !open && setOutput(null)}
-        title={`nginx output — ${output?.title ?? ""}`}
-        size="lg"
-        initialFocus="body"
-      >
-        <Well className="max-h-[60svh] break-all whitespace-pre-wrap">{output?.text}</Well>
-      </Modal>
+      {outputDialog}
       {dialog}
     </>
   )
@@ -395,7 +393,7 @@ function AccessListSheet({
   names,
   clientAddress,
   onSaved,
-  onOutput,
+  showOutput,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -404,7 +402,7 @@ function AccessListSheet({
   names: string[]
   clientAddress: string
   onSaved: () => void
-  onOutput: (output: { title: string; text: string }) => void
+  showOutput: ReturnType<typeof useNginxOutput>["showOutput"]
 }) {
   const [name, setName] = useState(editing?.name ?? "")
   const [lists, setLists] = useState<Record<Side, string[]>>({
@@ -518,9 +516,7 @@ function AccessListSheet({
         notify.warning(`${target} saved, not reloaded`, {
           description: `If nginx is running, its sites keep the previous rules until a reload succeeds. ${res.reloadError}`,
           duration: 12_000,
-          action: text
-            ? { label: "Show nginx output", onClick: () => onOutput({ title: target, text }) }
-            : undefined,
+          action: showOutput(target, text),
         })
       } else if (live.length > 0) {
         notify.success(`${target} saved`, { description: `Live on ${siteNames(live)}.` })
@@ -800,15 +796,23 @@ function AccessListSheet({
           </FormNote>
         )}
         {refusal && (
-          <Notice live="alert" tone="danger" icon={Warning} title="nginx refused it">
-            <p className="break-words">{refusal.message}</p>
-            <p>{editing ? "The list is as it was." : "Nothing was written."}</p>
-            {refusal.raw && (
-              <Disclosure quiet summary="nginx output">
-                <Well className="max-h-60 break-all whitespace-pre-wrap">{refusal.raw}</Well>
-              </Disclosure>
-            )}
-          </Notice>
+          <OutputReading result={refusal} label="nginx refused it">
+            <Notice live="alert" tone="danger" icon={Warning} title="nginx refused it">
+              <p className="break-words">{refusal.message}</p>
+              <p>{editing ? "The list is as it was." : "Nothing was written."}</p>
+              {refusal.raw && (
+                <Disclosure quiet summary="nginx output">
+                  <Well
+                    tabIndex={0}
+                    className="mb-2 max-h-60 wrap-anywhere whitespace-pre-wrap focus-ring-inset select-text"
+                  >
+                    {refusal.raw}
+                  </Well>
+                  <CopyButton label="Copy output" text={refusal.raw} />
+                </Disclosure>
+              )}
+            </Notice>
+          </OutputReading>
         )}
       </fieldset>
     </SidePanel>

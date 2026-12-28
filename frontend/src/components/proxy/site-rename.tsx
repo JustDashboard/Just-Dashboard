@@ -4,7 +4,8 @@ import { useState } from "react"
 import { errorMessage } from "@/lib/api"
 import type { VHost } from "@/lib/types"
 import { Modal } from "@/components/modal"
-import { Field, FormFact, FormFacts } from "@/components/form"
+import { CopyValue } from "@/components/copy"
+import { Field } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -54,7 +55,7 @@ function SiteRenameBody({
   const unchanged = vhost !== null && value === current(vhost)
 
   const submit = async () => {
-    if (!vhost || !value || invalid || unchanged) return
+    if (busy || !vhost || !value || invalid || unchanged) return
     setBusy(true)
     setError(undefined)
     try {
@@ -71,7 +72,7 @@ function SiteRenameBody({
     <Modal
       open={vhost !== null}
       onOpenChange={(next) => !busy && onOpenChange(next)}
-      title={`Rename ${vhost?.name ?? "site"}`}
+      title={<span className="min-w-0 wrap-anywhere">Rename {vhost?.name ?? "site"}</span>}
       size="sm"
       footer={
         <>
@@ -91,13 +92,7 @@ function SiteRenameBody({
           void submit()
         }}
       >
-        {vhost && (
-          <FormFacts>
-            <FormFact label="File" mono>
-              {vhost.path}
-            </FormFact>
-          </FormFacts>
-        )}
+        {vhost && <CopyValue label="Copy file path" wrap="anywhere" value={vhost.path} />}
         {error && (
           <Notice title="Not renamed" tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>
@@ -123,6 +118,7 @@ function SiteRenameBody({
             autoComplete="off"
             spellCheck={false}
             value={name}
+            onFocus={(event) => event.currentTarget.select()}
             onChange={(e) => setName(e.target.value)}
             className="font-mono"
           />
