@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
@@ -761,4 +762,11 @@ test("a block in the list opens its address, on two lines whatever it carries", 
   expect(Math.abs(heights[0] - heights[1])).toBeLessThanOrEqual(1)
   await listed.getByRole("link", { name: "Open 203.0.113.77" }).click()
   await expect(page).toHaveURL(/\/network\/connections\/203\.0\.113\.77$/)
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await openMaturity(page, [])
+  await visit(page, "/network/connections")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })

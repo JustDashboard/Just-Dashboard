@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
@@ -416,4 +417,11 @@ test("an empty capture list keeps one New capture action in the empty state", as
   ).toHaveAttribute("href", "/network/tools?tool=capture")
   await create.click()
   await expect(page.getByRole("dialog")).toContainText("Original packet bytes will be retained")
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await setup(page)
+  await page.goto("/network/captures")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })

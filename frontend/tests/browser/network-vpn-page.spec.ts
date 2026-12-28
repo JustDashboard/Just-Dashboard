@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
@@ -920,4 +921,11 @@ test.describe("a peer's page", () => {
     await page.getByRole("link", { name: "Back to wg0" }).click()
     await expect(page).toHaveURL(/\/network\/vpn\/wg0$/)
   })
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await openMaturity(page, [])
+  await page.goto("/network/vpn/wg0")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })

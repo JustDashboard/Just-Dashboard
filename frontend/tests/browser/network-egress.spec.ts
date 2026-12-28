@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView } from "./page-views"
 import { expectPressBox } from "./press-box"
 import { expectNetworkDetail } from "./network-detail"
@@ -1272,4 +1273,10 @@ test.describe("screenshots", () => {
       })
     })
   }
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await openList(page)
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })
