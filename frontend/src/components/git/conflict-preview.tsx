@@ -87,7 +87,7 @@ function ConflictEditor({
       confirmLabel: choice === "delete" ? "Delete and resolve" : "Use this version",
       description: (
         <p>
-          The file <span className="font-mono">{conflict.file}</span> is{" "}
+          The file <span className="font-mono wrap-anywhere">{conflict.file}</span> is{" "}
           {choice === "delete" ? "deleted" : "replaced with the selected version"} and marked
           resolved. Uncommitted edits to this file are discarded.
         </p>
@@ -123,6 +123,16 @@ function ConflictEditor({
               During a rebase, Current is the new base and Incoming is the commit being replayed.
             </p>
           )}
+          {side === "base" && (
+            <p className="px-3 py-2 text-hint text-muted-foreground">
+              Common ancestor for comparison.
+            </p>
+          )}
+          {version.object && version.mode !== "160000" && (
+            <p className="px-3 py-1 font-mono text-hint text-muted-foreground">
+              {version.object.slice(0, 7)}
+            </p>
+          )}
           <div className="max-h-48 min-h-16 shrink-0 overflow-auto border-b border-hairline">
             {!version.present ? (
               <p className="p-3 text-hint text-muted-foreground">This version has no file.</p>
@@ -143,7 +153,7 @@ function ConflictEditor({
           </div>
         </TabsContent>
       </ViewTabs>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-hairline px-3 py-2">
         <span className="eyebrow min-w-0 flex-1">Result</span>
         {canEdit && (
           <>
@@ -184,7 +194,7 @@ function ConflictEditor({
           />
         </div>
       )}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-hairline px-3 py-2">
         {ctx.canDestruct && (
           <Button
             size="xs"

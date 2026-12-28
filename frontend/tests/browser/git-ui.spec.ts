@@ -709,6 +709,7 @@ test("a blocked pull offers to give folders back, then to stash, instead of an e
 
   await dialog.getByRole("button", { name: "Stash and pull" }).click()
   await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Pull( \d+)?$/ })).toBeFocused()
   expect(pulls).toEqual(["/git/pull", "/git/pull/own", "/git/pull/stash"])
   // The server works out again what is in the way; the page sends no paths.
   expect(bodies.every((body) => body === "")).toBe(true)

@@ -724,15 +724,18 @@ test("submodules update and confirm deinitialization", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")
   await openAction(page, "Submodules")
-  await page.getByRole("button", { name: "Update to recorded commit" }).click()
+  const actions = page.getByRole("button", { name: "Actions for vendor/lib" })
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Update to recorded commit" }).click()
   await expect
     .poll(() => seen.find((r) => r.path === "/git/submodule")?.body)
     .toEqual({ action: "update", path: "vendor/lib" })
-  await page.getByRole("button", { name: "Deinitialize", exact: true }).click()
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Deinitialize vendor/lib?", exact: true })
-    .click()
+  await actions.click()
+  await page.getByRole("menuitem", { name: "Deinitialize", exact: true }).click()
+  const confirm = page.getByRole("dialog", { name: "Deinitialize submodule?" })
+  await expect(confirm).toContainText("/srv/app/vendor/lib")
+  await expect(confirm).toContainText("At the recorded commit")
+  await confirm.getByRole("button", { name: "Deinitialize", exact: true }).click()
   await expect
     .poll(() => seen.find((r) => r.path === "/git/submodule/remove")?.body)
     .toEqual({ action: "deinit", path: "vendor/lib" })
@@ -762,7 +765,13 @@ test("patch import sends the checked snapshot and exports a download", async ({ 
   await page.getByRole("textbox", { name: "Patch content" }).fill("sample patch")
   await page.getByRole("button", { name: "Check patch" }).click()
   await expect(page.getByText("1 file changed", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Export", exact: true }).click()
+  await page.getByRole("button", { name: "Import", exact: true }).click()
+  await expect(page.getByRole("textbox", { name: "Patch content" })).toHaveValue("sample patch")
+  await expect(page.getByRole("button", { name: "Apply patch", exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "Check patch", exact: true }).click()
   await page.getByRole("button", { name: "Apply patch", exact: true }).click()
+  await expect(page.getByRole("dialog")).toContainText("/srv/app")
   await page.getByRole("dialog").getByRole("button", { name: "Apply patch" }).click()
   await expect
     .poll(() => seen.find((r) => r.path === "/git/patch/import")?.body)
@@ -875,7 +884,9 @@ test("worktrees expose navigation and confirm removal of the chosen checkout", a
     "href",
     "/git?repo=%2Fsrv%2Fhotfix",
   )
-  await dialog.getByRole("button", { name: "Remove", exact: true }).click()
+  await dialog.getByRole("button", { name: "Actions for /srv/hotfix" }).click()
+  await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Remove hotfix" })).toContainText("/srv/hotfix")
   await page.getByRole("button", { name: "Remove worktree", exact: true }).click()
   await expect
     .poll(() => seen.find((r) => r.path === "/git/worktree/remove")?.body)
@@ -2001,5 +2012,111 @@ test.describe("Git preview on touch", () => {
     await commits.nth(1).tap()
     await page.getByRole("button", { name: "Back to the list" }).tap()
     await expect(commits.nth(1)).toBeFocused()
+  })
+})
+
+test.describe("local checkout destinations on touch", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test("opening a module, changing a pinned version and removing it have separate targets", async ({
+    page,
+  }) => {
+    const seen = await fixture(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await openAction(page, "Submodules")
+    const open = page.getByRole("button", { name: "Open in Git" })
+    const menu = page.getByRole("button", { name: "Actions for vendor/lib" })
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expectPressBox(open)
+      await expectPressBox(menu)
+    }
+    await menu.tap()
+    await page.getByRole("menuitem", { name: "Remove", exact: true }).tap()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("/srv/app/vendor/lib")
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(menu).toBeFocused()
+    const face = (await open.boundingBox())!
+    await page.touchscreen.tap(face.x + face.width / 2, face.y + face.height - 1)
+    await expect(page).toHaveURL(/repo=%2Fsrv%2Fapp%2Fvendor%2Flib/)
+    expect(seen.some((r) => r.path === "/git/submodule/remove")).toBe(false)
+  })
+
+  test("worktree paths wrap above their actions and locked and dirty checkouts keep their guards", async ({
+    page,
+  }) => {
+    const seen = await fixture(page)
+    const path = "/srv/long/checkout/with-a-very-long-name-for-the-current-hotfix"
+    const name = "feature/preserve-the-full-worktree-name-even-when-narrow"
+    await page.route(/\/api\/v1\/git\/$/, (route) =>
+      route.fulfill({
+        json: {
+          available: true,
+          repos: [
+            repo,
+            {
+              ...repo,
+              path,
+              name: "worktree",
+              branch: name,
+              worktree: true,
+              main: repo.path,
+              dirty: true,
+            },
+          ],
+        },
+      }),
+    )
+    await page.route("**/api/v1/git/worktrees**", (route) =>
+      route.fulfill({
+        json: [
+          { path, branch: name, head: sha, accessible: true },
+          {
+            path: "/srv/locked",
+            branch: "locked-branch",
+            head: sha,
+            accessible: true,
+            locked: true,
+          },
+          { path: "/private/missing", branch: "outside", head: sha, accessible: false },
+        ],
+      }),
+    )
+    await page.setViewportSize({ width: 320, height: 840 })
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await openAction(page, "Worktrees")
+    const dialog = page.getByRole("dialog", { name: "Worktrees", exact: true })
+    const entry = dialog.getByRole("listitem").filter({ hasText: path })
+    await expect(entry).toContainText("uncommitted changes")
+    for (const value of [name, path]) {
+      const text = entry.getByText(value, { exact: true })
+      expect(
+        await text.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        ),
+      ).toBe(true)
+    }
+    await expectPressBox(entry.getByRole("link", { name: "Open" }))
+    const actions = entry.getByRole("button", { name: /Actions for/ })
+    await expectPressBox(actions)
+    await actions.tap()
+    await expect(page.getByRole("menuitem", { name: /Remove/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
+    await expect(page.getByRole("menuitem", { name: /Delete/ })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await dialog.getByRole("button", { name: "Actions for /srv/locked" }).tap()
+    await expect(page.getByRole("menuitem", { name: /Remove|Delete/ })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    const outside = dialog.getByRole("listitem").filter({ hasText: "/private/missing" })
+    await expect(outside.getByRole("link")).toHaveCount(0)
+    await expect(outside.getByRole("button")).toHaveCount(0)
+    expect(
+      seen.some((r) => r.path.startsWith("/git/worktree/") || r.path === "/git/repository/delete"),
+    ).toBe(false)
   })
 })

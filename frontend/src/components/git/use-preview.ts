@@ -1,17 +1,10 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
+import { openerOf } from "@/hooks/use-focus-return"
 import type { GitPreview } from "@/components/git/preview-panel"
 
-type Entry = { id: number; preview: GitPreview; returnTo?: HTMLElement }
-
-// A menu item goes away as soon as it opens a preview. Its trigger stays.
-function opener() {
-  const active = document.activeElement
-  if (!(active instanceof HTMLElement)) return
-  const trigger = active.closest('[role="menu"]')?.getAttribute("aria-labelledby")
-  return (trigger && document.getElementById(trigger)) || active
-}
+type Entry = { id: number; preview: GitPreview; returnTo?: HTMLElement | null }
 
 /**
  * Keep the active editor, graph or comparison mounted when inspecting a line
@@ -25,10 +18,12 @@ export function usePreview(activePull?: number) {
   const next = useRef(0)
   const current = entries.at(-1)
   const open = useCallback((preview: GitPreview | null) => {
-    setEntries(preview ? [{ id: ++next.current, preview, returnTo: opener() }] : [])
+    setEntries(
+      preview ? [{ id: ++next.current, preview, returnTo: openerOf(document.activeElement) }] : [],
+    )
   }, [])
   const inspect = useCallback((preview: GitPreview) => {
-    const entry = { id: ++next.current, preview, returnTo: opener() }
+    const entry = { id: ++next.current, preview, returnTo: openerOf(document.activeElement) }
     setEntries((stack) => {
       const previous = stack.at(-1)
       if (previous?.preview.kind === preview.kind) {

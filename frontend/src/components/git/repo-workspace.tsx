@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { TextLink } from "@/components/inline-link"
 import { IconAction } from "@/components/icon-action"
@@ -134,11 +134,13 @@ const SYNC_BUTTON = "h-full rounded-none px-2.5 @max-3xs:grow pointer-coarse:min
  */
 export function RepoWorkspace({
   repo,
+  checkouts,
   onBack,
   onRepoChanged,
   onRepoRemoved,
 }: {
   repo: GitRepo
+  checkouts: GitRepo[]
   onBack: () => void
   onRepoChanged: () => void
   /** The checkout was deleted from the server or removed as a worktree. */
@@ -235,6 +237,7 @@ export function RepoWorkspace({
     onRepoChanged()
   }, [status, onRepoChanged])
   const { busy, run } = useGitRun(onChanged)
+  const pullButton = useRef<HTMLButtonElement>(null)
   const [pullBlockedBy, setPullBlockedBy] = useState<GitPullBlocked>()
 
   // The tree badges changed files; git reports them relative to the repo root.
@@ -765,6 +768,7 @@ export function RepoWorkspace({
                               variant="ghost"
                               className={SYNC_BUTTON}
                               disabled={!!busy}
+                              ref={pullButton}
                               pending={busy === "Pulled"}
                               onClick={() =>
                                 void run("Pulled", () =>
@@ -1076,6 +1080,7 @@ export function RepoWorkspace({
             )}
           </div>
           <WorktreesDialog
+            checkouts={checkouts}
             open={worktreesOpen}
             onOpenChange={setWorktreesOpen}
             repoPath={repo.path}
@@ -1084,23 +1089,7 @@ export function RepoWorkspace({
             canTerminal={can("terminal")}
             confirm={confirm}
             onChanged={onChanged}
-            onDelete={(tree) =>
-              removal.deleteCheckout({
-                path: tree.path,
-                name: tree.path.split("/").pop() ?? tree.path,
-                branch: tree.branch,
-                dirty: false,
-                changes: 0,
-                staged: 0,
-                untracked: 0,
-                conflicts: 0,
-                ahead: 0,
-                behind: 0,
-                detached: !tree.branch,
-                worktree: true,
-                main: repo.path,
-              })
-            }
+            onDelete={removal.deleteCheckout}
           />
           <RemotesDialog
             open={remotesOpen}
@@ -1120,6 +1109,7 @@ export function RepoWorkspace({
           />
           {pullBlockedBy && (
             <PullBlockedDialog
+              returnTo={pullButton}
               repoPath={repo.path}
               blocked={pullBlockedBy}
               onClose={() => setPullBlockedBy(undefined)}

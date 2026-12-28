@@ -71,6 +71,7 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
           <Field label="Base branch or commit">
             <Input
               aria-label="Rebase base"
+              disabled={loading || !!ctx.busy}
               value={base}
               onChange={(e) => {
                 setBase(e.target.value)
@@ -86,6 +87,9 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
         {error && <ErrorState error={error} />}
         {plan && (
           <>
+            <p className="font-mono text-hint wrap-anywhere">
+              Base {base} · {plan.base.slice(0, 7)} → {ctx.branch}
+            </p>
             <ol className="divide-y divide-hairline border-y border-hairline">
               {plan.items.map((item, i) => (
                 <li key={item.sha} className="space-y-2 py-3">
@@ -152,7 +156,16 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
                 onClick={() =>
                   ctx.confirm({
                     title: "Rewrite these local commits?",
-                    description: `Apply this order and these messages to ${ctx.branch}. The original history will remain on a recovery branch.`,
+                    description: (
+                      <p className="wrap-anywhere">
+                        Apply this order and these messages to{" "}
+                        <span className="font-mono">{ctx.branch}</span> from{" "}
+                        <span className="font-mono">
+                          {base} ({plan.base.slice(0, 7)})
+                        </span>
+                        . The original history will remain on a recovery branch.
+                      </p>
+                    ),
                     confirmLabel: "Apply rebase",
                     action: async () => {
                       await ctx.run("Local history updated", () =>

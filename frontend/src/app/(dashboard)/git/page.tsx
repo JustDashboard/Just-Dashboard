@@ -194,6 +194,7 @@ export default function GitPage() {
         // the preview column follows a back or forward between two of them.
         key={`${active.path}:${openedPull}`}
         repo={active}
+        checkouts={list}
         onBack={closeRepo}
         onRepoChanged={() => {
           repos.refresh()

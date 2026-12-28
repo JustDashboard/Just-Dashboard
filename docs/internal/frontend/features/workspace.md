@@ -913,6 +913,19 @@ the file before reading it again. Drafts and their review state stay in memory.
 Back or Escape from an inspected revision returns to the line, graph or comparison
 that opened it. On a phone, leaving the file returns to the same tree.
 
+In **Worktrees**, the branch, full checkout path and state precede **Open** and
+the checkout menu. Terminal and removal actions follow their own permissions.
+Removal keeps the branch. A checkout with known changes needs **Delete** and its
+loss preview with the folder name typed out. Locked checkouts and the current
+checkout have neither removal action. Submodules keep **Open in Git** or
+**Initialize** in the row. Their menu groups the other commands, with the full
+path and state repeated for removal and deinitialization.
+
+Patch exchange keeps pasted text while switching to Export and back. Returning
+to Import or changing the content or staging choice requires a fresh check.
+The confirmation names the receiving checkout. A prepared export belongs to
+one source and revision and clears when either changes.
+
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
 Fetch, Pull and Push keep their accessible names even when only the icons fit.

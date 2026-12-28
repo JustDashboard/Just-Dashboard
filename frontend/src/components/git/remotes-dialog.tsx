@@ -9,7 +9,8 @@ import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Modal } from "@/components/modal"
 import { Field, FieldRow } from "@/components/form"
-import { Notice } from "@/components/state"
+import { RepositoryEntry } from "@/components/git/repository-entry"
+import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -107,46 +108,47 @@ export function RemotesDialog({
       }
     >
       <div className="space-y-4">
+        {remotes.error && <ErrorState error={remotes.error} onRetry={remotes.refresh} />}
         {remotes.loading && !remotes.data && <LoadingRows rows={2} />}
         {list.length > 0 && (
-          <ul className="divide-y divide-hairline rounded-md border border-hairline">
+          <ul className="divide-y divide-hairline">
             {list.map((r) => (
-              <li key={r.name} className="group flex min-w-0 items-center gap-3 px-3 py-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-mono text-xs font-medium">{r.name}</span>
-                  <span className="block truncate font-mono text-hint text-muted-foreground">
-                    {r.fetchUrl}
-                  </span>
-                  {r.pushUrl && (
-                    <span className="block truncate font-mono text-hint text-muted-foreground">
-                      push {r.pushUrl}
-                    </span>
-                  )}
-                </span>
-                {canControl && (
-                  <IconAction
-                    label={`Edit ${r.name}`}
-                    disabled={busy}
-                    onClick={() => {
-                      setName(r.name)
-                      setUrl(r.fetchUrl.includes("***@") ? "" : r.fetchUrl)
-                      setEditing(true)
-                      setError(undefined)
-                    }}
-                  >
-                    <Pencil />
-                  </IconAction>
-                )}
-                {canDestruct && (
-                  <IconAction
-                    label={`Forget ${r.name}`}
-                    className="text-destructive"
-                    onClick={() => remove(r)}
-                  >
-                    <Trash />
-                  </IconAction>
-                )}
-              </li>
+              <RepositoryEntry
+                key={r.name}
+                name={r.name}
+                actions={
+                  (canControl || canDestruct) && (
+                    <>
+                      {canControl && (
+                        <IconAction
+                          label={`Edit ${r.name}`}
+                          disabled={busy}
+                          onClick={() => {
+                            setName(r.name)
+                            setUrl(r.fetchUrl.includes("***@") ? "" : r.fetchUrl)
+                            setEditing(true)
+                            setError(undefined)
+                          }}
+                        >
+                          <Pencil />
+                        </IconAction>
+                      )}
+                      {canDestruct && (
+                        <IconAction
+                          label={`Forget ${r.name}`}
+                          className="text-destructive"
+                          onClick={() => remove(r)}
+                        >
+                          <Trash />
+                        </IconAction>
+                      )}
+                    </>
+                  )
+                }
+              >
+                <p className="font-mono">{r.fetchUrl}</p>
+                {r.pushUrl && <p className="font-mono">push {r.pushUrl}</p>}
+              </RepositoryEntry>
             ))}
           </ul>
         )}
