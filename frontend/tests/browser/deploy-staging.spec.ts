@@ -285,6 +285,54 @@ async function mockStaging(
   return requests
 }
 
+for (const motion of ["reduce", "no-preference"] as const) {
+  test(`the header waits for its environment switch and keeps keyboard focus with ${motion} motion`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion })
+    await page.setViewportSize({ width: motion === "reduce" ? 1440 : 390, height: 900 })
+    await mockProject(page)
+    await mockStaging(page)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/deploy/7/environments", async (route) => {
+      await held
+      return route.fallback()
+    })
+    const projectRead = page.waitForResponse((response) =>
+      response.url().endsWith("/api/v1/deploy/7"),
+    )
+    await page.goto("/deploy/7", { waitUntil: "domcontentloaded" })
+    await projectRead
+    const identity = page.locator("[data-slot=project-header]")
+    await expect(identity).toHaveAttribute("aria-busy", "true")
+    const height = (await identity.boundingBox())!.height
+    release()
+    const group = page.getByRole("radiogroup", { name: "Environment" })
+    const prod = group.getByRole("radio", { name: "Production" })
+    const stage = group.getByRole("radio", { name: "Staging" })
+    await expect(prod).toBeChecked()
+    expect((await identity.boundingBox())!.height).toBeCloseTo(height, 0)
+    await prod.press("ArrowRight")
+    await expect(page.getByText("staging.api.example.test").first()).toBeVisible()
+    await expect(stage).toBeChecked()
+    await expect(stage).toBeFocused()
+    await stage.press("ArrowLeft")
+    await expect(prod).toBeChecked()
+    await expect(prod).toBeFocused()
+  })
+}
+
+test("a settings shortcut keeps the requested project environment and section", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await mockStaging(page)
+  await page.goto("/deploy/7/settings?env=staging#automatic-deployment")
+  await expect(page).toHaveURL(/\/deploy\/7\/settings\/general\?env=staging#automatic-deployment$/)
+  await expect(page.getByRole("radio", { name: "Staging", exact: true })).toBeChecked()
+})
+
 test("staging is added from the header, read through the switch and promoted with its image id", async ({
   page,
 }) => {
@@ -314,6 +362,7 @@ test("staging is added from the header, read through the switch and promoted wit
   await page.getByRole("button", { name: "Promote", exact: true }).click()
   const confirm = page.getByRole("dialog", { name: "Promote staging release #2" })
   await expect(confirm.getByText(imageId)).toBeVisible()
+  await expect(confirm).toContainText(`${project.name} · Production`)
   await expect(confirm.getByRole("listitem").filter({ hasText: "API_TOKEN" })).toContainText(
     "only in production",
   )

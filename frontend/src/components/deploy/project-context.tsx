@@ -1,6 +1,15 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft } from "@/components/icons"
@@ -28,6 +37,8 @@ import { Button } from "@/components/ui/button"
 import { IdentityHeader } from "@/components/identity-header"
 import { useProjectStart } from "@/components/deploy/project-verbs"
 import { RUN_IN_FLIGHT_POLL_MS, isActiveRun, projectProduct } from "@/components/deploy/vocabulary"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { EnvironmentChoice, INLINE_ENVIRONMENT_WIDTH } from "@/components/deploy/environment-choice"
 import { OverviewSkeleton } from "@/components/deploy/overview-skeleton"
 
 /**
@@ -159,14 +170,22 @@ export function ProjectProvider({
   // Which environment the pages read is remembered for the tab, so every
   // link inside the project keeps it without carrying it; `?env=` on arrival
   // (a deep link, a notification) picks it explicitly.
+  const asked = useSearchParams().get("env")
   const [chosen, setChosen] = useSessionState<ProjectEnvironmentKind>(
     `deploy.${projectId}.environment`,
     "production",
+    asked === "staging" || asked === "production" ? asked : undefined,
   )
-  useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("env")
-    if (asked === "staging" || asked === "production") setChosen(asked)
-  }, [setChosen])
+  // Changing the environment replaces every reading and command in the
+  // shell. Return the keyboard to the switch only if it started there.
+  const refocusSwitch = useRef(false)
+  const selectEnvironment = useCallback(
+    (kind: ProjectEnvironmentKind) => {
+      refocusSwitch.current = Boolean(document.activeElement?.closest("#project-environment"))
+      setChosen(kind)
+    },
+    [setChosen],
+  )
   const environmentList = usePoll(
     (signal) =>
       get<DeploymentEnvironment[]>(`/deploy/${projectId}/environments`, undefined, signal),
@@ -340,7 +359,7 @@ export function ProjectProvider({
       environments: environmentList.data ?? [],
       production,
       staging,
-      selectEnvironment: setChosen,
+      selectEnvironment,
       refreshEnvironments,
       environmentQuery,
       draftScope: environment === "staging" ? ".staging" : "",
@@ -391,16 +410,41 @@ export function ProjectProvider({
     environmentList.data,
     production,
     staging,
-    setChosen,
+    selectEnvironment,
     refreshEnvironments,
     environmentQuery,
   ])
 
-  if (!valid || (detail.error && !detail.data)) {
+  const waiting = !detail.data || environmentList.loading
+  useLayoutEffect(() => {
+    if (waiting || !refocusSwitch.current) return
+    // On a wide page the switch moves into the command row once the shell
+    // has measured its width. Focus the live control after that layout.
+    const frame = requestAnimationFrame(() => {
+      refocusSwitch.current = false
+      if (document.activeElement === document.body) {
+        document
+          .querySelector<HTMLElement>('#project-environment [aria-checked="true"]')
+          ?.focus({ preventScroll: true })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [waiting, environment])
+
+  const missingEnvironment = chosen === "staging" && !environmentList.data && environmentList.error
+  if (!valid || missingEnvironment || (detail.error && !detail.data)) {
     return (
       <Page>
         <PageContext title="Deployment unavailable" />
-        {detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} />}
+        {missingEnvironment ? (
+          <ErrorState
+            what="deployment environments"
+            error={missingEnvironment}
+            onRetry={environmentList.refresh}
+          />
+        ) : (
+          detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} />
+        )}
         <Button variant="outline" size="sm" asChild className="w-fit">
           <Link href="/deploy">
             <ArrowLeft className="size-3.5" /> Back to deployments
@@ -409,7 +453,10 @@ export function ProjectProvider({
       </Page>
     )
   }
-  if (!value) return <ShellSkeleton projectId={projectId} />
+  // Read the environment list alongside the project. A late staging switch
+  // must not displace the project address or a command already in use.
+  if (waiting)
+    return <ShellSkeleton projectId={projectId} environment={staging ? environment : undefined} />
   return (
     <ProjectContext.Provider value={value}>
       {children}
@@ -427,12 +474,31 @@ export function ProjectProvider({
  * over a framed table, and then a hand-drawn grey header a few pixels off the
  * real one, so every project opened on a header that moved when it landed.
  */
-function ShellSkeleton({ projectId }: { projectId: number }) {
+function ShellSkeleton({
+  projectId,
+  environment,
+}: {
+  projectId: number
+  environment?: ProjectEnvironmentKind
+}) {
+  const [column, width] = useColumnWidth("rem")
   const overview = usePathname() === `/deploy/${projectId}`
   return (
-    <Page aria-busy="true">
+    <Page ref={column} aria-busy="true">
       <h1 className="sr-only">Loading deployment</h1>
-      <IdentityHeader loading slot="project-header" state command />
+      <IdentityHeader
+        loading
+        slot="project-header"
+        state
+        command
+        aside={
+          environment &&
+          width >= INLINE_ENVIRONMENT_WIDTH && <EnvironmentChoice value={environment} />
+        }
+      />
+      {environment && width < INLINE_ENVIRONMENT_WIDTH && (
+        <EnvironmentChoice value={environment} className="-mt-2" />
+      )}
       {overview ? <OverviewSkeleton /> : <LoadingPanel plain />}
     </Page>
   )
@@ -474,7 +540,9 @@ export function useLegacyTabRedirect(projectId: number) {
     const rest = new URLSearchParams(search)
     rest.delete("tab")
     const query = rest.toString()
-    router.replace(`/deploy/${projectId}${target}${query ? `?${query}` : ""}`)
+    router.replace(
+      `/deploy/${projectId}${target}${query ? `?${query}` : ""}${window.location.hash}`,
+    )
   }, [tab, search, router, projectId])
   return Boolean(tab && LEGACY_TABS[tab] !== undefined)
 }

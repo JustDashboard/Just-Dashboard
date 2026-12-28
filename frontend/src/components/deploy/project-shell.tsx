@@ -28,6 +28,7 @@ import { Page, PageContext } from "@/components/page"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { VerbMenu } from "@/components/verbs"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ProductGlyph, buildMethodProduct, hasProductLogo } from "@/components/product-logo"
@@ -42,6 +43,7 @@ import { DuplicateProjectDialog } from "@/components/deploy/duplicate-dialog"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProjectMark } from "@/components/project-mark"
 import { PullRequestPicker } from "@/components/deploy/pull-request-picker"
+import { INLINE_ENVIRONMENT_WIDTH } from "@/components/deploy/environment-choice"
 import { EnvironmentSwitch } from "@/components/deploy/environment-switch"
 import { AddStagingDialog } from "@/components/deploy/add-staging-dialog"
 import { PromoteDialog } from "@/components/deploy/promote-dialog"
@@ -110,6 +112,8 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
   const [promote, setPromote] = useState<{ open: boolean; releaseId?: number }>({ open: false })
   const { can } = useAuth()
   const project = useProject()
+  const [column, width] = useColumnWidth("rem")
+  const inlineEnvironment = width >= INLINE_ENVIRONMENT_WIDTH
   const { deployment, project: record, runtime } = project.detail
   const url = deploymentURL(deployment.endpoint)
   const activeRun = deployment.activeRun
@@ -195,7 +199,7 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
     // `h1`, the project's name as every page of the project says it, and a
     // second one here named the page twice to a screen reader.
     return (
-      <Page fill="workspace">
+      <Page ref={column} fill="workspace">
         {children}
         {dialog}
       </Page>
@@ -204,6 +208,7 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
 
   return (
     <Page
+      ref={column}
       fill={fill || (held ? "xl" : undefined)}
       className={cn(fill && "gap-0 pb-0 md:gap-0 md:pb-0")}
     >
@@ -227,22 +232,25 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
         }
         command={
           <>
-            <EnvironmentSwitch className="max-sm:hidden" />
+            {inlineEnvironment && <EnvironmentSwitch />}
             {/* Staging's way to production is its own button: it is the step
                 staging exists for, not one more item in the menu. On a phone
                 the row is the address's and the command's, and the menu
                 carries Promote instead. */}
-            {onStaging && canPromote && deployment.liveReleaseId && !activeRun && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="max-sm:hidden"
-                onClick={() => setPromote({ open: true, releaseId: deployment.liveReleaseId })}
-              >
-                <ArrowCircleUp className="size-3.5" />
-                Promote
-              </Button>
-            )}
+            {inlineEnvironment &&
+              onStaging &&
+              canPromote &&
+              deployment.liveReleaseId &&
+              !activeRun && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPromote({ open: true, releaseId: deployment.liveReleaseId })}
+                >
+                  <ArrowCircleUp className="size-3.5" />
+                  Promote
+                </Button>
+              )}
             {command &&
               (command.key === "view" && activeRun ? (
                 <Button size="sm" asChild>
@@ -296,8 +304,8 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
 
       {/* On a phone the header's row has no room for the switch beside the
           command, so it takes a row of its own under the facts. */}
-      {project.staging && (
-        <EnvironmentSwitch className={cn("sm:hidden", fill ? "mt-3 mb-1" : "-mt-2")} />
+      {!inlineEnvironment && project.staging && (
+        <EnvironmentSwitch className={fill ? "mt-3 mb-1" : "-mt-2"} />
       )}
       {children}
       {dialog}
@@ -308,6 +316,7 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
           open={promote.open}
           onOpenChange={(open) => setPromote((current) => ({ ...current, open }))}
           projectId={project.projectId}
+          projectName={record.name}
           productionId={project.production.id}
           stagingId={project.staging.id}
           remote={deployment.sourceRemote}
@@ -569,7 +578,10 @@ function BranchFact({
 }) {
   if (deployment.sourceKind !== "git" && deployment.sourceKind !== "local") return null
   return (
-    <BranchChip branch={deployment.sourceRef || record.branch || "main"} className="max-w-40" />
+    <BranchChip
+      branch={deployment.sourceRef || record.branch || "main"}
+      className="max-w-40 py-0 leading-4"
+    />
   )
 }
 

@@ -14,6 +14,7 @@ import type {
   DeploymentRunsPage,
   ReleaseListChange,
 } from "@/lib/types"
+import { FormFact, FormFacts } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -65,6 +66,7 @@ export function PromoteDialog({
   open,
   onOpenChange,
   projectId,
+  projectName,
   productionId,
   stagingId,
   remote,
@@ -74,6 +76,7 @@ export function PromoteDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   projectId: number
+  projectName: string
   productionId: number
   stagingId: number
   remote?: string
@@ -177,8 +180,9 @@ export function PromoteDialog({
           : "Choose a staging release and review what production will run before promoting it."
       }
       size="lg"
+      initialFocus={step === "review" ? "body" : "first"}
       footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:[&>*]:flex-1">
+        <>
           {step === "review" && !reviewFirst && (
             <Button variant="outline" onClick={() => setStep("choose")} disabled={busy}>
               Back
@@ -200,7 +204,7 @@ export function PromoteDialog({
               Promote to {ends.target}
             </Button>
           )}
-        </div>
+        </>
       }
     >
       {step === "choose" ? (
@@ -273,12 +277,19 @@ export function PromoteDialog({
           <Skeleton className="h-24 w-full" />
         </div>
       ) : (
-        <PromotionReview
-          reading={read}
-          run={runOf(read.source.release)}
-          ends={ends}
-          pullTitle={preview?.title}
-        />
+        <div className="space-y-5">
+          <FormFacts>
+            <FormFact label="Target">
+              {projectName} · {read.target.environmentName}
+            </FormFact>
+          </FormFacts>
+          <PromotionReview
+            reading={read}
+            run={runOf(read.source.release)}
+            ends={ends}
+            pullTitle={preview?.title}
+          />
+        </div>
       )}
     </Modal>
   )

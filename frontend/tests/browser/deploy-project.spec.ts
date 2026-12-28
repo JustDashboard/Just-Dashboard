@@ -1944,6 +1944,7 @@ test("Deploy a specific version offers what the project deployed and names what 
   await page.getByRole("menuitem", { name: /Deploy a specific version/ }).click()
 
   const dialog = page.getByRole("dialog", { name: "Deploy a specific version" })
+  await expect(dialog).toContainText("api-production · Production")
   const field = dialog.getByLabel("Branch, tag or commit")
   await expect(dialog.getByRole("button", { name: "Deploy", exact: true })).toBeVisible()
   await dialog.getByRole("button", { name: "Use main", exact: true }).click()

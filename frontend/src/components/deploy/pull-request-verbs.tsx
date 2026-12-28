@@ -256,6 +256,7 @@ export function usePullRequestVerbs({
           open
           onOpenChange={(next) => !next && setPromoting(undefined)}
           projectId={projectId}
+          projectName={projectName}
           productionId={info.production.environmentId}
           stagingId={stagingId}
           preview={{ number: promoting.number, title: promoting.title }}
