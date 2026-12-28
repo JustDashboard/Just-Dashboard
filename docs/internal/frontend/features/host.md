@@ -103,8 +103,10 @@ shows a system on an editable map, its **⋯** menu offers the frame actions at 
 at every zoom. The canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
 mouse drags open ground). Names and states scale with their boxes, including when the reader
 enlarges the surrounding text. The inspector and controls still follow the reader's text size.
-No bar runs over the canvas. Below `lg` the bar at the foot offers **Systems**, **Map** and **Inspector**. A tap on a
-box shows **Open** for its page. Systems and Inspector share one history step above the mounted
+Below `lg`, or with less than 56rem of available workspace, a bar at the foot offers
+**Systems**, **Map** and **Inspector**. The desktop keeps editing controls in this layout.
+On phones, **Fit** frames the current system. A tap on a box offers **Zoom to node** to read
+its labels and **Open** for its page. Systems and Inspector share one history step above the mounted
 canvas (`?pane=list` or `?pane=inspector`). Switching between them replaces that step. **Map** or
 browser Back uncovers the selection at the same position and zoom. Forward reopens the pane.
 For a direct link to a pane, **Map** closes it in place.

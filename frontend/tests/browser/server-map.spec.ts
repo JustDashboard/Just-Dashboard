@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { MapItem } from "@/lib/types"
+import { expectPressBox } from "./press-box"
 import { busyMap, freshMap, keptLayout, mockServerMap, pinch } from "./server-map-fixture"
 
 /**
@@ -274,6 +275,39 @@ test("the desk has the canvas and its panels, with no bar over them and no minim
   expect(mock.saved.puts).toBe(0)
 })
 
+test("enlarged map fits the editable frame clear of both columns", async ({ page }) => {
+  await open(page, "/map?system=system:project:1")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const canvas = page.locator("[data-slot=server-map]")
+  const bar = page.getByRole("navigation", { name: "Map panes" })
+  await expect(bar).toBeVisible()
+  await expect(rail(page)).toHaveCount(0)
+  await expect(inspector(page)).toHaveCount(0)
+  const fold = canvas.getByRole("button", { name: "Fold shop", exact: true })
+  const more = canvas.getByRole("button", { name: "More actions for shop", exact: true })
+  await canvas.getByRole("button", { name: "Fit", exact: true }).click()
+  await still(page)
+  for (const button of [fold, more]) await expectPressBox(button, 24)
+  await more.click()
+  await expect(page.getByRole("menuitem", { name: "Fold", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await canvas.getByRole("button", { name: "Zoom out", exact: true }).click()
+  await still(page)
+  const before = await view(page)
+  await bar.getByRole("button", { name: "Inspector" }).click()
+  const actions = inspector(page).getByRole("button", { name: "Frame actions for shop" })
+  await expectPressBox(actions, 24)
+  await expect(inspector(page).getByRole("button", { name: /^Move .+ right$/ })).toBeVisible()
+  await page.goBack()
+  await expect(inspector(page)).toHaveCount(0)
+  expect(await view(page)).toEqual(before)
+  await expectPressBox(fold, 24)
+  await expectPressBox(more, 24)
+  await fold.click()
+  await expect(canvas.getByRole("button", { name: "Unfold shop", exact: true })).toBeVisible()
+})
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
@@ -297,9 +331,10 @@ test.describe("on a phone", () => {
     await expect(bar.getByRole("button")).toHaveText(["Systems", "Map", "Inspector"])
     await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
     await expect(page.locator(".react-flow__minimap")).toHaveCount(0)
-    for (const gone of [/inspector/, "Full screen", "Zoom in", "Fit", "All"]) {
+    for (const gone of [/inspector/, "Full screen", "Zoom in", "All"]) {
       await expect(page.getByRole("button", { name: gone, exact: true })).toHaveCount(0)
     }
+    await expectPressBox(page.getByRole("button", { name: "Fit system" }))
     await expect(page.getByRole("link", { name: /^Open/ })).toHaveCount(0)
     const canvas = (await page.locator("[data-slot=server-map]").boundingBox())!
     expect(canvas.x).toBe(0)

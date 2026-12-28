@@ -97,6 +97,44 @@ for (const [path, query, id, name, mock] of [
     await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
   })
 
+  test(`A chosen node zooms to readable size and fits back into its system on ${path}`, async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto(path + query)
+    const box = page.locator(`.react-flow__node[data-id="${id}"]`)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await stillFrame(page)
+    const viewport = page.locator(".react-flow__viewport")
+    const zoom = () => viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+    const initial = await zoom()
+    await box.tap()
+    const focus = page.getByRole("button", { name: `Zoom to ${name}`, exact: true })
+    const fit = page.getByRole("button", { name: "Fit system", exact: true })
+    await expectPressBoxes(focus.or(fit))
+    await focus.tap()
+    await expect.poll(zoom).toBeGreaterThanOrEqual(1)
+    await stillFrame(page)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    const selected = await zoom()
+    const bar = page.getByRole("navigation", { name: "Map panes" })
+    await bar.getByRole("button", { name: "Inspector" }).tap()
+    await expect(
+      page
+        .getByRole("complementary", { name: "Inspector" })
+        .getByRole("heading", { name, exact: true }),
+    ).toBeVisible()
+    await page.goBack()
+    await expect(focus).toBeVisible()
+    expect(await zoom()).toBeCloseTo(selected)
+    await fit.tap()
+    await expect.poll(zoom).toBeLessThanOrEqual(initial + 0.02)
+    await expect(page.getByRole("link", { name: `Open ${name}`, exact: true })).toHaveAttribute(
+      "href",
+      "/databases/1",
+    )
+  })
+
   test(`Map and Back leave Inspector at the same box and zoom on ${path}`, async ({
     page,
     browserName,

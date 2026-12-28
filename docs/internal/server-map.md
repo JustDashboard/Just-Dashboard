@@ -287,9 +287,14 @@ noise. A slide or a zoom of the canvas is kept too, without a word: it is not so
 made. The arrangement was always kept against the account, and nothing said so, so a reader could
 not tell whether it was (29 Nov 2026).
 
+The 15rem rail and 20rem inspector move into the pane switcher when the available workspace
+falls below 56rem, including when the reader enlarges text. The map refits after the columns
+move. A desktop keeps its frame menu, Move and Size controls in the inspector.
+
 Below `lg` (1024 px) the map opens on the edge-to-edge canvas. A bar at the foot switches between
-*Systems*, *Map* and *Inspector* (`components/phone-panes.tsx`). The canvas has no zoom controls
-or full screen. A linked or remembered system fits the width and height available below the source
+*Systems*, *Map* and *Inspector* (`components/phone-panes.tsx`). Here *Fit* frames the current
+system. With a box selected, *Zoom to node* brings it to at least its full size between the
+notices and controls. A linked or remembered system fits the width and height available below the source
 notices. Without a selection, the map starts at the head of the dashboard's own system at half
 size or larger so names remain readable. A finger pans and pinches. Moving boxes is disabled.
 Tapping a box or system header shows *Open …* above the pane bar. The bar clears the home

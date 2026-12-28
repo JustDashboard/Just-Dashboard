@@ -31,3 +31,31 @@ export function phoneViewport(
     zoom,
   }
 }
+
+/** The room fitView leaves around all the systems, as a share of the canvas. */
+export const FIT_PADDING = 0.06
+
+/** Prefer the whole board while its labels are legible. Otherwise align the
+ * first column and head of its home system with the usable canvas. */
+export function homeViewport(rects: Rect[], home: Rect, width: number, height: number) {
+  const left = Math.min(...rects.map((r) => r.x))
+  const top = Math.min(...rects.map((r) => r.y))
+  const across = Math.max(...rects.map((r) => r.x + r.width)) - left
+  const down = Math.max(...rects.map((r) => r.y + r.height)) - top
+  const room = 1 - FIT_PADDING * 2
+  if (
+    !width ||
+    !height ||
+    across <= 0 ||
+    down <= 0 ||
+    Math.min((width * room) / across, (height * room) / down) >= 0.4
+  )
+    return
+  const fit = Math.min(1, (width * room) / home.width, (height * room) / home.height)
+  const zoom = clampZoom(Math.max(fit, ARRIVE))
+  return {
+    x: Math.max(16, (width - home.width * zoom) / 2) - home.x * zoom,
+    y: Math.max(16, (height - home.height * zoom) / 2) - home.y * zoom,
+    zoom,
+  }
+}

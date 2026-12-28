@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { phoneViewport } from "./viewport"
+import { homeViewport, phoneViewport } from "./viewport"
 
 const system = { x: 200, y: 400, width: 1000, height: 500 }
 
@@ -23,4 +23,15 @@ test("the default system opens at a readable size, even when it needs a pan", ()
   expect(zoom).toBe(0.5)
   expect(x + system.x * zoom).toBe(8)
   expect(y + system.y * zoom).toBe(68)
+})
+
+test("the home frame fits the usable width after the map rail and inspector move", () => {
+  const crowded = [system, { ...system, y: 3000 }]
+  expect(homeViewport([system], system, 926, 740)).toBeUndefined()
+  const fit = homeViewport(crowded, system, 926, 740)
+  expect(fit.zoom).toBeCloseTo(0.815)
+  expect(fit.x + system.x * fit.zoom).toBeGreaterThan(16)
+  const small = homeViewport(crowded, system, 408, 740)
+  expect(small.zoom).toBe(0.5)
+  expect(small.x + system.x * small.zoom).toBe(16)
 })
