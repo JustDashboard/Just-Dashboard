@@ -913,3 +913,61 @@ test.describe("an account that may only read", () => {
     expect(asked).toEqual([])
   })
 })
+
+test("exceptional device states precede rates and retain a full IPv6 address on phones", async ({
+  page,
+}) => {
+  const address = "2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff"
+  const physical = {
+    ...links[0],
+    name: "ens4",
+    role: "physical",
+    state: "unknown",
+    carrier: false,
+    adminUp: true,
+  }
+  await mockNetwork(page, [], {
+    overrides: {
+      "/network/links": [
+        { ...downTunnel, addresses: [{ family: "inet6", scope: "global", cidr: address + "/64" }] },
+        physical,
+        { ...physical, name: "ens5", state: "down" },
+      ],
+    },
+  })
+  await page.goto("/network/interfaces")
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const [name, state] of [
+      ["gre1", "Down"],
+      ["ens4", "Unknown"],
+      ["ens5", "No carrier"],
+    ]) {
+      const row = page.locator("[data-slot=choice-row]").filter({ hasText: name })
+      await expectTextFits(row.getByText(state, { exact: true }).filter({ visible: true }))
+    }
+    await expectTextFits(page.getByText(address, { exact: false }).first())
+  }
+})
+
+test("the phone device picker exposes the name and keeps the draft when the kind changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  const mutations: Mutation[] = []
+  await mockNetwork(page, mutations)
+  await page.goto("/network/interfaces")
+  await page.getByRole("button", { name: "New device" }).click()
+  const dialog = page.getByRole("dialog")
+  const name = dialog.getByLabel("Name", { exact: true })
+  await expect(name).toBeInViewport({ ratio: 1 })
+  await name.fill("jd-lab-test")
+  const kind = dialog.getByRole("combobox", { name: "Device type" })
+  await kind.click()
+  await page.getByRole("option", { name: "VXLAN", exact: true }).click()
+  await expect(name).toHaveValue("jd-lab-test")
+  await expect(dialog.getByLabel("VNI", { exact: true })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Create jd-lab-test" })).toBeDisabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  expect(mutations).toEqual([])
+})

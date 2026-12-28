@@ -9,6 +9,7 @@ import {
   loaded,
   mockNetwork,
   namespaces,
+  namespaceDetail,
   overview,
   type Mutation,
 } from "./network-fixture"
@@ -861,3 +862,22 @@ for (const tunnel of [
     await expect(shown.getByLabel("Further ends", { exact: true })).toHaveCount(0)
   })
 }
+
+test("a failed namespace listener read stays distinct from an empty read", async ({ page }) => {
+  await mockNetwork(page)
+  const path = "/network/interfaces/namespaces/named/lab"
+  await page.goto(path)
+  await expect(page.getByText("Nothing listens inside it.")).toBeVisible()
+  await page.route("**/api/v1/network/namespaces/lab?*", (route) =>
+    json(route, {
+      ...namespaceDetail("lab", "named"),
+      listenersRead: { state: "failed", reason: "listener query timed out" },
+    }),
+  )
+  await page.reload()
+  await expect(page.getByText(/Could not be read: listener query timed out/)).toBeVisible()
+  await expect(page.getByText("Nothing listens inside it.")).toHaveCount(0)
+  await choosePageView(page, /^Routes/)
+  await expect(page).toHaveURL(/lab\?tab=routes$/)
+  await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
+})
