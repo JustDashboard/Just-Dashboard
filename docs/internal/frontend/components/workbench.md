@@ -65,12 +65,20 @@ and the sync verbs as tools, the `⋯` and the GitHub account as the menu.
 
 ## Space for the work
 
-Terminal reserves at least 360px for its active pane, Git reserves 360px for the diff and
+At the default text size Terminal reserves 360px for its active pane, Git reserves 360px for the diff and
 Files reserves 480px for the listing when it shows side panes. `useWorkspaceWidth` measures
 the row when the tool mounts and whenever its container changes, including when embedded. Files can open Details in a side panel. Terminal and
 Git can drop one column before switching to a single pane. Restore saved widths when the
 room returns. Database Data, Schema, Query and Diagram take the full sheet. Keep these
 surfaces free of an extra page navigation column. See `lib/workspace-columns.ts`.
+
+Use `useWorkbenchSize()` when the tool also needs to respond to a change in text size alone.
+Attach `rowRef` to the positioned row and render `ruler` inside it. The invisible, noninteractive
+ruler measures one rem. Compare `width` with a multiple of `rem` to decide when to move the panes.
+Keep saved column sizes in pixels. Until the row mounts, `width` is zero and `element` is null.
+Use `useWorkspaceWidth` alone for a fixed pixel minimum. Terminal, Remote Desktop, the maps
+and Excalidraw use the additional measurement. Their browser specs check enlarged type and
+the reach of keyboard and touch controls.
 
 Embedded Docker and GitHub tools measure the space left after the page inset and local
 navigation. Use `@container/tool` on the active panel and `until="tool"` on its pane controls.
@@ -165,13 +173,17 @@ across SQL completions and Markdown code blocks.
 
 ## Canvases
 
-Both maps and the database diagram put `CanvasViewControls` at the top right. The inspector
+Both maps and the database diagram put `CanvasViewControls` at the top right by default.
+On touch screens and when enlarged text moves the map columns into panes, the maps put
+these controls at the bottom right to clear the frame buttons. On phones both maps offer **Fit**
+and a **Zoom to node** action for the selected box. The inspector
 and full-screen buttons each expose their pressed state. The shared `FLOAT` class gives each
 button its own 44px square on touch so adjacent press areas stay separate.
 
 Excalidraw keeps its own commands. `boards/board-touch.css` sizes its controls inside the
-drawing canvas. Under a finger the tools scroll horizontally with **More tools** pinned at
-the end. Menus scroll within the canvas height left below the workbench header. In short
+drawing canvas. When the tools outgrow the pane they scroll horizontally with **More tools**
+pinned at the end. The welcome actions can wrap and scroll in the space between the toolbars.
+Menus scroll within the canvas height left below the workbench header. In short
 landscape windows the library, lock and hand share the bottom edge with the canvas menu
 and undo controls so the hand stays reachable.
 
