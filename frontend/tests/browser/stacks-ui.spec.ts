@@ -445,6 +445,15 @@ test("a failing stack on a phone keeps its port and groups its commands behind o
     await cause.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
   ).toBe(true)
   await expect(stack.getByText("5678 → 5678")).toBeVisible()
+  const shop = page.locator('li[data-workspace-item="stack:shop"]')
+  await expect(shop.getByText("80 → 80", { exact: true })).toBeVisible()
+  const extra = shop.getByRole("button", { name: "+3 more published ports" })
+  await expect(extra).toHaveText("+3")
+  await extra.click()
+  const ports = page.getByRole("dialog", { name: "+3 more published ports" })
+  await expect(ports).toContainText("443 → 443")
+  await page.keyboard.press("Escape")
+  await expect(extra).toBeFocused()
   await expect(stack.getByRole("button", { name: /^(Deploy|Restart|Stop)$/ })).toHaveCount(0)
   await stack.getByRole("button", { name: "More actions for n8n" }).click()
   for (const name of ["Deploy", "Restart", "Stop"]) {
@@ -668,7 +677,7 @@ test("a server with no stacks offers to create one", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Stacks" })).toHaveCount(0)
 })
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`the line and the rows hold their place while the stacks are read at ${width}px`, async ({
     page,
   }) => {

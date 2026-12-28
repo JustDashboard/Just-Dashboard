@@ -15,6 +15,8 @@ import { BuildDialog } from "@/components/docker/build-dialog"
 import { DockerIdentity, useDockerHost } from "@/components/docker/docker-identity"
 import { VerdictButton } from "@/components/verdict-button"
 import { useImageActions } from "@/components/docker/image-actions"
+import { InventorySort } from "@/components/docker/inventory-toolbar"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useImageChoice } from "@/components/docker/image-bulk"
 import { ImageList } from "@/components/docker/image-list"
 import { ReclaimButton, useImageReclaim } from "@/components/docker/image-reclaim"
@@ -194,7 +196,9 @@ export function ImagesPage() {
     reclaim.refresh()
   }
   const actions = useImageActions({ confirm, onChanged: changed, onRemoved: changed })
+  const { ref: inventoryRef, wide } = useInventoryLayout()
   const choice = useImageChoice({
+    wide,
     images: list,
     inUse,
     confirm,
@@ -389,8 +393,23 @@ export function ImagesPage() {
         {/* No frame and no title: the page is the list, and the identity line
             above names it. The toolbar and the rows are one block, so they sit
             closer than the page's sections do. */}
-        <section aria-label="Every image" className="min-w-0 space-y-4">
+        <section ref={inventoryRef} aria-label="Every image" className="min-w-0 space-y-4">
           <ImageToolbar
+            sort={
+              !wide && (
+                <InventorySort
+                  order={sort}
+                  labels={{
+                    name: "Image",
+                    containers: "Containers",
+                    registry: "Registry",
+                    created: "Created",
+                    size: "Size",
+                  }}
+                  onSort={chooseSort}
+                />
+              )
+            }
             query={query}
             onQuery={setQuery}
             counts={counts}
@@ -433,6 +452,7 @@ export function ImagesPage() {
             />
           ) : (
             <ImageList
+              wide={wide}
               key={listKey}
               rows={visible}
               loading={!loaded}

@@ -321,7 +321,7 @@ for (const width of [1440, 1280, 820, 390]) {
   })
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`the list waits in rows of its own height, and the toolbar holds still as it lands at ${width}px`, async ({
     page,
   }) => {

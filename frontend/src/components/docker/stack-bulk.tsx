@@ -5,7 +5,6 @@ import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import type { ContainerOwner } from "@/components/docker/containers"
 import { deploymentAdvice } from "@/components/docker/containers"
@@ -61,7 +60,7 @@ type Busy = { verb: Verb; done: number; total: number }
  * or page. A stack with no compose file this dashboard reaches, and the
  * dashboard's own, are never chosen (`choosable`).
  *
- * Only from `xl`, where the rows have their boxes, and a change of what is
+ * Only in the wide table, where each row has a box. A change of what is
  * shown (`scope`) lets go of what was chosen. A run holds what it was started
  * on until it ends, then lets go of all of it but what failed.
  */
@@ -69,17 +68,18 @@ export function useStackChoice({
   rows,
   confirm,
   actMany,
+  wide,
   scope,
 }: {
   rows: StackRow[]
   confirm: ConfirmFn
   actMany: ActMany
   scope: string
+  wide: boolean
 }) {
   const { can } = useAuth()
   const verbs = VERBS.filter((verb) => can("system.admin") && can(verb.needs))
   const able = verbs.length > 0
-  const wide = useBreakpoint("xl")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)

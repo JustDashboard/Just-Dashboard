@@ -129,6 +129,8 @@ for (const width of [390, 1440]) {
     const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     await risen(page)
+    const identity = page.locator("[data-slot=host-identity]")
+    const head = await identity.boundingBox()
     const before = (await waiting.boundingBox())!
     release()
     const panel = page.locator("[data-page-views=focus] > [data-state=active]")
@@ -136,6 +138,7 @@ for (const width of [390, 1440]) {
     await risen(page)
     // The panel also holds the hover gutter. Measure where the readings land.
     const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await identity.boundingBox()).toEqual(head)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))

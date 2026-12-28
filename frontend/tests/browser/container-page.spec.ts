@@ -584,6 +584,8 @@ for (const width of [390, 1440]) {
     const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     const before = (await waiting.boundingBox())!
+    const identity = page.locator("[data-slot=host-identity]")
+    const head = await identity.boundingBox()
     release()
     const panel = page.locator("[data-page-views=focus] > [data-state=active]")
     await expect(panel).toBeVisible()
@@ -592,6 +594,7 @@ for (const width of [390, 1440]) {
     // The scrollport includes the row hover gutter. Compare the actual
     // reading column to the placeholder, including both horizontal edges.
     const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await identity.boundingBox()).toEqual(head)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
@@ -678,4 +681,25 @@ test("Essentials keeps active deep links while folding secondary views", async (
   await expect(rail.getByRole("link", { name: "Events", exact: true })).toHaveCount(0)
   await rail.getByRole("button", { name: "More pages" }).click()
   await expect(rail.getByRole("link", { name: "Events", exact: true })).toBeVisible()
+})
+
+test("Back from a container restores the status link and local search", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers?status=running")
+  const search = page.getByPlaceholder("Name, image or project")
+  await search.fill("automations-n8n-1")
+  await page
+    .locator('[data-workspace-name="automations-n8n-1"]')
+    .getByRole("button", { name: "automations-n8n-1", exact: true })
+    .click()
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("automations-n8n-1")
+  await page.locator("[data-slot=page-context]").getByRole("link", { name: "Containers" }).click()
+  await expect(search).toHaveValue("automations-n8n-1")
+  await expect(
+    page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /^Running/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Clear the search", exact: true }).click()
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
 })

@@ -543,7 +543,7 @@ async function holdVolumes(page: Page, width: number, height: number) {
   return { release, ghost, identity }
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`the list waits in its own rows, and lands where they stood, at ${width}px`, async ({
     page,
   }) => {

@@ -18,6 +18,8 @@ import { VerdictButton } from "@/components/verdict-button"
 import { FormNote } from "@/components/form"
 import { Definition } from "@/components/docker/explain"
 import { useVolumeReclaim, useVolumeVerbs } from "@/components/docker/volume-actions"
+import { InventorySort } from "@/components/docker/inventory-toolbar"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useVolumeChoice } from "@/components/docker/volume-bulk"
 import { VolumeList } from "@/components/docker/volume-list"
 import { VolumeToolbar, type VolumeView } from "@/components/docker/volume-toolbar"
@@ -104,7 +106,8 @@ export function VolumesPage() {
   const [rememberedView, setView] = useSessionState<string>(VOLUME_FILTER_KEYS.view, "list")
   // Below `md` there is no control for it, so a By holder remembered from a
   // wider window is not a list cut into groups with no way back.
-  const roomy = useBreakpoint("md")
+  const { ref: inventoryRef, wide, rem } = useInventoryLayout()
+  const roomy = useBreakpoint("md") && rem >= 36
   const view = (roomy && VIEWS.has(rememberedView) ? rememberedView : "list") as VolumeView
   const [creating, setCreating] = useState(false)
   const [live, setLive] = useState<Container[]>()
@@ -225,6 +228,7 @@ export function VolumesPage() {
     void reclaim()
   }
   const choice = useVolumeChoice({
+    wide,
     volumes,
     confirm,
     ownerOf,
@@ -413,8 +417,23 @@ export function VolumesPage() {
         ) : (
           // No frame and no title: the page is the list, and the identity line
           // above names it. The toolbar and the rows are one block.
-          <section aria-label="Every volume" className="min-w-0 space-y-4">
+          <section ref={inventoryRef} aria-label="Every volume" className="min-w-0 space-y-4">
             <VolumeToolbar
+              sort={
+                !wide && (
+                  <InventorySort
+                    order={sort}
+                    labels={{
+                      name: "Volume",
+                      mounted: "Mounted by",
+                      standing: "State",
+                      created: "Created",
+                      size: "Size",
+                    }}
+                    onSort={onSort}
+                  />
+                )
+              }
               query={query}
               onQuery={setQuery}
               counts={counts}
@@ -423,7 +442,7 @@ export function VolumesPage() {
               owners={owners}
               holder={holding}
               onHolder={chooseHolder}
-              view={view}
+              view={roomy ? view : undefined}
               onView={setView}
               shown={visible.length}
               total={volumes.length}
@@ -459,6 +478,7 @@ export function VolumesPage() {
               />
             ) : (
               <VolumeList
+                wide={wide}
                 key={listKey}
                 rows={visible}
                 groups={groups}

@@ -5,7 +5,6 @@ import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import type { Container } from "@/lib/types"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
@@ -83,12 +82,9 @@ type Watch = { live: boolean; stop?: () => void }
  * reach. Start needs no confirmation, as a row's Start needs none; the rest
  * name what they reach first.
  *
- * Only from `xl`, where the rows have their boxes: below it nothing is chosen
- * and no bar is drawn, and a choice made wider is let go of when the window
- * narrows, rather than left acting on rows that no longer say they are
- * chosen. A change of what is shown (`scope`: the search, the state, the
- * project) lets go of it too, so a verb never reaches containers the list has
- * stopped drawing.
+ * Only the wide table has checkboxes. Switching to compact rows or
+ * changing the search, state or project clears the choice, so a verb
+ * reaches only containers the list still shows as selected.
  *
  * The dashboard's own containers (`own`) are left out of Stop, Restart and
  * Remove (`bulkPlan`) and the bar and the confirmation say so: choosing
@@ -109,6 +105,7 @@ export function useContainerChoice({
   actMany,
   own,
   ownerOf,
+  wide,
   scope,
 }: {
   containers: Container[]
@@ -120,13 +117,13 @@ export function useContainerChoice({
   ownerOf: (container: Container) => ContainerOwner
   /** What the list is showing; when it changes, the choice is let go of. */
   scope: string
+  wide: boolean
 }) {
   const { can } = useAuth()
   const able = can("service.control") || can("destructive")
-  const wide = useBreakpoint("xl")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   // A new search, state or project is a new list, and what was chosen in the
-  // last one is not in it; narrowed below `xl`, the boxes are gone, and so is
+  // last one is not in it; in compact rows, the boxes are gone, and so is
   // what they chose (React's "adjusting state when a prop changes").
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)

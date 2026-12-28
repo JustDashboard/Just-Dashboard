@@ -28,6 +28,58 @@ for (const [route, title, mock] of [
     await expect(choose).not.toBeChecked()
     await expectPressBox(choose)
   })
+
+  test(`enlarged text keeps ${route} names and the order, and clears a bulk choice`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mock(page)
+    await page.goto("/docker/" + route)
+    const header = page.getByRole("columnheader", { name: title, exact: true })
+    const choose = page.getByRole("columnheader").getByRole("checkbox", { name: /^Choose every/ })
+    await choose.check()
+    await expect(choose).toBeChecked()
+    const scale = await page.addStyleTag({ content: "html {font-size:200% !important}" })
+    const compact = page.locator("li[data-workspace-item]")
+    await expect(compact.first()).toBeVisible()
+    await expect(header).toHaveCount(0)
+    await expect(page.getByRole("checkbox")).toHaveCount(0)
+    const names = compact.locator("[data-workspace-primary]")
+    await expect(names.first()).toBeVisible()
+    expect(
+      await names.evaluateAll((entries) =>
+        entries
+          .filter((entry) => entry.getBoundingClientRect().width < 20)
+          .map((entry) => entry.textContent),
+      ),
+    ).toEqual([])
+    const toolbar = page.locator("[data-slot=list-toolbar]")
+    const search = toolbar.getByRole("textbox")
+    await search.fill("no-match-for-this-filter")
+    await expect(compact).toHaveCount(0)
+    await expect(toolbar.getByRole("status", { name: route + " shown" })).toHaveText(
+      /^0 of \d+ shown$/,
+    )
+    await toolbar.getByRole("button", { name: "Clear the search" }).click()
+    await expect(search).toBeFocused()
+    await expect(compact.first()).toBeVisible()
+    expect(
+      await toolbar.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
+    const sort = toolbar.getByRole("button", { name: /^Sort by/ })
+    await sort.click()
+    await page.getByRole("menuitemradio", { name: title, exact: true }).click()
+    await expect(sort).toHaveAccessibleName(`Sort by ${title}, ascending`)
+    await sort.click()
+    await page.getByRole("menuitemradio", { name: new RegExp("^" + title) }).click()
+    await expect(sort).toHaveAccessibleName(`Sort by ${title}, descending`)
+    await scale.evaluate((element) => {
+      element.parentNode?.removeChild(element)
+    })
+    await expect(header).toHaveAttribute("aria-sort", "descending")
+    await expect(choose).not.toBeChecked()
+    await expect(compact).toHaveCount(0)
+  })
 }
 
 test.describe("Docker controls at double text size", () => {
@@ -121,4 +173,42 @@ test.describe("Docker controls at double text size", () => {
     await verdict.tap()
     await expect(verdict).toHaveAttribute("aria-pressed", "false")
   })
+})
+
+test("both network frames switch before the network or container name collapses", async ({
+  page,
+}) => {
+  await mockNetworks(page)
+  await page.goto("/docker/networks")
+  await expect(page.getByRole("table")).toHaveCount(2)
+  await page.addStyleTag({ content: "html {font-size:200% !important}" })
+  await expect(page.getByRole("table")).toHaveCount(0)
+  for (const name of ["Networks", "Containers"]) {
+    const list = page.getByRole("list", { name, exact: true })
+    await expect(list).toBeVisible()
+    const control = list.locator("[data-workspace-primary]").first()
+    await expect(control).toBeVisible()
+    expect((await control.boundingBox())!.width).toBeGreaterThan(24)
+  }
+  const create = page.getByRole("button", { name: "Create network", exact: true })
+  await create.click()
+  await expect(page.locator("#network-name")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(create).toBeFocused()
+})
+
+test("stack service names and their state stay readable at desktop width with enlarged text", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  await page.goto("/docker/stacks/shop")
+  const services = page.getByLabel("Services", { exact: true })
+  await expect(services.getByRole("columnheader", { name: "Service", exact: true })).toBeVisible()
+  await page.addStyleTag({ content: "html {font-size:200% !important}" })
+  await expect(services.getByRole("table")).toHaveCount(0)
+  const name = services.getByRole("button", { name: "worker", exact: true })
+  await expect(name).toBeVisible()
+  expect((await name.boundingBox())!.width).toBeGreaterThan(44)
+  await expect(services.getByText(/exit 1/i).first()).toBeVisible()
+  await expect(services.getByRole("button", { name: "More actions for worker" })).toBeVisible()
 })

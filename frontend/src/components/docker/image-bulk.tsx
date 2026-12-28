@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from "react"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DockerImage } from "@/lib/types"
@@ -51,7 +50,7 @@ type Busy = { verb: Verb; done: number; total: number }
  * part-way (`paced`). What a verb leaves out is said under the count: an
  * image in use for Remove, one with no registry to ask for Pull.
  *
- * Only from `xl`, where the rows have their boxes, and a change of what is
+ * Only in the wide table, where each row has a box. A change of what is
  * shown (`scope`) lets go of what was chosen. A run holds what it was started
  * on until it ends, then lets go of all of it but what failed.
  */
@@ -60,6 +59,7 @@ export function useImageChoice({
   inUse,
   confirm,
   onChanged,
+  wide,
   scope,
 }: {
   images: DockerImage[]
@@ -68,11 +68,11 @@ export function useImageChoice({
   /** Something was pulled or removed: read again whatever draws it. */
   onChanged: () => void
   scope: string
+  wide: boolean
 }) {
   const { can } = useAuth()
   const verbs = VERBS.filter((verb) => can(verb.needs))
   const able = verbs.length > 0
-  const wide = useBreakpoint("xl")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)

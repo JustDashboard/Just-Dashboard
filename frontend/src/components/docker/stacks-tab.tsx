@@ -41,6 +41,8 @@ import {
   type NetRate,
 } from "@/components/docker/containers"
 import { useStackControl } from "@/components/docker/stack-actions"
+import { InventorySort } from "@/components/docker/inventory-toolbar"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useStackChoice, type StackRow } from "@/components/docker/stack-bulk"
 import { StackList } from "@/components/docker/stack-list"
 import { StackToolbar } from "@/components/docker/stack-toolbar"
@@ -282,7 +284,9 @@ export function StacksTab() {
   const listKey = [query, state, kind].join("\u0000")
 
   const { pending, act, actMany } = useStackControl(refreshStacks)
+  const { ref: inventoryRef, wide, maxPorts } = useInventoryLayout()
   const choice = useStackChoice({
+    wide,
     rows,
     confirm,
     actMany,
@@ -437,8 +441,17 @@ export function StacksTab() {
         ) : (
           // No frame and no title: the page is the list, and the identity line
           // above names it.
-          <section aria-label="Every stack" className="min-w-0 space-y-4">
+          <section ref={inventoryRef} aria-label="Every stack" className="min-w-0 space-y-4">
             <StackToolbar
+              sort={
+                !wide && (
+                  <InventorySort
+                    order={sort}
+                    labels={{ name: "Stack", state: "State", cpu: "CPU", memory: "Memory" }}
+                    onSort={chooseSort}
+                  />
+                )
+              }
               query={query}
               onQuery={setQuery}
               counts={counts}
@@ -468,6 +481,8 @@ export function StacksTab() {
               />
             ) : (
               <StackList
+                maxPorts={maxPorts}
+                wide={wide}
                 key={listKey}
                 rows={rows}
                 loading={!loaded}
