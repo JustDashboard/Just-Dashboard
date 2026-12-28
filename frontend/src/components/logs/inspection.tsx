@@ -7,6 +7,7 @@ import { ChevronDown, ChevronUp, Cross } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 import { PaneHeader } from "@/components/panel"
 import { PaneBack } from "@/components/phone-panes"
+import { useLogSize } from "@/components/logs/use-log-size"
 import { useLogBookmark } from "@/components/logs/use-log-bookmark"
 
 type Room = { wide: boolean; short: boolean; chart: boolean }
@@ -24,43 +25,18 @@ export type InspectionControls = {
 }
 type Place = { key: string; offset: number; detail: number; action: string }
 
-/**
- * A log reader can be beside a rail or inside another pane, and increasing
- * the text size can halve the available columns without resizing the window.
- * Measure before the inspector takes its share, so opening it never changes
- * the height of a row or adds or removes a column heading.
- */
 function useInspectionRoom() {
-  const frame = useRef<HTMLDivElement>(null)
-  const unit = useRef<HTMLDivElement>(null)
+  const { measure, width, height } = useLogSize()
   const phone = useBelow("lg")
   const landscape = useShortTouch()
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useLayoutEffect(() => {
-    const pane = frame.current!
-    const ruler = unit.current!
-    const measure = () => {
-      const rem = ruler.getBoundingClientRect().height
-      if (!rem || !pane.clientWidth) return
-      const width = Math.floor(pane.clientWidth / rem)
-      const height = Math.floor(pane.clientHeight / rem)
-      setSize((was) => (was.width === width && was.height === height ? was : { width, height }))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(pane)
-    observer.observe(ruler)
-    return () => observer.disconnect()
-  }, [])
-  const wide = size.width >= 36
-  const short = landscape || size.height < 20
+  // The list keeps its row height and heading when its inspector opens.
+  const wide = width >= 36
   return {
-    frame,
-    unit,
+    measure,
     wide,
-    short,
-    chart: wide && size.height >= 30,
-    single: phone || size.width < 45,
+    short: landscape || height < 20,
+    chart: wide && height >= 30,
+    single: phone || width < 45,
   }
 }
 
@@ -103,7 +79,7 @@ export function LogInspection<T>({
   children: (list: InspectionList) => ReactNode
   detail: (entry: T, controls: InspectionControls) => ReactNode
 }) {
-  const { frame, unit, single, ...room } = useInspectionRoom()
+  const { measure, single, ...room } = useInspectionRoom()
   const scrollRef = useRef<HTMLDivElement>(null)
   const inspector = useRef<HTMLDivElement>(null)
   const [arrival, save] = useLogBookmark<Place>(bookmark)
@@ -186,8 +162,8 @@ export function LogInspection<T>({
   })
 
   return (
-    <div ref={frame} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <div aria-hidden ref={unit} className="pointer-events-none invisible absolute h-4 w-px" />
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {measure}
       <div className={cn("contents", alone && "invisible")} inert={alone}>
         {header?.(room)}
       </div>

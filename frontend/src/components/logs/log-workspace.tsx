@@ -67,6 +67,7 @@ import {
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
+import { useLogSize } from "@/components/logs/use-log-size"
 import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
@@ -209,7 +210,9 @@ export function LogWorkspace(props: WorkspaceProps) {
   const { source, sourceId, mode, filter, onFilterChange, onModeChange, short = false } = props
   const stack = source.kind === "stack"
   const narrow = useBelow("md")
-  const phone = (narrow || short) && Boolean(props.workbench)
+  const { width, measure } = useLogSize()
+  const phone = (narrow || short || (width > 0 && width < 32)) && Boolean(props.workbench)
+  const oneLine = short && width >= 32
   const compact = phone || (narrow && stack)
   const paneId = useId()
   const forced = props.lens ?? ""
@@ -460,7 +463,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       <TimeWindow
         className={
           phone
-            ? "h-10 max-w-[60%] shrink @max-3xs/logs:min-h-11 @max-3xs/logs:max-w-none @max-3xs/logs:shrink-0"
+            ? "h-10 max-w-[60%] shrink @max-3xs/logs:min-h-11 @max-3xs/logs:max-w-none @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px]"
             : undefined
         }
         presets={WINDOW_PRESETS}
@@ -527,9 +530,10 @@ export function LogWorkspace(props: WorkspaceProps) {
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
+      {measure}
       <div
         className={
-          short
+          oneLine
             ? "flex min-h-11.5 shrink-0 items-center gap-2 border-b border-hairline px-2"
             : "contents"
         }
@@ -539,14 +543,14 @@ export function LogWorkspace(props: WorkspaceProps) {
           modes={modes}
           onChange={switchMode}
           phone={phone}
+          oneLine={oneLine}
           timeWindow={timeWindow}
         />
 
         {filtered && (
           <FilterBar
             mode={mode}
-            compact={compact}
-            short={short}
+            short={oneLine}
             filter={filter}
             onFilterChange={onFilterChange}
             onSubmit={(next) => {
@@ -742,12 +746,14 @@ function LogModes({
   modes,
   onChange,
   phone,
+  oneLine,
   timeWindow,
 }: {
   props: WorkspaceProps
   modes: NonNullable<WorkspaceProps["modes"]>
   onChange: (mode: LogMode) => void
   phone: boolean
+  oneLine: boolean
   timeWindow?: React.ReactNode
 }) {
   const { source, mode } = props
@@ -793,18 +799,19 @@ function LogModes({
       <div
         className={cn(
           "flex shrink-0 items-center justify-between gap-2",
-          props.short
+          oneLine
             ? "max-w-[48%]"
-            : "scroll-affordance px-3 pt-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+            : "scroll-affordance px-3 pt-1 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
         )}
       >
         {back}
+        {props.leading}
         <Select
           value={mode}
           onValueChange={onChange}
           size="sm"
           aria-label="Log mode"
-          className="h-10 shrink max-sm:text-body @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:text-body"
+          className="h-10 shrink max-sm:text-body @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
         >
           {views.map(({ key, label }) => (
             <SelectItem key={key} value={key}>
@@ -833,21 +840,21 @@ function LogModes({
       ) : (
         props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
       )}
-      <ViewTabs
-        mode="navigation"
-        size="md"
-        label="Log mode"
-        className={cn(
-          "flex max-w-full items-stretch overflow-x-auto",
-          named ? "shrink-0" : "min-w-0 flex-1",
+      {/* Keep Export with the scrollable strip when the source takes a line. */}
+      <div className={cn("flex max-w-full min-w-0 items-stretch", named ? "ml-auto" : "flex-1")}>
+        <ViewTabs
+          mode="navigation"
+          size="md"
+          label="Log mode"
+          className="flex min-w-0 flex-auto items-stretch overflow-x-auto"
+          value={mode}
+          onValueChange={onChange}
+          views={views}
+        />
+        {props.actions && (
+          <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
         )}
-        value={mode}
-        onValueChange={onChange}
-        views={views}
-      />
-      {props.actions && (
-        <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
-      )}
+      </div>
     </div>
   )
 }

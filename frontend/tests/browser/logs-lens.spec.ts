@@ -987,3 +987,47 @@ test("the stream says how busy it is, and the view switches are one group", asyn
   await expect(view.getByRole("button", { name: "Wrap" })).toBeVisible()
   await expect(view.getByRole("button", { name: "Colour" })).toHaveAttribute("aria-pressed", "true")
 })
+
+test.describe("log readings in the available space", () => {
+  test.use({ hasTouch: true })
+
+  for (const width of [1280, 1440]) {
+    test(`enlarged text keeps log lines, the selected source and filter reachable at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const mocks = await mockLensLogs(page)
+      await page.goto(pgLog)
+      const filter = page.getByRole("textbox", { name: "Filter the stream" })
+      const lines = page.getByLabel("Log lines")
+      await expect(lines.locator("[data-row-key]").first()).toBeVisible()
+      await filter.fill("checkpoint")
+      await expect.poll(() => mocks.sockets.at(-1)?.get("q")).toBe("checkpoint")
+      const zoom = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      const bar = page.getByRole("navigation", { name: "Logs", exact: true })
+      await expect(bar).toBeVisible()
+      await expect(page.getByLabel("Log sources")).toBeHidden()
+      await expect.poll(() => lines.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(88)
+      await expect(filter).toHaveValue("checkpoint")
+      await expect(lines.locator("[data-row-key]").last()).toBeInViewport()
+      await lines.evaluate((el) => {
+        el.scrollTop = 0
+      })
+      await expect(lines.locator("[data-row-key]").first()).toBeInViewport()
+      await bar.getByRole("button", { name: "Sources" }).tap()
+      const rail = page.getByLabel("Log sources")
+      await expect(rail).toBeVisible()
+      await expect(rail.locator("[aria-current=true]")).toContainText("postgresql")
+      await bar.getByRole("button", { name: "Log", exact: true }).tap()
+      await expect(filter).toHaveValue("checkpoint")
+      await zoom.evaluate((el) => el.remove())
+      await expect(rail).toBeVisible()
+      await expect(filter).toHaveValue("checkpoint")
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0)
+    })
+  }
+})

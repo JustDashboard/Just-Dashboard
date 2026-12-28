@@ -1733,9 +1733,11 @@ Frontend `components/logs/`: the page is a workbench like the terminal — one f
 full-height panes, **Log** and **Sources** (`components/phone-panes.tsx`). In **Log**, the source
 name opens its details and Export stays in reach. A mode picker beside the time window holds
 every view. Search stays visible and **Filters** counts the active choices and opens a sheet for
-levels, lens shortcuts, fields, the journal unit and search options. A request record's Requests
-view leaves its chart to Insights on a phone. From `md` to `lg` the rail stacks over the lines and
-the page scrolls.
+levels, lens shortcuts, fields, the journal unit and search options. In a short window the
+same bar gives the whole frame to the selected pane, including at increased text sizes.
+Open the source name for its full facts. A request record keeps its chart in Insights and
+offers it from the filters when the chart would crowd out the rows. From `md` to `lg` with
+enough height the rail stacks over the lines and the page scrolls.
 
 From `md` up, the chosen source sits above the frame as on a deployment's Logs page.
 `SourceIdentity` in `source-facts.tsx` follows the Overview's `IdentityHeader` shape. It shows the
@@ -1746,10 +1748,14 @@ The first is a strip of `ViewTabs` buttons with `aria-pressed`. On `/logs` the r
 toggle precedes **Stream**, **History**, **Insights** and the source's own views. A service page
 calls the first view **Live**. Its strip starts with the source's name and `SourceFacts`, which
 adapt to the strip's width, and ends with the page's actions, including Export as an `IconAction`.
+The modes scroll together beside those actions when the name needs its own line.
 
 `filter-bar.tsx` puts the search field, journal unit, time window and **Options** on one row.
-The field holds the `.*` (regular expression) and `Aa` (match case) switches and, in History and
-Insights, Search. The **Options** popover counts active choices for the exclusion, lines around
+The field measures its available text area and uses **Filter entries** or **Search logs** when
+the longer hint would clip. The full hint remains its accessible description. The field holds
+the `.*` (regular expression) and `Aa` (match case) switches and, in History and Insights, Search.
+When space is tight, the switches move into **Options** or the **Filters** sheet.
+The **Options** popover counts active choices for the exclusion, lines around
 each match, **Read as** (Auto with the detected lens, each lens or None), rotated files and This
 boot only. The window (`time-window.tsx`) shows **Latest lines** with a clock on the stream,
 or the chosen preset or span. Its popover offers the live tail where available, six presets and

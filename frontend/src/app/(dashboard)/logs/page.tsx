@@ -6,7 +6,8 @@ import { useQuestionHistory, useHistoryVisit } from "@/components/workspace/hist
 import { useRouter, useSearchParams } from "next/navigation"
 import { ListUnordered, Logs, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { breakpointQuery, useMediaQuery, useShortTouch } from "@/lib/breakpoints"
+import { useShortTouch } from "@/lib/breakpoints"
+import { useLogSize } from "@/components/logs/use-log-size"
 import { get } from "@/lib/api"
 import type { DbFleetEntry, LogSource, LogSourceIndex } from "@/lib/types"
 import {
@@ -82,32 +83,34 @@ const PHONE_STOPS: PaneStop<PhonePane>[] = [
   { key: "sources", label: "Sources", icon: <ListUnordered /> },
 ]
 
-// A rotated phone can cross md while its height is still smaller than
-// the rail that would stack above the log. Keep both panes mounted.
+// Enlarged text and a keyboard can leave as little room as a rotated phone.
+// Keep both panes mounted so switching between them retains the reading.
 function useLogLayout(pane: PhonePane) {
-  const landscape = useMediaQuery(`(orientation: landscape) and ${breakpointQuery("lg", "below")}`)
-  const short = useShortTouch() && landscape
-  const until = short ? "lg" : "md"
-  const log = paneShown(pane === "log", until)
+  const { measure, width, screenHeight } = useLogSize()
+  const short = useShortTouch() || (screenHeight > 0 && screenHeight < (width < 28 ? 37 : 32))
+  const shown = (name: PhonePane) =>
+    short && pane !== name ? "hidden" : paneShown(pane === name, "md")
+  const log = shown("log")
   return {
     short,
-    until,
+    measure,
+    until: short ? "measured" : "md",
     log,
     column: cn(!short && COLUMN, log),
     page: short
       ? undefined
       : "max-md:gap-1.5 max-md:pt-1 md:max-lg:h-auto md:max-lg:overflow-visible",
     frame: cn(
-      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card lg:flex-row",
+      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card",
       !short &&
-        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none",
+        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none lg:flex-row",
     ),
     rail: cn(
       "relative flex shrink-0 border-hairline",
       short
         ? "min-h-0 flex-1"
         : "max-md:min-h-0 max-md:flex-1 md:max-h-64 md:border-b lg:max-h-none lg:w-(--jd-rail) lg:border-r lg:border-b-0",
-      paneShown(pane === "sources", until),
+      shown("sources"),
     ),
   } as const
 }
@@ -522,7 +525,9 @@ function LogsScreen() {
     setFilter(next)
   }
   const identity = record
-    ? found && <RecordIdentity key={record} record={found} aside={<WorkspaceHelp />} />
+    ? found && (
+        <RecordIdentity key={record} record={found} short={short} aside={<WorkspaceHelp />} />
+      )
     : viewSource &&
       selected &&
       !windowError && (
@@ -599,8 +604,7 @@ function LogsScreen() {
           framed panes with a gap between them read as two boxes floating on
           the page, and the screen is one working surface. */}
         <div style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties} className={layout.frame}>
-          {/* "Hide the sources" is a wider screen's choice: a phone reaches
-              them from the bar whether or not they were hidden at a desk. */}
+          {layout.measure}
           {(showRail || phonePane === "sources") && (
             <div className={cn(layout.rail, !short && !showRail && "md:hidden")}>
               <SourceRail
@@ -636,7 +640,7 @@ function LogsScreen() {
                 max={RAIL.max}
                 onChange={(px, commit) => setRailWidth(px, commit)}
                 onReset={resetRailWidth}
-                className="absolute inset-y-0 -right-1 z-sticky"
+                className={cn("absolute inset-y-0 -right-1 z-sticky", short && "hidden")}
               />
             </div>
           )}

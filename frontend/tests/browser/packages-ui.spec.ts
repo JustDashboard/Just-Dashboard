@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectLogTools } from "./log-tools"
 import { mockHostLogs } from "./host-logs-fixture"
 import { mockHost, installed, inventory, report, user } from "./packages-fixture"
 import { choosePageView, openPageViews } from "./page-views"
@@ -1207,4 +1208,20 @@ test("a long distribution suffix wraps before the update decision", async ({ pag
     )
     .toBeLessThanOrEqual(1)
   await expect(page.getByRole("button", { name: "Update", exact: true }).first()).toBeVisible()
+})
+
+test.describe("package log tools on touch", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  for (const path of ["/packages", "/packages/nginx"]) {
+    test(`the embedded filter fits and Export stays with History on ${path}`, async ({ page }) => {
+      await mockHost(page)
+      const logs = await mockHostLogs(page)
+      await page.goto(path)
+      await choosePageView(page, "Log", true)
+      await expectLogTools(page, false)
+      expect(logs.searches.at(-1)?.get("source")).toBe("file:/var/log/dpkg.log")
+      expect(logs.sockets).toHaveLength(0)
+      await expect(page.getByRole("button", { name: "Live", exact: true })).toHaveCount(0)
+    })
+  }
 })

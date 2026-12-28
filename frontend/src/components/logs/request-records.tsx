@@ -19,6 +19,7 @@ import { Globe } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import type { LogWindow } from "@/components/logs/service-logs"
 import { Pane } from "@/components/panel"
+import { SourceLabel } from "@/components/logs/source-facts"
 import { ViewTabs } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import type { ChartMarker } from "@/components/deploy/request-chart"
@@ -153,13 +154,48 @@ export function RecordColumn({
 export function RecordIdentity({
   record,
   aside,
+  short,
 }: {
   record: RequestRecord
   aside?: React.ReactNode
+  short?: boolean
 }) {
+  const facts = (
+    <>
+      <Fact>
+        <Tag>{record.deployment ? "deployment" : "nginx site"}</Tag>
+      </Fact>
+      {record.detail && (
+        <Fact
+          className={cn("min-w-0 font-mono", short ? "wrap-anywhere" : "truncate")}
+          title={record.detail}
+        >
+          {record.detail}
+        </Fact>
+      )}
+      {record.figure && (
+        <Fact>
+          <span
+            className={cn(
+              "numeric whitespace-nowrap",
+              record.tone === "danger" && "text-destructive",
+              record.tone === "warning" && "text-warning",
+            )}
+            title="Requests a minute over the last hour"
+          >
+            {record.figure}
+          </span>
+        </Fact>
+      )}
+    </>
+  )
   return (
     <IdentityHeader
-      className="animate-rise pb-4"
+      className={
+        short
+          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          : "animate-rise pb-4 max-md:pb-0"
+      }
       mark={record.product}
       logo={
         record.deployment && (
@@ -167,33 +203,8 @@ export function RecordIdentity({
         )
       }
       fallback={Globe}
-      title={record.label}
-      facts={
-        <>
-          <Fact>
-            <Tag>{record.deployment ? "deployment" : "nginx site"}</Tag>
-          </Fact>
-          {record.detail && (
-            <Fact className="min-w-0 truncate font-mono" title={record.detail}>
-              {record.detail}
-            </Fact>
-          )}
-          {record.figure && (
-            <Fact>
-              <span
-                className={cn(
-                  "numeric whitespace-nowrap",
-                  record.tone === "danger" && "text-destructive",
-                  record.tone === "warning" && "text-warning",
-                )}
-                title="Requests a minute over the last hour"
-              >
-                {record.figure}
-              </span>
-            </Fact>
-          )}
-        </>
-      }
+      title={short ? <SourceLabel label={record.label}>{facts}</SourceLabel> : record.label}
+      facts={short ? undefined : facts}
       aside={aside}
     />
   )
