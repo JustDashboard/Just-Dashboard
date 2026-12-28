@@ -259,6 +259,16 @@ test("each resource reads what it is now beside what it did", async ({ page }) =
   const iface = panel("Interfaces").getByRole("listitem").filter({ hasText: "2.3 MB/s" }).first()
   await expect(iface).toContainText("420.0 KB/s")
   await expect(panel("Interfaces").getByRole("img", { name: /in, .* out$/ })).toHaveCount(0)
+
+  // The lower panel puts the available figure and its explanation in a
+  // narrow column beside the live chart at these two desktop widths.
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const available = lines.first()
+    await available.scrollIntoViewIfNeeded()
+    await expectTextFits(available.getByText("6.5 GB", { exact: true }))
+    await expectTextFits(available.getByText("Includes reclaimable cache", { exact: true }))
+  }
 })
 
 test("an incident is the signals that came together, and pins or zooms the charts", async ({
