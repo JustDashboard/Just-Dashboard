@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { CopyValue } from "@/components/copy"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -86,12 +87,6 @@ function SavedAnswer({ answer }: { answer: Answer | undefined }) {
   )
 }
 
-const addressState = (conn: DbConnection) => (
-  <span className="font-mono wrap-anywhere">
-    {conn.port ? `${conn.host}:${conn.port}` : conn.database}
-  </span>
-)
-
 /** The address for a role that reads it: its facts, and Test. */
 function AddressReading() {
   const { conn } = useDatabase()
@@ -100,7 +95,6 @@ function AddressReading() {
     <SettingSection
       id="address"
       title="Address"
-      state={addressState(conn)}
       actions={
         <Button
           size="sm"
@@ -330,7 +324,6 @@ function AddressForm() {
       <SettingSection
         id="address"
         title="Address"
-        state={addressState(conn)}
         status={settingStatus({ dirty, refused: dirty && Boolean(refusal || failed) })}
         actions={
           <Button
@@ -350,7 +343,7 @@ function AddressForm() {
           {dirty ? (
             passed ? (
               <span className="flex animate-rise" data-slot="test-result">
-                <Status tone="running" label={`Answered: ${passed.version}`} />
+                <Status tone="running" label={`Draft · Answered: ${passed.version}`} />
               </span>
             ) : (
               failed && (
@@ -548,15 +541,15 @@ function AddressForm() {
           </>
         )}
 
-        {/* One line in every state: what will be saved once it is known, and until then why it is not shown. */}
-        {shape === "fields" && !file && base !== undefined && dsn ? (
-          <FormNote className="truncate font-mono" data-slot="connection-preview">
-            {maskedDsn(dsn)}
+        {shape === "fields" && !file && base !== undefined && dirty && dsn ? (
+          <FormNote className="wrap-anywhere">
+            Draft{" "}
+            <span className="font-mono" data-slot="connection-preview">
+              {maskedDsn(dsn)}
+            </span>
           </FormNote>
         ) : (
-          <FormNote className="truncate">
-            The string is sealed on the server, and read back only to change it.
-          </FormNote>
+          <FormNote>The string is sealed on the server, and read back only to change it.</FormNote>
         )}
       </SettingSection>
     </SettingForm>
@@ -607,13 +600,20 @@ function AddressFacts() {
           "No account"
         )}
       </Detail>
-      <Detail label={file ? "File" : "Server"} className="wrap-anywhere">
-        <span className="font-mono">
-          {file ? conn.database : `${conn.host}:${conn.port || engine.defaultPort}`}
-        </span>
-        <span className={cn("text-muted-foreground", broken && "text-destructive")}>
-          {" "}
-          · {version} · {file ? "a file on this server" : answer}
+      <Detail label={file ? "Saved file" : "Saved endpoint"} className="wrap-anywhere">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+          {file && conn.database ? (
+            <CopyValue value={conn.database} label="Copy saved file path" wrap="anywhere" />
+          ) : !file && conn.host ? (
+            <span className="font-mono">
+              {conn.host}:{conn.port || engine.defaultPort}
+            </span>
+          ) : (
+            "Unavailable"
+          )}
+          <span className={cn("text-muted-foreground", broken && "text-destructive")}>
+            {version} · {file ? "a file on this server" : answer}
+          </span>
         </span>
       </Detail>
       {!file && (

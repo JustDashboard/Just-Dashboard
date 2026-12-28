@@ -1737,6 +1737,9 @@ test("a new password keeps every option the saved string carried, and is tested 
   await expect(address(page).getByLabel("Port")).toHaveValue("5432")
   await expect(address(page).getByLabel("Account")).toHaveValue("app")
   await expect(address(page).getByLabel("shop_main", { exact: false })).toHaveCount(0)
+  const endpoint = address(page).locator("[data-slot=address-facts]")
+  await expect(endpoint).toContainText("Saved endpoint")
+  await expect(section(page, "address").getByText("127.0.0.1:5432", { exact: true })).toHaveCount(1)
   // The password is not put into the page.
   await expect(address(page).getByLabel("Password")).toHaveValue("")
   await expect(saveBar(page)).toHaveCount(0)
@@ -1799,6 +1802,10 @@ test("a save dials the new address first, and one that does not answer is saved 
   await visit(page, "/databases/1/settings")
   await address(page).getByLabel("Host").fill("db.internal")
   await expect(section(page, "address")).toContainText("Unsaved changes")
+  await expect(address(page).locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5432")
+  await expect(address(page).locator("[data-slot=connection-preview]")).toContainText(
+    "db.internal:5432",
+  )
   await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
 
   // It was dialled, it refused, and nothing was written.
