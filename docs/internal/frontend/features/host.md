@@ -929,7 +929,9 @@ the selection in `?tab=` — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal. The file warnings offer an explanation, and **Show the files** opens Files for deleted
-files still taking up space. Live readings cover CPU, memory, disk and open files. A fifth,
+files still taking up space. It selects **Deleted** and clears any previous search. Returning
+from a folder restores the descriptor and filter for that PID and start time. The search stays
+in memory because it can contain a private path. Live readings cover CPU, memory, disk and open files. A fifth,
 Network, shows received plus sent once the server has measured the process
 (`showsNetwork`), one line to a row, each line one height with every
 figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
@@ -946,7 +948,10 @@ Stop buttons for a unit or PM2 worker where permitted, every signal with what it
 process from its signal masks and a switch to send it to its children too, the priority stepper
 and the out-of-memory bias as five presets), and **Logs** (its supervisor's log through the
 service logs). The page stops reading and says so when the process exits or its PID is reused.
-Below `xl` it scrolls as one pane.
+Confirmations name the signal, process and PID and close if the process goes away. Only the
+matching PM2 worker can supply its controls. Below `xl` the page scrolls as one pane. Below
+48rem in the inspection table the same cells stack, keeping thread ID and state first, soft
+and hard limits labelled and both endpoints and file targets readable without sideways scrolling.
 
 PM2 uses a project's header layout for its identity line (whether it resurrects on
 boot as the verdict beside its name, read against the saved list's own names so an application

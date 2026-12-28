@@ -3561,3 +3561,125 @@ for (const [label, size, gpuMemory] of [
     expect(new Set(heights).size).toBe(1)
   })
 }
+
+// A wide window with enlarged type can leave a smaller sheet than a phone.
+// Check the actual cells, since an overflow:auto wrapper hides a collapsed
+// first column from a document-wide overflow check.
+test("process inspections compare columns when they fit and keep every value on a narrow sheet", async ({
+  page,
+}) => {
+  await mockHost(page)
+  const read = inspectFor(processes[0])
+  const remote = "[2001:db8:ffff:1234:abcd:5678:ffff:ffff]:65535"
+  read.connections[0].remote = remote
+  read.threads[0].name = "worker-with-an-unbroken-thread-name"
+  read.limits[0].hard = ""
+  await page.route("**/api/v1/processes/4021/inspect", (route) => json(route, read))
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.goto("/processes/4021?tab=threads")
+  const threads = page.getByRole("table", { name: "Threads", exact: true })
+  await expect(threads.getByRole("columnheader", { name: "Processor time" })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  )
+  await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "table-row")
+
+  async function fits(name: string) {
+    const table = page.getByRole("table", { name, exact: true })
+    await expect(table).toBeVisible()
+    await expect
+      .poll(() =>
+        table.evaluate((node) => {
+          const container = node.parentElement!
+          const box = container.getBoundingClientRect()
+          return (
+            container.scrollWidth <= container.clientWidth + 1 &&
+            Array.from(node.querySelectorAll("tbody td")).every((cell) => {
+              const rect = cell.getBoundingClientRect()
+              return (
+                rect.width > 0 &&
+                rect.left >= box.left - 1 &&
+                rect.right <= box.right + 1 &&
+                cell.scrollWidth <= cell.clientWidth + 1
+              )
+            })
+          )
+        }),
+      )
+      .toBe(true)
+  }
+
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "grid")
+  await fits("Threads")
+  await page.addStyleTag({ content: "html { font-size: 100% !important }" })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await fits("Threads")
+  const thread = threads.locator("tbody tr").first()
+  await expect(thread).toContainText(read.threads[0].name)
+  await expect(thread.getByText("Last CPU")).toBeVisible()
+  await choosePageView(page, /Files/)
+  await fits("Open descriptors")
+  await choosePageView(page, /Network/)
+  await fits("Listening sockets")
+  await fits("Connections")
+  const connection = page.getByRole("table", { name: "Connections" }).locator("tbody tr").first()
+  await expect(connection.getByText("Local")).toBeVisible()
+  await expect(connection.getByText("Remote")).toBeVisible()
+  await expect(connection).toContainText(remote)
+  await choosePageView(page, /Limits/)
+  await fits("Resource limits")
+  const limits = page.getByRole("table", { name: "Resource limits" })
+  await expect(limits.locator("tbody tr").first()).toContainText(/Soft\s*unlimited.*Hard\s*Unknown/)
+  await expect(limits.getByRole("row").filter({ hasText: "open files" })).toContainText(
+    "1020 open now",
+  )
+})
+
+test("the deleted-file warning follows the descriptor through a folder and back", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/processes/4021")
+  await page.getByRole("button", { name: "Show the files" }).click()
+  const deleted = page.getByRole("button", { name: /Deleted/ })
+  await expect(deleted).toHaveAttribute("aria-pressed", "true")
+  const search = page.getByRole("textbox", { name: "Filter the descriptors" })
+  await search.fill("app.log")
+  const file = page.getByRole("link", { name: "/srv/api/logs/app.log", exact: true })
+  await expect(page.getByText("anon_inode:[eventpoll]")).toHaveCount(0)
+  await file.click()
+  await expect(page).toHaveURL(/\/files\?path=%2Fsrv%2Fapi%2Flogs/)
+  await page.goBack()
+  await expect(deleted).toHaveAttribute("aria-pressed", "true")
+  await expect(search).toHaveValue("app.log")
+  await expect(file).toBeFocused()
+  await expect(page.getByRole("row").filter({ has: file })).toContainText(/FD\s*4/)
+})
+
+test("a reused PID closes its signal confirmation and retires its supervisor controls", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let replaced = false
+  await page.route("**/api/v1/processes/812", (route) =>
+    json(route, {
+      ...processes[1],
+      ...DETAIL[812],
+      history,
+      createTime: replaced ? now : earlier,
+    }),
+  )
+  await page.goto("/processes/812?tab=control")
+  const send = page.getByRole("button", { name: "Send SIGTERM to nginx (PID 812)", exact: true })
+  const restart = page.getByRole("button", { name: "Restart", exact: true })
+  await expect(restart).toBeVisible()
+  await send.click()
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+  await expect(dialog).toContainText("Send SIGTERM to nginx (PID 812)")
+  replaced = true
+  await expect(dialog).toHaveCount(0)
+  await expect(restart).toHaveCount(0)
+  await expect(send).toBeDisabled()
+})

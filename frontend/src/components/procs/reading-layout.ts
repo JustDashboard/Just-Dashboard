@@ -18,6 +18,28 @@ export const COPY_TITLE =
 export const COPY_ID =
   "text-body font-normal text-muted-foreground @max-3xs/identity:min-h-[44px] @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal"
 
+// The widest inspection has 33rem of numbers and state beside a thread's
+// name. Keep one set of cells (and the kernel's order) when they move into
+// a record. A viewport breakpoint misses a narrow pane and enlarged type.
+const inspection = cn(
+  "table-fixed @max-3xl/inspection:block @max-3xl/inspection:compact-toolbar",
+  "@max-3xl/inspection:[&_tbody]:block @max-3xl/inspection:[&_thead]:sr-only",
+  "@max-3xl/inspection:[&_tbody_tr]:items-baseline @max-3xl/inspection:[&_tbody_tr]:gap-x-3",
+  "@max-3xl/inspection:[&_tbody_tr]:gap-y-1 @max-3xl/inspection:[&_tbody_tr]:px-4 @max-3xl/inspection:[&_tbody_tr]:py-3",
+  "@max-3xl/inspection:[&_td]:min-w-0 @max-3xl/inspection:[&_td]:p-0",
+  "[&_td]:wrap-anywhere [&_td]:whitespace-normal",
+)
+
+export const INSPECTION_TABLE = cn(
+  inspection,
+  "@max-3xl/inspection:[&_tbody_tr]:grid @max-3xl/inspection:[&_tbody_tr]:grid-cols-2",
+  "@max-3xs/inspection:[&_tbody_tr]:grid-cols-1 @max-3xs/inspection:[&_td]:text-left",
+)
+export const LISTENER_TABLE = cn(
+  inspection,
+  "@max-3xl/inspection:[&_tbody_tr]:flex @max-3xl/inspection:[&_tbody_tr]:flex-wrap",
+)
+
 // At large type the old height cap left only the sticky heading in view.
 // Put the state and verbs under the job or timer in the same table row.
 export const SCHEDULE_SCROLL = "@container/schedules max-h-[max(12rem,100svh-22rem)]"
