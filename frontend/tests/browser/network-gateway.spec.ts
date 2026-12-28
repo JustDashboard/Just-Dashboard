@@ -1,3 +1,5 @@
+import { expectTextFits } from "./text-fit"
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
@@ -573,6 +575,11 @@ test.describe("installed, measured and previewed", () => {
     await expect(website).not.toContainText("reached from an external source")
     const minecraft = page.getByRole("listitem").filter({ hasText: "Minecraft" })
     await expect(minecraft.getByText("auto decision drifted")).toBeVisible()
+    // The chains can be in place even when one translation is missing admission.
+    const summary = page.getByRole("region", { name: "About the gateway" })
+    await expect(summary.getByRole("button", { name: /Chains, Admission present/ })).toBeVisible()
+    await expect(summary.getByText("IPv4 entry admission · 1 missing")).toBeVisible()
+    await expect(summary).not.toContainText("IPv6 entry admission")
     // A forward whose admission rule is missing says so in its title.
     const game = page.getByRole("listitem").filter({ hasText: "Game server" })
     await expect(game.getByText("Admission missing")).toBeVisible()
@@ -980,4 +987,43 @@ test.describe("protection lifecycle", () => {
       devices.getByText(/device Strict, all Off/).filter({ visible: true }),
     ).toBeVisible()
   })
+})
+
+for (const area of ["gateway", "protection"]) {
+  test(`${area} keeps row subjects operable at twice the text size`, async ({ page }) => {
+    await open(page, `/network/${area}`)
+    await loaded(page)
+    await doubleNetworkText(page)
+    await expectNetworkSubjects(page)
+    const edits = page.getByRole("button", { name: /^Edit / })
+    for (const edit of [edits.first(), edits.last()]) {
+      await edit.focus()
+      await edit.press("Enter")
+      await expect(page.getByRole("dialog")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+    }
+  })
+}
+
+test("every period fits in a limit without squeezing the connection or burst fields", async ({
+  page,
+}) => {
+  await open(page, "/network/protection")
+  await page.getByRole("button", { name: "New limit" }).click()
+  const dialog = page.getByRole("dialog")
+  const period = dialog.getByRole("radio", { name: "a second" })
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await period.scrollIntoViewIfNeeded()
+    const burst = await dialog.getByLabel("Burst", { exact: true }).boundingBox()
+    const choice = await period.boundingBox()
+    expect(choice!.y).toBeGreaterThanOrEqual(burst!.y + burst!.height)
+    for (const name of ["a second", "a minute", "an hour"]) {
+      const option = dialog.getByRole("radio", { name })
+      await option.click()
+      await expect(option).toBeChecked()
+      await expectTextFits(option)
+    }
+  }
 })

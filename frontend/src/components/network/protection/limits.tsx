@@ -126,9 +126,9 @@ export function LimitList({
             verb={admin ? `Edit ${limit.name}` : `Open ${limit.name}`}
             description={
               <>
-                {/* The figure has a column from `sm`; on a phone it leads the
+                {/* When the figure loses its column it leads the
                     line, which is cut at its end. */}
-                <span className="numeric sm:hidden">
+                <span className="numeric @2xl/choice:hidden">
                   {!admin && (limit.enabled ? "in force · " : "off · ")}
                   {compactCount(limit.packets)} refused{" · "}
                 </span>
@@ -139,7 +139,7 @@ export function LimitList({
               <span className="flex items-center gap-4">
                 <RefusalPeak points={pressure?.limits.find((l) => l.id === limit.id)?.refused} />
                 <span
-                  className="numeric hidden w-24 text-right leading-tight sm:grid"
+                  className="numeric hidden w-24 text-right leading-tight @2xl/choice:grid"
                   title={totalWord(limit.total, calendarDate)}
                 >
                   <span className="text-body font-medium">{compactCount(limit.packets)}</span>
@@ -156,7 +156,7 @@ export function LimitList({
                   />
                 ) : (
                   <Status
-                    className="max-sm:hidden"
+                    className="@max-2xl/choice:hidden"
                     tone={limit.enabled ? "running" : "stopped"}
                     label={limit.enabled ? "In force" : "Off"}
                   />
@@ -185,7 +185,7 @@ function RefusalPeak({ points }: { points?: { value: number }[] }) {
   const peak = points.reduce((high, point) => Math.max(high, point.value), 0)
   return (
     <span
-      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap sm:grid"
+      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap @2xl/choice:grid"
       title="Most refusals in one minute over the last 24 hours"
     >
       <span className="text-body font-medium">{compactCount(peak)}/min</span>
@@ -325,7 +325,7 @@ export function LimitModal({
           limit &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove}>
+            <Button size="sm" variant="outline" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )
@@ -360,7 +360,10 @@ export function LimitModal({
             {!limit && profiles.length > 0 && (
               <fieldset className="min-w-0 space-y-1.5">
                 <legend className="mb-1.5 text-body font-medium">Start from a service</legend>
-                <ChoiceGrid className="sm:grid-cols-4">
+                <ChoiceGrid
+                  columns="fill"
+                  className="grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+                >
                   {profiles.map((p) => (
                     <ChoiceCard
                       key={p.id}
@@ -399,6 +402,7 @@ export function LimitModal({
                   options={[...PROTOCOLS]}
                   onChange={setProtocol}
                   fill
+                  scrollable
                 />
               </Field>
               <Field label="Ports" htmlFor="limit-ports" hint="One port, or a range like 8000-8010">
@@ -413,7 +417,7 @@ export function LimitModal({
                 />
               </Field>
             </FieldRow>
-            <FieldRow columns={3}>
+            <FieldRow>
               <Field label="New connections" htmlFor="limit-rate" hint="Empty for no rate">
                 <Input
                   id="limit-rate"
@@ -423,9 +427,6 @@ export function LimitModal({
                   onChange={(event) => setRate(event.target.value)}
                   autoComplete="off"
                 />
-              </Field>
-              <Field label="Per">
-                <Segments label="Per" value={per} options={[...PERS]} onChange={setPer} fill />
               </Field>
               <Field label="Burst" htmlFor="limit-burst" hint="Extra allowed at once">
                 <Input
@@ -439,6 +440,16 @@ export function LimitModal({
                 />
               </Field>
             </FieldRow>
+            <Field label="Per">
+              <Segments
+                label="Per"
+                value={per}
+                options={[...PERS]}
+                onChange={setPer}
+                fill
+                scrollable
+              />
+            </Field>
             <FieldRow>
               <Field
                 label="Open at once, per address"
@@ -482,6 +493,7 @@ export function LimitModal({
                 options={[...ACTIONS]}
                 onChange={setAction}
                 fill
+                scrollable
               />
             </Field>
             {!limited && (name || ports) && (

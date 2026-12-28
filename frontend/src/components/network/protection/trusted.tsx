@@ -230,7 +230,7 @@ function TrustedNoteModal({
     <Modal
       open
       onOpenChange={(next) => !busy && onOpenChange(next)}
-      title={<span className="font-mono">{entry.address}</span>}
+      title={<span className="min-w-0 font-mono wrap-anywhere">{entry.address}</span>}
       description="Why this address is trusted, and until when"
       footer={
         <>
@@ -253,7 +253,7 @@ function TrustedNoteModal({
         className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!busy) void submit()
+          if (!busy && (!expires || can("destructive"))) void submit()
         }}
       >
         <FieldRow>

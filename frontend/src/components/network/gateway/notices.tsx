@@ -112,9 +112,10 @@ export function PolicyEvidence({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${state.label}, policy evidence`}
+          aria-label={`Chains, ${state.label}, policy evidence`}
           className="-mx-1 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 focus-ring transition-colors hover:bg-row-hover"
         >
+          Chains
           <Status tone={state.tone} label={state.label} />
           <Information aria-hidden className="size-3.5 shrink-0 text-faint" />
         </button>

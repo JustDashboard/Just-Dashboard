@@ -9,13 +9,10 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
-import { SidePanel } from "@/components/side-panel"
+import { GatewayAddress, GatewayDevice, GatewayEditor } from "@/components/network/gateway/editor"
 import { Notice } from "@/components/state"
-import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select, SelectItem } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Segments } from "@/components/segments"
 import { Endpoint, Port, TargetLogo } from "@/components/network/gateway/marks"
@@ -37,13 +34,9 @@ import {
   type ForwardRequest,
 } from "@/components/network/gateway/reading"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useNetworkColumns } from "@/components/network/use-network-columns"
 
 const ANY = "__any"
-
-/** The devices a forward may be tied to: real ones, not a container's veth or the kernel's own. */
-export const arrivalDevices = (links: NetworkLink[]) =>
-  links.filter((l) => l.role !== "container" && l.owner !== "kernel")
 
 /** The column every row keeps for its state word, so the words start on one edge. */
 export const STATE_COLUMN = "w-44"
@@ -83,7 +76,7 @@ export function ForwardList({
 }) {
   const { confirm, dialog } = useConfirm()
   const { can } = useAuth()
-  const wide = useBreakpoint("sm")
+  const { ref, wide } = useNetworkColumns("md")
   const [busy, setBusy] = useState<number>()
   const setEnabled = async (f: GatewayForward, enabled: boolean) => {
     setBusy(f.id)
@@ -117,7 +110,7 @@ export function ForwardList({
   }
   return (
     <>
-      <ChoiceList>
+      <ChoiceList ref={ref}>
         {forwards.map((f, index) => {
           // Turning one on is an administrator's; turning one off is destructive.
           const movable = writable && can("system.admin") && (!f.enabled || can("destructive"))
@@ -165,7 +158,7 @@ export function ForwardList({
               onSelect={() => onOpen(f)}
             >
               {!wide && (
-                <span className="flex min-w-0 items-center gap-2 pl-11">
+                <span className="flex min-w-0 flex-wrap items-center gap-2 pl-11 @max-3xs/choice:pl-0">
                   {state}
                   {f.decision?.drift && <Tag tone="warning">drifted</Tag>}
                 </span>
@@ -231,7 +224,6 @@ export function ForwardSheet({
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
-  const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const [name, setName] = useState(forward?.name ?? "")
   const [protocol, setProtocol] = useState<GatewayForward["protocol"]>(forward?.protocol ?? "both")
@@ -303,214 +295,160 @@ export function ForwardSheet({
   // The field a refusal is about, when the server named one.
   const refused = (field: string) =>
     error instanceof ApiError && error.field === field ? error.message : undefined
-  const devices = arrivalDevices(links)
   return (
     <>
-      <SidePanel
-        open
-        onOpenChange={onOpenChange}
+      <GatewayEditor
+        id="forward-form"
         size="md"
         title={
           forward ? <span className="font-mono">{forwardTitle(forward)}</span> : "Forward a port"
         }
         description="Pass a public port on to an address inside or beyond this server"
-        actions={
-          forward && (
-            <>
-              <Status
-                tone={forward.enabled ? "running" : "stopped"}
-                label={forward.enabled ? "In force" : "Switched off"}
-              />
-              {can("destructive") && (
-                <Button size="sm" variant="outline" className="ml-auto" onClick={remove}>
-                  Remove
-                </Button>
-              )}
-            </>
-          )
-        }
-        footer={
-          <>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="forward-form"
-              disabled={!ready || busy || !writable}
-              pending={busy}
-            >
-              {forward ? "Save forward" : "Forward port"}
-            </Button>
-          </>
-        }
+        verb={forward ? "Save forward" : "Forward port"}
+        entry={forward}
+        remove={remove}
+        disabled={!ready || !writable}
+        busy={busy}
+        onClose={() => onOpenChange(false)}
+        onSubmit={submit}
       >
-        <form
-          id="forward-form"
-          className="flex min-w-0 flex-col gap-5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (ready && !busy && writable) void submit()
-          }}
-        >
-          <FieldRow>
-            <Field
-              label="Name"
-              htmlFor="forward-name"
-              hint="What it is for: Website, Minecraft"
-              error={refused("name")}
-            >
-              <Input
-                id="forward-name"
-                value={name}
-                placeholder="Website"
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="off"
-              />
-            </Field>
-            <Field label="Protocol">
-              <Segments
-                label="Protocol"
-                value={protocol}
-                options={[...PROTOCOLS]}
-                onChange={setProtocol}
-                fill
-              />
-            </Field>
-          </FieldRow>
-          <FieldRow>
-            <Field
-              label="Arrive on"
-              htmlFor="forward-device"
-              hint="The device the visitor reaches this server through"
-              error={refused("interface")}
-            >
-              <Select
-                value={device}
-                onValueChange={setDevice}
-                id="forward-device"
-                className="w-full"
-              >
-                <SelectItem value={ANY}>Any device</SelectItem>
-                {devices.map((l) => (
-                  <SelectItem key={l.name} value={l.name}>
-                    <span className="font-mono">{l.name}</span>
-                  </SelectItem>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label="Public port"
-              htmlFor="forward-ports"
-              hint="One port, or a range like 8000-8010"
-              error={refused("ports")}
-            >
-              <Input
-                id="forward-ports"
-                value={ports}
-                inputMode="numeric"
-                placeholder="8080"
-                onChange={(event) => setPorts(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-          </FieldRow>
-          <FieldRow>
-            <Field
-              label="Target address"
-              htmlFor="forward-target"
-              hint="The container or machine that answers"
-              error={refused("target")}
-            >
-              <Input
-                id="forward-target"
-                value={target}
-                placeholder="10.0.4.5"
-                onChange={(event) => setTarget(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-            <Field
-              label="Target port"
-              htmlFor="forward-target-port"
-              hint="Empty keeps the port it arrived on"
-              error={refused("targetPort")}
-            >
-              <Input
-                id="forward-target-port"
-                value={targetPort}
-                inputMode="numeric"
-                placeholder="same"
-                onChange={(event) => setTargetPort(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-              />
-            </Field>
-          </FieldRow>
-
-          <fieldset className="min-w-0 space-y-1.5">
-            <legend className="mb-1.5 text-body font-medium">The visitor&rsquo;s address</legend>
-            <ChoiceGrid className="sm:grid-cols-3">
-              {SOURCE_NAT.map((option) => (
-                <ChoiceCard
-                  key={option.value}
-                  selected={sourceNat === option.value}
-                  onClick={() => setSourceNat(option.value)}
-                >
-                  <ChoiceCardTitle>{option.title}</ChoiceCardTitle>
-                  <ChoiceCardHint>{option.hint}</ChoiceCardHint>
-                </ChoiceCard>
-              ))}
-            </ChoiceGrid>
-          </fieldset>
-
+        <FieldRow>
           <Field
-            label="Allowed sources"
-            htmlFor="forward-sources"
-            hint="Optional, comma-separated networks. Empty lets anyone in."
-            error={refused("sources")}
+            label="Name"
+            htmlFor="forward-name"
+            hint="What it is for: Website, Minecraft"
+            error={refused("name")}
           >
             <Input
-              id="forward-sources"
-              value={sources}
-              placeholder="203.0.113.0/24, 198.51.100.7"
-              onChange={(event) => setSources(event.target.value)}
+              id="forward-name"
+              value={name}
+              placeholder="Website"
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label="Protocol">
+            <Segments
+              label="Protocol"
+              value={protocol}
+              options={[...PROTOCOLS]}
+              onChange={setProtocol}
+              fill
+              scrollable
+            />
+          </Field>
+        </FieldRow>
+        <FieldRow>
+          <GatewayDevice
+            label="Arrive on"
+            id="forward-device"
+            hint="The device the visitor reaches this server through"
+            error={refused("interface")}
+            links={links}
+            value={device}
+            onChange={setDevice}
+            any={ANY}
+          />
+          <Field
+            label="Public port"
+            htmlFor="forward-ports"
+            hint="One port, or a range like 8000-8010"
+            error={refused("ports")}
+          >
+            <Input
+              id="forward-ports"
+              value={ports}
+              inputMode="numeric"
+              placeholder="8080"
+              onChange={(event) => setPorts(event.target.value)}
               className="font-mono"
               autoComplete="off"
             />
           </Field>
-
-          <Notice title="A forward admits its own traffic">
-            Its connections are marked and accepted in the firewall&rsquo;s forward and input
-            chains, and in Docker&rsquo;s, so there is no rule to add there. The allowed sources
-            above are the only filter it has.
-          </Notice>
-
-          <ImpactList preview={preview} pending={pending} />
-
-          {forward && (
-            <ForwardReadiness forward={forward} writable={writable} onChanged={onSaved} />
-          )}
-
-          {family && message ? (
-            <ForwardingOff
-              family={family}
-              message={message}
-              disabled={busy}
-              onTurnedOn={() => void submit()}
+        </FieldRow>
+        <FieldRow>
+          <GatewayAddress
+            label="Target address"
+            id="forward-target"
+            hint="The container or machine that answers"
+            error={refused("target")}
+            value={target}
+            placeholder="10.0.4.5"
+            onChange={setTarget}
+          />
+          <Field
+            label="Target port"
+            htmlFor="forward-target-port"
+            hint="Empty keeps the port it arrived on"
+            error={refused("targetPort")}
+          >
+            <Input
+              id="forward-target-port"
+              value={targetPort}
+              inputMode="numeric"
+              placeholder="same"
+              onChange={(event) => setTargetPort(event.target.value)}
+              className="font-mono"
+              autoComplete="off"
             />
-          ) : (
-            message &&
-            !refusedField(error) && (
-              <p role="alert" className="animate-rise text-body text-destructive">
-                {message}
-              </p>
-            )
-          )}
-        </form>
-      </SidePanel>
+          </Field>
+        </FieldRow>
+
+        <fieldset className="min-w-0 space-y-1.5">
+          <legend className="mb-1.5 text-body font-medium">The visitor&rsquo;s address</legend>
+          <ChoiceGrid
+            columns="fill"
+            className="grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
+          >
+            {SOURCE_NAT.map((option) => (
+              <ChoiceCard
+                key={option.value}
+                selected={sourceNat === option.value}
+                onClick={() => setSourceNat(option.value)}
+              >
+                <ChoiceCardTitle>{option.title}</ChoiceCardTitle>
+                <ChoiceCardHint>{option.hint}</ChoiceCardHint>
+              </ChoiceCard>
+            ))}
+          </ChoiceGrid>
+        </fieldset>
+
+        <GatewayAddress
+          label="Allowed sources"
+          id="forward-sources"
+          hint="Optional, comma-separated networks. Empty lets anyone in."
+          error={refused("sources")}
+          value={sources}
+          placeholder="203.0.113.0/24, 198.51.100.7"
+          onChange={setSources}
+        />
+
+        <Notice title="A forward admits its own traffic">
+          Its connections are marked and accepted in the firewall&rsquo;s forward and input chains,
+          and in Docker&rsquo;s, so there is no rule to add there. The allowed sources above are the
+          only filter it has.
+        </Notice>
+
+        <ImpactList preview={preview} pending={pending} />
+
+        {forward && <ForwardReadiness forward={forward} writable={writable} onChanged={onSaved} />}
+
+        {family && message ? (
+          <ForwardingOff
+            family={family}
+            message={message}
+            disabled={busy}
+            onTurnedOn={() => void submit()}
+          />
+        ) : (
+          message &&
+          !refusedField(error) && (
+            <p role="alert" className="animate-rise text-body text-destructive">
+              {message}
+            </p>
+          )
+        )}
+      </GatewayEditor>
       {dialog}
     </>
   )

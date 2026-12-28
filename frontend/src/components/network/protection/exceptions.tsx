@@ -226,7 +226,7 @@ export function ExceptionModal({
         className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (ready && !busy) void submit()
+          if (can("destructive") && ready && !busy) void submit()
         }}
       >
         <FieldRow>

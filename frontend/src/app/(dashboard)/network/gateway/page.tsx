@@ -30,7 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { firewallProduct } from "@/components/network/firewall-words"
-import { gatewayState } from "@/components/network/gateway/evidence"
+import { entryAdmission, gatewayState } from "@/components/network/gateway/evidence"
 import { ForwardList, ForwardSheet } from "@/components/network/gateway/forwards"
 import { ProxyHandoffs } from "@/components/network/gateway/handoffs"
 import { NATList, NATSheet } from "@/components/network/gateway/nat"
@@ -125,6 +125,7 @@ export default function NetworkGatewayPage() {
       : []),
     { key: "refresh", label: "Refresh", icon: RefreshClockwise, run: gateway.refresh },
   ]
+  const entries = view && entryAdmission(view)
   const state = view && gatewayState(view)
   const inForce = (enabled: boolean) => enabled && Boolean(view?.loaded)
   const made = view?.nat.filter((n) => n.owner).length ?? 0
@@ -154,15 +155,19 @@ export default function NetworkGatewayPage() {
               <Fact data-testid="gateway-forwarding">
                 <span
                   className={
-                    !view.forwarding.ipv4 && view.forwards.length + view.nat.length > 0
-                      ? "text-warning"
-                      : undefined
+                    !view.forwarding.ipv4 && entries?.IPv4.active ? "text-warning" : undefined
                   }
                 >
                   IPv4 {view.forwarding.ipv4 ? "forwarding" : "not forwarding"}
                 </span>
                 {" · "}
-                IPv6 {view.forwarding.ipv6 ? "forwarding" : "off"}
+                <span
+                  className={
+                    !view.forwarding.ipv6 && entries?.IPv6.active ? "text-warning" : undefined
+                  }
+                >
+                  IPv6 {view.forwarding.ipv6 ? "forwarding" : "off"}
+                </span>
               </Fact>
               <Fact className="numeric">
                 {view.forwards.filter((f) => inForce(f.enabled)).length} of{" "}
@@ -181,6 +186,19 @@ export default function NetworkGatewayPage() {
                   />
                 </span>
               </Fact>
+              {entries &&
+                Object.entries(entries).map(([family, counts]) => {
+                  const readings = [
+                    counts.absent && `${counts.absent} missing`,
+                    counts.unreadable && `${counts.unreadable} unreadable`,
+                    counts.unsupported && `${counts.unsupported} unsupported`,
+                  ].filter(Boolean)
+                  return readings.length ? (
+                    <Fact key={family} className="numeric text-warning">
+                      {family} entry admission · {readings.join(", ")}
+                    </Fact>
+                  ) : null
+                })}
             </FactLine>
           ) : failed ? (
             <span>The gateway could not be read.</span>

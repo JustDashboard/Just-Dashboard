@@ -227,7 +227,7 @@ export function BlocklistList({
               verb={admin ? `Edit ${list.name}` : `Open ${list.name}`}
               description={
                 <>
-                  <span className="max-md:hidden">
+                  <span className="@max-3xl/choice:hidden">
                     {/* Its own line box is the letters' height, or the mono
                         face's taller one makes a feed's row a pixel taller. */}
                     <span className={list.kind === "feed" ? "font-mono leading-none" : undefined}>
@@ -235,10 +235,10 @@ export function BlocklistList({
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
                   </span>
-                  {/* The columns start at `md`. On a phone the state leads the
+                  {/* When the columns no longer fit, the state leads the
                       line and the list size follows. The switch beside it
                       already says in force or off, unless there is none. */}
-                  <span className="numeric md:hidden">
+                  <span className="numeric @3xl/choice:hidden">
                     {(!state.plain || !admin) && (
                       <>
                         <span className={STATE_INK[state.tone]}>{state.label}</span>
@@ -252,7 +252,7 @@ export function BlocklistList({
               trailing={
                 <span className="flex items-center gap-4">
                   <span
-                    className="hidden w-44 text-right leading-tight xl:grid"
+                    className="hidden w-44 text-right leading-tight @5xl/choice:grid"
                     title={refreshWord(list, relativeTime)}
                   >
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>
@@ -262,8 +262,10 @@ export function BlocklistList({
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>
-                  <span className="numeric hidden w-28 text-right text-hint md:block">{size}</span>
-                  <span className="hidden w-36 md:flex" title={list.error || undefined}>
+                  <span className="numeric hidden w-28 text-right text-hint @3xl/choice:block">
+                    {size}
+                  </span>
+                  <span className="hidden w-36 @3xl/choice:flex" title={list.error || undefined}>
                     <Status tone={state.tone} label={state.label} />
                   </span>
                   {admin && (
@@ -462,7 +464,7 @@ export function BlocklistModal({
           list &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove}>
+            <Button size="sm" variant="outline" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )
@@ -471,7 +473,9 @@ export function BlocklistModal({
           writable ? (
             <>
               {kind !== "manual" && (
-                <FormNote className="mr-auto max-sm:hidden">Fetched before it is saved.</FormNote>
+                <FormNote className="mr-auto @max-md/overlay:basis-full">
+                  Fetched before it is saved.
+                </FormNote>
               )}
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
                 Cancel
@@ -498,7 +502,10 @@ export function BlocklistModal({
           {list ? (
             <ListStanding list={list} presets={presets} />
           ) : (
-            <ChoiceGrid className="sm:grid-cols-3">
+            <ChoiceGrid
+              columns="fill"
+              className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+            >
               {KINDS.map((k) => (
                 <ChoiceCard key={k.kind} selected={kind === k.kind} onClick={() => setKind(k.kind)}>
                   <ChoiceCardTitle>{k.title}</ChoiceCardTitle>
@@ -519,7 +526,10 @@ export function BlocklistModal({
 
             {kind === "feed" && (
               <>
-                <ChoiceGrid className="sm:grid-cols-3">
+                <ChoiceGrid
+                  columns="fill"
+                  className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+                >
                   {presets.map((p) => {
                     const product = blocklistProduct(p.name)
                     return (
@@ -662,7 +672,7 @@ export function BlocklistModal({
                 size="sm"
                 variant="outline"
                 onClick={() => void runPreview()}
-                disabled={!ready || previewing}
+                disabled={!ready || previewing || busy}
                 pending={previewing}
               >
                 Preview what it blocks
