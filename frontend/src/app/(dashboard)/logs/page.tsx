@@ -157,6 +157,66 @@ export default function LogsPage() {
   return <LogsScreen key={visit} />
 }
 
+function useLogSource(
+  listed: LogSource[],
+  ready: boolean,
+  picked: string,
+  unit: string,
+  record: string,
+) {
+  // The source the address names, among those the rail lists.
+  const listedPick = useMemo(
+    () =>
+      picked
+        ? listed.find(
+            (s) => s.id === picked || (picked.startsWith("journal:") && s.kind === "journal"),
+          )
+        : undefined,
+    [listed, picked],
+  )
+  // A link can name a source the rail does not list under that id: a page's
+  // log card names a container by its name where the inventory lists it by
+  // id, and Interfaces offers the kernel ring that the rail leaves out where
+  // kern.log holds the same lines. Such a source is asked about on its own,
+  // through the same parsing and administrator gate as reading it, and only
+  // said to be gone when that answer is that it is.
+  const unlisted = Boolean(picked) && ready && !listedPick && !record
+  const linkedSource = usePoll(
+    (signal) => get<LogSource>("/logs/source", { source: picked }, signal),
+    0,
+    [picked],
+    { enabled: unlisted },
+  )
+  const resolved = unlisted && linkedSource.data?.id === picked ? linkedSource.data : undefined
+
+  // The first source is streaming before you choose one. Landing on an empty
+  // pane and a "pick something" sign wastes the visit: nine times out of ten
+  // the answer is in syslog, and the operator can switch in one click if it is
+  // not. Derived rather than stored, so no effect has to sync it.
+  const selected: LogSource | null = useMemo(() => {
+    const list = listed
+    if (!picked) {
+      return (
+        list.find((s) => s.id === "file:/var/log/syslog") ??
+        list.find((s) => s.kind === "system" && (s.label === "syslog" || s.label === "messages")) ??
+        list.find((s) => s.kind === "journal") ??
+        list[0] ??
+        null
+      )
+    }
+    return listedPick ?? resolved ?? null
+  }, [listed, picked, listedPick, resolved])
+
+  // The journal is one source with a thousand faces, so the unit rides on the
+  // id rather than filling the rail with systemd's inventory.
+  const sourceId = useMemo(() => {
+    if (!selected) return ""
+    if (selected.kind === "journal" && unit) return journalSource(unit)
+    return selected.id
+  }, [selected, unit])
+  return { sourceId, selected, linkedSource }
+}
+
 function LogsScreen() {
   const [question, setQuestion] = useState(0)
   const {
@@ -269,59 +329,17 @@ function LogsScreen() {
   // A jump to a moment — a view's "open the log around this" — is a History
   // run of its own, which a pane already on History would not make.
   const [jump, setJump] = useState(0)
+  const [origin, setOrigin] = useState<{ label: string; question: number }>()
   const router = useRouter()
   const requests = useRequestRecords()
 
-  // The source the address names, among those the rail lists.
-  const listedPick = useMemo(
-    () =>
-      picked
-        ? listed.find(
-            (s) => s.id === picked || (picked.startsWith("journal:") && s.kind === "journal"),
-          )
-        : undefined,
-    [listed, picked],
+  const { selected, sourceId, linkedSource } = useLogSource(
+    listed,
+    sources.data !== undefined,
+    picked,
+    unit,
+    record,
   )
-  // A link can name a source the rail does not list under that id: a page's
-  // log card names a container by its name where the inventory lists it by
-  // id, and Interfaces offers the kernel ring that the rail leaves out where
-  // kern.log holds the same lines. Such a source is asked about on its own,
-  // through the same parsing and administrator gate as reading it, and only
-  // said to be gone when that answer is that it is.
-  const unlisted = Boolean(picked) && sources.data !== undefined && !listedPick && !record
-  const linkedSource = usePoll(
-    (signal) => get<LogSource>("/logs/source", { source: picked }, signal),
-    0,
-    [picked],
-    { enabled: unlisted },
-  )
-  const resolved = unlisted && linkedSource.data?.id === picked ? linkedSource.data : undefined
-
-  // The first source is streaming before you choose one. Landing on an empty
-  // pane and a "pick something" sign wastes the visit: nine times out of ten
-  // the answer is in syslog, and the operator can switch in one click if it is
-  // not. Derived rather than stored, so no effect has to sync it.
-  const selected: LogSource | null = useMemo(() => {
-    const list = listed
-    if (!picked) {
-      return (
-        list.find((s) => s.id === "file:/var/log/syslog") ??
-        list.find((s) => s.kind === "system" && (s.label === "syslog" || s.label === "messages")) ??
-        list.find((s) => s.kind === "journal") ??
-        list[0] ??
-        null
-      )
-    }
-    return listedPick ?? resolved ?? null
-  }, [listed, picked, listedPick, resolved])
-
-  // The journal is one source with a thousand faces, so the unit rides on the
-  // id rather than filling the rail with systemd's inventory.
-  const sourceId = useMemo(() => {
-    if (!selected) return ""
-    if (selected.kind === "journal" && unit) return journalSource(unit)
-    return selected.id
-  }, [selected, unit])
   const units = sources.data?.units
   const detectedLens = useMemo(
     () => detectedLensOf(selected, unit, units ?? []),
@@ -388,6 +406,10 @@ function LogsScreen() {
   // does not list is asked about on its own, as a link to one is, and said to
   // be gone rather than swapped for another when it is.
   const openLog = (id: string | undefined, at: OpenAt) => {
+    // A submitted question has its own browser history entry. The explicit
+    // return belongs to this jump only, never to a later search.
+    const label = record ? "Requests" : views.find((v) => v.id === mode)?.label
+    if (label) setOrigin({ label, question: question + 1 })
     commitQuestion()
     setRecord("")
     if (id !== undefined && id !== sourceId) {
@@ -686,6 +708,11 @@ function LogsScreen() {
               units={sources.data?.units ?? []}
               views={ctx && views.map((view) => ({ ...view, render: () => view.render(ctx) }))}
               mode={shownMode}
+              historyBack={
+                shownMode === "search" && origin?.question === question
+                  ? { label: origin.label, onClick: () => window.history.back() }
+                  : undefined
+              }
               onModeChange={(next) => {
                 if (next !== mode) commitQuestion()
                 setMode(next)

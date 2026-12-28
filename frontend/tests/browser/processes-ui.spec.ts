@@ -2245,14 +2245,32 @@ test("a unit's journal reads its runs, folds a loop and opens one run's own line
   await expect(rows.nth(2)).toContainText("stopped")
   await expect(rows.nth(2)).toContainText("1.2 GB peak")
   await expect(rows.nth(2)).toContainText("1m 4s CPU")
-  await rows.nth(1).getByRole("button", { name: "List the 3 identical runs" }).click()
-  await expect(rows.nth(1).locator("ul > li")).toHaveCount(3)
+  const fold = rows.nth(1).getByRole("button", { name: "List the 3 identical runs" })
+  const sample = page.getByRole("dialog", { name: "3 identical runs" })
+  await fold.scrollIntoViewIfNeeded()
+  await risen(page)
+  const y = (await rows.nth(2).boundingBox())!.y
+  await fold.click()
+  await expect(sample.getByRole("listitem")).toHaveCount(3)
+  expect((await rows.nth(2).boundingBox())!.y).toBeCloseTo(y, 0)
 
   // The week is read again on a press, not every minute.
   await sheet.getByRole("button", { name: "Read the runs again" }).click()
   await expect.poll(() => logs.searches.filter((s) => s.get("lens") === "systemd").length).toBe(2)
   // The fold the reader opened stays open over the new read.
-  await expect(rows.nth(1).locator("ul > li")).toHaveCount(3)
+  await expect(sample.getByRole("listitem")).toHaveCount(3)
+
+  // History returns to the individual invocation inside the same group.
+  const middle = sample.getByRole("listitem").nth(1).getByRole("button")
+  await middle.click()
+  await expect.poll(() => logs.searches.at(-1)?.getAll("f")).toContain("invocation:c2")
+  const back = sheet.getByRole("button", { name: "Back to Runs" })
+  await expect(back).toBeFocused()
+  await back.click()
+  await expect(middle).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(fold).toBeFocused()
+  expect((await rows.nth(2).boundingBox())!.y).toBeCloseTo(y, 0)
 
   // A run opens History on its own lines: its span, narrowed to its invocation.
   const before = logs.searches.length
@@ -2431,6 +2449,15 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
   await expect(rows.nth(1)).toContainText("failed")
   await expect(rows.nth(1)).toContainText("exit 1")
   await expect(rows.nth(1)).toContainText("2.11s CPU")
+  const group = rows.first().getByRole("button", { name: "List the 2 identical runs" })
+  await group.click()
+  const selected = page.getByRole("list", { name: "Identical runs" }).getByRole("button").last()
+  await selected.click()
+  await expect.poll(() => logs.searches.at(-1)?.getAll("f")).toContain("invocation:r3")
+  await sheet.getByRole("button", { name: "Back to Runs" }).click()
+  await expect(selected).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(group).toBeFocused()
   await expect(sheet.getByRole("button", { name: "Run now" })).toBeVisible()
 })
 

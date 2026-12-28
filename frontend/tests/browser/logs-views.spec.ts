@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockHost } from "./host-fixture"
 import { deploymentRequests } from "./deploy-fixture"
+import { expectPressBox } from "./press-box"
 import { POSTGRES_RUNS } from "./processes-logs-fixture"
 
 /**
@@ -187,7 +188,7 @@ function siteWindow(url: URL) {
 
 type Mocks = { searches: URL[]; asked: URL[] }
 
-async function mockViews(page: Page): Promise<Mocks> {
+async function mockViews(page: Page, runs = POSTGRES_RUNS): Promise<Mocks> {
   const mocks: Mocks = { searches: [], asked: [] }
   await mockHost(page)
   await page.route("**/api/v1/**", (route) => {
@@ -198,7 +199,7 @@ async function mockViews(page: Page): Promise<Mocks> {
       if (path === "/logs/search") {
         mocks.searches.push(url)
         if (url.searchParams.get("lens") === "systemd") {
-          return json(route, result(POSTGRES_RUNS, { lens: "systemd" }))
+          return json(route, result(runs, { lens: "systemd" }))
         }
         if (url.searchParams.get("source") === `file:${ERROR_LOG}`) {
           return json(
@@ -403,6 +404,60 @@ test("/logs offers a unit's Runs, and a run opens its own lines in History", asy
     )
     .toBeTruthy()
   await expect(page).toHaveURL(/source=journal%3Apostgresql\.service/)
+  await page.getByRole("button", { name: "Back to Runs" }).click()
+  await expect(page).toHaveURL(/[?&]mode=runs/)
+  await expect(runs.locator(":scope > li").first().getByRole("button").first()).toBeFocused()
+  const fold = runs.getByRole("button", { name: "List the 3 identical runs" })
+  await fold.click()
+  const sample = page.getByRole("dialog", { name: "3 identical runs" })
+  const second = sample.getByRole("listitem").nth(1).getByRole("button")
+  await second.click()
+  await expect(page).toHaveURL(/invocation%3Ac2/)
+  await page.goBack()
+  await expect(second).toBeFocused()
+  await sample.getByRole("button", { name: "Back to runs" }).click()
+  await expect(fold).toBeFocused()
+})
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a long fold keeps 50 runs reachable and returns to the same offset in the sample", async ({
+    page,
+  }) => {
+    const crash = POSTGRES_RUNS.filter((line) => line.attrs?.invocation === "c1")
+    const runs = Array.from({ length: 54 }, (_, i) =>
+      crash.map((line) => ({
+        ...line,
+        timestamp: new Date(Date.parse(line.timestamp!) - (54 - i) * 10_000).toISOString(),
+        attrs: { ...line.attrs, invocation: `r${i}` },
+      })),
+    ).flat()
+    await mockViews(page, runs)
+    await page.goto("/logs?source=journal:postgresql.service&mode=runs")
+    const fold = page.getByRole("button", { name: "List the 54 identical runs" })
+    await fold.scrollIntoViewIfNeeded()
+    await expectPressBox(fold)
+    await fold.tap()
+    const sample = page.getByRole("dialog", { name: "54 identical runs" })
+    const list = sample.getByRole("list", { name: "Identical runs" })
+    await expect(list.getByRole("button")).toHaveCount(50)
+    await expect(list).toContainText("And 4 earlier, the same.")
+    await expect(sample).toBeInViewport({ ratio: 0.99 })
+    const run = list.getByRole("button").last()
+    await run.scrollIntoViewIfNeeded()
+    await expectPressBox(run)
+    const offset = await list.evaluate((el) => el.parentElement!.scrollTop)
+    expect(offset).toBeGreaterThan(0)
+    await run.tap()
+    await expect(page).toHaveURL(/invocation%3Ar4/)
+    await page.getByRole("button", { name: "Back to Runs" }).tap()
+    await expect(run).toBeFocused()
+    await expect(run).toBeInViewport({ ratio: 0.99 })
+    expect(await list.evaluate((el) => el.parentElement!.scrollTop)).toBe(offset)
+    await sample.getByRole("button", { name: "Back to runs" }).tap()
+    await expect(fold).toBeFocused()
+  })
 })
 
 test("/logs lists the request records, and reads a deployment's in the workbench", async ({
@@ -513,7 +568,7 @@ test("workspace: Back returns from a unit run's question to its Runs view", asyn
   let reads = 0
   await page.route("**/api/v1/logs/search**", (route) => {
     reads++
-    return json(route, result(POSTGRES_RUNS, { lens: "systemd" }))
+    return json(route, result(runs, { lens: "systemd" }))
   })
   await page.goto("/logs?source=journal:postgresql.service&mode=runs")
   const runs = page.getByRole("list", { name: "Runs" })

@@ -6,7 +6,7 @@
       "Configuration": 623
     },
     "src/app/(dashboard)/logs/page.tsx": {
-      "LogsScreen": 600
+      "LogsScreen": 567
     },
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1058

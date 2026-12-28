@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react"
 import {
+  ArrowLeft,
   ChartActivity,
   ClockRewind,
   Cross,
@@ -44,6 +45,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { IconAction } from "@/components/icon-action"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Disclosure } from "@/components/form"
@@ -109,6 +111,7 @@ type WorkspaceProps = {
   units: LogSourceIndex["units"]
   mode: LogMode
   onModeChange: (mode: LogMode) => void
+  historyBack?: { label: string; onClick: () => void }
   filter: LogFilterState
   onFilterChange: (filter: LogFilterState) => void
   unit: string
@@ -520,6 +523,7 @@ export function LogWorkspace(props: WorkspaceProps) {
         stack && "overflow-y-auto",
         props.className,
       )}
+      onKeyDown={(event) => returnToView(event, props.historyBack)}
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
@@ -579,6 +583,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       {view ? (
         <div
           key={refreshToken}
+          data-log-view={view.id}
           className="flex min-h-0 flex-1 flex-col overflow-auto @max-3xs/logs:min-h-full"
         >
           {view.render()}
@@ -712,6 +717,26 @@ function logFields(lens: LogLens | undefined, kind: LogSource["kind"], compact?:
   }
 }
 
+function returnToView(event: React.KeyboardEvent, back: WorkspaceProps["historyBack"]) {
+  const target = event.target as HTMLElement
+  if (
+    !back ||
+    event.key !== "Escape" ||
+    event.defaultPrevented ||
+    !event.currentTarget.contains(target) ||
+    target.closest(
+      "input, textarea, select, [contenteditable], [role=menu], [role=dialog], [aria-expanded=true]",
+    )
+  )
+    return
+  event.preventDefault()
+  back.onClick()
+}
+
+function focusHistoryBack(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true })
+}
+
 function LogModes({
   props,
   modes,
@@ -727,6 +752,16 @@ function LogModes({
 }) {
   const { source, mode } = props
   const named = props.name !== null
+  const back = props.historyBack && (
+    <IconAction
+      ref={focusHistoryBack}
+      label={`Back to ${props.historyBack.label}`}
+      onClick={props.historyBack.onClick}
+      className="shrink-0 pointer-coarse:size-[44px]"
+    >
+      <ArrowLeft />
+    </IconAction>
+  )
   const views = [
     ...modes.map((id) => ({
       key: id,
@@ -763,6 +798,7 @@ function LogModes({
             : "scroll-affordance px-3 pt-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
         )}
       >
+        {back}
         <Select
           value={mode}
           onValueChange={onChange}
@@ -782,6 +818,7 @@ function LogModes({
   }
   return (
     <div className="scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11">
+      {back}
       {named ? (
         <div
           className={cn(

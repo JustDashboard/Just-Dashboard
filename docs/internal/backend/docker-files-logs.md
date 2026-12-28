@@ -1928,6 +1928,12 @@ connection's server Queries (a container through `/databases/fleet`, a file or u
 the host's connections of that engine for its log sources), and an nginx site's access or error log
 Requests.
 
+In Runs, the count on a folded row opens the latest 50 matching invocations in a bounded
+popover and says how many came earlier. Each invocation opens its own lines in History.
+**Back to Runs** restores the group, scroll position and keyboard focus on the invocation.
+The place is kept in memory for the page and source. On `/logs`, the return follows the
+same browser history entry as the original question.
+
 The page (`app/(dashboard)/logs/page.tsx`) is every service page's reading in one place. The rail groups
 sources as System, the Systemd journal (with the journal's readings by program: SSH log for an
 administrator, Kernel ring, Cron — each only where no file holds the same lines), Containers, **Stacks**,
