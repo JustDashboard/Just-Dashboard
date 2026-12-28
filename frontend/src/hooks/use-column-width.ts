@@ -48,3 +48,26 @@ export function useColumnWidth<T extends HTMLElement = HTMLDivElement>(unit: "px
   }, [unit])
   return [ref, width] as const
 }
+
+/**
+ * A workbench with pixel widths saved for the panes and rems in their contents
+ * needs both measures. Enlarging the type can leave the frame the same size.
+ * Keep the saved widths in pixels and scale only the space the work needs.
+ */
+export function useColumnRoom<T extends HTMLElement = HTMLDivElement>() {
+  const [frame, width] = useColumnWidth<T>()
+  const [scale, setScale] = useState(1)
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const read = () => setScale(Math.max(1, parseFloat(getComputedStyle(root).fontSize) / 16))
+    read()
+    const changes = new MutationObserver(read)
+    changes.observe(root, { attributeFilter: ["class", "style"] })
+    window.addEventListener("resize", read)
+    return () => {
+      changes.disconnect()
+      window.removeEventListener("resize", read)
+    }
+  }, [])
+  return [frame, width, scale] as const
+}

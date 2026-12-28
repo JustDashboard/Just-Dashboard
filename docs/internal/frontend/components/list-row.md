@@ -59,6 +59,13 @@ the same width. Each instance removes its ruler and observer when it unmounts.
 a flush `PanelBody` inside a plain panel, so the first column starts on the panel title's edge. It
 replaces the hand-typed `-mx-4`, `-mx-3` and `-mx-2`.
 
+## Room for the row
+
+`useColumnWidth` returns the column ref and width in CSS pixels. For a layout that must
+also react when the operator enlarges text, `useColumnRoom` returns the same pair plus a
+scale factor. Multiply the minimum readable width by that factor before deciding how many
+columns fit. Keep stored pane widths in CSS pixels.
+
 ## States
 
 - **Loading.** `RowsSkeleton({ rows, mark, subtitle })` draws the rows at a `Row`'s own pitch: the
