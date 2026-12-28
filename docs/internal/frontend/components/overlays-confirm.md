@@ -110,6 +110,15 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
 - **The phone.** A regular dialog leaves a 1rem gutter below `sm`. The close control is 44px
   square, 32px with a fine pointer from `sm` up.
 
+### Leaving an editor
+
+`DiscardDialog` holds a pending move while a drawing, database table or account, or proxy
+editor has unsaved work. Put the affected object and any counts in `subject` and explain the
+consequence in the body. Focus starts on Keep editing. Dismissing the question invokes
+`onStay`. An optional `onReview` opens the staged work. Only `onDiscard` may clear the draft
+and continue to the destination held by the editor. Use `stay` and `discard` to name a more
+specific choice, such as leaving a drawing.
+
 ### Protecting one-time results
 
 `useDiscardGuard` gives a dialog or sheet one `dismiss` handler for its close button, outside

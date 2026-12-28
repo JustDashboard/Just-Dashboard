@@ -9,7 +9,7 @@ import { plural } from "@/lib/format"
 import { FactLine } from "@/components/fact-line"
 import { DetailPage } from "@/components/detail-page"
 import { FormFact, FormFacts } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { DiscardDialog } from "@/components/discard-guard"
 import { EmptyState } from "@/components/state"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -116,31 +116,13 @@ export function AccountFrame({
           {children(tab)}
         </ViewTabs>
       </DetailPage>
-      <Modal
+      <DiscardDialog
         open={leaving !== undefined}
-        onOpenChange={(open) => !open && setLeaving(undefined)}
-        size="sm"
+        onStay={() => setLeaving(undefined)}
         title="Unsaved changes"
         description={`${label} holds changes that have not been saved`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLeaving(undefined)}>
-              Keep editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                const href = leaving
-                setLeaving(undefined)
-                if (href) router.push(href)
-              }}
-            >
-              Discard and go on
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
+        discard="Discard and go on"
+        subject={
           <div className="flex min-w-0 items-center gap-3">
             <AccountMark name={name} />
             <div className="min-w-0 space-y-0.5">
@@ -152,11 +134,15 @@ export function AccountFrame({
               </FormFacts>
             </div>
           </div>
-          <p className="text-body leading-relaxed">
-            Nothing here has been sent to the server yet. Going on throws it away.
-          </p>
-        </div>
-      </Modal>
+        }
+        onDiscard={() => {
+          const href = leaving
+          setLeaving(undefined)
+          if (href) router.push(href)
+        }}
+      >
+        Nothing here has been sent to the server yet. Going on throws it away.
+      </DiscardDialog>
     </>
   )
 }

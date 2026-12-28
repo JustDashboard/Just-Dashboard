@@ -1,11 +1,75 @@
 "use client"
 
 import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { watchPhoneBack } from "@/hooks/use-phone-overlay"
 
 export const DIALOG_ACTION =
   "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
+
+/** A pending destination stays with the editor. Only the last button can abandon its draft. */
+export function DiscardDialog({
+  open,
+  title = "Discard changes?",
+  description,
+  subject,
+  children,
+  stay = "Keep editing",
+  discard = "Discard",
+  onStay,
+  onReview,
+  onDiscard,
+}: {
+  open: boolean
+  title?: string
+  description?: string
+  subject?: React.ReactNode
+  children: React.ReactNode
+  stay?: string
+  discard?: string
+  onStay: () => void
+  onReview?: () => void
+  onDiscard: () => void
+}) {
+  const keep = useRef<HTMLButtonElement>(null)
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(next) => !next && onStay()}
+      size="sm"
+      title={title}
+      description={description}
+      initialFocus={keep}
+      footer={
+        <>
+          <Button
+            ref={keep}
+            type="button"
+            variant="outline"
+            className={DIALOG_ACTION}
+            onClick={onStay}
+          >
+            {stay}
+          </Button>
+          {onReview && (
+            <Button type="button" variant="outline" className={DIALOG_ACTION} onClick={onReview}>
+              Review them
+            </Button>
+          )}
+          <Button type="button" variant="destructive" className={DIALOG_ACTION} onClick={onDiscard}>
+            {discard}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {subject}
+        <p className="text-body leading-relaxed wrap-anywhere">{children}</p>
+      </div>
+    </Modal>
+  )
+}
 
 /**
  * A slip asks in the footer, keeping the subject and its copy controls in

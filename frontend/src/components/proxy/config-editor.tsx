@@ -13,7 +13,7 @@ import { CodeEditor } from "@/components/code-editor"
 import { DiffView } from "@/components/diff-view"
 import { unifiedDiff } from "@/lib/diff"
 import { Disclosure } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { DiscardDialog } from "@/components/discard-guard"
 import { Pane, Well } from "@/components/panel"
 import { SidePanel } from "@/components/side-panel"
 import { ErrorState, Notice } from "@/components/state"
@@ -572,47 +572,33 @@ function ConfigEditorBody({
         )}
       </SidePanel>
 
-      <Modal
+      <DiscardDialog
         open={leaving !== null}
-        onOpenChange={(next) => !next && setLeaving(null)}
-        size="sm"
+        onStay={() => setLeaving(null)}
         title={leaving === "discard" ? "Discard changes?" : "Close without saving?"}
         description={`What was typed in ${name} is thrown away.`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLeaving(null)}>
-              Keep editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                const was = leaving
-                setLeaving(null)
-                configDrafts.forget(key, owner)
-                if (was === "close") {
-                  onOpenChange(false)
-                } else if (stale) {
-                  setStale(null)
-                  contentRef.current = originalRef.current
-                  setContent(originalRef.current)
-                  readAgain()
-                } else {
-                  contentRef.current = original
-                  setContent(original)
-                  setShown(null)
-                }
-              }}
-            >
-              {leaving === "discard" ? "Discard" : "Close and discard"}
-            </Button>
-          </>
-        }
+        discard={leaving === "discard" ? "Discard" : "Close and discard"}
+        onDiscard={() => {
+          const was = leaving
+          setLeaving(null)
+          configDrafts.forget(key, owner)
+          if (was === "close") {
+            onOpenChange(false)
+          } else if (stale) {
+            setStale(null)
+            contentRef.current = originalRef.current
+            setContent(originalRef.current)
+            readAgain()
+          } else {
+            contentRef.current = original
+            setContent(original)
+            setShown(null)
+          }
+        }}
       >
-        <p className="text-body leading-relaxed">
-          What you typed in <span className="font-mono">{name}</span> is thrown away, and the file
-          stays as it is on disk.
-        </p>
-      </Modal>
+        What you typed in <span className="font-mono">{name}</span> is thrown away, and the file
+        stays as it is on disk.
+      </DiscardDialog>
     </>
   )
 }

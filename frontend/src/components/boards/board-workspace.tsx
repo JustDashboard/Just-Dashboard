@@ -54,7 +54,7 @@ import { LoadingPanel } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Modal } from "@/components/modal"
+import { DiscardDialog } from "@/components/discard-guard"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { sectionHref } from "@/components/database/engine"
 import { ApiError, del, get, put } from "@/lib/api"
@@ -911,33 +911,20 @@ function LoadedBoard({ board }: { board: Board }) {
         </div>
       </div>
       {dialog}
-      <Modal
+      <DiscardDialog
         open={leaving !== null}
-        onOpenChange={(open) => !open && setLeaving(null)}
+        onStay={() => setLeaving(null)}
         title="Leave without saving?"
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLeaving(null)}>
-              Stay
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                abandonedRef.current = true
-                drawingDrafts.forget(String(board.id), owner)
-                if (leaving) router.push(leaving)
-              }}
-            >
-              Leave without saving
-            </Button>
-          </>
-        }
+        stay="Stay"
+        discard="Leave without saving"
+        onDiscard={() => {
+          abandonedRef.current = true
+          drawingDrafts.forget(String(board.id), owner)
+          if (leaving) router.push(leaving)
+        }}
       >
-        <p className="text-body leading-relaxed">
-          Your latest changes to this drawing are not on the server. Leaving discards them.
-        </p>
-      </Modal>
+        Your latest changes to this drawing are not on the server. Leaving discards them.
+      </DiscardDialog>
     </Page>
   )
 }

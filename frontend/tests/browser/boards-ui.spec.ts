@@ -772,6 +772,7 @@ test("a failed save lets the operator leave on purpose, and a board deleted else
   await page.getByRole("button", { name: "Back to Excalidraw" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("Leave without saving?")
+  await expect(dialog.getByRole("button", { name: "Stay" })).toBeFocused()
   await dialog.getByRole("button", { name: "Stay" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/1$/)
   const failure = page.getByText("Drawing was not saved")

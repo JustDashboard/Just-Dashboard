@@ -457,6 +457,7 @@ test("leaving a site's Settings through the command palette asks before discardi
   const ask = page.getByRole("dialog", { name: "Discard changes?" })
   await openDestination("page: certificates", "Certificates")
   await expect(ask).toContainText("What you changed in app.example.com is not saved.")
+  await expect(ask.getByRole("button", { name: "Keep editing" })).toBeFocused()
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=settings$/)
 
   await ask.getByRole("button", { name: "Keep editing" }).click()

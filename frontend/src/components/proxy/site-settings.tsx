@@ -5,7 +5,6 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { guardLinks } from "@/lib/link-guard"
 import { plural } from "@/lib/format"
-import { Modal } from "@/components/modal"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
@@ -34,7 +33,7 @@ import {
  *   saves rather than the single Save a deployment's forms share: a site is
  *   saved and reloaded, or saved for a reload later, and a disabled one is
  *   saved as it is or enabled on purpose.
- *   `useLeaveGuard` and `DiscardDialog` — the question the sheet asked on
+ *   `useLeaveGuard` and the shared `DiscardDialog` — the question the sheet asked on
  *   closing, asked on leaving.
  */
 
@@ -270,38 +269,4 @@ export function useLeaveGuard(active: boolean, onLeave: (href: string) => void) 
       (href) => leave(href),
     )
   }, [active])
-}
-
-/** Asked before unsaved changes are left behind. Nothing is discarded by closing it. */
-export function DiscardDialog({
-  open,
-  onStay,
-  onDiscard,
-  children,
-}: {
-  open: boolean
-  onStay: () => void
-  onDiscard: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Modal
-      open={open}
-      onOpenChange={(next) => !next && onStay()}
-      size="sm"
-      title="Discard changes?"
-      footer={
-        <>
-          <Button variant="outline" onClick={onStay}>
-            Keep editing
-          </Button>
-          <Button variant="destructive" onClick={onDiscard}>
-            Discard
-          </Button>
-        </>
-      }
-    >
-      <p className="text-body leading-relaxed">{children}</p>
-    </Modal>
-  )
 }

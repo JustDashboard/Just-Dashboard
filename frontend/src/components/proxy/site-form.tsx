@@ -36,6 +36,7 @@ import { Pane, Well } from "@/components/panel"
 import { EmptyNote, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { StatusDot } from "@/components/status-dot"
+import { DiscardDialog } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -69,7 +70,6 @@ import { routeProblem } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
 import { changedFields, changedViews } from "@/components/proxy/site-sections"
 import {
-  DiscardDialog,
   SettingsParts,
   SiteSaveBar,
   UnsavedStrip,

@@ -982,6 +982,7 @@ test("staged edits are asked about before the table, its rows or the editor are 
   // Another table.
   await page.getByRole("link", { name: /^other/ }).click()
   await expect(guard).toContainText("Opening other")
+  await expect(guard.getByRole("button", { name: "Keep editing" })).toBeFocused()
   await expect(title(page)).toContainText("items")
   await guard.getByRole("button", { name: "Keep editing" }).click()
   await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=items")
