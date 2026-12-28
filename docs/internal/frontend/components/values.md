@@ -25,6 +25,13 @@ left" on one page and "10 hours left" on another, and "how long ago" was phrased
 area. The rule now: if a value has a helper here, a page calls it; if a page needs a value that two
 areas say, the helper goes here, not in the area.
 
+## Keyboard shortcuts
+
+`Keycaps` in `components/keycaps.tsx` draws a written shortcut for the current platform.
+Use `<KeyHint keys="F">Fit</KeyHint>` for an entry in a wrapping legend, as on the maps
+and Diagram. Touch hides the whole entry, including its label. A list opened to read the
+shortcuts uses `ShortcutList` and shows the keys on every device.
+
 ## Figures
 
 **One locale for every figure: en-US.** `grouped(1204)` is "1,204" in every browser. A dashboard's

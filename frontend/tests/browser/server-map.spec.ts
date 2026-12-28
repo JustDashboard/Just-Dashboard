@@ -63,6 +63,9 @@ async function at(page: Page, id: string) {
 
 test("every system is its own diagram, listed in the rail by what anchors it", async ({ page }) => {
   await open(page)
+  const keys = page.locator("[data-slot=map-keys] [data-slot=key-hint]")
+  await expect(keys).toHaveCount(6)
+  await expect(keys.last()).toHaveText("ShiftLonger step")
   // Seventeen systems at once are a scatter of boxes: the page opens on one.
   await page.getByRole("button", { name: "All", exact: true }).click()
   await still(page)

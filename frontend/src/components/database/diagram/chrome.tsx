@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Crosshair, Fingerprint, Key, Linked, LockClosed, Trash } from "@/components/icons"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { Keycaps } from "@/components/keycaps"
+import { KeyHint } from "@/components/keycaps"
 import { ARROW_CAPS } from "@/components/map/canvas-keys"
 import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -111,27 +111,18 @@ export function KeyLegend() {
       data-slot="diagram-keys"
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
     >
-      <Keycap cap="F">Fit</Keycap>
-      <Keycap cap="/">Find</Keycap>
-      <Keycap cap="I">Panel</Keycap>
-      <Keycap cap="H">Hide</Keycap>
-      <Keycap cap="↵">Pick</Keycap>
-      <Keycap cap="Esc">Let go</Keycap>
+      <KeyHint keys="F">Fit</KeyHint>
+      <KeyHint keys="/">Find</KeyHint>
+      <KeyHint keys="I">Panel</KeyHint>
+      <KeyHint keys="H">Hide</KeyHint>
+      <KeyHint keys="↵">Pick</KeyHint>
+      <KeyHint keys="Esc">Let go</KeyHint>
       {/* The arrows slide the canvas until Enter picks a table, then move
           the tables picked, as on the server map; Shift's longer step is
           said in the legend, which wraps, not only in a title. */}
-      <Keycap cap={ARROW_CAPS}>Slide, move</Keycap>
-      <Keycap cap="Shift">Longer step</Keycap>
+      <KeyHint keys={ARROW_CAPS}>Slide, move</KeyHint>
+      <KeyHint keys="Shift">Longer step</KeyHint>
     </div>
-  )
-}
-
-function Keycap({ cap, children }: { cap: string; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <Keycaps keys={cap} />
-      {children}
-    </span>
   )
 }
 

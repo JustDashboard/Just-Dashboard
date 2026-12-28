@@ -2510,6 +2510,7 @@ test("the diagram is zoomed and fitted from one bar at its foot, as the maps are
 
   // The keys are said as caps at the foot of the inspector.
   await page.getByRole("button", { name: "Show the inspector (I)" }).click()
+  await expect(page.locator("[data-slot=diagram-keys] [data-slot=key-hint]")).toHaveCount(8)
   await expect(page.locator("[data-slot=diagram-keys] kbd")).toHaveText([
     "F",
     "/",
