@@ -344,8 +344,9 @@ older links carry (`#dns-links`, `#dns-upstreams`) open the view their section m
 - **Services** (`/network/dns/services` redirects to `/network/dns?tab=services`).
   The ad-blocking cards hand a detected AdGuard Home, Pi-hole or Technitium to its
   native connection (the card opens it) or to a seeded connection form (Connect), over the connected
-  engines and the owned setups. Connection sheets add `service-dhcp.tsx`, the engine's read-only DHCP
-  ranges and leases.
+  engines and the owned setups. The engine's **DHCP** view (`service-dhcp.tsx`) reads private
+  ranges and leases on demand. It distinguishes an empty lease table from an unavailable
+  one and labels a retained reading after a failed refresh.
 - **Log**: resolved's unit, the resolver programs and the DNS containers (`log-sources.ts`).
 
 Every block waits for the first read at the height it had on the last visit (`ghost.tsx`,
@@ -416,7 +417,10 @@ Broader P17 acceptance remains open.
 **Interfaces** (`app/(dashboard)/network/interfaces/`, `components/network/interfaces/`) opens on one
 line (how many devices, which is the uplink, how many were made here, **New device**). It lists
 devices by what they are for as cards with both rates, a preferred address and a count of the
-others. Below 18rem the cards narrow their gaps to keep the first address readable. Below
+others. An exceptional link state stays beside the name before the rates. A tunnel can still be
+up when the kernel reports its operational state as unknown. On phones **New device** uses a
+single type selector and keeps the chosen driver's fields together.
+Below 18rem the cards narrow their gaps to keep the first address readable. Below
 16rem a long address can wrap inside the card. The namespace cards follow with a device count
 (a namespace is a page since 0.9.22, `/network/interfaces/namespaces/<named|container>/<name>`,
 `namespace-page.tsx`, showing its devices, resolver and listeners on
@@ -550,7 +554,9 @@ service state. The pages that moved keep their behaviour:
   in place of the peer sheet, on the process page's shape: a way back, the identity line with the block
   (or lifting it) as its one command and the lookups in the menu. Administrators can switch between
   **Live** and **A past hour** (`?tab=past`, `?hour=`). The Connections list remembers its search
-  and scope on return.
+  and scope on return. `RecordedHistory` keeps the same hour picker, retained reading,
+  refresh action and sampling caveat in both places. The list folds addresses. The detail
+  sends its address with the read and shows the individual sockets for that address.
   `?peer=<address>` on the list lands on it. The live view (`connections/address-views.tsx`) is
   three reading lines, the address, this server's ports and the programs behind them — what the summary folded:
   transports, far-end ports, socket states — then, for an administrator (`GET /connections/{address}`),
@@ -591,7 +597,11 @@ service state. The pages that moved keep their behaviour:
   `?tab=catalogue` in place. A tool selected in dashboard Search opens its pane directly. Back
   returns to the filtered catalogue without walking each tool the reader visited there.
   A link with inputs seeds only the requested tool. Arriving
-  with `?tool=asn&target=…` never runs it; sending traffic remains an explicit Run action.
+  with `?tool=asn&target=…` never runs it. Sending traffic remains an explicit Run action.
+  **Save this result** repeats the observed target, verdict and available summary.
+  The SSH tool separates observed keys from saved trust. Wake-on-LAN identifies the
+  destination and separates optional verification from sending the packet. A packet
+  snapshot explains its limits and links to retained captures.
 - **Connection path** is the rail's `path` tool (`tools/path-tool.tsx`), among the reachability tools
   after Route lookup. It was a page of its own: `/network/investigate` now redirects to
   `/network/tools?tool=path` with every parameter it carried (`target`, `port`, `protocol`, `family`,
