@@ -10,7 +10,8 @@ import { Field } from "@/components/form"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
+import { forgeRequestProblem } from "@/lib/git-request"
+import { RequestDialog } from "@/components/git/request-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { FilterChip } from "@/components/chips"
@@ -192,7 +193,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
           }}
         />
       )}
-      {creating && a && (
+      {creating && ctx.canControl && a?.configured && (
         <ForgeCreate
           ctx={ctx}
           config={a}
@@ -314,84 +315,58 @@ function ForgeCreate({
   onClose: () => void
   onCreated: (r: Request) => void
 }) {
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const [head, setHead] = useState(ctx.branch)
-  const [base, setBase] = useState(config.defaultBranch || "main")
-  const [draft, setDraft] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<Error>()
+  const [source, setSource] = useState(ctx.branch === "HEAD" ? "" : ctx.branch)
+  const [target, setTarget] = useState(config.defaultBranch ?? "")
+  const head = source.trim()
+  const base = target.trim()
+  const problem = forgeRequestProblem(config.kind, config.project, head, base)
   return (
-    <Modal
+    <RequestDialog
       open
-      onOpenChange={(o) => !o && !busy && onClose()}
-      title="New request"
-      description="Push the source branch first, then propose it for review."
+      onClose={onClose}
+      ready={!problem}
+      onSubmit={async (values) => {
+        if (problem) return
+        onCreated(
+          await post<Request>(
+            "/git/forge/requests",
+            { ...values, head, base },
+            { query: { path: ctx.repoPath } },
+          ),
+        )
+      }}
     >
-      <form
-        className="space-y-3"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          setBusy(true)
-          try {
-            onCreated(
-              await post<Request>(
-                "/git/forge/requests",
-                { title, body, head, base, draft },
-                { query: { path: ctx.repoPath } },
-              ),
-            )
-          } catch (e) {
-            setError(new Error(errorMessage(e)))
-          } finally {
-            setBusy(false)
-          }
-        }}
-      >
-        <Field label="Title">
-          <Input
-            aria-label="Request title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={255}
-          />
-        </Field>
-        <Field label="Source branch">
-          <Input
-            aria-label="Request source branch"
-            value={head}
-            onChange={(e) => setHead(e.target.value)}
-          />
-        </Field>
-        <Field label="Target branch">
-          <Input
-            aria-label="Request target branch"
-            value={base}
-            onChange={(e) => setBase(e.target.value)}
-          />
-        </Field>
-        <Field label="Description">
-          <Textarea
-            aria-label="Request description"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            maxLength={60000}
-          />
-        </Field>
-        <label className="flex items-center gap-2 text-xs">
-          <Checkbox checked={draft} onCheckedChange={(checked) => setDraft(checked === true)} />
-          Draft
-        </label>
-        {error && <ErrorState error={error} />}
-        <Button
-          size="sm"
-          disabled={busy || !title.trim() || !head.trim() || !base.trim()}
-          pending={busy}
-        >
-          Open request
-        </Button>
-      </form>
-    </Modal>
+      <p className="text-hint wrap-anywhere text-muted-foreground">
+        Open on <span className="font-mono text-foreground">{config.project}</span> as @
+        {config.login}. Push the source branch first. This form uses the branches already on{" "}
+        {config.kind === "gitlab" ? "GitLab" : "Gitea"}.
+      </p>
+      <Field label="Source branch">
+        <Input
+          aria-label="Request source branch"
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          maxLength={255}
+          required
+        />
+      </Field>
+      <Field label="Target branch">
+        <Input
+          aria-label="Request target branch"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          maxLength={255}
+          required
+        />
+      </Field>
+      <p role="status" className="text-hint wrap-anywhere text-muted-foreground">
+        {problem ?? (
+          <>
+            {head} into {base}. The provider checks both branches when you open the request.
+          </>
+        )}
+      </p>
+    </RequestDialog>
   )
 }
 

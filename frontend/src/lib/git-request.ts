@@ -1,0 +1,148 @@
+import { forgeRepository } from "@/lib/git-repos"
+import type { GitBranch, GitComparison, GitHubRepo, GitRemote } from "@/lib/types"
+
+/** The name that goes to the provider and the local ref we can actually compare. */
+export type RequestBranch = { name: string; ref: string; sha?: string }
+
+type RequestPlan = {
+  source: string
+  headOwner?: string
+  head?: RequestBranch
+  targets: RequestBranch[]
+  problem?: string
+}
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/** ghx validates each branch separately before passing it to gh. */
+function githubRef(name: string) {
+  return !name.startsWith("-") && !name.includes("..") && /^[a-zA-Z0-9._/@+-]{1,255}$/.test(name)
+}
+
+export function githubRequestPlan(
+  repo: GitHubRepo,
+  branches: GitBranch[],
+  remotes: GitRemote[],
+  branch: string,
+  login?: string,
+): RequestPlan {
+  const current = branches.find((b) => b.current && !b.remote)
+  const target = repo.nameWithOwner
+  const refuse = (problem: string, source = target): RequestPlan => ({
+    source,
+    targets: [],
+    problem,
+  })
+  if (!branch || !current) return refuse("Check out a branch before opening a pull request.")
+  if (current.name !== branch)
+    return refuse("The checked-out branch changed. Refresh the checkout.")
+  if (!githubRef(branch)) return refuse("Choose a branch whose name the GitHub CLI can use.")
+
+  // A local branch, its tracking branch and a fork's branch can all be named
+  // main. Only match refs from the repository gh identified as the target.
+  const remote =
+    remotes.find((r) => current.upstream?.startsWith(r.name + "/")) ??
+    remotes.find((r) => r.name === "origin")
+  const pushTo = forgeRepository(remote?.pushUrl || remote?.fetchUrl)
+  const host = forgeRepository(repo.url)?.host
+  if (!target || !host || !pushTo || pushTo.host !== host) {
+    return refuse("Check the push remote and refresh before opening a pull request.")
+  }
+  const source = pushTo.slug
+  const [owner, name] = source.split("/")
+  const fork = !same(source, target)
+  if (fork && (!login || !same(owner, login) || !same(name, target.split("/")[1] ?? ""))) {
+    return refuse(
+      "Use a branch in this repository or a fork owned by the connected account.",
+      source,
+    )
+  }
+  if (
+    !fork &&
+    repo.permission &&
+    !["WRITE", "MAINTAIN", "ADMIN"].includes(repo.permission.toUpperCase())
+  ) {
+    return refuse(
+      "You cannot push to this repository. Check out your fork to propose a change.",
+      source,
+    )
+  }
+  const targetRemotes = new Set(
+    remotes
+      .filter((r) => {
+        const fetched = forgeRepository(r.fetchUrl)
+        return fetched?.host === host && same(fetched.slug, target)
+      })
+      .map((r) => r.name),
+  )
+  const choices = new Map<string, RequestBranch>()
+  for (const b of branches) {
+    if (b.gone || (b.remote && !targetRemotes.has(b.remoteName ?? ""))) continue
+    // The provider names its default branch. Other branches need a
+    // remote-tracking ref. Pushing the source cannot publish a local base.
+    if (!b.remote && (fork || b.name !== repo.defaultBranch)) continue
+    const name = b.remote ? b.local : b.name
+    if (!name || !githubRef(name) || !githubRef(b.name) || (!fork && name === branch)) continue
+    // Prefer the fetched tip, even when there is a local branch of that name.
+    if (b.remote || !choices.has(name)) choices.set(name, { name, ref: b.name, sha: b.head })
+  }
+  const targets = [...choices.values()].sort(
+    (a, b) => Number(b.name === repo.defaultBranch) - Number(a.name === repo.defaultBranch),
+  )
+  return {
+    source,
+    headOwner: fork ? owner : undefined,
+    head: { name: branch, ref: branch, sha: current.head },
+    targets,
+    problem: targets.length
+      ? undefined
+      : "There is no other target branch. Fetch the target repository or check out a topic branch.",
+  }
+}
+
+/** A comparison belongs to two refs at their listed tips. The branch list
+ * carries abbreviated hashes, while compare returns full commit IDs. */
+export function comparisonProblem(result: GitComparison, head: RequestBranch, base: RequestBranch) {
+  if (
+    result.head !== head.ref ||
+    result.base !== base.ref ||
+    (head.sha && !result.headSha?.startsWith(head.sha)) ||
+    (base.sha && !result.baseSha?.startsWith(base.sha))
+  ) {
+    return "These branches changed. Check them again before opening the request."
+  }
+  if (result.ahead === 0) return "No new commits. Commit a change or choose another target branch."
+  if (!(result.ahead > 0)) return "The comparison is incomplete. Check the branches again."
+}
+
+/** GitLab and Gitea take branches already published on the provider. They
+ * can exist without a local tracking ref, so do not invent a comparison. */
+export function forgeRequestProblem(kind: string, project: string, head: string, base: string) {
+  if (!head || !base) return "Enter both a source and a target branch."
+  const [owner, source] = kind === "gitea" && head.includes(":") ? head.split(":", 2) : ["", head]
+  if (head.includes(":") && kind !== "gitea") return "Enter the name of a branch in this project."
+  if (
+    head.includes(":") &&
+    (!owner || !/^[a-zA-Z0-9_.-]+$/.test(owner) || head !== owner + ":" + source)
+  ) {
+    return "Use a branch name or the source fork’s owner and branch."
+  }
+  if (
+    ![source, base].every(
+      (name) =>
+        name &&
+        name !== "HEAD" &&
+        !name.startsWith("-") &&
+        !name.endsWith(".") &&
+        !name.includes("..") &&
+        !name.includes("@{") &&
+        !/[\s~^:?*\[\\]/.test(name) &&
+        name.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock")),
+    )
+  ) {
+    return "Enter valid branch names."
+  }
+  if (source === base && (!owner || same(owner, project.split("/")[0]))) {
+    return "Choose different source and target branches in this repository."
+  }
+}

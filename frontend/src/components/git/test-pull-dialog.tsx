@@ -1,15 +1,18 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Play, Warning } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
-import { plural, shortSha } from "@/lib/format"
+import { plural } from "@/lib/format"
 import { branchPlan, composeServiceLines, heldReason, previewBlocker } from "@/lib/pull-requests"
 import { notify } from "@/lib/toast"
 import type {
   DeploymentPreview,
   DeploymentPreviewAddress,
   GitPullRequest,
+  GitPullRequestSummary,
   ProjectPullRequests,
 } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -20,6 +23,87 @@ import { LoadingRows } from "@/components/loading"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+
+type Deployment = GitPullRequestSummary["repos"][number]["deployments"][number]
+
+/** The card and the checkout must name the same destination before offering
+ * a build. Keep the picker mounted so Cancel can return to the chosen row. */
+export function TestCheckoutPull({
+  pull,
+  deployments,
+  preview,
+  onClose,
+  onRefresh,
+}: {
+  pull: GitPullRequest
+  deployments: Deployment[]
+  preview?: DeploymentPreview | null
+  onClose: () => void
+  onRefresh: () => void
+}) {
+  const router = useRouter()
+  const [direct] = useState(() => (deployments.length === 1 ? deployments[0] : undefined))
+  const [picked, setPicked] = useState<Deployment>()
+  const target = direct ?? picked
+  return (
+    <>
+      {!direct && (
+        <Modal
+          open
+          onOpenChange={(next) => !next && onClose()}
+          title={`Which project tests #${pull.number}?`}
+          size="sm"
+          footer={
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+          }
+        >
+          <p className="mb-2 text-body wrap-anywhere">{pull.title}</p>
+          <ChoiceList aria-label="Deployment projects">
+            {deployments.map((d) => (
+              <ChoiceRow
+                key={d.projectId}
+                title={d.name}
+                verb={`Test in ${d.name}, project ${d.projectId}, production environment ${d.environmentId}`}
+                description={`Project ${d.projectId} · Production environment ${d.environmentId}`}
+                onSelect={() => setPicked(d)}
+              />
+            ))}
+          </ChoiceList>
+          {!deployments.length && (
+            <p className="text-body text-muted-foreground">
+              This repository has no deployment projects left.
+            </p>
+          )}
+        </Modal>
+      )}
+      {target && (
+        <TestPullDialog
+          open
+          key={target.projectId}
+          onOpenChange={(next) => {
+            if (!next) {
+              if (direct) onClose()
+              else setPicked(undefined)
+            }
+          }}
+          projectId={target.projectId}
+          projectName={target.name}
+          environmentId={target.environmentId}
+          pull={pull}
+          preview={preview?.projectId === target.projectId ? preview : undefined}
+          onStarted={(runId) => {
+            onRefresh()
+            onClose()
+            router.push(`/deploy/${target.projectId}/runs/${runId}`)
+          }}
+          onRefresh={onRefresh}
+        />
+      )}
+    </>
+  )
+}
 
 /** What `POST /deploy/{id}/pull-requests/{n}/preview` answers with. */
 export type PreviewStarted = {
@@ -59,6 +143,7 @@ export function TestPullDialog({
   onOpenChange,
   projectId,
   projectName,
+  environmentId,
   pull,
   preview,
   info: given,
@@ -69,6 +154,7 @@ export function TestPullDialog({
   onOpenChange: (open: boolean) => void
   projectId: number
   projectName: string
+  environmentId?: number
   pull: GitPullRequest
   /** The preview this pull request already has, when it is being updated rather than created. */
   preview?: DeploymentPreview | null
@@ -117,7 +203,11 @@ export function TestPullDialog({
     onOpenChange(next)
   }
 
-  const blocker = previewBlocker(info)
+  const production = info?.production?.environmentId ?? environmentId
+  const blocker =
+    environmentId && production !== environmentId
+      ? "The production environment changed. Close the dialog and choose the project again."
+      : previewBlocker(info)
   const stack = info?.composePreview
   const branches = branchPlan(info?.databaseBranches, fork)
   // Nothing to build while the preview is ready at this commit, building,
@@ -138,6 +228,7 @@ export function TestPullDialog({
     Boolean(live.headSha) && Boolean(info) && !blocker && !held && (!fork || reviewed) && !busy
 
   const build = async () => {
+    if (!ready) return
     setBusy(true)
     setError(undefined)
     try {
@@ -190,11 +281,24 @@ export function TestPullDialog({
       }
     >
       <div className="space-y-3">
+        <div className="space-y-1 wrap-anywhere">
+          <p className="text-body font-medium">
+            {projectName} · {built?.environmentSlug || "New preview"}
+          </p>
+          <p className="text-hint text-muted-foreground">
+            Project {projectId}
+            {production ? " · Production environment " + production : ""}
+            {info?.repository && " · " + info.repository}
+          </p>
+          <p className="text-body">{live.title}</p>
+          <p className="text-hint text-muted-foreground">
+            Commit{" "}
+            <span className="font-mono text-foreground select-all">
+              {live.headSha || "unknown"}
+            </span>
+          </p>
+        </div>
         <FormFacts>
-          <FormFact label="project">{projectName}</FormFact>
-          <FormFact label="head" mono>
-            {live.headSha ? shortSha(live.headSha) : "unknown"}
-          </FormFact>
           {live.author && <FormFact label="by">{live.author}</FormFact>}
           <FormFact label="from" mono>
             {live.head}
@@ -204,9 +308,6 @@ export function TestPullDialog({
           </FormFact>
           {where && <FormFact label="reachable only">on your tailnet at {where}</FormFact>}
         </FormFacts>
-        <p className="truncate text-body" title={live.title}>
-          {live.title}
-        </p>
 
         {error && (
           <Notice title="The preview could not be started" tone="danger">
@@ -269,7 +370,7 @@ export function TestPullDialog({
         {fork && (
           <Notice title="Code from outside this repository" tone="warning" icon={Warning}>
             {FORK_WARNING}
-            <label className="mt-2 flex cursor-pointer items-center gap-2 text-body text-foreground">
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-body text-foreground pointer-coarse:min-h-11">
               <Checkbox
                 checked={reviewed}
                 disabled={busy}

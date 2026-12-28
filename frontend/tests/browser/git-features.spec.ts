@@ -54,7 +54,7 @@ async function fixture(
   page: Page,
   readonly = false,
   mode: "normal" | "conflict" | "partial" | "staged" | "github" | "gitlab" | "gitea" = "normal",
-  opts: { fork?: boolean; preview?: boolean; cleanupFailed?: boolean } = {},
+  opts: { fork?: boolean; preview?: boolean; cleanupFailed?: boolean; twoProjects?: boolean } = {},
 ) {
   const requests: Request[] = []
   let resolved = false
@@ -140,7 +140,10 @@ async function fixture(
         path: "/srv/app",
         repository: "acme/app",
         pulls: [{ ...pull, preview: built ? preview : null }],
-        deployments: [{ projectId: 4, name: "app", environmentId: 9 }],
+        deployments: [
+          { projectId: 4, name: "app", environmentId: 9 },
+          ...(opts.twoProjects ? [{ projectId: 5, name: "app", environmentId: 14 }] : []),
+        ],
       },
     ],
   }
@@ -1662,6 +1665,8 @@ test("Test this pull request posts the exact head with the variable choice", asy
     dialog.getByRole("checkbox", { name: "Copy production variables into this preview" }),
   ).toBeChecked()
   await expect(dialog).toContainText("on your tailnet at vps.tail.ts.net")
+  await expect(dialog).toContainText("Production environment 9")
+  await expect(dialog).toContainText(sha)
   await dialog.getByRole("button", { name: "Build preview" }).click()
   await expect
     .poll(() => seen.find((r) => r.path === "/deploy/4/pull-requests/7/preview")?.body)
@@ -2120,3 +2125,221 @@ test.describe("local checkout destinations on touch", () => {
     ).toBe(false)
   })
 })
+
+test("a pull request waits for the current comparison and never pushes an empty one", async ({
+  page,
+}) => {
+  const seen = await fixture(page, false, "github")
+  const pushes = () => seen.filter((r) => r.path === "/git/github/pulls" && !!r.body.head)
+  const remote = (name: string) => ({
+    ...branch,
+    current: false,
+    remote: true,
+    name: "origin/" + name,
+    remoteName: "origin",
+    local: name,
+    head: previous.slice(0, 7),
+  })
+  await page.route(/\/api\/v1\/git\/branches\?/, (route) =>
+    route.fulfill({ json: [branch, remote("main"), remote("release"), remote("topic")] }),
+  )
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let checks = 0
+  await page.route(/\/api\/v1\/git\/compare\?/, async (route) => {
+    const base = new URL(route.request().url()).searchParams.get("base")
+    let tip = previous
+    if (base === "origin/topic") {
+      ++checks
+      if (checks === 1) tip = sha
+      if (checks === 2) await waiting
+    }
+    await route.fulfill({
+      json: {
+        base,
+        head: "main",
+        headSha: sha,
+        baseSha: tip,
+        ahead: base === "origin/topic" ? 2 : 0,
+        files: 1,
+      },
+    })
+  })
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "GitHub" }).click()
+  await page.getByRole("button", { name: "New pull request" }).click()
+  const dialog = page.getByRole("dialog", { name: "New pull request" })
+  const select = dialog.getByRole("combobox", { name: "Merge into" })
+  const submit = dialog.getByRole("button", { name: "Push and open" })
+  await expect(select).toContainText("release")
+  await dialog.getByRole("textbox", { name: "Title" }).fill("Add caching")
+  await expect(dialog).toContainText("No new commits")
+  await expect(submit).toBeDisabled()
+  await select.click()
+  await expect(page.getByRole("option", { name: "main" })).toHaveCount(0)
+  await page.getByRole("option", { name: "topic" }).click()
+  await expect(dialog).toContainText("These branches changed")
+  await expect(submit).toBeDisabled()
+  await dialog.getByRole("button", { name: "Check again" }).click()
+  await expect(dialog).toContainText("Checking changes into topic")
+  await expect(submit).toBeDisabled()
+  await expect(select).toContainText("topic")
+  await dialog.getByRole("textbox", { name: "Title" }).press("Enter")
+  expect(pushes()).toHaveLength(0)
+  release()
+  await expect(dialog).toContainText("2 commits")
+  await dialog.getByRole("switch", { name: "Open as a draft" }).click()
+  await submit.click()
+  await expect
+    .poll(() => pushes().map((r) => r.body))
+    .toEqual([{ head: "main", base: "topic", title: "Add caching", body: "", draft: true }])
+})
+
+for (const issue of ["missing target", "read only", "fork"] as const) {
+  test(
+    "the GitHub source and target are tied to their repositories · " + issue,
+    async ({ page }) => {
+      const seen = await fixture(page, false, "github")
+      await page.route(/\/api\/v1\/git\/github\/repo\?/, (route) =>
+        route.fulfill({
+          json: {
+            nameWithOwner: "acme/app",
+            url: "https://github.com/acme/app",
+            defaultBranch: "main",
+            permission: issue === "missing target" ? "WRITE" : "READ",
+          },
+        }),
+      )
+      await page.route(/\/api\/v1\/git\/branches\?/, (route) =>
+        route.fulfill({
+          json: [
+            branch,
+            {
+              ...branch,
+              remote: true,
+              current: false,
+              name: "origin/main",
+              local: "main",
+              remoteName: "origin",
+            },
+          ],
+        }),
+      )
+      if (issue === "fork") {
+        await page.route(/\/api\/v1\/git\/remotes\?/, (route) =>
+          route.fulfill({
+            json: [
+              { name: "origin", fetchUrl: repo.remote, pushUrl: "git@github.com:ada/app.git" },
+            ],
+          }),
+        )
+        await page.route(/\/api\/v1\/git\/compare\?/, (route) =>
+          route.fulfill({
+            json: {
+              base: "origin/main",
+              head: "main",
+              headSha: sha,
+              baseSha: previous,
+              ahead: 1,
+              files: 1,
+            },
+          }),
+        )
+      }
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      await page.getByRole("tab", { name: "GitHub" }).click()
+      await page.getByRole("button", { name: "New pull request" }).click()
+      const dialog = page.getByRole("dialog", { name: "New pull request" })
+      const submit = dialog.getByRole("button", { name: "Push and open" })
+      await dialog.getByRole("textbox", { name: "Title" }).fill("Propose a change")
+      const pushes = () => seen.filter((r) => r.path === "/git/github/pulls" && r.body.head)
+      if (issue === "fork") {
+        await expect(dialog).toContainText("ada/app:main")
+        await expect(dialog).toContainText("acme/app")
+        await submit.click()
+        await expect
+          .poll(() => pushes()[0]?.body)
+          .toMatchObject({ head: "main", base: "main", headOwner: "ada" })
+      } else {
+        await expect(dialog).toContainText(
+          issue === "missing target" ? "no other target" : "cannot push",
+        )
+        await expect(submit).toBeDisabled()
+        await dialog.getByRole("button", { name: "Cancel" }).click()
+        expect(pushes()).toHaveLength(0)
+      }
+    },
+  )
+}
+
+for (const kind of ["gitlab", "gitea"] as const) {
+  test(
+    kind + " uses published branches and never sends a same-branch request",
+    async ({ page }) => {
+      const seen = await fixture(page, false, kind)
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      await openAction(page, "GitLab and Gitea")
+      await page.getByRole("button", { name: "New request" }).click()
+      await page.setViewportSize({ width: 360, height: 740 })
+      const dialog = page.getByRole("dialog", { name: "New request" })
+      const send = dialog.getByRole("button", { name: "Open request" })
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport()
+      await dialog.getByRole("textbox", { name: "Request title" }).fill("Propose a change")
+      await expect(dialog).toContainText("Choose different")
+      await expect(send).toBeDisabled()
+      await dialog.getByRole("textbox", { name: "Request target branch" }).fill("")
+      await expect(send).toBeDisabled()
+      await dialog.getByRole("textbox", { name: "Request target branch" }).fill("main")
+      await dialog.getByRole("textbox", { name: "Request source branch" }).fill(" feature ")
+      await expect(dialog).toContainText("feature into main")
+      await dialog.getByRole("switch", { name: "Open as a draft" }).click()
+      await send.click()
+      await expect
+        .poll(() => seen.find((r) => r.path === "/git/forge/requests" && r.body.head)?.body)
+        .toEqual({
+          head: "feature",
+          base: "main",
+          title: "Propose a change",
+          body: "",
+          draft: true,
+        })
+      expect(seen.some((r) => r.path === "/git/push")).toBe(false)
+    },
+  )
+}
+
+for (const origin of ["shelf", "checkout"]) {
+  test(
+    origin + " preserves the chosen review project, environment and nested return focus",
+    async ({ page }) => {
+      const seen = await fixture(page, false, "github", { twoProjects: true })
+      await page.goto(origin === "shelf" ? "/git" : "/git?repo=%2Fsrv%2Fapp")
+      if (origin === "checkout") {
+        await page.getByRole("tab", { name: "GitHub" }).click()
+        await expect(page.getByRole("link", { name: "deployed as app" })).toHaveCount(2)
+      }
+      const opener = page.getByRole("button", {
+        name: origin === "shelf" ? "More actions for #7" : "More actions",
+        exact: true,
+      })
+      await opener.press("Enter")
+      await page.getByRole("menuitem", { name: /^Test this pull request/ }).press("Enter")
+      const picker = page.getByRole("dialog", { name: "Which project tests #7?" })
+      const project = picker.getByRole("button", {
+        name: /Test in app, project 4, production environment 9/i,
+      })
+      await expect(picker).toContainText("Production environment 14")
+      await project.press("Enter")
+      const dialog = page.getByRole("dialog", { name: "Test #7" })
+      await expect(dialog).toContainText("Project 4 · Production environment 9")
+      await expect(dialog).toContainText(sha)
+      await dialog.getByRole("button", { name: "Cancel" }).press("Enter")
+      await expect(project).toBeFocused()
+      await page.keyboard.press("Escape")
+      await expect(opener).toBeFocused()
+      expect(seen.some((r) => r.path.endsWith("/preview"))).toBe(false)
+    },
+  )
+}

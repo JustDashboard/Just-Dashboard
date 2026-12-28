@@ -24,17 +24,14 @@ import { LanguageBar, LanguageList, RepoMark } from "@/components/git/languages"
 import { AuthorMark, BranchChip, ShortSha, TreeState } from "@/components/git/marks"
 import { MergePullDialog } from "@/components/git/merge-pull-dialog"
 import { PullRequestRow } from "@/components/git/pull-request-row"
-import { TestPullDialog } from "@/components/git/test-pull-dialog"
+import { TestCheckoutPull } from "@/components/git/test-pull-dialog"
 import { WORKTREES_SECTION } from "@/components/git/worktree-list"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Modal } from "@/components/modal"
+import { ChoiceList } from "@/components/choice-row"
 import { OpenCard } from "@/components/open-card"
 import { ProductGlyph, hostProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
-
-type Deployment = RepoPulls["deployments"][number]
 
 /**
  * The grid a shelf of cards is laid out in — beside the card, as `ChoiceGrid`
@@ -107,8 +104,7 @@ export function RepoCard({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const [testing, setTesting] = useState<{ pull: GitPullRequest; deployment: Deployment }>()
-  const [choosing, setChoosing] = useState<GitPullRequest>()
+  const [testing, setTesting] = useState<GitPullRequest>()
   const [merging, setMerging] = useState<GitPullRequest>()
   // The retry in flight, so no row offers a second one until it answers.
   const [retrying, setRetrying] = useState(false)
@@ -164,10 +160,7 @@ export function RepoCard({
         key: "test",
         label: previewOutOfDate(built) ? "Update preview" : "Test this pull request",
         icon: Play,
-        run: () =>
-          deployments.length === 1
-            ? setTesting({ pull: p, deployment: deployments[0] })
-            : setChoosing(p),
+        run: () => setTesting(p),
       })
     }
     if (built?.lastRun && cleanupFailed(built) && can("service.control")) {
@@ -424,42 +417,12 @@ export function RepoCard({
       {/* The dialogs stand beside the card, not inside it: a press in a
           portal still bubbles through the React tree, and inside the card
           it would open the repository under the dialog. */}
-      {choosing && (
-        <Modal
-          open
-          onOpenChange={(o) => !o && setChoosing(undefined)}
-          title={`Which project tests #${choosing.number}?`}
-          description={`${deployments.length} projects deploy ${pulls?.repository ?? repo.name}.`}
-          size="sm"
-        >
-          <ChoiceList>
-            {deployments.map((d) => (
-              <ChoiceRow
-                key={d.projectId}
-                title={d.name}
-                verb={`Test in ${d.name}`}
-                description={`project ${d.projectId}`}
-                onSelect={() => {
-                  setTesting({ pull: choosing, deployment: d })
-                  setChoosing(undefined)
-                }}
-              />
-            ))}
-          </ChoiceList>
-        </Modal>
-      )}
-      {testing && (
-        <TestPullDialog
-          open
-          onOpenChange={(o) => !o && setTesting(undefined)}
-          projectId={testing.deployment.projectId}
-          projectName={testing.deployment.name}
-          pull={testing.pull}
-          preview={testing.pull.preview}
-          onStarted={(runId) => {
-            changed()
-            router.push(`/deploy/${testing.deployment.projectId}/runs/${runId}`)
-          }}
+      {testing && can("system.admin") && (
+        <TestCheckoutPull
+          pull={testing}
+          deployments={deployments}
+          preview={testing.preview}
+          onClose={() => setTesting(undefined)}
           onRefresh={changed}
         />
       )}

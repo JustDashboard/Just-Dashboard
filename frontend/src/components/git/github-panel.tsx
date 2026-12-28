@@ -30,8 +30,7 @@ import { cn } from "@/lib/utils"
 import type {
   DeploymentEngineRun,
   DeploymentPreview,
-  GitBranch,
-  GitComparison,
+  GitRepo,
   GitHubIssue,
   GitHubRepo,
   GitHubStatus,
@@ -49,27 +48,21 @@ import { MergePullDialog } from "@/components/git/merge-pull-dialog"
 import type { GitPreview } from "@/components/git/preview-panel"
 import { openPreview } from "@/components/git/pull-request-row"
 import type { GitRun } from "@/components/git/run"
-import { TestPullDialog } from "@/components/git/test-pull-dialog"
-import { EmptyState, ErrorState, Notice } from "@/components/state"
+import { TestCheckoutPull } from "@/components/git/test-pull-dialog"
+import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { Modal } from "@/components/modal"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, FormFacts, FormFact, OptionList, OptionRow } from "@/components/form"
+import { CreatePullDialog } from "@/components/git/request-dialog"
 import { ViewTabs, type TabView } from "@/components/tabs"
 import { Tabs as TabsPrimitive } from "radix-ui"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Select, SelectItem } from "@/components/ui/select"
 import { VerbActions, type Verb } from "@/components/verbs"
 
 type PullState = "open" | "merged" | "closed"
 type Section = "pulls" | "issues" | "runs"
-type Deployment = GitPullRequestSummary["repos"][number]["deployments"][number]
 
 /**
  * What GitHub knows about this repository: its pull requests, with their
@@ -97,7 +90,7 @@ type Deployment = GitPullRequestSummary["repos"][number]["deployments"][number]
  */
 export function GitHubPanel({
   repoPath,
-  branch,
+  checkout,
   github,
   summary,
   busy,
@@ -111,7 +104,7 @@ export function GitHubPanel({
   onChanged,
 }: {
   repoPath: string
-  branch: string
+  checkout: GitRepo
   github?: GitHubStatus
   /** The checkout's open requests joined to their previews, read by the workspace. */
   summary: PollState<GitPullRequestSummary>
@@ -126,11 +119,11 @@ export function GitHubPanel({
   activePull?: number
   onChanged: () => void
 }) {
+  const branch = checkout.detached ? "" : checkout.branch
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [merging, setMerging] = useState<PR | null>(null)
-  const [testing, setTesting] = useState<{ pull: PR; deployment: Deployment }>()
-  const [choosing, setChoosing] = useState<PR>()
+  const [testing, setTesting] = useState<PR>()
   const [commenting, setCommenting] = useState<{ number: number; title: string }>()
   // A cleanup retry in flight, so no row offers a second one until it answers.
   const [retrying, setRetrying] = useState(false)
@@ -294,10 +287,7 @@ export function GitHubPanel({
         label: previewOutOfDate(preview) ? "Update preview" : "Test this pull request",
         icon: Play,
         disabled: !!busy,
-        run: () =>
-          deployments.length === 1
-            ? setTesting({ pull: p, deployment: deployments[0] })
-            : setChoosing(p),
+        run: () => setTesting(p),
       })
     }
     if (preview?.lastRun && cleanupFailed(preview) && canControl) {
@@ -659,7 +649,9 @@ export function GitHubPanel({
       </TabsPrimitive.Content>
 
       <CreatePullDialog
-        open={creating}
+        open={creating && canControl}
+        revision={checkout.head}
+        login={github?.account?.login}
         onOpenChange={setCreating}
         repoPath={repoPath}
         branch={branch}
@@ -681,42 +673,12 @@ export function GitHubPanel({
           }}
         />
       )}
-      {choosing && (
-        <Modal
-          open
-          onOpenChange={(o) => !o && setChoosing(undefined)}
-          title={`Which project tests #${choosing.number}?`}
-          description={`${deployments.length} projects deploy this repository.`}
-          size="sm"
-        >
-          <ChoiceList>
-            {deployments.map((d) => (
-              <ChoiceRow
-                key={d.projectId}
-                title={d.name}
-                verb={`Test in ${d.name}`}
-                description={`project ${d.projectId}`}
-                onSelect={() => {
-                  setTesting({ pull: choosing, deployment: d })
-                  setChoosing(undefined)
-                }}
-              />
-            ))}
-          </ChoiceList>
-        </Modal>
-      )}
-      {testing && (
-        <TestPullDialog
-          open
-          onOpenChange={(o) => !o && setTesting(undefined)}
-          projectId={testing.deployment.projectId}
-          projectName={testing.deployment.name}
-          pull={testing.pull}
-          preview={previewOf(testing.pull.number)}
-          onStarted={(runId) => {
-            refreshPulls()
-            router.push(`/deploy/${testing.deployment.projectId}/runs/${runId}`)
-          }}
+      {testing && canAdmin && (
+        <TestCheckoutPull
+          pull={testing}
+          deployments={deployments}
+          preview={previewOf(testing.number)}
+          onClose={() => setTesting(undefined)}
           onRefresh={refreshPulls}
         />
       )}
@@ -731,216 +693,6 @@ export function GitHubPanel({
         />
       )}
     </ViewTabs>
-  )
-}
-
-/**
- * Opening a pull request, with the two things gh would otherwise have prompted
- * for filled in: which branch it targets, and whether it is a draft — and the
- * one thing GitHub's own form shows that this one used not to: what the
- * request would carry, counted before anything is pushed.
- *
- * The branch is pushed by the server before gh is asked, because a pull
- * request from a branch the remote has never seen is not a thing GitHub can
- * make — and being told that after writing a description is the worst moment
- * to learn it.
- */
-function CreatePullDialog({
-  open,
-  onOpenChange,
-  repoPath,
-  branch,
-  onCreated,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  repoPath: string
-  branch: string
-  onCreated: () => void
-}) {
-  const [title, setTitle] = useState("")
-  const [body, setBody] = useState("")
-  const [base, setBase] = useState("")
-  const [draft, setDraft] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  const [repo, setRepo] = useState<GitHubRepo>()
-  const [branches, setBranches] = useState<GitBranch[]>([])
-  // The comparison, tagged with what it compares, so a stale answer for the
-  // previous base is never shown against the new one.
-  const [compare, setCompare] = useState<{ key: string; data: GitComparison }>()
-
-  // Closing is where the form resets, rather than opening: setting state on
-  // the way in is a second render before anything is on screen.
-  const change = (next: boolean) => {
-    if (!next) {
-      setError(undefined)
-      setBusy(false)
-    }
-    onOpenChange(next)
-  }
-
-  useEffect(() => {
-    if (!open) return
-    let alive = true
-    void (async () => {
-      try {
-        const [info, list] = await Promise.all([
-          get<GitHubRepo>("/git/github/repo", { path: repoPath }),
-          get<GitBranch[]>("/git/branches", { path: repoPath }),
-        ])
-        if (!alive) return
-        setRepo(info)
-        setBranches(list.filter((b) => !b.remote && b.name !== branch))
-        setBase((b) => b || info.defaultBranch)
-      } catch (err) {
-        if (alive) setError(errorMessage(err))
-      }
-    })()
-    return () => {
-      alive = false
-    }
-  }, [open, repoPath, branch])
-
-  // What the request would carry, from the local branches: an answer before
-  // the push, and a warning when there is nothing to propose.
-  const compareKey = `${base}|${branch}`
-  useEffect(() => {
-    if (!open || !base || !branch) return
-    let alive = true
-    get<GitComparison>("/git/compare", { path: repoPath, base, head: branch })
-      .then((data) => alive && setCompare({ key: compareKey, data }))
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [open, repoPath, base, branch, compareKey])
-  const carrying = compare?.key === compareKey ? compare.data : undefined
-
-  const create = async () => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      const pr = await post<PR>(
-        "/git/github/pulls",
-        { title: title.trim(), body, base, head: branch, draft },
-        { query: { path: repoPath } },
-      )
-      notify.success("Pull request opened", { description: pr.url })
-      onCreated()
-      change(false)
-      setTitle("")
-      setBody("")
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal
-      open={open}
-      onOpenChange={change}
-      title="New pull request"
-      description={`${branch} into ${base || "…"}. The branch is pushed first.`}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => change(false)}>
-            Cancel
-          </Button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button disabled={busy || !title.trim() || !base} onClick={create} pending={busy}>
-                <SourcePull className="size-4" />
-                Push and open
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              Pushes {branch} to the remote, then opens the pull request as your GitHub account
-            </TooltipContent>
-          </Tooltip>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <FormFacts>
-          {repo?.nameWithOwner && <FormFact label="on">{repo.nameWithOwner}</FormFact>}
-          <FormFact label="from" mono>
-            {branch}
-          </FormFact>
-          <FormFact label="into" mono>
-            {base || "…"}
-          </FormFact>
-          {carrying && (
-            <FormFact label="carrying">
-              {carrying.ahead} commit{carrying.ahead === 1 ? "" : "s"} · {carrying.files} file
-              {carrying.files === 1 ? "" : "s"}
-            </FormFact>
-          )}
-        </FormFacts>
-        {error && (
-          <Notice title="Could not open the pull request" tone="danger">
-            <span className="break-words whitespace-pre-wrap">{error}</span>
-          </Notice>
-        )}
-        {repo?.permission === "READ" && (
-          <Notice title="You have read access to this repository" tone="warning">
-            GitHub will refuse a pull request from a branch here — it has to come from a fork.
-          </Notice>
-        )}
-        {carrying && carrying.ahead === 0 && (
-          <Notice title={`${branch} has nothing ${base} lacks`} tone="warning">
-            GitHub refuses a pull request with no commits in it. Commit something first, or pick
-            another base.
-          </Notice>
-        )}
-        <Field label="Title" htmlFor="pr-title">
-          <Input
-            id="pr-title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="What does this change?"
-          />
-        </Field>
-        <Field label="Merge into">
-          <Select
-            value={base}
-            onValueChange={setBase}
-            className="w-full"
-            placeholder="Choose a branch"
-          >
-            {branches.map((b) => (
-              <SelectItem key={b.name} value={b.name}>
-                {b.name}
-                {b.name === repo?.defaultBranch ? " · default" : ""}
-              </SelectItem>
-            ))}
-          </Select>
-        </Field>
-        <Field
-          label="Description"
-          htmlFor="pr-body"
-          hint="What a reviewer needs to know. Markdown works."
-        >
-          <Textarea
-            id="pr-body"
-            rows={5}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            className="resize-none text-body"
-          />
-        </Field>
-        <OptionList>
-          <OptionRow
-            title="Open as a draft"
-            hint="Nobody is asked to review it yet."
-            checked={draft}
-            onCheckedChange={setDraft}
-          />
-        </OptionList>
-      </div>
-    </Modal>
   )
 }
 

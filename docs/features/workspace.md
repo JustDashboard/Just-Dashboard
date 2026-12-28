@@ -29,6 +29,8 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - A full Git workspace: staging by line, history, branches, conflicts, PR reviews
 - Use **Stage** or **Unstage** beside a file. In its menu, **Discard** removes only unstaged edits and **Delete** removes an untracked file. Both ask first.
 - GitHub, GitLab and Gitea pull requests and Actions logs, with the screenshots and videos a pull request embeds drawn in place
+- Review a file draft and return to the same place in the editor. Save with Ctrl+S or ⌘S. The file menu holds History, Blame and Discard draft.
+- **Push and open** compares the checked-out branch with its GitHub target before pushing. For GitLab and Gitea, push the branch before using **Open request**.
 - On a phone, the bottom bar switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
 
 ## GitHub

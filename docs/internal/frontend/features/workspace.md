@@ -931,6 +931,25 @@ to Import or changing the content or staging choice requires a fresh check.
 The confirmation names the receiving checkout. A prepared export belongs to
 one source and revision and clears when either changes.
 
+**New pull request** compares the current branch to a fetched target. Where only
+the local copy of GitHub's default branch is available, that copy supplies the
+comparison. **Push and open** waits for a non-empty comparison of the selected
+refs at the listed commits. A changed branch, a missing target or a failed
+read keeps the draft and offers a recheck. For a fork, the source owner and
+the upstream repository appear together. The server checks the owner and
+push permission again before publishing the branch.
+
+GitLab and Gitea share the description, draft switch and footer. **Open request**
+uses branches already on the provider. The provider checks that both exist.
+Gitea can identify a fork's source as `owner:branch`. A draft on either provider
+adds the draft prefix to the title.
+
+The shelf and checkout use one project picker for **Test this pull request**.
+Each choice names the project and production environment. The test dialog
+repeats both with the preview environment and full head commit. Cancelling
+returns to the selected project when there was a choice. Fork approval belongs
+to that head alone, and production variables stay unavailable to a fork.
+
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
 Fetch, Pull and Push keep their accessible names even when only the icons fit.

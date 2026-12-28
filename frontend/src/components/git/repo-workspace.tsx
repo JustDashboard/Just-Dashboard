@@ -993,8 +993,8 @@ export function RepoWorkspace({
                 </TabsPrimitive.Content>
                 <TabsPrimitive.Content value="github" className={PANEL}>
                   <GitHubPanel
+                    checkout={head}
                     repoPath={repo.path}
-                    branch={branch}
                     github={github.data}
                     summary={pullSummary}
                     busy={busy}
