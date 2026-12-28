@@ -441,6 +441,10 @@ test("the logs open on every site's requests, each row naming its site", async (
   expect(Math.abs(over.x - under.x)).toBeLessThan(1)
   await expect(pane).toContainText("/v1/orders")
   const rows = pane.locator("[data-inspect-row]")
+  // The overview starts above the log. Measure after bringing it into view,
+  // so a click's automatic page scroll cannot look like a moving neighbour.
+  await rows.first().scrollIntoViewIfNeeded()
+  await risen(page)
   const next = await rows.nth(1).boundingBox()
   await rows.first().click()
   const inspector = pane.locator("[data-slot=request-inspector]")

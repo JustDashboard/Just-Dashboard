@@ -250,10 +250,11 @@ export function RequestConsole({
               const key = keys[i]
               const klass = statusClass(entry.status)
               const face = cn(
-                // The margins keep the inspected row, walked to with ↑ and ↓,
-                // clear of the sticky head and of the way back that appears
-                // under the list once it has scrolled.
-                "flex min-h-6 cursor-default transition-colors hover:bg-row-hover aria-pressed:scroll-my-10 pointer-coarse:min-h-11",
+                "flex min-h-6 cursor-default transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+                // In a short pane even a centred row can sit partly under
+                // the column labels. Protect the entire press before and
+                // after selection, including when walking with ↑ and ↓.
+                wide && "scroll-mt-7",
                 // A failed request is washed the way the log console washes an
                 // error line. A 4xx keeps its coloured code only: it is usually the
                 // caller's, and a scanner's forty refusals washed amber would

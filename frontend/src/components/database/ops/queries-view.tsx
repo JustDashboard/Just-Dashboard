@@ -617,7 +617,8 @@ function QueryRows({
         const key = keys[i]
         const slow = latencyTone(entry.durationMs) === "warning"
         const face = cn(
-          "flex min-h-6 w-full cursor-default text-left focus-ring-inset transition-colors hover:bg-row-hover aria-pressed:scroll-mt-9 pointer-coarse:min-h-[44px]",
+          "flex min-h-6 w-full cursor-default text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-[44px]",
+          wide && "scroll-mt-6",
           entry.error && !plain && "bg-wash-danger",
           selected === i && "bg-accent hover:bg-accent",
         )

@@ -1128,6 +1128,7 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
 
   // A 502 opened says why, from the site's error log, in the second around it.
   const rows = page.locator("[data-inspect-row]")
+  await rows.first().scrollIntoViewIfNeeded()
   await risen(page)
   const next = await rows.nth(1).boundingBox()
   await page.getByText("/cart", { exact: true }).click()

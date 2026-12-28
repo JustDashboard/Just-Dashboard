@@ -118,6 +118,7 @@ without reinstalling them. Open **Setup → Details** to review completed steps.
 - Request insights that count real visitors apart from bots, with their devices and pages, and every request read as people or bots in one press
 - Request history kept for 30 days whether or not anybody has the page open, so "last 7 days" is seven days; the list scrolls back through all of it and says where the record starts
 - A request opened whole: who sent it, its address and query, the connection's TLS, every header the proxy logged with credentials withheld, and the log entry itself
+- In **Events**, open **Last lines** beside an exit to see what the container printed before it stopped. **Open in Output** takes you to that container's log when it is still available.
 - Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks
 - Host, database, proxy and traffic alerts retry failed channels independently across restarts.
   Each channel's history shows its attempts and when it will try again.
