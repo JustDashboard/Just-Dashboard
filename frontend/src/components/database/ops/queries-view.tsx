@@ -57,7 +57,19 @@ import {
   type QueryOrder,
   type QueryRange,
 } from "@/components/database/ops/queries"
-import { useBreakpoint } from "@/lib/breakpoints"
+import {
+  InspectionHeader,
+  LogInspection,
+  type InspectionControls,
+  type InspectionList,
+} from "@/components/logs/inspection"
+import {
+  handOver,
+  hasRoom,
+  MAX_TABS,
+  NO_TABS,
+  type TabsState,
+} from "@/components/database/query/tabs"
 
 /** How many rows one read asks for; the server's cap is 500. */
 const LIMIT = 200
@@ -68,10 +80,7 @@ type Reading = QueryOrder | "top"
  * The Queries view — Commands on Redis — of a saved connection's server log,
  * wherever that log is read: the database's page and `/logs`.
  */
-export function databaseQueriesView(
-  conn: DbConnection,
-  onQuery?: (sql: string) => void,
-): ServiceLogsView {
+export function databaseQueriesView(conn: DbConnection, onQuery?: () => void): ServiceLogsView {
   return {
     id: "queries",
     // Named before any catalogue is read: the view's word is the registry's own.
@@ -86,7 +95,7 @@ export function databaseQueriesView(
  * Each statement the server itself recorded as slow — Postgres and MongoDB in
  * their server log, MySQL in its slow-log table, Redis in SLOWLOG, ClickHouse
  * in system.query_log — as one row with when, how long, what, who and from
- * where, newest first or slowest first. A row opens in place on the whole
+ * where, newest first or slowest first. A row opens an inspector with the whole
  * statement and everything recorded with it, and on the one question a slow
  * statement raises that the rows cannot answer: what else the server said
  * around it, which is the log's History a minute either side. The totals
@@ -123,7 +132,7 @@ export function DatabaseQueries({
   /** The registry's entry for the connection, where the page already has it. */
   engine?: Engine
   ctx?: ServiceLogsContext
-  onQuery?: (sql: string) => void
+  onQuery?: () => void
   /**
    * The view stands alone, with no log beside it: it draws its own title,
    * and why there is no log to read.
@@ -169,7 +178,23 @@ export function DatabaseQueries({
     { enabled: sqlite },
   )
 
-  const openInQuery = onQuery && engine.can("sql") && can("service.control") ? onQuery : undefined
+  // Open a draft with the editor's own tab rules. The statement can contain
+  // credentials or literals that must never be copied into a link or history.
+  const [tabs, setTabs] = useSessionState<TabsState>(`databases.${conn.id}.query.tabs`, NO_TABS)
+  const openInQuery =
+    onQuery && engine.can("sql") && can("service.control")
+      ? (sql: string, remember?: () => void) => {
+          if (!hasRoom(tabs, { sql })) {
+            notify.warning(`${MAX_TABS} tabs are open`, {
+              description: "Close a tab in Query, then open the statement again.",
+            })
+            return
+          }
+          remember?.()
+          setTabs((current) => handOver(current, sql))
+          onQuery()
+        }
+      : undefined
 
   const result = sqlite ? history : log
   const entries = sqlite ? historyEntries(history.data ?? []) : (log.data?.entries ?? [])
@@ -207,8 +232,10 @@ export function DatabaseQueries({
         }
       : undefined
 
-  return (
-    <div className="@container/queries flex min-h-0 flex-1 flex-col">
+  const keys = entryKeys(rows)
+  const { highlight } = useLogView()
+  const header = (
+    <>
       {heading && (
         // The one sentence the reader came for, beside the name and wrapping
         // rather than cut.
@@ -227,12 +254,12 @@ export function DatabaseQueries({
         </div>
       )}
       {/* Keep both orders visible when three time filters would take the whole row. */}
-      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline @max-sm/queries:flex-col @max-sm/queries:gap-y-2 @max-sm/queries:py-2 @max-sm/queries:pointer-coarse:gap-y-4">
+      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline @max-sm/queries:flex-col @max-sm/queries:gap-y-2 @max-sm/queries:py-2 pointer-coarse:min-h-[44px] @max-sm/queries:pointer-coarse:gap-y-4">
         <ChipStrip
           aria-label="Which statements"
           bleed={false}
           oneLine
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem] @max-sm/queries:flex-none"
+          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem] @max-sm/queries:flex-none pointer-coarse:min-h-[44px]"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest
@@ -251,7 +278,7 @@ export function DatabaseQueries({
             aria-label="Window"
             bleed={false}
             oneLine
-            className="shrink-0 border-l border-hairline px-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:px-2 @max-sm/queries:[--strip-edge:0.5rem]"
+            className="shrink-0 border-l border-hairline px-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:px-2 @max-sm/queries:[--strip-edge:0.5rem] pointer-coarse:min-h-[44px]"
           >
             {QUERY_RANGES.map((r) => (
               <FilterChip
@@ -266,90 +293,122 @@ export function DatabaseQueries({
           </ChipStrip>
         )}
       </div>
+    </>
+  )
+  const footer = result.data && rows.length > 0 && (
+    <PaneFooter className="gap-x-2 px-3 text-hint text-muted-foreground">
+      <FactLine className="flex-1">
+        <Fact className="numeric">{countWords(rows.length, noun)}</Fact>
+        {sqlite ? (
+          <Fact>run from this dashboard</Fact>
+        ) : (
+          data && (
+            <>
+              <Fact>from {sourceWords(data.source)}</Fact>
+              {data.threshold && <Fact className="numeric">slower than {data.threshold}</Fact>}
+              {data.reason ? (
+                <Fact className="min-w-0 truncate text-warning" title={data.reason}>
+                  {data.reason}
+                </Fact>
+              ) : (
+                data.truncated && (
+                  <Fact>the newest {LIMIT} — narrow the window to see the rest</Fact>
+                )
+              )}
+            </>
+          )
+        )}
+      </FactLine>
+    </PaneFooter>
+  )
 
+  return (
+    <div className="@container/queries flex min-h-0 min-w-0 flex-1 flex-col">
       {shown === "top" ? (
-        <div className="min-h-0 flex-1 overflow-auto p-4">
-          <StatementsPanel id={conn.id} title="Top statements" onQuery={openInQuery} />
-        </div>
-      ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-auto bg-surface-sunken">
-            {enable && (
-              <EnableNotice
-                enable={enable}
-                noun={noun}
-                onQuery={openInQuery}
-                onTurnOn={turnOn}
-                className="m-3"
-              />
-            )}
-            {result.error && !result.data ? (
-              <div className="p-6">
-                <ErrorState
-                  what={`the ${noun.many}`}
-                  error={result.error}
-                  onRetry={result.refresh}
-                  className="max-w-lg"
-                />
-              </div>
-            ) : !result.data ? (
-              <LoadingRows rows={8} className="p-3" />
-            ) : rows.length === 0 ? (
-              <div className="flex items-center justify-center p-6">
-                <QueriesEmpty
-                  engine={engine}
-                  log={sqlite ? undefined : data}
-                  off={!!enable}
-                  noun={noun}
-                  range={range}
-                />
-              </div>
-            ) : (
-              <QueryRows
-                entries={rows}
-                noun={noun}
-                ctx={ctx}
-                range={range}
-                fromLog={data?.source === "log"}
-                onQuery={openInQuery}
-              />
-            )}
+          {header}
+          <div className="min-h-0 flex-1 overflow-auto p-4">
+            <StatementsPanel id={conn.id} title="Top statements" onQuery={openInQuery} />
           </div>
-          {result.data && rows.length > 0 && (
-            <PaneFooter className="gap-x-2 px-3 text-hint text-muted-foreground">
-              <FactLine className="flex-1">
-                <Fact className="numeric">{countWords(rows.length, noun)}</Fact>
-                {sqlite ? (
-                  <Fact>run from this dashboard</Fact>
-                ) : (
-                  data && (
-                    <>
-                      <Fact>from {sourceWords(data.source)}</Fact>
-                      {data.threshold && (
-                        <Fact className="numeric">slower than {data.threshold}</Fact>
-                      )}
-                      {data.reason ? (
-                        <Fact className="min-w-0 truncate text-warning" title={data.reason}>
-                          {data.reason}
-                        </Fact>
-                      ) : (
-                        data.truncated && (
-                          <Fact>the newest {LIMIT} — narrow the window to see the rest</Fact>
-                        )
-                      )}
-                    </>
-                  )
-                )}
-              </FactLine>
-            </PaneFooter>
-          )}
         </>
+      ) : (
+        <LogInspection
+          key={conn.id}
+          bookmark={`queries.${conn.id}.${ctx?.sourceId ?? ""}`}
+          entries={rows}
+          keys={keys}
+          header={() => header}
+          detail={(entry, controls) => (
+            <QueryDetail
+              entry={entry}
+              noun={noun}
+              ctx={ctx}
+              controls={controls}
+              range={range}
+              fromLog={data?.source === "log"}
+              plain={!highlight}
+              onQuery={openInQuery}
+            />
+          )}
+        >
+          {(list) => (
+            <>
+              <div
+                ref={list.scrollRef}
+                tabIndex={-1}
+                data-slot="query-rows"
+                className="@container min-h-0 flex-1 overflow-auto bg-surface-sunken"
+              >
+                {enable && (
+                  <EnableNotice
+                    enable={enable}
+                    noun={noun}
+                    onQuery={openInQuery}
+                    onTurnOn={turnOn}
+                    className="m-3"
+                  />
+                )}
+                {result.error && !result.data ? (
+                  <div className="p-6">
+                    <ErrorState
+                      what={`the ${noun.many}`}
+                      error={result.error}
+                      onRetry={result.refresh}
+                      className="max-w-lg"
+                    />
+                  </div>
+                ) : !result.data ? (
+                  <LoadingRows rows={8} className="p-3" />
+                ) : rows.length === 0 ? (
+                  <div className="flex items-center justify-center p-6">
+                    <QueriesEmpty
+                      engine={engine}
+                      log={sqlite ? undefined : data}
+                      off={!!enable}
+                      noun={noun}
+                      range={range}
+                    />
+                  </div>
+                ) : (
+                  <QueryRows
+                    entries={rows}
+                    keys={keys}
+                    noun={noun}
+                    list={list}
+                    plain={!highlight}
+                  />
+                )}
+                {list.short && footer}
+              </div>
+              {!list.short && footer}
+            </>
+          )}
+        </LogInspection>
       )}
     </div>
   )
 }
 
-/** Why the list is empty, in the words of whatever keeps it so. */
 function QueriesEmpty({
   engine,
   log,
@@ -520,23 +579,17 @@ function EnableNotice({
 function QueryRows({
   entries,
   noun,
-  ctx,
-  range,
-  fromLog,
-  onQuery,
+  list,
+  keys,
+  plain,
 }: {
   entries: DbQueryEntry[]
   noun: QueryNoun
-  ctx?: ServiceLogsContext
-  range: QueryRange
-  fromLog: boolean
-  onQuery?: (sql: string) => void
+  list: InspectionList
+  keys: string[]
+  plain: boolean
 }) {
-  const [open, setOpen] = useState<string | null>(null)
-  const keys = entryKeys(entries)
-  const { highlight } = useLogView()
-  const plain = !highlight
-  const wide = useBreakpoint("sm")
+  const { wide, selected, select } = list
   // A column only for what some row has: SLOWLOG knows no database and
   // Postgres's log no row count, and a column of dashes is width the
   // statement needed.
@@ -554,19 +607,19 @@ function QueryRows({
           <span className="w-16 shrink-0">Time</span>
           <span className="w-16 shrink-0 text-right">Took</span>
           <span className="min-w-0 flex-1 capitalize">{noun.one}</span>
-          {has.user && <span className="hidden w-24 shrink-0 lg:block">User</span>}
-          {has.db && <span className="hidden w-24 shrink-0 lg:block">Database</span>}
-          {has.client && <span className="hidden w-32 shrink-0 xl:block">Client</span>}
-          {has.rows && <span className="hidden w-14 shrink-0 text-right xl:block">Rows</span>}
+          {has.user && <span className="hidden w-24 shrink-0 @2xl:block">User</span>}
+          {has.db && <span className="hidden w-24 shrink-0 @2xl:block">Database</span>}
+          {has.client && <span className="hidden w-32 shrink-0 @4xl:block">Client</span>}
+          {has.rows && <span className="hidden w-14 shrink-0 text-right @4xl:block">Rows</span>}
         </div>
       )}
       {entries.map((entry, i) => {
         const key = keys[i]
         const slow = latencyTone(entry.durationMs) === "warning"
         const face = cn(
-          "flex w-full cursor-default text-left focus-ring-inset transition-colors hover:bg-row-hover",
+          "flex min-h-6 w-full cursor-default text-left focus-ring-inset transition-colors hover:bg-row-hover aria-pressed:scroll-mt-9 pointer-coarse:min-h-[44px]",
           entry.error && !plain && "bg-wash-danger",
-          open === key && "bg-accent hover:bg-accent",
+          selected === i && "bg-accent hover:bg-accent",
         )
         const took = (
           <span
@@ -582,8 +635,9 @@ function QueryRows({
           <div key={key} className="[contain-intrinsic-size:auto_22px] [content-visibility:auto]">
             <button
               type="button"
-              aria-expanded={open === key}
-              onClick={() => setOpen((current) => (current === key ? null : key))}
+              data-inspect-row={i}
+              aria-pressed={selected === i}
+              onClick={() => select(i)}
               className={cn(face, wide ? "items-center gap-3 py-px pr-4 pl-3" : "gap-3 pr-3 pl-3")}
             >
               {wide ? (
@@ -599,13 +653,13 @@ function QueryRows({
                     {oneLine(entry.query)}
                   </span>
                   {has.user && (
-                    <Lane value={entry.user} plain={plain} className="hidden w-24 lg:block" />
+                    <Lane value={entry.user} plain={plain} className="hidden w-24 @2xl:block" />
                   )}
                   {has.db && (
-                    <Lane value={entry.db} plain={plain} className="hidden w-24 lg:block" />
+                    <Lane value={entry.db} plain={plain} className="hidden w-24 @2xl:block" />
                   )}
                   {has.client && (
-                    <span className="hidden w-32 shrink-0 truncate xl:block">
+                    <span className="hidden w-32 shrink-0 truncate @4xl:block">
                       {entry.client ? (
                         <Address ip={entry.client} plain={plain} />
                       ) : (
@@ -614,7 +668,7 @@ function QueryRows({
                     </span>
                   )}
                   {has.rows && (
-                    <span className="numeric hidden w-14 shrink-0 text-right text-faint xl:block">
+                    <span className="numeric hidden w-14 shrink-0 text-right text-faint @4xl:block">
                       {entry.rows !== undefined ? entry.rows.toLocaleString() : "—"}
                     </span>
                   )}
@@ -636,17 +690,6 @@ function QueryRows({
                 </span>
               )}
             </button>
-            {open === key && (
-              <QueryDetail
-                entry={entry}
-                noun={noun}
-                ctx={ctx}
-                range={range}
-                fromLog={fromLog}
-                plain={plain}
-                onQuery={onQuery}
-              />
-            )}
           </div>
         )
       })}
@@ -677,6 +720,7 @@ function Lane({ value, plain, className }: { value?: string; plain: boolean; cla
  */
 function QueryDetail({
   entry,
+  controls,
   noun,
   ctx,
   range,
@@ -685,13 +729,14 @@ function QueryDetail({
   onQuery,
 }: {
   entry: DbQueryEntry
+  controls: InspectionControls
   noun: QueryNoun
   ctx?: ServiceLogsContext
   /** The list's window, which "every time this shape was slow" searches. */
   range: QueryRange
   fromLog: boolean
   plain: boolean
-  onQuery?: (sql: string) => void
+  onQuery?: (sql: string, remember?: () => void) => void
 }) {
   const facts: [string, React.ReactNode][] = [
     ["When", timestamp(entry.at)],
@@ -745,76 +790,103 @@ function QueryDetail({
             icon: Filter,
             // The list's window, not the pane's: the pane's is wherever the
             // last "server log around this" left it, two minutes wide.
-            run: () =>
+            run: () => {
+              controls.remember("more")
               ctx.openHistory({
                 since: rangeSince(range),
                 until: new Date().toISOString(),
                 fields: { event: ["slow"], fp: [entry.fp!] },
                 levels: [],
                 q: "",
-              }),
+              })
+            },
           },
         ]
       : []),
   ]
 
-  const action = "w-full font-sans max-sm:h-9 sm:w-auto"
+  const action =
+    "h-auto min-h-8 w-full justify-start py-1.5 text-left font-sans whitespace-normal pointer-coarse:min-h-[44px]"
 
   return (
-    <div className="animate-rise border-y border-hairline bg-background px-4 py-3 pl-[1.125rem]">
-      <Well className="max-h-72 whitespace-pre-wrap">{entry.query}</Well>
-      <dl className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3">
-        {facts.map(([label, value]) => (
-          <div key={label} className="flex min-w-0 gap-2">
-            <dt className="w-20 shrink-0 font-sans text-hint leading-5 text-muted-foreground">
-              {label}
-            </dt>
-            <dd className="min-w-0 truncate" title={typeof value === "string" ? value : undefined}>
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-3 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
-        {ctx && (
-          <Button
-            size="xs"
-            variant="outline"
-            className={action}
-            onClick={() => ctx.openHistory({ ...around(entry.at), fields: {}, levels: [], q: "" })}
-          >
-            <ClockRewind className="size-3" />
-            Server log around this
-          </Button>
-        )}
-        {onQuery && (
-          <Button
-            size="xs"
-            variant="outline"
-            className={action}
-            onClick={() => onQuery(entry.query)}
-          >
-            <CodeBracket className="size-3" />
-            Open in Query
-          </Button>
-        )}
-        <VerbMenu
-          verbs={verbs}
-          align="start"
-          label={`More actions for this ${noun.one}`}
-          trigger={
+    <section
+      aria-label="Query details"
+      data-slot="query-inspector"
+      className="@container/record flex min-h-0 min-w-0 flex-1 flex-col bg-card"
+    >
+      <InspectionHeader
+        controls={controls}
+        back={`Back to ${noun.view}`}
+        closeLabel={`Close the ${noun.one}`}
+        previousLabel={`Previous ${noun.one}`}
+        nextLabel={`Next ${noun.one}`}
+      >
+        <span className="capitalize">{noun.one}</span> · {clock(entry.at)}
+      </InspectionHeader>
+      <div
+        data-inspection-body=""
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
+      >
+        <Well className="wrap-anywhere whitespace-pre-wrap">{entry.query}</Well>
+        <dl className="mt-2.5 grid grid-cols-1 gap-y-1.5 text-body">
+          {facts.map(([label, value]) => (
+            <div key={label} className="flex min-w-0 flex-wrap gap-x-2">
+              <dt className="w-20 shrink-0 font-sans text-hint leading-5 text-muted-foreground">
+                {label}
+              </dt>
+              <dd className="min-w-0 flex-1 basis-32 wrap-anywhere [&>span]:whitespace-normal">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-3 flex flex-col gap-1.5">
+          {ctx && (
             <Button
               size="xs"
               variant="outline"
               className={action}
-              aria-label={`More actions for this ${noun.one}`}
+              data-inspection-action="context"
+              onClick={() => {
+                controls.remember("context")
+                ctx.openHistory({ ...around(entry.at), fields: {}, levels: [], q: "" })
+              }}
             >
-              <MoreHorizontal className="size-3" />
-              <span className="sm:hidden">More</span>
+              <ClockRewind className="size-3" />
+              Server log around this
             </Button>
-          }
-        />
+          )}
+          {onQuery && (
+            <Button
+              size="xs"
+              variant="outline"
+              className={action}
+              data-inspection-action="query"
+              onClick={() => onQuery(entry.query, () => controls.remember("query"))}
+            >
+              <CodeBracket className="size-3" />
+              Open in Query
+            </Button>
+          )}
+          <VerbMenu
+            verbs={verbs}
+            align="start"
+            label={`More actions for this ${noun.one}`}
+            trigger={
+              <Button
+                size="xs"
+                variant="outline"
+                className={action}
+                data-inspection-action="more"
+                aria-label={`More actions for this ${noun.one}`}
+              >
+                <MoreHorizontal className="size-3" />
+                More actions
+              </Button>
+            }
+          />
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

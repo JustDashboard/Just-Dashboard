@@ -446,8 +446,7 @@ function LogsScreen() {
   const views = viewSource
     ? serviceViews(viewSource, finds, {
         openLog,
-        onQuery: (conn: DbFleetEntry, sql: string) =>
-          router.push(sectionHref(conn.id, "query", { sql })),
+        onQuery: (conn: DbFleetEntry) => router.push(sectionHref(conn.id, "query")),
       })
     : []
   // A view the source does not have — Events kept from a container, now on

@@ -290,6 +290,26 @@ test("two changes to the address made by one press both land", async ({ page }) 
   await expect(page.getByRole("combobox", { name: "Server log" })).toContainText(
     "postgresql-17-main.log",
   )
+
+  await page.getByRole("button", { name: "Back to Queries" }).click()
+  await expect(page).toHaveURL(/view=queries/)
+  await expect(page.getByRole("combobox", { name: "Server log" })).toContainText(
+    "postgresql@17-main.service",
+  )
+  await expect(page.getByRole("button", { name: "Server log around this" })).toBeFocused()
+
+  // Opening the statement creates a draft. No intermediate history entry
+  // or request URL may carry the SQL, even if the editor rewrites the URL.
+  const visited: string[] = []
+  page.on("framenavigated", (frame) => visited.push(frame.url()))
+  page.on("request", (request) => visited.push(request.url()))
+  await page.getByRole("button", { name: "Open in Query" }).click()
+  await expect(page).toHaveURL(/\/databases\/1\/query/)
+  await expect(page.locator("[data-slot=sql-editor] .view-lines")).toContainText(
+    "SELECT o.id, o.total FROM orders",
+    { timeout: 45_000 },
+  )
+  expect(visited.filter((url) => /[?&]sql=|customer_id/.test(url))).toEqual([])
 })
 
 test("empty query logs say which window is empty once and keep the server log's availability", async ({

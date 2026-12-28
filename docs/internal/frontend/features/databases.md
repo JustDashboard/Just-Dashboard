@@ -141,7 +141,13 @@ on `/databases/new` counts its statements from its first start, with slow-statem
 (auto_explain) as an option. An empty Queries view names the selected window and keeps the
 time filters and log availability visible. When the pane has less than 24rem, the time
 window moves below the statement order. Both use `ChipStrip` so a longer option can scroll
-without hiding the other group. Logs' Queries view (`ops/queries-view.tsx`) says when
+without hiding the other group. Queries in both this page and the host Logs page use the
+request reader's inspector. A statement stays selected by event across a change of order.
+**Back to Queries** returns from History to the same statement, log source and window, even
+when History opened the primary server log from another source. On SQL engines an operator
+with `service.control` can use **Open in Query** to hand the statement to the editor's draft
+tabs. The SQL stays out of the address. A full set of tabs leaves the inspector open.
+Logs' Queries view (`ops/queries-view.tsx`) says when
 the server records no slow statements — Postgres's `log_min_duration_statement` off, MySQL's slow log off or
 kept only in a file — with the statement that changes it to copy, and for an administrator a *Turn
 on* that sets the same parameters through `PUT /databases/{id}/settings` (Postgres's reload
