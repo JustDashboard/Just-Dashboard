@@ -23,6 +23,7 @@ import {
   RUN_MENU_GHOST,
   RUN_NAME,
   RUN_ROW,
+  MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
@@ -779,9 +780,9 @@ function cpuInk(share: number, idle: boolean) {
  * reading, as memory does, with a warning as usage approaches the limit.
  */
 function CpuCell({ container, stat }: { container: Container; stat?: ContainerStats }) {
-  if (container.state !== "running") return <Dash />
+  if (container.state !== "running") return <MissingReading />
   if (!stat || stat.cpuReady === false) {
-    return <Dash title="Waiting for a second reading" />
+    return <MissingReading reason="Waiting for a second reading" />
   }
   const { limit, share } = cpuAgainstLimit(container, stat)
   const used = cores(stat.cpuPercent)
@@ -821,7 +822,7 @@ function CpuCell({ container, stat }: { container: Container; stat?: ContainerSt
  * rather than the host's RAM passed off as a budget.
  */
 function MemoryCell({ container, stat }: { container: Container; stat?: ContainerStats }) {
-  if (container.state !== "running" || !stat) return <Dash />
+  if (container.state !== "running" || !stat) return <MissingReading />
   const limited = stat.memLimited || (container.memoryLimit ?? 0) > 0
   const limit = container.memoryLimit || stat.memLimit
   const near = limited && stat.memPercent >= 85
@@ -856,20 +857,12 @@ function NetworkCell({
   stat?: ContainerStats
   rate?: NetRate
 }) {
-  if (!stat || container.state !== "running") return <Dash />
+  if (!stat || container.state !== "running") return <MissingReading />
   if (stat.networkAvailable === false) {
     return <p className="text-right text-hint text-muted-foreground">host network</p>
   }
-  if (!net) return <Dash />
+  if (!net) return <MissingReading />
   return <InOut unit="rate" layout="stacked" rx={net.rx} tx={net.tx} className="justify-end" />
-}
-
-function Dash({ title }: { title?: string }) {
-  return (
-    <p className="text-right font-mono text-faint" title={title}>
-      —
-    </p>
-  )
 }
 
 /** Rows that have not arrived, at a row's own height, so nothing moves when they land. */

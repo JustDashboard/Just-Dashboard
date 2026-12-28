@@ -7,7 +7,6 @@ import type { ContainerDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
-import { Skeleton } from "@/components/ui/skeleton"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
 import { useNow } from "@/hooks/use-now"
@@ -145,19 +144,6 @@ export function ContainerIdentity({
       }
       command={command}
       menu={menu}
-    />
-  )
-}
-
-/** The line at its loaded height while the container is read: a tile, a name and a run of facts. */
-export function ContainerIdentityWaiting() {
-  return (
-    <IdentityHeader
-      className="border-b-0 pb-0"
-      loading
-      state
-      command
-      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
     />
   )
 }

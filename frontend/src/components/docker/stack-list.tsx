@@ -20,6 +20,7 @@ import {
   RUN_MENU_GHOST,
   RUN_NAME,
   RUN_ROW,
+  MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
@@ -368,7 +369,7 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
             {orphans > 0 && <span className="text-warning"> · {orphanWords(orphans)}</span>}
           </span>
           {running && line.measured && <span>{cores(line.cpu)}</span>}
-          {running && line.memory > 0 && <span>{bytes(line.memory)}</span>}
+          {running && line.memory !== undefined && <span>{bytes(line.memory)}</span>}
         </p>
         <div className="flex h-5 min-w-0 items-center">
           <Ports line={line} max={maxPorts} />
@@ -585,8 +586,8 @@ function summedRate(line: StackLine, rates: Record<string, NetRate>): NetRate | 
 
 /** The total CPU use of the stack's containers, in cores. */
 function CpuCell({ line }: { line: StackLine }) {
-  if (line.stack.running === 0) return <Dash />
-  if (!line.measured) return <Dash title="Waiting for a second reading" />
+  if (line.stack.running === 0) return <MissingReading />
+  if (!line.measured) return <MissingReading reason="Waiting for a second reading" />
   const used = cores(line.cpu)
   return (
     <span
@@ -607,7 +608,7 @@ function CpuCell({ line }: { line: StackLine }) {
  * using the memory" is the question the column answers.
  */
 function MemoryCell({ line, hostMemory }: { line: StackLine; hostMemory?: number }) {
-  if (line.stack.running === 0 || line.memory === 0) return <Dash />
+  if (line.stack.running === 0 || line.memory === undefined) return <MissingReading />
   const share = hostMemory ? (line.memory / hostMemory) * 100 : undefined
   return (
     <div className="flex flex-col items-end" title="Memory, summed over its containers">
@@ -620,7 +621,7 @@ function MemoryCell({ line, hostMemory }: { line: StackLine; hostMemory?: number
 }
 
 function NetworkCell({ line, rate: net }: { line: StackLine; rate?: NetRate }) {
-  if (line.stack.running === 0 || !net) return <Dash />
+  if (line.stack.running === 0 || !net) return <MissingReading />
   return <InOut unit="rate" layout="stacked" rx={net.rx} tx={net.tx} className="justify-end" />
 }
 
@@ -642,14 +643,6 @@ function Ports({ line, max }: { line: StackLine; max: number }) {
       containerId={publishers.length === 1 ? publishers[0].id : undefined}
       max={max}
     />
-  )
-}
-
-function Dash({ title }: { title?: string }) {
-  return (
-    <p className="text-right font-mono text-faint" title={title}>
-      —
-    </p>
   )
 }
 

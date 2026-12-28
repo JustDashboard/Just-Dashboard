@@ -1,3 +1,5 @@
+import { Explain } from "@/components/explain"
+
 /**
  * Container and volume lists open the resource by name and filter by owner.
  * Give each line 24px under a mouse and 44px under a finger. Borrow from
@@ -49,3 +51,21 @@ export const RUN_NAME =
 export const RUN_MENU_GHOST = "hidden size-8 @max-3xs/owned-list:block pointer-coarse:size-10"
 export const RUN_USAGE =
   "numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap @max-3xs/owned-list:h-auto @max-3xs/owned-list:min-h-4 @max-3xs/owned-list:flex-wrap @max-3xs/owned-list:gap-y-0.5 @max-3xs/owned-list:[&>span]:whitespace-normal"
+
+/** A first sample can measure memory before it can measure CPU. */
+export function MissingReading({ reason }: { reason?: string }) {
+  return (
+    <p className="text-right font-mono text-faint">
+      {reason ? (
+        <Explain face="term" tip={reason} className="min-w-6 text-right pointer-coarse:min-w-11">
+          <span aria-hidden>—</span>
+          <span className="sr-only">{reason}</span>
+        </Explain>
+      ) : (
+        <span role="img" aria-label="Unavailable">
+          —
+        </span>
+      )}
+    </p>
+  )
+}

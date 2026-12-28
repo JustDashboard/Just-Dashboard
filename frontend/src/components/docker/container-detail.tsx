@@ -16,7 +16,8 @@ import { useContainerControl, useContainerVerbs } from "@/components/docker/cont
 import type { ConfirmFn } from "@/components/docker/shared"
 import { containerVerdict, killedForMemory, type Verdict } from "@/components/docker/container"
 import { oomKilledIds, recentEntries } from "@/components/docker/containers"
-import { ContainerIdentity, ContainerIdentityWaiting } from "@/components/docker/container-identity"
+import { DockerIdentityWaiting } from "@/components/docker/docker-identity"
+import { ContainerIdentity } from "@/components/docker/container-identity"
 import { ContainerOverview } from "@/components/docker/container-overview"
 import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
@@ -251,7 +252,7 @@ function ContainerBody({
             onChanged={changed}
           />
         ) : error ? null : (
-          <ContainerIdentityWaiting />
+          <DockerIdentityWaiting />
         )}
         {detail && (
           <Stale form="strip" subject="container details" error={error} onRetry={refreshDetail} />

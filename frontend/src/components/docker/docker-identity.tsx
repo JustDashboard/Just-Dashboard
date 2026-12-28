@@ -5,6 +5,7 @@ import type { HostInfo } from "@/lib/types"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { platformProduct } from "@/components/product-logo"
+import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceHelp } from "@/components/workspace/workspace"
 import { useMetricsValue } from "@/hooks/use-metrics"
 import type { MetricsState } from "@/lib/metrics/store"
@@ -161,4 +162,18 @@ const selectHost = (state: MetricsState) => state.host
  */
 export function useDockerHost() {
   return useMetricsValue(selectHost) ?? undefined
+}
+}
+
+/** Reserve the mark, state and command while a stack or container is read. */
+export function DockerIdentityWaiting() {
+  return (
+    <IdentityHeader
+      className="border-b-0 pb-0"
+      loading
+      state
+      command
+      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
+    />
+  )
 }

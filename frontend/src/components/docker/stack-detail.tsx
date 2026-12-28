@@ -43,6 +43,7 @@ import type { ComposeView } from "@/components/docker/stack-compose-tab"
 import { isDashboardStack, type ContainerOwner } from "@/components/docker/containers"
 import { stackOwnerOf } from "@/components/docker/stack-readings"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
+import { DockerIdentityWaiting } from "@/components/docker/docker-identity"
 import { StackOverview } from "@/components/docker/stack-overview"
 import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
 import {
@@ -79,7 +80,6 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import type { Verb } from "@/components/verbs"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
@@ -534,7 +534,7 @@ function StackBody({
             }
           />
         ) : error ? null : (
-          <StackIdentityWaiting />
+          <DockerIdentityWaiting />
         )}
         {data && <Stale form="strip" subject="stack details" error={error} onRetry={refresh} />}
         {data?.declaredError && (
@@ -658,19 +658,6 @@ function useStackNamedAsComposeNamesIt(named: string | undefined, asked: string)
       router.replace(`/docker/stacks/${encodeURIComponent(named)}${window.location.search}`)
     }
   }, [named, asked, router])
-}
-
-/** The head's shape while the stack is read, so the line lands where it stands. */
-function StackIdentityWaiting() {
-  return (
-    <IdentityHeader
-      className="border-b-0 pb-0"
-      loading
-      state
-      command
-      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
-    />
-  )
 }
 
 /**
