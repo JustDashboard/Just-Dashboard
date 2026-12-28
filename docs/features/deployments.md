@@ -31,12 +31,17 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 </tr>
 </table>
 
+On a project’s **Overview**, choose **Desktop** or **Phone** to check how the site fits. The tab
+remembers this choice for each environment. **Open site** takes you to the site even if the
+preview cannot load.
+
 On **New project → Stacks**, compare presets by service count, memory and disk. Select one to see
 its services and limitations, then expand **Service details and pinned images** to inspect the
 versions. Expand **HTTPS addresses** under the domain to check each app's address before continuing.
 
 On the project's **Stack** page, failed checks appear above the apps. **Repair** runs setup again
-without reinstalling them. Open **Setup → Details** to review completed steps.
+without reinstalling them. When every check passes, select the passed check count to inspect each result.
+Open **Setup → Details** to review completed steps.
 
 ## Releases you can trust
 
@@ -81,11 +86,15 @@ without reinstalling them. Open **Setup → Details** to review completed steps.
 - A Compose stack's other services at addresses of their own: a domain that names a service is sent to it, with the certificate, the password and every other rule of the deployment's domains
 - Edge rules per deployment: block, answer or redirect by path, method, user agent or address, a rate limit per visitor, and CrowdSec's bans refused at the route
 - Sign-in in front of an app or only its previews through Authelia, Authentik or oauth2-proxy
+- In **Settings → Domains**, edit a maintenance or error page and inspect a second response without
+  losing the first draft while you stay on the page. Choose **Reset draft** and confirm **Discard**
+  to restore the saved version of the selected response.
 - Apps that exist only on your tailnet, opened only by the Tailscale logins and tags you list, with no public domain, no sign-in server and no certificate to order
 
 ## Variables and secrets
 
-- Define variables per environment or share them across a project or the server. A shared variable's
+- Define variables per environment or share them across a project or the server. Open
+  **Deployments → Shared variables** for server-wide values. A shared variable's
   copy button always copies its reference. To copy the value, an administrator chooses **Reveal value**
   from the row menu, then **Copy value** from the same menu. The dashboard audits the reveal.
 - In **Settings → Variables** on supported phones, Back keeps an unsaved environment variable in
@@ -119,7 +128,9 @@ without reinstalling them. Open **Setup → Details** to review completed steps.
 - Request history kept for 30 days whether or not anybody has the page open, so "last 7 days" is seven days; the list scrolls back through all of it and says where the record starts
 - A request opened whole: who sent it, its address and query, the connection's TLS, every header the proxy logged with credentials withheld, and the log entry itself
 - In **Events**, open **Last lines** beside an exit to see what the container printed before it stopped. **Open in Output** takes you to that container's log when it is still available.
-- Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks
+- Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks.
+  When you add a signed webhook, copy its signing secret before choosing **Done**. If copying
+  fails, you can retry while the sheet stays open.
 - Host, database, proxy and traffic alerts retry failed channels independently across restarts.
   Each channel's history shows its attempts and when it will try again.
 - Commit statuses and preview comments on GitHub, GitLab, Gitea and Forgejo

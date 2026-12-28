@@ -11,17 +11,26 @@ project subpages
 
 On a phone the project header shows the live release number when it fits beside the source
 and runtime. The time and promotion details stay on Overview and in the deployment history.
-The address keeps its full touch target even when the domain is shortened.
+The address keeps its full touch target even when the domain is shortened. The project and its
+environment list load together. The header makes room for the selected environment before the
+commands become available. Below 52rem of page width the switch has its own line. Changing
+environment from the keyboard restores focus to the selection when the new readings arrive.
+The Settings shortcut carries its query to General, including a linked `?env=staging`.
 Below 16rem, project cards make space for the failure rate and the run stage on separate
 lines while keeping the cards the same height. The **In progress** list keeps
 the timer below Cancel. The project, environment and stage have the full width beneath them.
 The project's **Overview** uses the same layout for its active run, allowing more lines for
-the source, author and progress. Below 16rem the website preview puts the address above
-the **Desktop** and **Phone** controls and lets long hostnames wrap.
+the source, author and progress. Below 24rem the website preview puts the address above
+the **Desktop** and **Phone** controls. Long hostnames wrap below 16rem. The tab remembers the
+chosen width per project and environment. **Open site** stays visible even if the wrapper fails.
 The four live readings (`live-readings.tsx`) show traffic,
 errors, CPU and memory. For a running container, the last recorded minute can fill in while
 the socket connects. The history poll stops when the first live sample arrives. Runtime keeps
-the full usage charts.
+the full usage charts. Service names take priority over metrics on a narrow column. A memory
+value stays with its unit, and its limit can wrap together underneath. A non-live release keeps
+its number beside the selected service. Changing service drops any paused readings from the old
+container. On Console, *Live* or the release number and any root warning stay beside the name.
+Help gives the full destination.
 
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
 Git and Docker use their product marks. Build marks follow the identified framework, recipe
@@ -30,7 +39,8 @@ On phones, *Use URL* jumps to the clone form and *Change template* returns to
 the catalogue. A Docker selection stays available while filtering. The selection and Git clone
 options stay below the filter and import shortcuts. `StickyFlowFooter` keeps the focused row
 clear of those controls and [lets them scroll with the list](../recipes/flow-page.md#the-regions-in-order)
-when they would cover it. With enlarged text, **Refresh repositories** moves beside **Use URL**
+when they would cover it. With less than 56rem of available width the Git import panels stack
+and the page scrolls. With enlarged text, **Refresh repositories** moves beside **Use URL**
 and the actions on hostnames and variable values get their own line.
 The [Stacks tab](../../deployments/smart-stacks.md#the-stacks-tab-and-the-stack-page)
 compares presets before the settings and keeps the generated addresses together under the domain.
@@ -54,8 +64,9 @@ in `project-shell.tsx` to keep project navigation available outside the layout. 
 environment opens at full width with a link back to Automation. Its header shows the pull request,
 revision and any *tailnet* or *production variables* tags above the runs. Once published, its
 address has a dedicated 44px touch target. It stays inline in the preview card so long addresses
-can truncate. Below 16rem of header width, the address gets a separate line and wraps so the
-actions stay reachable. Preview and DNS record pages keep shortcut help beside Back on desktop.
+can truncate. Below 48rem of detail width, revision, environment, time and actions move below
+the preview name. The address can use its own line. Preview and DNS record pages keep shortcut
+help beside Back on desktop.
 On media sources, DNS record creation and the project assistant the page owns the primary
 command. The project menu keeps Deploy or the link to the current run. On a phone the run
 header pairs its state with elapsed time and the deployment number. The current step is in
@@ -154,7 +165,9 @@ total and no bar. *Report* leads to `/deploy/[id]/vulnerabilities` (`vulnerabili
 The report and scanning terms use the shared onward link. Each linked finding has a separate
 44px target on touch screens, including when its title wraps. The report offers *Scan now*
 and groups findings by origin, showing groups with listed packages at or
-above the severity floor before those with counts alone. Deployments marks a release only with
+above the severity floor before those with counts alone. When the scan counted more findings
+than it lists, the section gives the listed count separately from the severity totals.
+Deployments marks a release only with
 what can be fixed on it ("2 to fix"), and Build settings carries the scanning terms
 (`settings/vulnerability-scan.tsx`) ([image
 vulnerabilities](../../deployments/image-vulnerabilities.md)). Templates added on this dashboard sit
@@ -273,10 +286,18 @@ which never leaves a separator at a line's end.
 `tests/browser/deploy-data-rollback.spec.ts`, `tests/browser/deploy-rollback-watch.spec.ts`,
 `tests/browser/deploy-rehearsal.spec.ts`, `tests/browser/deploy-replay.spec.ts`,
 `tests/browser/right-sizing.spec.ts`, `tests/browser/assistant.spec.ts`,
-`tests/browser/deploy-vulnerabilities.spec.ts`, `tests/browser/deploy-dns-record.spec.ts`,
+`tests/browser/deploy-vulnerabilities.spec.ts`, `tests/browser/deploy-responsive.spec.ts`,
+`tests/browser/deploy-dns-record.spec.ts`,
 `tests/browser/deploy-templates.spec.ts` and `tests/browser/deploy-section-pages.spec.ts`
 
 ## A deployment's project pages in more detail
+
+Version deployment, promotion and rollback reviews name the project and target environment.
+The in-place restore dialog names the database and recovery point before opening Backups for
+the final confirmation. Domain page editors keep unsaved edits separately by response path
+while the editor remains mounted for the same project and environment. *Reset draft* asks
+before restoring the saved content for that response. The page saves the response choice and
+bypass settings together.
 
 The project identity line and Settings → General show read-only production Git monitoring status,
 including repository access failures. Branch deployments are automatic after the first deployment;
@@ -307,8 +328,9 @@ console (`run-steps.tsx`).
 On Credentials, each saved credential links to the first three projects that use it, with any
 others in a menu (`credentials-page.tsx`). Each link and the menu have 44px on touch screens.
 In a narrow column the kind stacks above the project marks to leave room for the host.
-On phones the usage count can wrap beside the marks. The GitHub App panel shows setup steps while the App
-still needs to be created or installed. A failed read shows the error and *Try again*.
+On phones the usage count can wrap beside the marks. The credential picker keeps a separate
+44px touch row for the link to manage or add credentials. The GitHub App panel shows setup steps
+while the App still needs to be created or installed. A failed read shows the error and *Try again*.
 Once installed, the panel lists the accounts and their access (`github-app-card.tsx`).
 Below 16rem, the App name and repository scope wrap and the project count moves below the account.
 
@@ -318,21 +340,30 @@ Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event 
 It opens on channel rows with delivery status and recent results beside the messages, newest
 first. The phone menu includes *Send test*. An empty list offers an administrator a choice of
 services. Saved Slack and Discord webhook URLs stay masked and editing a paused channel keeps
-it paused. A channel's history sheet is titled `{name} · history`.
+it paused. Switching provider during creation keeps the name, event choices and enabled state
+and clears the previous delivery credentials. A signed webhook stays in the creation sheet
+with its one-time signing secret and verification command. `CredentialValue` leaves the secret
+available to copy again. `useDiscardGuard` asks before dismissal and *Done* clears the result.
+A channel's history sheet is titled `{name} · history`.
 It shows each attempt, including retry details and failures. Both lists omit *accepted* for
 delivered 2xx responses. Recent messages and daily counts group retries by run and event or by
 `alertDeliveryId` for queued alerts. Each explicit test stands alone (`components/alerts/delivery.ts`).
 
+Notification, schedule and webhook history sheets (`history-sheet.tsx`) open on the heading, leaving
+commands one Tab away. They share loading, retry, stale readings and dated groups. Webhooks and
+notification attempts use the local day. A scheduled run stays with its firing in the schedule's
+time zone. Traffic alert editors show the threshold and number of enabled recipients beside Save.
+
 Deployments → Shared variables (`/deploy/variables`, `shared-variables-page.tsx`) and Settings →
-Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page puts the count and
-the action to add a variable on its **Server variables** identity line. It counts
+Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page shows the count
+and the action to add a variable beside **Shared variables**, with *Server* in the facts. It counts
 variables with readers still running an earlier value (*4 variables · 2 not live yet*, `sharedCount`
 in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* opens the reference
 (`${{server.NAME}}` or `${{project.NAME}}`), type, last change and readers by project and environment.
 Each project links to its Variables page. *Not live yet* marks a pending change on the row and
 identifies the readers still using the earlier value.
 
-**Copy reference** always copies the reference, even with the value visible. Below 330px
+**Copy reference** always copies the reference, even with the value visible. Below 20.625rem
 of available list width it joins the existing row menu to leave more room for the key. Readers
 without a menu retain the direct button. A pending secret keeps both its type and its warning.
 The row menu
@@ -342,6 +373,8 @@ and takes the Secret/Config type and value. An edit may leave the value empty to
 one. Entering an existing name identifies the action as a replacement before saving.
 
 *Add variable* and *Import .env* sit together in the empty list or above a populated one.
+Search precedes the filters at every width. A long name wraps without exposing the value.
+Environment and shared variables use the same masked value input (`settings/variable-type.tsx`).
 The environment variable editor and `.env` import keep drafts in tab memory only
 (`settings/variables.tsx`). Only list search and filters use session storage. On supported phones,
 Back sets aside one editor draft per project and environment. Reopening *Add variable* or editing
@@ -400,9 +433,12 @@ variable secret; a variable reading one draws the store's mark and name, linked 
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
 `ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
-periods — `settings/shutdown.ts`) and the health-check editor. Settings → Storage labels mounts
-*Read only* or *Writable* on phones. With enlarged type the mount kind can move below
-the source. Each configured volume shows its backup status
+periods — `settings/shutdown.ts`) and the health-check editor. Its sheet and Build's release-task
+sheet keep the page-level save reminder beside *Done* at every width. Settings → Databases names
+the preview branch policy *Preview databases*. *No branches selected* leaves engine availability
+to the individual choices. Settings → Storage labels mounts *Read only* or *Writable* at every
+width. The lock stays named *Read only* and exposes its pressed state. With enlarged type the
+mount kind can move below the source. Each configured volume shows its backup status
 (`settings/volume-backup.ts`). A declared policy's failure
 takes precedence. Its maximum age verdict applies only when `lastRunId` matches the volume's
 `runId`. Otherwise the latest successful job remains unconfirmed for this volume. Any time shown
