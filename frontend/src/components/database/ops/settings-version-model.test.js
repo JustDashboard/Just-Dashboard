@@ -98,6 +98,9 @@ describe("an upgrade's jobs", () => {
 describe("what the checks found", () => {
   test("is read off the report in the head's few words", () => {
     expect(reportWords(undefined)).toBe("Not checked yet")
+    expect(reportWords({ ...report([]), ready: false })).toBe(
+      "Checked 3m ago · not ready to upgrade",
+    )
     expect(reportWords(report([check("version", "ok")]))).toBe("Checked 3m ago · ready")
     expect(reportWords(report([check("version", "ok"), check("sessions", "warning")]))).toBe(
       "Checked 3m ago · ready, 1 thing to know",

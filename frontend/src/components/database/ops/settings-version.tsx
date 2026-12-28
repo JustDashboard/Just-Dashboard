@@ -92,6 +92,7 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
   const [began, setBegan] = useState<string>()
   const [dismissed, setDismissed] = useState<string[]>([])
   const [reports, setReports] = useState<Record<string, DbUpgradeReport>>({})
+  const [requestingCheck, setRequestingCheck] = useState(false)
   const [chosen, setChosen] = useState<string>()
   const [reverting, setReverting] = useState(false)
 
@@ -124,7 +125,8 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
     [refreshUpgrade, refreshStatus, name],
   )
   const transfer = useTransferJob(watchedId, transferPrefix(id), live, onEnd)
-  const busy = transfer.current?.job.status === "running"
+  const readingJob = Boolean(watchedId) && !transfer.current && !transfer.missing
+  const busy = requestingCheck || readingJob || transfer.current?.job.status === "running"
   // A check moves nothing; an upgrade and a revert carry the server across.
   const runningKind = busy && transfer.current ? upgradeJobKind(transfer.current.job) : undefined
   // The step an upgrade is at is the record's to say, and it moves while the job runs.
@@ -158,7 +160,8 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
   const kept = view?.window?.state === "upgraded" ? view.window : undefined
   const targets = view?.targets ?? []
   const to = chosen && targets.some((t) => t.version === chosen) ? chosen : targets[0]?.version
-  const report = to ? reports[to] : undefined
+  const checking = requestingCheck || runningKind === "check"
+  const report = to && !checking ? reports[to] : undefined
   const mayChange = can("destructive") && !readOnly
 
   const progress = transfer.current && (
@@ -171,7 +174,7 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
   )
 
   const upgradeNow = () => {
-    if (!view || !to || !report) return
+    if (!view || !to || !report?.ready || blockers(report).length > 0 || busy || !mayChange) return
     const steps = upgradeSteps(
       {
         label,
@@ -301,11 +304,21 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
           busy={busy}
           mayChange={mayChange}
           protectedNote={readOnly}
+          checking={checking}
+          readingJob={readingJob}
           onCheck={() => {
-            if (!to) return
-            void begin("/check", { version: to }).catch((err) =>
-              notify.error(`Could not check ${label} ${to}`, err),
-            )
+            if (!to || busy) return
+            // Once another check starts, the previous report no longer
+            // authorizes an upgrade, even if the new check fails.
+            setReports((held) => {
+              const next = { ...held }
+              delete next[to]
+              return next
+            })
+            setRequestingCheck(true)
+            void begin("/check", { version: to })
+              .catch((err) => notify.error(`Could not check ${label} ${to}`, err))
+              .finally(() => setRequestingCheck(false))
           }}
           onUpgrade={upgradeNow}
         />
@@ -555,6 +568,8 @@ function UpgradeSection({
   busy,
   mayChange,
   protectedNote,
+  checking,
+  readingJob,
   onCheck,
   onUpgrade,
 }: {
@@ -567,6 +582,8 @@ function UpgradeSection({
   busy: boolean
   mayChange: boolean
   protectedNote: boolean
+  checking: boolean
+  readingJob: boolean
   onCheck: () => void
   onUpgrade: () => void
 }) {
@@ -576,7 +593,15 @@ function UpgradeSection({
     <SettingSection
       id="upgrade"
       title="Upgrade to a newer release"
-      state={to ? reportWords(report) : undefined}
+      state={
+        checking
+          ? "Checking readiness…"
+          : readingJob
+            ? "Reading progress…"
+            : to
+              ? reportWords(report)
+              : undefined
+      }
       actions={
         to && (
           <>
@@ -585,12 +610,13 @@ function UpgradeSection({
               variant="outline"
               className="h-auto min-h-(--control-h) max-w-full py-1 text-balance wrap-anywhere whitespace-normal"
               disabled={busy || !upgrade.offered}
+              pending={checking}
               onClick={onCheck}
             >
               <Check />
               {report ? "Check again" : `Check ${label} ${to}`}
             </Button>
-            {mayChange && report?.ready && (
+            {mayChange && report?.ready && stopping.length === 0 && (
               <Button
                 size="sm"
                 variant="outline"

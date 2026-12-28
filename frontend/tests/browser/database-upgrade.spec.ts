@@ -302,6 +302,25 @@ function checking(found: unknown) {
   }
 }
 
+test("a running readiness check keeps the preview and withholds the upgrade command", async ({
+  page,
+}) => {
+  const running = checking(report())
+  await mockUpgrade(page, {
+    "GET /databases/1/upgrade": OFFERED,
+    ...running,
+    "GET /jobs/c1": () => running["GET /jobs/c1"](0),
+  })
+  await visit(page, PAGE)
+  const checks = section(page, "upgrade")
+  await checks.getByRole("button", { name: "Check PostgreSQL 17" }).click()
+  await expect(checks).toContainText("Checking readiness")
+  await expect(checks).not.toContainText("Not checked yet")
+  await expect(checks.getByRole("button", { name: "Check PostgreSQL 17" })).toBeDisabled()
+  await expect(checks.getByRole("button", { name: /^Upgrade to/ })).toHaveCount(0)
+  await expect(page.locator("[data-step=start]")).toContainText("PostgreSQL 17 starts beside it")
+})
+
 test("the page reads the release, checks the newer one and lists what the checks found", async ({
   page,
 }) => {
