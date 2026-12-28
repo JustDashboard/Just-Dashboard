@@ -84,7 +84,7 @@
       "MapCanvas": 782
     },
     "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 541
+      "HostAlertsPage": 530
     },
     "src/components/proxy/certbot-panel.tsx": {
       "IssueDialogBody": 736

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { iso, json, mockHost, now, user } from "./host-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * The host's Alerts page under Metrics: rules over the machine's own readings,
@@ -221,6 +222,10 @@ test("the page says what is watched, leads with what fires and says what it cann
   const firing = page.getByRole("region", { name: "Firing" })
   await expect(firing.getByText("It exited with code 1.")).toBeVisible()
   await expect(firing.getByRole("button", { name: "Mute shop-api-1" })).toBeVisible()
+  await expect(firing.getByRole("link", { name: "shop-api-1" })).toHaveAttribute(
+    "href",
+    "/docker/containers/shop-api-1",
+  )
   await expect(page.getByRole("list", { name: "Alert history" })).toContainText("told 1 channel")
 
   // A rule that cannot be judged says so, rather than looking quiet.
@@ -450,6 +455,43 @@ test("with no rule the page offers what can be watched, a name and one fact each
   await expect(
     page.getByRole("region", { name: "Recently told" }).locator("[data-slot=empty-state]"),
   ).toContainText("Nothing told yet")
+})
+
+test.describe("host alert states on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  test("no rules, watching and firing lead to different actions", async ({ page }) => {
+    await mockHost(page)
+    const watching = { ...nothing, rules: [everyState.rules[0]] }
+    const firing = { ...watching, subjects: everyState.subjects }
+    let state: object = nothing
+    await page.route("**/api/v1/system/alerts", (route) => json(route, state))
+    await page.route("**/api/v1/deploy/notifications", (route) => json(route, [slack]))
+    await page.goto("/metrics/alerts")
+    const issues = page.getByRole("region", { name: "Firing" })
+    const add = identity(page).getByRole("button", { name: "Add rule" })
+    await expect(identity(page)).toContainText("No rules")
+    await expect(issues).toContainText("No rules yet")
+    await expectPressBox(add)
+
+    state = watching
+    await page.reload()
+    await expect(identity(page)).toContainText("Watching")
+    await expect(issues).toContainText("Nothing is firing")
+    await expect(page.getByRole("region", { name: "What the rules watch" })).toContainText(
+      "1 rule, all quiet",
+    )
+
+    state = firing
+    await page.reload()
+    await expect(identity(page)).toContainText("1 firing")
+    const resource = issues.getByRole("link", { name: "shop-api-1" })
+    const mute = issues.getByRole("button", { name: "Mute shop-api-1" })
+    await resource.scrollIntoViewIfNeeded()
+    await expectPressBox(resource)
+    await expectPressBox(mute)
+    await resource.tap()
+    await expect(page).toHaveURL(/\/docker\/containers\/shop-api-1$/)
+  })
 })
 
 test("an account that is not an administrator is told so, and the server is not asked", async ({

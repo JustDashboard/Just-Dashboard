@@ -39,6 +39,7 @@ import {
   hostAlertDraft,
   hostAlertFact,
   hostAlertFields,
+  hostAlertHref,
   readsMetrics,
   type HostAlertKind,
   type HostAlertRule,
@@ -236,6 +237,19 @@ export function HostAlertsPage() {
       setBusy(undefined)
     }
   }
+
+  const subjectCard = (subject: HostAlertSubject) => (
+    <SubjectCard
+      key={`${subject.ruleId}:${subject.subject}`}
+      subject={subject}
+      href={hostAlertHref(subject)}
+      kindLabel={HOST_ALERT_WORDS[subject.kind]?.label ?? subject.kind}
+      tile={(tone) => <KindTile kinds={HOST_KINDS} kind={subject.kind} tone={tone} />}
+      admin={admin}
+      busy={busy === `mute:${subject.ruleId}:${subject.subject}`}
+      onMute={(on) => void setMuted(subject, on)}
+    />
+  )
 
   const testChannel = async (channel: NotificationChannel) => {
     setBusy(`test:${channel.id}`)
@@ -487,19 +501,7 @@ export function HostAlertsPage() {
                     <AllClear rules={rules.length} cadence={cadence} />
                   ) : (
                     <ul aria-label="Firing" className="animate-rise space-y-2">
-                      {active.map((subject) => (
-                        <SubjectCard
-                          key={`${subject.ruleId}:${subject.subject}`}
-                          subject={subject}
-                          kindLabel={HOST_ALERT_WORDS[subject.kind]?.label ?? subject.kind}
-                          tile={(tone) => (
-                            <KindTile kinds={HOST_KINDS} kind={subject.kind} tone={tone} />
-                          )}
-                          admin={admin}
-                          busy={busy === `mute:${subject.ruleId}:${subject.subject}`}
-                          onMute={(on) => void setMuted(subject, on)}
-                        />
-                      ))}
+                      {active.map(subjectCard)}
                     </ul>
                   )}
                 </PanelBody>
@@ -601,19 +603,7 @@ export function HostAlertsPage() {
                   />
                   <PanelBody>
                     <ul aria-label="Muted" className="space-y-2">
-                      {muted.map((subject) => (
-                        <SubjectCard
-                          key={`${subject.ruleId}:${subject.subject}`}
-                          subject={subject}
-                          kindLabel={HOST_ALERT_WORDS[subject.kind]?.label ?? subject.kind}
-                          tile={(tone) => (
-                            <KindTile kinds={HOST_KINDS} kind={subject.kind} tone={tone} />
-                          )}
-                          admin={admin}
-                          busy={busy === `mute:${subject.ruleId}:${subject.subject}`}
-                          onMute={(on) => void setMuted(subject, on)}
-                        />
-                      ))}
+                      {muted.map(subjectCard)}
                     </ul>
                   </PanelBody>
                 </Panel>

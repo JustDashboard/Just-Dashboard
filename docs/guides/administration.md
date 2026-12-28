@@ -63,6 +63,10 @@ metadata; the audit trail is kept. A key's secret is shown only once.
 
 ## Check whether an alert arrived
 
+In **Monitoring → Alerts**, select the name in a firing alert to inspect the affected resource.
+For example, a stopped container opens its container page. **Mute** controls notifications
+separately.
+
 Open **Deployments → Notifications** and choose a channel to see its attempts and next retry.
 Host, database and proxy alert histories also count how many channels are still pending. Automatic
 alerts, including traffic alerts, survive a dashboard restart. Each failed channel gets up to two

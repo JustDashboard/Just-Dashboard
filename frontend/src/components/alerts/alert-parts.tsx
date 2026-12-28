@@ -99,6 +99,7 @@ export function AllClear({
  */
 export function SubjectCard({
   subject,
+  href,
   kindLabel,
   tile,
   admin,
@@ -106,6 +107,8 @@ export function SubjectCard({
   onMute,
 }: {
   subject: AlertSubjectView
+  /** Where the affected resource can be inspected, independently of muting it. */
+  href?: string
   kindLabel: string
   tile: (tone: AlertTone | undefined) => ReactNode
   admin: boolean
@@ -140,9 +143,18 @@ export function SubjectCard({
       )}
     >
       {tile(tone)}
-      <div className="min-w-0 flex-1">
+      <div className={cn("min-w-0 flex-1", href && "relative min-h-11")}>
         <p className="min-w-0 text-body leading-snug">
-          <span className="font-medium break-all">{name}</span>{" "}
+          {href ? (
+            <Link
+              href={href}
+              className="rounded-sm font-medium break-all underline underline-offset-2 focus-ring after:absolute after:inset-0"
+            >
+              {name}
+            </Link>
+          ) : (
+            <span className="font-medium break-all">{name}</span>
+          )}{" "}
           <span className="text-muted-foreground">· {kindLabel}</span>
         </p>
         {subject.detail && (

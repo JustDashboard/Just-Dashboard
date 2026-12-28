@@ -505,9 +505,11 @@ memory, filesystems, Docker's containers and backups, a reading line an area say
 rule watches it (`AlertsWatched`) — under an identity line laid out as a project's header: what the rules are doing now as its state
 (*N firing*, *N holding*, *Watching*, *No rules*), how many are on, how many channels they tell and
 when they were last checked as its facts, **Add rule** as its command and *Check now* behind `⋯`.
-Then what fires or holds with its mute, the rules as rows of one height that open their form in a
-sheet (each kind's line and minutes checked against the server's ranges before it is sent), a rule
-that cannot be judged saying why on its own line, and beside them what was told lately (channels
+In Firing and Muted the subject name opens the affected page, with a separate Mute or Unmute
+control. `hostAlertHref` follows the destinations used by `hostAlertPage` in the notifications
+service. A malformed identifier opens its section. Rule rows open their form in a sheet.
+Each kind's thresholds and duration are checked against the server's ranges before sending.
+A rule that cannot be judged says why on its own line. Beside the rules is what was told lately (channels
 reached, pending and failed, shared with proxy alerts) and a test
 per channel (a channel no enabled rule tells says *No rule tells it*); a rule's menu also sends its own test. With no rule the kinds are offered as cards, a
 name and one fact each; with no channel the section shows the services a channel can be and the way
