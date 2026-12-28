@@ -9,7 +9,7 @@ and what floats at the foot of the window: the save bar and the docks.
 `PromptDialog`, `usePrompt` (`components/prompt-dialog.tsx`); `ImageLightbox`
 (`components/image-lightbox.tsx`); `FloatingBar`, `SaveKey`, `useFloatingBarHost`
 (`components/floating-bar.tsx`); `Dock`, `useStackOccupant`, `useBottomStack`, `stackOffsets`
-(`components/dock.tsx`); `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`,
+(`components/dock.tsx`), `RowPopover` (`components/row-popover.tsx`), `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`,
 `holdTraversal`, `CONFIRMED_TRAVERSAL` (`hooks/use-phone-overlay.ts`);
 `useFullscreen` (`hooks/use-fullscreen.ts`); `ui/popover`,
 `ui/hover-card`, `ui/tooltip`, and `Explain` (`components/explain.tsx`).
@@ -145,6 +145,27 @@ and `deploy-settings-b.spec.ts`.
   <Field label="New name">…</Field>
 </Modal>
 ```
+
+## RowPopover
+
+Use a `RowPopover` for a folded group’s sample, an exit’s last minute of output or one query
+plan step’s facts. The next row stays in place. A real branch in a tree still expands in the tree.
+
+Give it a button as `trigger`, a `title` that names the dialog, a `back` label for its close button
+and the contents as children. `wide` makes room for log lines. Keep loading, empty and unavailable
+states with the contents. Only the body scrolls. Escape and the close button return focus to the
+trigger. The underlying `Popover` handles collision and a press outside. Control `open` and
+`onOpenChange` when identity matters across a refresh or a change of order. `onOpenAutoFocus`
+can restore an individual run, and `onInteractOutside` can keep an order or refresh control usable.
+
+```tsx
+<RowPopover title="3 identical runs" back="Back to runs" trigger={<button type="button">×3</button>}>
+  {sample}
+</RowPopover>
+```
+
+The checks for focus, height and the following row are in `processes-ui.spec.ts`,
+`logs-views.spec.ts`, `deploy-requests.spec.ts` and `database-explain.spec.ts`.
 
 ## DialogSubject
 

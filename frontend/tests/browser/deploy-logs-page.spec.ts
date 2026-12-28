@@ -425,6 +425,16 @@ test.describe("landscape request controls", () => {
 test.describe("enlarged project logs", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
 
+  test("the filter owns its bottom edge above the event kinds", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs?view=events")
+    const input = page.getByLabel("Filter container events")
+    await expectPressBox(input)
+    const bounds = (await input.boundingBox())!
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height - 1)
+    await expect(input).toBeFocused()
+  })
+
   test("at 200% text a path, the request and its actions stay within reach", async ({ page }) => {
     await mockProject(page, { showcase: true })
     await page.goto("/deploy/7/logs")
@@ -460,9 +470,16 @@ test.describe("enlarged project logs", () => {
       await events.locator("..").evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1)
     const last = events.getByRole("button", { name: "Last lines", exact: true }).first()
-    await expect(last).toHaveAttribute("aria-expanded", "true")
-    await last.tap()
     await expect(last).toHaveAttribute("aria-expanded", "false")
+    await last.scrollIntoViewIfNeeded()
+    await expectPressBox(last)
+    await last.tap()
+    const sample = page.getByRole("dialog", { name: /Last lines/ })
+    await expect(sample).toBeInViewport()
+    await expect(last).toHaveAttribute("aria-expanded", "true")
+    await sample.getByRole("button", { name: "Back to events" }).tap()
+    await expect(last).toHaveAttribute("aria-expanded", "false")
+    await expect(last).toBeFocused()
   })
 })
 

@@ -921,10 +921,11 @@ can identify the image by its reference in the event name. A container name alon
 identify its product. Rows from the poll or the socket rise as they
 arrive. A crash loop is one row: consecutive exit-and-start pairs on one container with one exit code
 fold into "Restarted ×N in M min · exit X" (`foldRestarts` in `logs-model.ts`), an OOM kill folded with
-its exit and a loop of clean exits said to be clean, and the row unfolds onto its events and says
-"docker itself". An exit or an OOM kill has its **Last lines** — the minute before it, through the
-container's lens — folded under it while the container exists, open by default only on the newest
-failure. A removed container's newest failure records that the container is gone.
+its exit and a loop of clean exits said to be clean. Press the event count to read the loop’s
+events in a popover. **Last lines** reads the minute before an exit or OOM kill through the
+container’s lens on demand. The sample keeps the exit time, container and **Open in Output**
+destination together as new events arrive. Closing either popover returns to the same row.
+A removed container’s newest failure records that the container is gone.
 
 The project's Overview and fleet card read the last hour's traffic from `/deploy/traffic`. Cards show
 the rate, the failing share from 1%, and page views when space permits. (The run page's Metrics view,
