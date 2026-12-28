@@ -14,17 +14,37 @@ import { useLayoutEffect, useRef, useState } from "react"
  * in a hidden copy is two answers to every query a test or a screen reader
  * makes. The column is measured before the first paint, so a list never lands
  * in the narrow shape and then flips while it is still rising into place.
+ * Use rem for columns whose names, readings and actions grow with the text.
  */
-export function useColumnWidth<T extends HTMLElement = HTMLDivElement>() {
+export function useColumnWidth<T extends HTMLElement = HTMLDivElement>(unit: "px" | "rem" = "px") {
   const ref = useRef<T>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
     const node = ref.current
     if (!node) return
-    setWidth(node.getBoundingClientRect().width)
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    // Text can grow without resizing the column. Watch a single rem too,
+    // including font changes made by a style sheet rather than on <html>.
+    const ruler = unit === "rem" ? document.createElement("span") : null
+    if (ruler) {
+      ruler.style.cssText =
+        "position:fixed;inset:0 auto auto 0;width:1rem;height:0;visibility:hidden"
+      document.body.append(ruler)
+    }
+    let pixels = node.getBoundingClientRect().width
+    const measure = () => setWidth(pixels / (ruler?.getBoundingClientRect().width || 1))
+    measure()
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === node) pixels = entry.contentRect.width
+      }
+      measure()
+    })
     observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
+    if (ruler) observer.observe(ruler)
+    return () => {
+      observer.disconnect()
+      ruler?.remove()
+    }
+  }, [unit])
   return [ref, width] as const
 }
