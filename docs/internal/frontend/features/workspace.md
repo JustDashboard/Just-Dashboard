@@ -914,7 +914,8 @@ shows the folder, **Review** for a draft and the file menu with **History**, **B
 **Copy path** and **Discard draft**. Review leaves Monaco mounted, so **Edit draft**
 returns to the same selection, scroll and undo stack. Ctrl+S or Cmd+S saves against
 the revision that was opened. A failed write keeps the draft, and discarding names
-the file before reading it again. Drafts and their review state stay in memory.
+the file before reading it again. A failed revision check offers **Try again**
+above the open draft. Drafts and their review state stay in memory.
 Back or Escape from an inspected revision returns to the line, graph or comparison
 that opened it. On a phone, leaving the file returns to the same tree.
 

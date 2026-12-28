@@ -35,6 +35,8 @@ export function FilePreview({
   const [file, setFile] = useState<FileContent | undefined>(held?.original)
   const [draft, setDraft] = useState(held?.content ?? "")
   const [error, setError] = useState<Error>()
+  const [attempt, setAttempt] = useState(0)
+  const reading = useRef<AbortController | null>(null)
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [reviewing, setReviewing] = useState(held?.reviewing ?? false)
@@ -48,10 +50,11 @@ export function FilePreview({
     editorInput.current?.focus({ preventScroll: true })
   }, [reviewing])
 
-  // Keyed on the path by the caller, so it mounts fresh per file and this only
-  // ever fetches.
+  // A held draft may be saved before its background revision check finishes.
+  // Never let that old response replace a successful save or disk reload.
   useEffect(() => {
     const controller = new AbortController()
+    reading.current = controller
     get<FileContent>("/files/read", { path }, controller.signal)
       .then((f) => {
         if (controller.signal.aborted) return
@@ -65,7 +68,7 @@ export function FilePreview({
       })
       .catch((err) => !controller.signal.aborted && setError(err))
     return () => controller.abort()
-  }, [held, path])
+  }, [held, path, attempt])
 
   const dirty = file !== undefined && draft !== file.content
 
@@ -79,6 +82,8 @@ export function FilePreview({
         expectedRevision: file.revision,
       })
       notify.success("Saved", { description: path })
+      reading.current?.abort()
+      setError(undefined)
       setFile((f) => (f ? { ...f, content: draft, revision: result.revision } : f))
       ctx.onFileDraft?.(path)
       setConflict(false)
@@ -98,6 +103,8 @@ export function FilePreview({
       const current = await get<FileContent>("/files/read", { path })
       if (current.binary && !discard)
         throw new Error("The file is now binary. Reload it to inspect the current version.")
+      reading.current?.abort()
+      setError(undefined)
       setFile(current)
       if (discard) {
         setDraft(current.content)
@@ -147,15 +154,18 @@ export function FilePreview({
       run: () => ctx.onSelect({ kind: "blame", file: relative }),
     },
     { key: "copy", label: "Copy path", run: () => void copyText(path, "Path copied") },
+    ...(dirty
+      ? [
+          {
+            key: "discard",
+            label: "Discard draft",
+            danger: true,
+            disabled: saving,
+            run: discard,
+          },
+        ]
+      : []),
   ]
-  if (dirty)
-    actions.push({
-      key: "discard",
-      label: "Discard draft",
-      danger: true,
-      disabled: saving,
-      run: discard,
-    })
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -207,11 +217,21 @@ export function FilePreview({
         <VerbMenu label={`Actions for ${name}`} verbs={actions} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        {error && (
+          <ErrorState
+            error={error}
+            className="m-3"
+            retryable
+            onRetry={() => {
+              setError(undefined)
+              setAttempt((n) => n + 1)
+            }}
+          />
+        )}
         {conflict && (
           <ContentConflict busy={saving} onReview={() => void refresh()} onReload={discard} />
         )}
         <div className="relative min-h-20 flex-1">
-          {error && <ErrorState error={error} className="m-3" />}
           {!file && !error && <LoadingRows className="p-3" rows={8} />}
           {file?.binary && (
             <div className="p-4 text-xs text-muted-foreground">

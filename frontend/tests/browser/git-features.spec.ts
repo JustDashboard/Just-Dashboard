@@ -1910,7 +1910,20 @@ test("inline file drafts survive another preview and retain their opened revisio
   await page.getByRole("menuitem", { name: "Blame", exact: true }).click()
   revision = "external"
   content = "native edit\n"
+  await page.route(
+    "**/api/v1/files/read**",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Revision unavailable" } },
+      }),
+    { times: 1 },
+  )
   await page.getByRole("button", { name: "a.txt", exact: true }).first().click()
+  const retry = page.locator("[data-slot=git-preview]").getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(page.locator(".monaco-editor")).toContainText("UNSAVED DRAFT")
+  await retry.click()
   await expect(page.locator(".monaco-editor")).toContainText("UNSAVED DRAFT")
   await expect(page.getByRole("alert").filter({ hasText: "Your draft is kept" })).toContainText(
     "Your draft is kept",
