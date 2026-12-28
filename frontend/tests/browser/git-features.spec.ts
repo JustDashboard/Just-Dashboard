@@ -54,7 +54,13 @@ async function fixture(
   page: Page,
   readonly = false,
   mode: "normal" | "conflict" | "partial" | "staged" | "github" | "gitlab" | "gitea" = "normal",
-  opts: { fork?: boolean; preview?: boolean; cleanupFailed?: boolean; twoProjects?: boolean } = {},
+  opts: {
+    fork?: boolean
+    preview?: boolean
+    cleanupFailed?: boolean
+    twoProjects?: boolean
+    pullState?: () => string
+  } = {},
 ) {
   const requests: Request[] = []
   let resolved = false
@@ -289,7 +295,7 @@ async function fixture(
           response = [pull]
           break
         case "/git/github/pulls/7":
-          response = pull
+          response = { ...pull, state: opts.pullState?.() ?? pull.state }
           break
         case "/git/pull-requests":
           response = mode === "github" ? summary : { available: true, repos: [] }
@@ -669,6 +675,35 @@ for (const [label, event] of [
       .toEqual({ event, body: "Reviewed these changes", headSha: sha })
   })
 }
+
+test("a closed pull keeps its review draft and requires an explicit switch to comment", async ({
+  page,
+}) => {
+  let state = "open"
+  const seen = await fixture(page, false, "github", { pullState: () => state })
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("tab", { name: "GitHub" }).click()
+  await page.getByRole("button", { name: /Review this change/ }).click()
+  const box = page.getByRole("form", { name: "Comment on #7" })
+  const text = box.getByRole("textbox", { name: "Comment", exact: true })
+  await box.getByRole("radio", { name: "Approve", exact: true }).click()
+  await text.fill("Keep this text")
+  state = "closed"
+  await page.getByRole("button", { name: "Reload", exact: true }).click()
+  await expect(box).toContainText("no longer open")
+  await expect(box.getByRole("button", { name: "Approve" })).toBeDisabled()
+  await text.press("Control+Enter")
+  await box.getByRole("radio", { name: "Comment", exact: true }).click()
+  await expect(text).toHaveValue("Keep this text")
+  await text.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true })
+  await text.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, repeat: true })
+  await expect(text).toHaveValue("Keep this text")
+  expect(seen.some((r) => /\/(comment|review)$/.test(r.path))).toBe(false)
+  await text.press("Control+Enter")
+  await expect
+    .poll(() => seen.filter((r) => r.path.endsWith("/comment")).map((r) => r.body))
+    .toEqual([{ body: "Keep this text" }])
+})
 
 test("Actions jobs expose step logs and failure filtering", async ({ page }) => {
   const seen = await fixture(page, false, "github")

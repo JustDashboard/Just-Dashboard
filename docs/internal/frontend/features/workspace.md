@@ -953,7 +953,9 @@ to that head alone, and production variables stay unavailable to a fork.
 A request's files and conversation keep separate page numbers. Switching between
 them or reloading the same revision keeps the selected file, review text and
 verdict. **Preview** shows an unpublished draft. A GitHub review stays pinned
-to the selected commit until an explicit reload. The confirmation for a merge
+to the selected commit until an explicit reload. When the request closes while
+a review is being written, the verdict is blocked. The author can switch to
+**Comment** to post just the text. The confirmation for a merge
 names the account, source and destination, method and commit. On GitLab an
 approval carries no comment, so the draft stays with **Comment**. GitLab and
 Gitea account setup clears the token when the provider or server changes.

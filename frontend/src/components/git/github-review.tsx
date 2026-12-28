@@ -519,9 +519,13 @@ export function PullReview({
                       value={body}
                       onChange={(e) => setBody(e.target.value)}
                       onKeyDown={(e) => {
-                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !blocked) {
+                        if (
+                          (e.metaKey || e.ctrlKey) &&
+                          e.key === "Enter" &&
+                          !e.nativeEvent.isComposing
+                        ) {
                           e.preventDefault()
-                          void send()
+                          if (!e.repeat && !blocked) void send()
                         }
                       }}
                       maxLength={60000}
@@ -542,21 +546,26 @@ export function PullReview({
               </TabsPrimitive.Root>
               <p className="flex items-center gap-1.5 border-t border-hairline px-2.5 py-1 text-micro text-muted-foreground">
                 <AcronymMarkdown aria-hidden className="size-3.5" />
-                Markdown works · ⌘↵ to send
+                Markdown works · Ctrl/⌘+Enter to send
               </p>
             </div>
           </div>
           {error != null && <ErrorState error={error} />}
+          {!open && verdict !== "comment" && (
+            <Notice tone="warning" title="This pull request is no longer open">
+              Choose Comment to post your draft without a review.
+            </Notice>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2 pointer-coarse:gap-y-4">
-            {open && (
+            {(open || verdict !== "comment") && (
               <Segments<Verdict>
                 label="What to post"
                 value={verdict}
                 onChange={setVerdict}
                 options={[
                   { value: "comment", label: "Comment" },
-                  { value: "APPROVE", label: "Approve" },
-                  { value: "REQUEST_CHANGES", label: "Request changes" },
+                  { value: "APPROVE", label: "Approve", disabled: !open },
+                  { value: "REQUEST_CHANGES", label: "Request changes", disabled: !open },
                 ]}
               />
             )}
