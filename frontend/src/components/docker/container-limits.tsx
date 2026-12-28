@@ -6,7 +6,7 @@ import { notify } from "@/lib/toast"
 import type { ContainerDetail } from "@/lib/types"
 import { TextLink } from "@/components/inline-link"
 import { Field, FormNote } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useAuth } from "@/hooks/use-auth"
@@ -68,7 +68,7 @@ export function LimitsDialog({
     onClose()
   }
   const save = async () => {
-    if (!change) return
+    if (!change || busy) return
     setBusy(true)
     try {
       const res = await patch<{ warnings: string[] }>(
@@ -117,6 +117,10 @@ export function LimitsDialog({
           void save()
         }}
       >
+        <DialogSubject
+          mono
+          name={<span className="wrap-anywhere whitespace-normal">{detail.name}</span>}
+        />
         {/* Text fields, not number ones: a number field hands back nothing
             for what it cannot parse, which read as an emptied field and
             offered to lift the limit. */}
@@ -128,6 +132,7 @@ export function LimitsDialog({
         >
           <Input
             ref={first}
+            disabled={busy}
             id="limit-memory"
             inputMode="numeric"
             autoComplete="off"
@@ -145,6 +150,7 @@ export function LimitsDialog({
         >
           <Input
             id="limit-cpus"
+            disabled={busy}
             inputMode="decimal"
             autoComplete="off"
             value={cpus}
