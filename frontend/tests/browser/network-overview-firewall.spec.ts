@@ -11,6 +11,7 @@ import {
 import { gateway, overrides as gatewayOverrides } from "./network-gateway-fixture"
 import { mockHostLogs } from "./host-logs-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 import type { DriftReport } from "../../src/lib/network/drift"
 
 /**
@@ -397,6 +398,34 @@ const limited = {
 test.describe("phone firewall", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
 
+  test("logging help and each staged default have separate touch targets", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations)
+    await mockHostLogs(page)
+    await page.goto("/network/firewall?tab=defaults")
+    const defaults = page.getByRole("form", { name: "Defaults" })
+    const logging = defaults.getByRole("radiogroup", { name: "Logging level" })
+    const help = defaults.getByRole("button", { name: "About the logging default" })
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: 850 })
+      await help.scrollIntoViewIfNeeded()
+      await expectPressBox(help)
+      const box = (await help.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 2)
+      await expect(page.getByRole("dialog", { name: "About the logging default" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(logging.getByRole("radio", { name: "low" })).toBeChecked()
+      await expect(defaults.locator("[data-edited]")).toHaveCount(0)
+    }
+    for (const choice of await logging.getByRole("radio").all()) {
+      await choice.scrollIntoViewIfNeeded()
+      await expectPressBox(choice)
+      await choice.tap()
+      await expect(choice).toBeChecked()
+    }
+    expect(mutations).toEqual([])
+  })
+
   test("enlarged rule text keeps the service and port above its actions", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 })
     const first = { ...firewall.rules[0], service: "SSH" }
@@ -693,7 +722,8 @@ test("an inbound default that turns traffic away is still asked about first", as
   const bar = page.getByRole("region", { name: "Save changes" })
   await bar.getByRole("button", { name: /^Save/ }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText("Deny inbound by default")
+  await expect(dialog).toContainText("Reject inbound by default")
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
   await expect(dialog).toContainText(
     "The server refuses a default that would refuse your connection, SSH or public ingress",
   )
@@ -707,6 +737,7 @@ test("an inbound default that turns traffic away is still asked about first", as
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
   expect(mutations).toEqual([])
   await expect(bar).toContainText("2 unsaved changes")
+  await expect(bar.getByRole("button", { name: /^Save/ })).toBeFocused()
 
   await bar.getByRole("button", { name: /^Save/ }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Apply", exact: true }).click()

@@ -385,7 +385,7 @@ function RuleForm({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={edit ? `Edit rule ${edit.number}` : "New firewall rule"}
       size="lg"
       description={
@@ -398,28 +398,30 @@ function RuleForm({
           {/* Long source ranges must wrap without pushing the submit button out of the dialog. */}
           <code
             className={cn(
-              "mr-auto min-w-0 rounded-md border border-hairline px-2 py-1 font-mono text-hint leading-relaxed break-words text-muted-foreground",
+              "mr-auto min-w-0 rounded-md border border-hairline px-2 py-1 font-mono text-hint leading-relaxed wrap-anywhere text-muted-foreground @max-lg/overlay:basis-full",
               !ready && "opacity-0",
             )}
           >
             {edit ? `Rule ${edit.number}: ` : position ? `Position ${position}: ` : ""}
             {summary}
           </code>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          {onStage && !edit && (
-            <Button
-              variant="outline"
-              onClick={() => onStage(body, summary)}
-              disabled={!ready || busy}
-            >
-              Add to plan
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-2 @max-lg/overlay:w-full @max-sm/overlay:grid @max-sm/overlay:grid-cols-1">
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
             </Button>
-          )}
-          <Button onClick={submit} disabled={!ready || busy} pending={busy}>
-            {edit ? "Save changes" : "Add rule"}
-          </Button>
+            {onStage && !edit && (
+              <Button
+                variant="outline"
+                onClick={() => onStage(body, summary)}
+                disabled={!ready || busy}
+              >
+                Add to plan
+              </Button>
+            )}
+            <Button onClick={submit} disabled={!ready || busy} pending={busy}>
+              {edit ? "Save changes" : "Add rule"}
+            </Button>
+          </div>
         </>
       }
     >

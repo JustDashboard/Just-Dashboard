@@ -785,6 +785,7 @@ test.describe("a device's page", () => {
       .getByRole("button", { name: "Cancel" })
       .click()
     await expect(saveBar(page)).toContainText("1 unsaved change")
+    await expect(saveBar(page).getByRole("button", { name: /^Save/ })).toBeFocused()
     expect(mutations).toEqual([])
     await saveBar(page).getByRole("button", { name: "Discard" }).click()
     await expect(saveBar(page)).toHaveCount(0)

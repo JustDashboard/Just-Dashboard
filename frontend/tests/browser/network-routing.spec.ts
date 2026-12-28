@@ -661,6 +661,7 @@ test("forwarding is a setting: switched as a draft, saved from the bar, stopping
   await dialog.getByRole("button", { name: "Cancel" }).click()
   expect(mutations).toHaveLength(1)
   await expect(bar).toContainText("1 unsaved change")
+  await expect(bar.getByRole("button", { name: /^Save/ })).toBeFocused()
   await bar.getByRole("button", { name: /^Save/ }).click()
   state = {
     ...state,

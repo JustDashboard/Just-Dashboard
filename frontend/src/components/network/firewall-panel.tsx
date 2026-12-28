@@ -823,7 +823,7 @@ function FirewallDefaults({
     new Promise<boolean>((resolve) => {
       settle.current = resolve
       setReview({
-        title: "Deny inbound by default",
+        title: policy === "reject" ? "Reject inbound by default" : "Deny inbound by default",
         confirmLabel: "Apply",
         description: (
           <div className="space-y-3">
@@ -916,7 +916,10 @@ function FirewallDefaults({
                   >
                     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                       {row.label}
-                      <Explain label={`About the ${row.label.toLowerCase()} default`}>
+                      <Explain
+                        layout="control"
+                        label={`About the ${row.label.toLowerCase()} default`}
+                      >
                         {row.why}
                       </Explain>
                     </span>
@@ -926,6 +929,7 @@ function FirewallDefaults({
                         label={row.name}
                         value={value}
                         options={row.options.map((option) => ({ value: option, label: option }))}
+                        scrollable
                         onChange={(next) => setDraft((held) => ({ ...held, [row.key]: next }))}
                         disabled={busy}
                       />
