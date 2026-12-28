@@ -8,7 +8,9 @@ import type { PathRequest } from "@/lib/network/investigator-types"
 import { post } from "@/lib/api"
 import {
   diagnosticNameProblem,
+  resultReading,
   type DiagnosticRequest,
+  type DiagnosticResult,
   type DiagnosticRun,
 } from "@/lib/network/diagnostics"
 import { runHref } from "@/components/network/saved-runs"
@@ -125,17 +127,12 @@ export function SaveRunSnapshot({
 }
 
 /** A held result can expire. Saving its ID must never fall back to running a new test. */
-export function SaveHeldResult({
-  resultId,
-  label,
-  target,
-}: {
-  resultId: string
-  label: string
-  target: string
-}) {
+export function SaveHeldResult({ result, label }: { result: DiagnosticResult; label: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const { resultId, target, summary, duration } = result
+  if (!resultId) return null
+  const verdict = resultReading(result, result.tool === "wol" ? "packet sent" : undefined)
   return (
     <>
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
@@ -152,7 +149,9 @@ export function SaveHeldResult({
         hint={
           <>
             <span className="mb-2 block text-body wrap-anywhere text-foreground">
-              {label} · <span className="font-mono">{target || "this host"}</span>
+              {label} · <span className="font-mono">{target || "this host"}</span> · {verdict.label}
+              {duration && ` · ${duration}`}
+              {summary && <span className="mt-1 block text-hint">{summary}</span>}
             </span>
             Saves this result without running the tool again. Results are held for fifteen minutes
             after they arrive.

@@ -245,14 +245,7 @@ export function ToolPanel({
               result={t.result}
               successLabel={def.key === "wol" ? "packet sent" : undefined}
             />
-            {t.result.resultId && (
-              <SaveHeldResult
-                key={t.result.resultId}
-                resultId={t.result.resultId}
-                label={def.label}
-                target={t.result.target}
-              />
-            )}
+            <SaveHeldResult key={t.result.resultId} result={t.result} label={def.label} />
           </div>
         )}
 
