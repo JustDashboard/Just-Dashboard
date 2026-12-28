@@ -5,8 +5,8 @@ columns, and no arrow (D5).
 
 **Members:** `ChoiceList`, `ChoiceRow`, `ChoiceListSkeleton`, `GroupRule`, `useChoicePress`,
 `CHOICE_ROW_BOX` (`components/choice-row.tsx`), `surfacePress`, `choicePress`, `CONTROL`
-(`lib/choice-press.ts`) and `OpenCard`
-(`components/open-card.tsx`).
+(`lib/choice-press.ts`), `OpenCard`
+(`components/open-card.tsx`) and `FleetCardSurface` (`components/fleet-card-surface.tsx`).
 
 ## Purpose
 
@@ -112,8 +112,23 @@ press through `useChoicePress`. Use `index` for the arrival stagger, `mark` befo
 `RepoCard` (Local Git), GitHub's repository cards, `DrawingCard` (Excalidraw), the Overview's
 workspace card and Intrusion's engine
 cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing, is a plain
-card on the same ground instead) use it. The deploy
-and database fleet cards still carry the shell by hand.
+card on the same ground instead) use it.
+
+## Fleet cards
+
+Use `FleetCardSurface` inside the fleet's own `BlurFade` when the card has a live operation and
+a custom layout. It draws the lit edge, runs the beam while `busy` and takes the surface press
+through `useChoicePress`. Supply the name as a real link to the same `href` among its children.
+The link handles keyboard and middle clicks. A selected passage, menu, button or separate link
+keeps its own interaction. Use `className` for padding and gaps inside the edge.
+
+`OpenCard` has a shared header and arrival timing. The two fleets need different ones.
+`deploy/fleet-card.tsx` keeps the project's fixed height, separate touch targets for the name and
+address, traffic and run progress on both Overview and Deployments. `database/fleet/fleet-card.tsx`
+keeps the engine, protection, backup and recovery controls together, with a wrapping header on
+a narrow card. Each fleet owns the waiting shape, polling and arrival cadence. Check presses
+in `fleet-card-surface.spec.ts` and sizes in `deploy-projects.spec.ts` and
+`database-control-center.spec.ts`.
 
 ## States
 
