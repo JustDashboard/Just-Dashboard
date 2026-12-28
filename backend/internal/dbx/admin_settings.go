@@ -365,6 +365,19 @@ func (s Setting) RestartValue(driver Driver) string {
 	return checked
 }
 
+// PostgreSQL reports the same diagnostic for a startup setting it cannot
+// apply yet as for a bad value. Only a postmaster setting already marked
+// pending by pg_settings can use it, and only as a typed configuration
+// reading. An unapplied line with no diagnostic can be a superseded line
+// or a file that failed to parse.
+func (s Setting) postgresFileValue(value string, applied bool, problem string) string {
+	if (applied && problem != "") || (!applied && problem != "setting could not be applied") {
+		return ""
+	}
+	s.PendingValue = value
+	return s.RestartValue(DriverPostgres)
+}
+
 // ReadPostgresPending asks for the last entry of each permitted setting in
 // one pass. An unreadable file or a bad last entry must never make the live
 // catalogue unavailable or fall back to an earlier, superseded value.
@@ -383,23 +396,24 @@ func ReadPostgresPending(ctx context.Context, db *sql.DB, settings []Setting, al
 		return
 	}
 	rows, err := db.QueryContext(ctx, `
-	  SELECT name, setting FROM (
-	    SELECT DISTINCT ON (lower(name)) lower(name) AS name, setting, error
+	  SELECT name, setting, applied, COALESCE(error, '') FROM (
+	    SELECT DISTINCT ON (lower(name)) lower(name) AS name, setting, applied, error
 	    FROM pg_catalog.pg_file_settings
 	    WHERE lower(name) = ANY($1)
 	    ORDER BY lower(name), seqno DESC
-	  ) AS last_setting WHERE error IS NULL AND setting IS NOT NULL`, names)
+	  ) AS last_setting WHERE setting IS NOT NULL`, names)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var name, value string
-		if err := rows.Scan(&name, &value); err != nil {
+		var name, value, problem string
+		var applied bool
+		if err := rows.Scan(&name, &value, &applied, &problem); err != nil {
 			return
 		}
 		if s := byName[name]; s != nil {
-			s.PendingValue = value
+			s.PendingValue = s.postgresFileValue(value, applied, problem)
 		}
 	}
 }

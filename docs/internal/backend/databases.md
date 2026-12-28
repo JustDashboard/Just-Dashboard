@@ -1701,9 +1701,12 @@ are decided here, not by the page.
     integer for startup settings in `sys.configurations`. On PostgreSQL, only the administrator's
     full list (`?all=1`) looks in `pg_catalog.pg_file_settings`. It considers built-in
     `postmaster` booleans, numbers and enums editable by the connected account whose running
-    source is a file or the default. Only the last entry by sequence number counts. An error
-    there, an unreadable file, an ambiguous source, or a value that fails the engine's type
-    and bounds checks leaves the value unknown. The internal `PendingValue` never serializes
+    source is a file or the default. Only the last entry by sequence number counts.
+    [PostgreSQL reports a reload refusal even for a valid startup-only change](https://www.postgresql.org/docs/current/view-pg-file-settings.html).
+    For these pending settings the standard refusal can supply a configured value after type
+    and bounds checks. This describes the file and cannot guarantee a successful restart.
+    Other errors, an unapplied entry with no diagnostic, an ambiguous source or a failed check
+    leave the value unknown. The internal `PendingValue` never serializes
     on any route. Restart review adds no mutations or permissions.
   - `PUT /{id}/settings {name, value | reset}` (`system.admin`) persists one parameter where the
     engine can: `ALTER SYSTEM` + `pg_reload_conf()`; `SET PERSIST` (MariaDB: `SET GLOBAL`, said to

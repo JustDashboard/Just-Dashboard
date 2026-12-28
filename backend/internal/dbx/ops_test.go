@@ -1107,3 +1107,29 @@ func TestRestartValueUsesOnlyValidatedStartupSettings(t *testing.T) {
 	base.Editable = false
 	ReadPostgresPending(t.Context(), nil, []Setting{base}, func(string) bool { return true })
 }
+
+func TestPostgresFileValueDistinguishesWaitingAndUnreadableEntries(t *testing.T) {
+	const waiting = "setting could not be applied"
+	base := Setting{Name: "max_connections", Type: "integer", Min: "1", Max: "1000",
+		Source: "configuration file", Context: "postmaster", Editable: true, PendingRestart: true}
+	for _, test := range []struct {
+		value, problem, want string
+		applied              bool
+	}{
+		{"200", "", "200", true},
+		{"200", waiting, "200", false},
+		{"200", "", "", false},
+		{"200", "syntax error", "", false},
+		{"200", waiting, "", true},
+		{"2001", waiting, "", false},
+		{"invalid", waiting, "", false},
+	} {
+		if got := base.postgresFileValue(test.value, test.applied, test.problem); got != test.want {
+			t.Errorf("%+v gave %q", test, got)
+		}
+	}
+	base.PendingRestart = false
+	if got := base.postgresFileValue("200", false, waiting); got != "" {
+		t.Errorf("a setting that is not waiting gave %q", got)
+	}
+}

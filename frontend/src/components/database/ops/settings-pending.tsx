@@ -218,7 +218,7 @@ export function SettingsPending({
                 {" · "}
                 {item.state === "restart"
                   ? admin && item.configured
-                    ? `After restart · ${item.configured}`
+                    ? `Configured · ${item.configured}`
                     : "Value unavailable"
                   : item.state}
               </li>

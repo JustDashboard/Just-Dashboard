@@ -710,7 +710,7 @@ function ParameterRow({
               </span>
               {parameter.pending && (
                 <span className="block wrap-anywhere">
-                  After restart · {parameter.configured ?? "Value unavailable"}
+                  Configured · {parameter.configured ?? "Value unavailable"}
                 </span>
               )}
               {parameter.restart && (
@@ -730,7 +730,7 @@ function ParameterRow({
         >
           {parameter.pending ? (
             <>
-              After restart ·{" "}
+              Configured ·{" "}
               <span className="font-mono">{parameter.configured ?? "Value unavailable"}</span>
             </>
           ) : (
