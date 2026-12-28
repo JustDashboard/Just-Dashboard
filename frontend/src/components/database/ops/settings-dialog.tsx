@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { FormFacts, FormNote } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { FormNote } from "@/components/form"
+import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import type { DbConnection } from "@/lib/types"
 import type { Engine } from "@/components/database/engine"
@@ -58,6 +58,11 @@ export function useDiscardGuard({
   return { asking, dismiss, keep, stay: () => setAsking(false) }
 }
 
+// The question or warning has a full line. Keep both choices together
+// below it and let long commands use a complete row on a narrow dialog.
+const taskAction =
+  "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
+
 /** The footer of a surface that is asking whether to lose what it holds. */
 export function DiscardQuestion({
   question,
@@ -76,13 +81,13 @@ export function DiscardQuestion({
 }) {
   return (
     <>
-      <p role="alert" className="mr-auto min-w-0 text-body">
+      <p role="alert" className="min-w-0 basis-full text-body wrap-anywhere">
         {question}
       </p>
-      <Button ref={keep} variant="outline" onClick={onStay}>
+      <Button className={taskAction} ref={keep} variant="outline" onClick={onStay}>
         {stayLabel}
       </Button>
-      <Button variant="destructive" onClick={onDiscard}>
+      <Button className={taskAction} variant="destructive" onClick={onDiscard}>
         {discardLabel}
       </Button>
     </>
@@ -107,6 +112,7 @@ export function TaskDialog({
   title,
   description,
   size = "md",
+  initialFocus,
   subject,
   dirty,
   busy,
@@ -129,6 +135,7 @@ export function TaskDialog({
   /** Read to a screen reader, never drawn. */
   description: string
   size?: "sm" | "md" | "lg" | "xl"
+  initialFocus?: "cancel" | "body" | React.RefObject<HTMLElement | null>
   subject?: TaskSubject
   /** Something was typed or chosen that closing would lose. */
   dirty: boolean
@@ -160,6 +167,12 @@ export function TaskDialog({
   children: React.ReactNode
 }) {
   const form = useId()
+  const cancel = useRef<HTMLButtonElement>(null)
+  const problem = useRef<HTMLParagraphElement>(null)
+  const refused = Boolean(refusal)
+  useEffect(() => {
+    if (refused) problem.current?.focus()
+  }, [refused])
   const { asking, dismiss, keep, stay } = useDiscardGuard({ dirty, busy, onClose })
 
   return (
@@ -169,6 +182,7 @@ export function TaskDialog({
       title={title}
       description={description}
       size={size}
+      initialFocus={initialFocus === "cancel" ? cancel : initialFocus}
       footer={
         asking ? (
           <DiscardQuestion
@@ -181,9 +195,15 @@ export function TaskDialog({
           />
         ) : (
           <>
-            {note && <FormNote className="mr-auto min-w-0 max-sm:basis-full">{note}</FormNote>}
+            {note && <FormNote className="min-w-0 basis-full wrap-anywhere">{note}</FormNote>}
             {cancelLabel !== null && (
-              <Button variant="outline" onClick={onClose} disabled={busy}>
+              <Button
+                ref={cancel}
+                variant="outline"
+                className={taskAction}
+                onClick={onClose}
+                disabled={busy}
+              >
                 {cancelLabel}
               </Button>
             )}
@@ -191,6 +211,7 @@ export function TaskDialog({
             {command && (
               <Button
                 type="submit"
+                className={taskAction}
                 form={form}
                 variant={destructive ? "destructive" : "default"}
                 disabled={disabled}
@@ -209,21 +230,24 @@ export function TaskDialog({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!busy && !disabled) onRun?.()
+          if (!asking && !busy && !disabled) onRun?.()
         }}
       >
         {subject && (
-          <div className="flex min-w-0 items-center gap-3">
-            {subject.mark}
-            <div className="min-w-0 space-y-0.5">
-              <p className="truncate text-body font-medium">{subject.name}</p>
-              {subject.facts && <FormFacts>{subject.facts}</FormFacts>}
-            </div>
-          </div>
+          <DialogSubject
+            {...subject}
+            className="[&_.inline-flex]:max-w-full [&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal"
+          />
         )}
         {children}
         {refusal && (
-          <FormNote role="alert" tone="danger" className="break-words whitespace-pre-wrap">
+          <FormNote
+            ref={problem}
+            tabIndex={-1}
+            role="alert"
+            tone="danger"
+            className="rounded-sm wrap-anywhere whitespace-pre-wrap focus-ring"
+          >
             {refusal}
           </FormNote>
         )}

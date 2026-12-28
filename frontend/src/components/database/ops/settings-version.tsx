@@ -850,6 +850,7 @@ function RevertDialog({
           </>
         ),
       }}
+      initialFocus="cancel"
       dirty={!dumpFirst}
       busy={busy}
       refusal={refusal}

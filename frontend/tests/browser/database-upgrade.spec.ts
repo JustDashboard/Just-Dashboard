@@ -504,7 +504,15 @@ test("the kept server is finished after being asked, and reverted with a dump of
   await expect(dialog(page)).toHaveCount(0)
   expect(server.sent).toEqual([])
 
-  await kept.getByRole("button", { name: "Revert to PostgreSQL 16…" }).click()
+  const revert = kept.getByRole("button", { name: "Revert to PostgreSQL 16…" })
+  await revert.click()
+  await expect(dialog(page).getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+  await expect(dialog(page).getByRole("switch", { name: /Take a dump of shop_main/ })).toBeChecked()
+  await page.keyboard.press("Space")
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(revert).toBeFocused()
+  expect(server.sent).toEqual([])
+  await revert.click()
   await expect(dialog(page)).toContainText("What was written to PostgreSQL 17 is discarded")
   await expect(
     dialog(page).getByRole("switch", { name: /Take a dump of shop_main on PostgreSQL 17 first/ }),

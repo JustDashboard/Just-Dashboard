@@ -442,6 +442,12 @@ test("a release's data point opens the recovery on its moment", async ({ page })
   await page.goto(`/databases/1/backups?recover=${encodeURIComponent(moment.iso)}`)
   await listed
   await expect(dialog(page).getByLabel("Moment, in this browser's time")).toHaveValue(moment.local)
+  const target = dialog(page).getByRole("button", { name: /^A moment/ })
+  await expect(target).toHaveAttribute("aria-pressed", "true")
+  await expect(target).toBeFocused()
+  await expect(dialog(page)).toContainText(
+    await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+  )
   await dialog(page).getByRole("button", { name: "Recover into a new server" }).click()
   await expect
     .poll(() =>

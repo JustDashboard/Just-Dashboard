@@ -1041,7 +1041,9 @@ test("a restore says where it goes, takes a safety dump first, and is confirmed 
   await page.keyboard.press("ArrowLeft")
   await expect(current).toBeChecked()
   await expect(safety).toBeChecked()
-  await dialog(page).getByRole("button", { name: "Restore…" }).click()
+  await expect(dialog(page)).toContainText("Review replacing shop_main on shop")
+  await dialog(page).getByRole("button", { name: "Continue", exact: true }).click()
+  expect(server.sent.filter((one) => one.request === "POST 1/restore")).toEqual([])
 
   // The ordinary confirmation, with the database named and no phrase to type.
   const confirm = page.getByRole("dialog", { name: "Restore over shop_main" })
@@ -1387,7 +1389,7 @@ test("a dump that reaches other numbered databases is restored only by a press t
 
   await dumpAction(page, "cache-all.jsonl.gz", "Restore")
   const back = dialog(page).getByRole("radio", { name: "Restore to databases 0, 1, 3" })
-  const run = dialog(page).getByRole("button", { name: "Restore…" })
+  const run = dialog(page).getByRole("button", { name: "Continue", exact: true })
   // Nothing is chosen for the reader, and nothing runs until they choose.
   await expect(back).not.toBeChecked()
   await expect(run).toBeDisabled()

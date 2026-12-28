@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { ClockRewind, Information, Warning } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
 import type { Job } from "@/lib/types"
@@ -64,10 +64,11 @@ export function RestorePitr({
 }) {
   const { id, conn, engine } = useDatabase()
   const ids = useId()
+  const timeChoice = useRef<HTMLButtonElement>(null)
   const [kind, setKind] = useState<Kind>(initialMoment ? "time" : "latest")
   const [moment, setMoment] = useState(() => toLocalInput(initialMoment ?? covers.to))
   const [point, setPoint] = useState(points[0]?.name ?? "")
-  const [plan, setPlan] = useState<{ plan?: PitrRestorePlan; error?: string }>({})
+  const [preview, setPreview] = useState<{ body: string; plan?: PitrRestorePlan; error?: string }>()
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
@@ -80,6 +81,9 @@ export function RestorePitr({
   const problem = targetProblem(target, covers)
   const request: PitrRestoreRequest = { archiveId: archive.id, target }
   const body = JSON.stringify(request)
+  // A previous moment's destination and SQL are not a plan for this one.
+  const plan = !problem && preview?.body === body ? preview.plan : undefined
+  const planError = !problem && preview?.body === body ? preview.error : undefined
 
   useEffect(() => {
     if (problem) return
@@ -90,9 +94,11 @@ export function RestorePitr({
         { ...JSON.parse(body), preview: true },
         { signal: controller.signal },
       )
-        .then((answer) => setPlan({ plan: answer }))
+        .then((answer) => {
+          if (!controller.signal.aborted) setPreview({ body, plan: answer })
+        })
         .catch((err) => {
-          if (!controller.signal.aborted) setPlan({ error: errorMessage(err) })
+          if (!controller.signal.aborted) setPreview({ body, error: errorMessage(err) })
         })
     }, PLAN_AFTER_MS)
     return () => {
@@ -131,10 +137,20 @@ export function RestorePitr({
           <FormFact label="Archive">{windowWords(covers)}</FormFact>
         </>,
       )}
-      dirty={kind !== "latest"}
+      initialFocus={initialMoment ? timeChoice : undefined}
+      dirty={
+        kind !== (initialMoment ? "time" : "latest") ||
+        (kind === "time" && moment !== toLocalInput(initialMoment ?? covers.to))
+      }
       busy={busy}
       refusal={refusal}
-      note="It runs on the server; this page shows it."
+      note={
+        plan ? (
+          <>
+            New server <span className="font-mono">{plan.container}</span> on 127.0.0.1:{plan.port}
+          </>
+        ) : undefined
+      }
       command="Recover into a new server"
       commandIcon={ClockRewind}
       disabled={Boolean(problem)}
@@ -148,7 +164,7 @@ export function RestorePitr({
             Everything the archive holds, up to {momentWords(covers.to)}.
           </ChoiceCardHint>
         </ChoiceCard>
-        <ChoiceCard selected={kind === "time"} onClick={() => setKind("time")}>
+        <ChoiceCard ref={timeChoice} selected={kind === "time"} onClick={() => setKind("time")}>
           <ChoiceCardTitle>A moment</ChoiceCardTitle>
           <ChoiceCardHint>
             To the second: what was committed by then, and nothing after.
@@ -164,7 +180,7 @@ export function RestorePitr({
         <Field
           label="Moment, in this browser's time"
           htmlFor={`${ids}-moment`}
-          hint={windowWords(covers)}
+          hint={`${windowWords(covers)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`}
           error={moment ? problem : undefined}
         >
           <Input
@@ -174,7 +190,7 @@ export function RestorePitr({
             min={toLocalInput(covers.from)}
             value={moment}
             onChange={(event) => setMoment(event.target.value)}
-            className="w-64 font-mono"
+            className="w-64 max-w-full font-mono"
           />
         </Field>
       )}
@@ -225,26 +241,28 @@ export function RestorePitr({
         The copy is a new server with its own container, volume and connection. Once it has
         recovered, keep both, or switch the copy in for {archive.container}.
       </Notice>
-      {plan.plan && (
-        <FormFacts>
+      {plan && (
+        <FormFacts className="[&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal [&>*]:max-w-full">
           <FormFact label="Starts from">
-            <span className="font-mono">{plan.plan.backup}</span> ·{" "}
-            {momentWords(plan.plan.backupAt)}
+            <span className="font-mono">{plan.backup}</span> · {momentWords(plan.backupAt)}
           </FormFact>
           <FormFact label="Runs as" mono>
-            {plan.plan.container} · 127.0.0.1:{plan.plan.port}
+            {plan.container} · 127.0.0.1:{plan.port}
           </FormFact>
         </FormFacts>
       )}
-      {plan.error && !problem && (
+      {planError && (
         <Notice tone="warning" icon={Warning} title="The recovery could not be planned">
-          {plan.error}
+          {planError}
         </Notice>
       )}
       <Statement
         label="The copy recovers with"
-        sql={plan.plan ? settingsText(plan.plan.settings) : ""}
-        placeholder={problem ?? "Reading what the copy will be started with…"}
+        sql={plan ? settingsText(plan.settings) : ""}
+        placeholder={
+          problem ??
+          (planError ? "Settings unavailable" : "Reading what the copy will be started with…")
+        }
       />
     </TaskDialog>
   )
