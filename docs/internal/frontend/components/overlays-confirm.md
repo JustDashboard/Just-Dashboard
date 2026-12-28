@@ -179,9 +179,10 @@ options); `usePrompt()` returns `{ prompt, dialog }` for a caller that asks impe
 Use a sheet for a short form beside its page, such as adding a credential or editing a mount.
 Give it `open`, `onOpenChange` and `title`. It shares `Modal`'s `description`, `actions`, `footer`,
 `className`, `bodyClassName` and `onCloseAutoFocus`. `size` defaults to `lg` and `initialFocus` to
-`first`. Choose `body` to leave the first field's value unselected. A form inside the body can
-put its command in `SidePanelFooter` after the sheet's own controls. Give the submit button the
-form's id through `form`.
+`first`. Choose `body` to leave the first field's value unselected. Use `heading` for a history
+with commands in the header. The title receives focus on open and stays out of the tab order, so
+the reader can reach the commands with Tab. A form inside the body can put its command in
+`SidePanelFooter` after the sheet's own controls. Give the submit button the form's id through `form`.
 
 Phone Back calls `onOpenChange(false)` by default. Pass `onBack` when leaving should set a draft
 aside. The variable editor in `deploy/settings/variables.tsx` keeps the draft in memory and masks a

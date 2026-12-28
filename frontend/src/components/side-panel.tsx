@@ -102,13 +102,15 @@ export function SidePanel({
    * Where the keyboard lands when the sheet opens, as `Modal`'s does. A form
    * wants its first field; one whose first field already holds a sensible
    * value wants the body, because landing in it selects that value.
+   * A history starts on the heading so its verbs are a separate choice.
    */
-  initialFocus?: "first" | "body"
+  initialFocus?: "first" | "body" | "heading"
   onCloseAutoFocus?: React.ComponentProps<typeof SheetContent>["onCloseAutoFocus"]
   bodyClassName?: string
   className?: string
   children: React.ReactNode
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const surface = usePhoneOverlay(open, onBack ?? (() => onOpenChange(false)), body)
   const restoreFocus = useWorkspaceFocus()
@@ -134,18 +136,23 @@ export function SidePanel({
           returnFocus(event)
         }}
         onOpenAutoFocus={
-          initialFocus === "body"
-            ? (event) => {
+          initialFocus === "first"
+            ? undefined
+            : (event) => {
                 event.preventDefault()
-                body.current?.focus({ preventScroll: true })
+                const target = initialFocus === "heading" ? heading : body
+                target.current?.focus({ preventScroll: true })
               }
-            : undefined
         }
       >
         <SheetHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 @max-2xs/overlay:compact-toolbar">
           <div className="flex min-w-0 items-start">
             <div className="min-w-0 flex-1">
-              <SheetTitle className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight">
+              <SheetTitle
+                ref={heading}
+                tabIndex={initialFocus === "heading" ? -1 : undefined}
+                className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight"
+              >
                 {title}
               </SheetTitle>
               {/* Not drawn — see the note in components/modal.tsx. Kept as
