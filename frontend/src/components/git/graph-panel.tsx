@@ -315,7 +315,11 @@ export function GraphPanel({
                 onPoint={pointAt}
               />
             ))}
-            <div ref={sentinel} className="absolute inset-x-0 bottom-0 h-px" aria-hidden />
+            <div
+              ref={sentinel}
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
+              aria-hidden
+            />
           </div>
         </div>
       )}

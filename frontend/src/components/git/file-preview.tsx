@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ApiError, get, put } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -38,6 +38,15 @@ export function FilePreview({
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [reviewing, setReviewing] = useState(held?.reviewing ?? false)
+  // Monaco's input depends on the browser. Return to the element that had
+  // the caret, after React removes inert, without moving it to a clicked line.
+  const editorInput = useRef<HTMLElement | null>(null)
+  const returnToEditor = useRef(false)
+  useLayoutEffect(() => {
+    if (reviewing || !returnToEditor.current) return
+    returnToEditor.current = false
+    editorInput.current?.focus({ preventScroll: true })
+  }, [reviewing])
 
   // Keyed on the path by the caller, so it mounts fresh per file and this only
   // ever fetches.
@@ -187,6 +196,7 @@ export function FilePreview({
             disabled={saving}
             aria-label={reviewing ? "Edit draft" : "Review changes"}
             onClick={() => {
+              returnToEditor.current = reviewing
               setReviewing(!reviewing)
               ctx.onFileDraft?.(path, { content: draft, original: file, reviewing: !reviewing })
             }}
@@ -217,7 +227,13 @@ export function FilePreview({
           )}
           {/* Keep the model at its measured size under the diff. Recreating Monaco loses the caret, undo stack and scroll. */}
           {file && !file.binary && (
-            <div className={reviewing ? "invisible absolute inset-0" : "h-full"} inert={reviewing}>
+            <div
+              className={reviewing ? "invisible absolute inset-0" : "h-full"}
+              inert={reviewing}
+              onFocusCapture={(event) => {
+                editorInput.current = event.target
+              }}
+            >
               <CodeEditor
                 onSave={save}
                 className="h-full"
