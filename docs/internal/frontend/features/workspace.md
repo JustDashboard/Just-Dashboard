@@ -632,13 +632,14 @@ generating a client, opened in a new tab so the secret stays on screen).
 dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
 The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
 The secret dialog stays mounted through the first-key refresh and cannot close while creation
-is pending. When the key arrives, `CredentialValue` gives it a Copy button and focus. Until
+is pending. The dialog focuses **Copy key** when the key arrives. Until the operator chooses
 **I have saved it**, Escape, Back, the close button or an outside press asks in the footer
 whether to lose the only copy (`useDiscardGuard`). **Go back** keeps the value and the command.
 **Close** clears them, leaving the previous key alone. **Revoke previous key** has its own
-confirmation. After revocation the new key stays available to copy. Closing returns to New key
-if the original command has gone away. Key and user forms keep refusals in the dialog alongside
-the draft and offer Cancel. With no keys the empty state says what one is for.
+confirmation. After revocation the new key stays visible and **Copy key** regains focus.
+Closing returns to **New key** if the original command has gone away. Key and user forms
+keep refusals in the dialog alongside the draft and offer Cancel. With no keys the empty
+state says what one is for.
 
 **Dashboard users** puts **New user** on the title line. The first fact flags missing enrollment
 or password-only access according to policy. The warning highlights administrators if any
