@@ -545,7 +545,7 @@ memory, filesystems, Docker's containers and backups, a reading line an area say
 rule watches it (`AlertsWatched`) — under an identity line laid out as a project's header: what the rules are doing now as its state
 (*N firing*, *N holding*, *Watching*, *No rules*), how many are on, how many channels they tell and
 when they were last checked as its facts, **Add rule** as its command and *Check now* behind `⋯`.
-In Firing and Muted the subject name opens the affected page, with a separate Mute or Unmute
+In Firing and Muted the subject reading opens the affected page, with a separate Mute or Unmute
 control. `hostAlertHref` follows the destinations used by `hostAlertPage` in the notifications
 service. A malformed identifier opens its section. Rule rows open their form in a sheet.
 Each kind's thresholds and duration are checked against the server's ranges before sending.
