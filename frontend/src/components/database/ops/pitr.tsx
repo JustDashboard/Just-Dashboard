@@ -19,6 +19,8 @@ import {
   locationWords,
   momentWords,
   pitrJobPrefix,
+  shortensRetention,
+  validRetention,
   RESTORE_POINT,
   RESTORE_POINT_RULE,
   targetWords,
@@ -38,6 +40,7 @@ import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import { useColumnWidth } from "@/hooks/use-column-width"
+import { CopyValue } from "@/components/copy"
 import { Disclosure, Field, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import {
   ArrowLeftRight,
@@ -51,7 +54,12 @@ import {
   Warning,
 } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ScheduleBuilder, scheduleExpression, scheduleFields } from "@/components/schedule-builder"
+import {
+  ScheduleBuilder,
+  scheduleExpression,
+  scheduleFields,
+  scheduleValid,
+} from "@/components/schedule-builder"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -79,15 +87,15 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { FIT_COLUMN } from "@/components/database/ops/performance-parts"
 
 /** The width of the panel from which a base backup is a row of a table rather than a block of lines. */
-const TABLE_FROM = 600
+const TABLE_FROM = 37.5
 
 /** The width from which the panel's commands stand beside its title. */
-const COMMANDS_FROM = 640
+const COMMANDS_FROM = 40
 
 type Asking =
   | { kind: "setup" }
   | { kind: "restore"; archive: PitrArchive; covers: WalWindow; moment?: string }
-  | { kind: "point" }
+  | { kind: "point"; archive: PitrArchive }
   | { kind: "schedule"; archive: PitrArchive }
   | { kind: "off"; archive: PitrArchive }
 
@@ -113,7 +121,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  const [frame, width] = useColumnWidth<HTMLDivElement>()
+  const [frame, width] = useColumnWidth<HTMLDivElement>("rem")
   const [asking, setAsking] = useState<Asking | null>(null)
   const [began, setBegan] = useState<string[]>([])
   const [dismissed, setDismissed] = useState<string[]>([])
@@ -279,7 +287,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
             size="sm"
             variant="outline"
             disabled={busy || !data?.running}
-            onClick={() => setAsking({ kind: "point" })}
+            onClick={() => setAsking({ kind: "point", archive })}
           >
             <Pin />
             Mark a restore point
@@ -507,6 +515,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       )}
       {asking?.kind === "point" && (
         <MarkRestorePoint
+          archive={asking.archive}
           onMarked={(point) => {
             setAsking(null)
             notify.success(`Restore point ${point.name} marked`, {
@@ -626,8 +635,8 @@ function ArchiveReading({
           </span>
         </Detail>
         <Detail label="Keeps">{keepsWords(archive.retentionDays)}</Detail>
-        <Detail label="Kept in" className="font-mono text-xs wrap-anywhere">
-          {locationWords(archive)}
+        <Detail label="Kept in">
+          <CopyValue value={locationWords(archive)} label="Copy archive location" wrap="anywhere" />
         </Detail>
         <Detail label="Encrypted">
           OpenPGP, to a key made for this archive{" "}
@@ -791,9 +800,11 @@ function RestoredCopies({
 
 /** Name the present moment in the server's log, for a recovery to stop at. */
 function MarkRestorePoint({
+  archive,
   onMarked,
   onClose,
 }: {
+  archive: PitrArchive
   onMarked: (point: PitrRestorePoint) => void
   onClose: () => void
 }) {
@@ -819,7 +830,13 @@ function MarkRestorePoint({
     <TaskDialog
       title="Mark a restore point"
       description={`Name the present moment in the log of ${conn.name}`}
-      subject={databaseSubject(conn, engine)}
+      subject={databaseSubject(
+        conn,
+        engine,
+        <FormFact label="Archive" mono>
+          {locationWords(archive)}
+        </FormFact>,
+      )}
       dirty={name.trim() !== ""}
       busy={busy}
       refusal={refusal}
@@ -866,13 +883,16 @@ function PitrSchedule({
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const count = Number(days)
-  const valid = Number.isInteger(count) && count >= 0 && count <= 3650
+  const valid = validRetention(days)
+  const expression = scheduleExpression(schedule)
+  const changed = expression !== archive.schedule || count !== archive.retentionDays
+  const shorter = valid && shortensRetention(archive.retentionDays, count)
   const run = async () => {
     setBusy(true)
     setRefusal(undefined)
     try {
       await put(`/databases/${id}/pitr`, {
-        schedule: scheduleExpression(schedule),
+        schedule: expression,
         retentionDays: count,
       })
       onSaved()
@@ -888,17 +908,30 @@ function PitrSchedule({
       subject={databaseSubject(
         conn,
         engine,
-        <FormFact label="Server" mono>
-          {archive.container}
-        </FormFact>,
+        <>
+          <FormFact label="Server" mono>
+            {archive.container}
+          </FormFact>
+          <FormFact label="Archive" mono>
+            {locationWords(archive)}
+          </FormFact>
+        </>,
       )}
-      dirty={
-        scheduleExpression(schedule) !== archive.schedule || days !== String(archive.retentionDays)
-      }
+      dirty={!valid || changed}
       busy={busy}
       refusal={refusal}
+      note={
+        shorter
+          ? `The next base backup can remove older backups and logs. Only ${keepsWords(count)} will be kept.`
+          : undefined
+      }
       command="Save"
-      disabled={!valid}
+      disabled={
+        !valid ||
+        !changed ||
+        !scheduleValid(expression) ||
+        (!expression && schedule.preset !== "manual")
+      }
       onRun={() => void run()}
       onClose={onClose}
     >
@@ -912,7 +945,7 @@ function PitrSchedule({
       <Field
         label="Keep"
         htmlFor={`${ids}-days`}
-        hint="Days of moments that can be recovered to; 0 keeps everything. Applied after the next base backup."
+        hint={`Now keeping ${keepsWords(archive.retentionDays)}. Enter a number of days, or 0 to keep everything. Applies after the next base backup.`}
         error={valid ? undefined : "Keep between 0 and 3650 days."}
       >
         <Input
@@ -977,10 +1010,15 @@ function TurnOffPitr({
           </FormFact>
         </>,
       )}
+      initialFocus="cancel"
       dirty={deleting}
       busy={busy}
       refusal={refusal}
-      note="It runs on the server; this page shows it."
+      note={
+        deleting
+          ? `${archive.container} restarts. The archive, including its base backups and log, will be deleted.`
+          : `${archive.container} restarts. Its earlier archive stays available.`
+      }
       command={deleting ? "Turn off and delete" : "Turn off and restart"}
       commandIcon={StopCircle}
       destructive

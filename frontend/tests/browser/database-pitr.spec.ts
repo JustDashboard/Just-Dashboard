@@ -326,6 +326,59 @@ test("a server that does not archive offers it, and the setup shows what the ser
   await expect(panel(page).getByText("Archiving", { exact: true }).first()).toBeVisible()
 })
 
+test("setup replaces a changed archive preview and keeps the keyboard above its footer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 610 })
+  const server = await mockPitr(page, {
+    "GET /databases/1/pitr": pitrOff(SHOP, { container: "shop-db" }),
+    "POST /databases/1/pitr": (call: number, body: unknown) => {
+      if (call === 1)
+        return {
+          status: 502,
+          body: { error: { code: "docker_failed", message: "Archive preview failed" } },
+        }
+      const path = (body as { target: { path: string } }).target.path
+      return { ...PLAN, location: `${path}/${NEXT_STREAM}` }
+    },
+  })
+  await visit(page)
+  await panel(page).getByRole("button", { name: "Set up point-in-time recovery" }).click()
+  const modal = dialog(page)
+  const start = modal.getByRole("button", { name: "Set up and restart" })
+  const folder = modal.getByLabel("Directory on this server")
+  await expect(start).toBeEnabled()
+  const initial = await folder.inputValue()
+  await expect(modal).toContainText(`${initial}/${NEXT_STREAM}`)
+  await folder.fill("/srv/other")
+  await expect(start).toBeDisabled()
+  await expect(modal).not.toContainText(`${initial}/${NEXT_STREAM}`)
+  await expect(modal).toContainText("Archive preview failed")
+  await modal.getByRole("button", { name: "Retry preview" }).click()
+  await expect(modal).toContainText(`/srv/other/${NEXT_STREAM}`)
+  await expect(start).toBeEnabled()
+  await modal.getByRole("radio", { name: "S3" }).click()
+  await expect(start).toBeDisabled()
+  await modal.getByLabel("Bucket").focus()
+  for (const label of ["Region", "Endpoint", "Prefix", "Access key ID", "Secret access key"]) {
+    await page.keyboard.press("Tab")
+    const input = modal.getByLabel(label, { exact: true })
+    await expect(input).toBeFocused()
+    await expect
+      .poll(async () => {
+        const field = await input.boundingBox()
+        const cancel = await modal.getByRole("button", { name: "Cancel" }).boundingBox()
+        return !!field && !!cancel && field.y >= 0 && field.y + field.height <= cancel.y
+      })
+      .toBe(true)
+  }
+  expect(
+    server.sent
+      .filter((one) => one.request === "POST /databases/1/pitr")
+      .every((one) => (one.body as { preview?: boolean }).preview),
+  ).toBe(true)
+})
+
 test("an archiving server says what it can go back to and what that rests on", async ({ page }) => {
   await mockPitr(page, { "GET /databases/1/pitr": archiving() })
   await visit(page)
@@ -539,6 +592,33 @@ test("a recovered copy is switched in only after it is confirmed", async ({ page
     .toBe(1)
 })
 
+test("a shorter recovery window names the archive and explains what can disappear", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  const server = await mockPitr(page, {
+    "GET /databases/1/pitr": archiving(),
+    "PUT /databases/1/pitr": {},
+  })
+  await visit(page)
+  await panel(page).getByRole("button", { name: "More point-in-time recovery actions" }).click()
+  await page.getByRole("menuitem", { name: "Change schedule and retention" }).click()
+  const modal = dialog(page)
+  const save = modal.getByRole("button", { name: "Save", exact: true })
+  await expect(modal).toContainText(ARCHIVE_STREAM)
+  await expect(save).toBeDisabled()
+  await modal.getByLabel("Keep", { exact: true }).fill("")
+  await expect(save).toBeDisabled()
+  await modal.getByLabel("Keep", { exact: true }).fill("2")
+  await expect(modal).toContainText("The next base backup can remove older backups and logs")
+  await expect(modal).toContainText("Only the last 2 days will be kept")
+  expect(server.sent).toEqual([])
+  await save.click()
+  await expect
+    .poll(() => server.sent.find((one) => one.request === "PUT /databases/1/pitr")?.body)
+    .toEqual({ schedule: ARCHIVE.schedule, retentionDays: 2 })
+})
+
 test("turning it off keeps the archive unless asked, and says which it will do", async ({
   page,
 }) => {
@@ -550,6 +630,7 @@ test("turning it off keeps the archive unless asked, and says which it will do",
   await visit(page)
   await panel(page).getByRole("button", { name: "More point-in-time recovery actions" }).click()
   await page.getByRole("menuitem", { name: "Turn off" }).click()
+  await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused()
   await expect(dialog(page)).toContainText("The archive is kept under Earlier archives")
   await dialog(page).getByRole("switch", { name: "Also delete the archive" }).click()
   await dialog(page).getByRole("button", { name: "Turn off and delete" }).click()
@@ -574,6 +655,7 @@ test("a restore point is named, and a name the server would refuse is not sent",
   })
   await visit(page)
   await panel(page).getByRole("button", { name: "Mark a restore point" }).click()
+  await expect(dialog(page)).toContainText(ARCHIVE_STREAM)
   await dialog(page).getByLabel("Name").fill("before deploy")
   await expect(dialog(page).getByRole("button", { name: "Mark" })).toBeDisabled()
   await dialog(page).getByLabel("Name").fill("before-deploy")

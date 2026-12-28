@@ -1258,6 +1258,7 @@ test("a copy is a new database beside this one, and a transfer already running i
   await dialog(page)
     .getByRole("switch", { name: /Copy the structure only/ })
     .click()
+  await expect(dialog(page)).toContainText("shop → this server · shop2. Structure only.")
   await run.click()
 
   // Somebody else's transfer is on: the page shows that one, and starts nothing.
@@ -1305,6 +1306,9 @@ test("an uploaded dump is named before it is sent, and a refusal stays in the di
   await expect(send).toBeDisabled()
   await dialog(page).getByLabel("Kept as").fill("from-elsewhere.sql")
   await dialog(page).getByLabel("Note").fill("the old server")
+  await expect(dialog(page)).toContainText(
+    "Keep from-elsewhere.sql with the dumps of shop. Nothing is restored.",
+  )
 
   await send.click()
   await expect(dialog(page).getByRole("alert")).toContainText("larger than this server accepts")

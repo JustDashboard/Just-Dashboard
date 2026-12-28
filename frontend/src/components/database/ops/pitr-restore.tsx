@@ -1,16 +1,16 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { ClockRewind, Information, Warning } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
 import type { Job } from "@/lib/types"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { Field, FormFact, FormFacts, Statement } from "@/components/form"
 import { Notice } from "@/components/state"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import {
-  PLAN_AFTER_MS,
   RESTORE_POINT_RULE,
   fromLocalInput,
   momentWords,
@@ -28,6 +28,7 @@ import type {
   RecoveryTarget,
   WalWindow,
 } from "@/components/database/ops/pitr-types"
+import { usePitrPlan } from "@/components/database/ops/use-pitr-plan"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -68,7 +69,6 @@ export function RestorePitr({
   const [kind, setKind] = useState<Kind>(initialMoment ? "time" : "latest")
   const [moment, setMoment] = useState(() => toLocalInput(initialMoment ?? covers.to))
   const [point, setPoint] = useState(points[0]?.name ?? "")
-  const [preview, setPreview] = useState<{ body: string; plan?: PitrRestorePlan; error?: string }>()
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
@@ -80,32 +80,10 @@ export function RestorePitr({
         : { kind }
   const problem = targetProblem(target, covers)
   const request: PitrRestoreRequest = { archiveId: archive.id, target }
-  const body = JSON.stringify(request)
-  // A previous moment's destination and SQL are not a plan for this one.
-  const plan = !problem && preview?.body === body ? preview.plan : undefined
-  const planError = !problem && preview?.body === body ? preview.error : undefined
-
-  useEffect(() => {
-    if (problem) return
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      post<PitrRestorePlan>(
-        `/databases/${id}/pitr/restore`,
-        { ...JSON.parse(body), preview: true },
-        { signal: controller.signal },
-      )
-        .then((answer) => {
-          if (!controller.signal.aborted) setPreview({ body, plan: answer })
-        })
-        .catch((err) => {
-          if (!controller.signal.aborted) setPreview({ body, error: errorMessage(err) })
-        })
-    }, PLAN_AFTER_MS)
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-    }
-  }, [id, body, problem])
+  const { plan, planError, retry } = usePitrPlan<PitrRestorePlan>(
+    `/databases/${id}/pitr/restore`,
+    problem ? undefined : request,
+  )
 
   const run = async () => {
     setBusy(true)
@@ -153,7 +131,7 @@ export function RestorePitr({
       }
       command="Recover into a new server"
       commandIcon={ClockRewind}
-      disabled={Boolean(problem)}
+      disabled={Boolean(problem) || !plan}
       onRun={() => void run()}
       onClose={onClose}
     >
@@ -253,7 +231,10 @@ export function RestorePitr({
       )}
       {planError && (
         <Notice tone="warning" icon={Warning} title="The recovery could not be planned">
-          {planError}
+          <p className="wrap-anywhere">{planError}</p>
+          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retry}>
+            Retry preview
+          </Button>
         </Notice>
       )}
       <Statement
