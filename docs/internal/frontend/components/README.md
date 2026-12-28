@@ -111,6 +111,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `EmptyState` | [States](states.md) | `components/state.tsx` | An empty list, drawn as what it would hold, with the next step. | keep |
 | `EmptyNote` | [States](states.md) | `components/state.tsx` | "Nothing here" inside something already: a rail, a filtered body; takes an `action` and `dense`. | keep |
 | `ErrorState` | [States](states.md) | `components/state.tsx` | A failed read, said calmly when it is an absence; `what` names the thing, `every` the cadence, and the retry shows it is pending. | keep |
+| `ServerEvidence` | [States](states.md) | `components/server-evidence.tsx` | The server's own text behind a disclosure, with a bounded, keyboard-scrollable body. | keep |
 | `Notice` | [States](states.md) | `components/state.tsx` | An inline fact with an optional explanation and action. | keep |
 | `MessageMark` | [States](states.md) | `components/message-mark.tsx` | The shape and colour shared by notices, errors, inline results and toasts. | keep |
 | `NeedsAdmin`, `needsVerb` | [States](states.md) | `components/state.tsx` | The closed door under a page's identity line for a page only an administrator opens. | keep |

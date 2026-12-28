@@ -55,6 +55,7 @@ import { ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
+import { ServerEvidence } from "@/components/server-evidence"
 import { LoadingRows } from "@/components/loading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { PlainActions } from "@/components/icon-action"
@@ -1084,16 +1085,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           <p className="break-words">{failure?.message}</p>
           {failure?.reason && <p className="break-words">{failure.reason}</p>}
           <p>The sites below are from the last read, and may be out of date.</p>
-          {failure?.raw && (
-            <details className="mt-1 min-w-0">
-              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {failure.raw}
-              </pre>
-            </details>
-          )}
+          {failure?.raw && <ServerEvidence raw={failure.raw} className="mt-1" />}
           <Button
             size="xs"
             variant="outline"

@@ -25,6 +25,7 @@ import {
 } from "@/components/account-link/marks"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Section } from "@/components/section"
+import { ServerEvidence } from "@/components/server-evidence"
 import { Row, RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -152,12 +153,12 @@ export function FailureWords({
     <>
       <p className="break-words">{message}</p>
       {raw && (
-        <details data-slot="hub-link-raw-error" className="mt-1 min-w-0">
-          <summary className="cursor-pointer hover:text-foreground">{summary}</summary>
-          <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-            {raw}
-          </pre>
-        </details>
+        <ServerEvidence
+          data-slot="hub-link-raw-error"
+          className="mt-1"
+          raw={raw}
+          summary={summary}
+        />
       )}
     </>
   )

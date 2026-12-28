@@ -22,6 +22,7 @@ import { ItemMark, KIND_GLYPH, TONE_DOT } from "@/components/map/marks"
 import type { UnreadNotice } from "@/components/map/unread"
 import { MissingLine } from "@/components/missing-thing"
 import { Spinner } from "@/components/loading"
+import { ServerEvidence } from "@/components/server-evidence"
 import { nodeKindLabel } from "@/components/map/nodes"
 
 type Point = (id: string | null) => void
@@ -548,16 +549,7 @@ export function UnreadNotices({
               {notice.sentence}
             </span>
           </MissingLine>
-          {notice.raw && (
-            <details className="min-w-0 text-hint">
-              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {notice.raw}
-              </pre>
-            </details>
-          )}
+          {notice.raw && <ServerEvidence raw={notice.raw} className="text-hint" />}
         </li>
       ))}
     </ul>

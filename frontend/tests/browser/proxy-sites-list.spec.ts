@@ -787,6 +787,43 @@ test("a first read that failed with no reason still says what failed", async ({ 
   await expect(card(page, "app.example.com")).toBeVisible()
 })
 
+test.describe("reading server evidence on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("long output scrolls inside the disclosure and retry stays reachable at double text", async ({
+    page,
+  }) => {
+    await mockProxy(page, { included: true })
+    const raw = "upstream-" + "a".repeat(260) + "\nnext attempt".repeat(60)
+    let failing = true
+    await page.route("**/api/v1/proxy/vhosts", (route) =>
+      failing
+        ? route.fulfill({ status: 409, json: { error: { ...ingressRefusal.error, raw } } })
+        : json(route, [app]),
+    )
+    await page.goto("/proxy/sites")
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    const block = page.getByRole("alert").filter({ hasText: "Could not read the sites" })
+    const summary = block.locator("summary")
+    await summary.tap()
+    expect(await summary.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+    const output = block.locator("pre")
+    await expect(output).toHaveText(raw)
+    expect(await output.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await summary.press("Tab")
+    await expect(output).toBeFocused()
+    await output.press("End")
+    await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await output.press("Tab")
+    const again = block.getByRole("button", { name: "Try again" })
+    await expect(again).toBeFocused()
+    failing = false
+    await again.tap()
+    await expect(card(page, "app.example.com")).toBeVisible()
+    await expect(block).toHaveCount(0)
+  })
+})
+
 test("rows kept over a failed read carry the reason the server gave", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })

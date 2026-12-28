@@ -5,6 +5,7 @@ import { Clock, Inbox, LockClosed, Question } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { asSentence, plural, sentenceCase } from "@/lib/format"
 import { MessageMark } from "@/components/message-mark"
+import { ServerEvidence } from "@/components/server-evidence"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { Tone } from "@/components/tone"
@@ -328,16 +329,7 @@ export function ErrorState({
                 : `Wait ${plural(Math.ceil(wait / 1000), "second")} before trying again.`}
             </p>
           )}
-          {detail && (
-            <details className="min-w-0">
-              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {detail}
-              </pre>
-            </details>
-          )}
+          {detail && <ServerEvidence raw={detail} />}
           {again && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
               {again}

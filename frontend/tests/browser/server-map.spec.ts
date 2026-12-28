@@ -976,6 +976,30 @@ test("what Docker did not answer for is one line in the inspector, not four over
   await expect(floating.getByText("What the server said")).toHaveCount(0)
 })
 
+test("unread sources keep independent keyboard disclosures", async ({ page }) => {
+  const reason = "systemd did not answer"
+  await open(page, "/map", {
+    map: {
+      ...withoutDocker,
+      kinds: withoutDocker.kinds.map((kind) =>
+        kind.key === "services" ? { ...kind, state: "unread", reason } : kind,
+      ),
+    },
+  })
+  const notes = inspector(page).getByRole("list", { name: "Not read" })
+  const summaries = notes.locator("summary")
+  await expect(summaries).toHaveCount(2)
+  await summaries.first().press("Enter")
+  await expect(notes.getByText(daemon)).toBeVisible()
+  await expect(notes.getByText(reason)).toBeHidden()
+  await summaries.last().press("Space")
+  await expect(notes.getByText(reason)).toBeVisible()
+  await summaries.first().press("Enter")
+  await expect(summaries.first()).toBeFocused()
+  await expect(notes.getByText(daemon)).toBeHidden()
+  await expect(notes.getByText(reason)).toBeVisible()
+})
+
 test("on this server is a row for each kind, and a row lights that kind's boxes on the canvas", async ({
   page,
 }) => {
