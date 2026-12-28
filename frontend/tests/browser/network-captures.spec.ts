@@ -225,6 +225,20 @@ test("failed polls keep dated retained evidence and expose a retry", async ({ pa
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible()
 })
 
+test("a measured zero is kept with the retained download and on Facts", async ({ page }) => {
+  await setup(page, () => ({ ...run, result: { ...run.result!, kernelDropped: 0 } }))
+  await page.goto(`/network/captures/${id}`)
+  await expect(detail(page)).toContainText("0 kernel drops")
+  await expect(detail(page)).not.toContainText("kernel drops unknown")
+  await expect(page.getByRole("link", { name: "Download PCAP" })).toHaveAttribute(
+    "href",
+    new RegExp(`/network/captures/${id}/pcap$`),
+  )
+  await choosePageView(page, "Facts", true)
+  const value = detail(page).locator('dt:text-is("Kernel drops") + dd')
+  await expect(value).toHaveText(/^0 · only when the native tool reports it/)
+})
+
 test("stop waits for native cleanup and reload never replays an interrupted capture", async ({
   page,
 }) => {
