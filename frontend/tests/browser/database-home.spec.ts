@@ -1008,6 +1008,32 @@ test("the busiest statements are shapes on one line, and the largest tables are 
   await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=orders")
 })
 
+test("a reader keeps its association and session count below its name on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await mockHome(page)
+  await visit(page, "/databases/1")
+  const readers = block(page, "Read by")
+  const hint = readers.getByText(/linked by its deployment · 8 open sessions/)
+  await expect(hint).toBeVisible()
+  await expect(readers.getByRole("link", { name: "Open shop-api" })).toHaveAttribute(
+    "href",
+    "/deploy/7",
+  )
+  expect(
+    await hint.evaluate((element) => {
+      const row = element.closest("[data-slot=rank-row]")!.getBoundingClientRect()
+      const text = element.getBoundingClientRect()
+      return (
+        element.scrollWidth <= element.clientWidth &&
+        text.right <= row.right &&
+        text.bottom <= row.bottom
+      )
+    }),
+  ).toBe(true)
+})
+
 test("a deployment that reads it is drawn by its website's own icon", async ({ page }) => {
   await mockHome(page)
   await page.route(
@@ -1090,12 +1116,26 @@ test("the server's own log is followed live on its home, its failures counted an
 test("a server whose log is not on this machine says why, where the log would be", async ({
   page,
 }) => {
-  await mockHome(page)
+  const reason = "This server runs on another machine, so its log is not here."
+  await mockHome(page, {
+    rows: { 1: { host: "shop.remote.example" } },
+    summaries: {
+      1: {
+        source: "remote",
+        managed: false,
+        exposure: "unknown",
+        power: { via: "", start: false, stop: false, restart: false, reason },
+      },
+    },
+    logSources: { sources: [], reason },
+  })
   await visit(page, "/databases/1")
-  await expect(block(page, "Server log")).toContainText(
-    "This server runs on another machine, so its log is not here.",
-  )
-  await expect(block(page, "Server log").getByRole("log")).toHaveCount(0)
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("shop.remote.example")
+  const log = block(page, "Server log")
+  await expect(log).toContainText(reason)
+  await expect(log.getByRole("link")).toHaveCount(1)
+  await expect(log.getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/databases/1/logs")
+  await expect(log.getByRole("log")).toHaveCount(0)
 })
 
 test("statement statistics that are off say how to turn them on, to the role that may", async ({
