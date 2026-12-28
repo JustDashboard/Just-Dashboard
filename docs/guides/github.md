@@ -71,7 +71,9 @@ GitHub's decision; if it refuses one, use an HTTPS address or sign in with a cod
 ## Cloning onto the server
 
 **Clone** on a repository asks for one of the Git roots (`JD_GIT_ROOTS`) and a folder name that does
-not exist yet, then shows git's progress. A private repository is fetched with a one-time,
+not exist yet. Check the account, repository and selected branch before cloning. **Latest commit
+only** sets the depth to one. Leave it off for the full history. The dialog shows progress while
+Git clones the repository. A private repository is fetched with a one-time,
 read-only token for that repository alone, which is passed to git through its environment and
 revoked when the clone ends; it is never written into the checkout. Later pulls and pushes from
 Local Git use this server's own git sign-in (Local Git's **GitHub** sign-in, or SSH keys), exactly

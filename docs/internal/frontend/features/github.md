@@ -94,8 +94,9 @@ place while profile data arrives.
 
 - *The toolbar* (`ListToolbar`): the search, then Owner and Language selects (only when the list
   has more than one of either), the sort (`GITHUB_SORT_LABEL`), and a refresh that asks GitHub
-  again (`?refresh=1`). The chips are All, Public, Private and Archived with counts; a state
-  nothing is in gets no chip unless it is chosen. The filters live in
+  again (`?refresh=1`). All, Public and Private set visibility. **Archived** narrows any of
+  them independently. The counts cover the whole account. An old session with Archived
+  selected opens on all visibilities with that filter applied. The filters live in
   `useSessionState(GITHUB_LIST_FILTERS_KEY)` and go through `narrowRepositories`, so the way back
   from a repository's page finds the list as it was left.
 - *The cards* (`home/repo-card.tsx`, `RepoCard`), one, two then three to a row
@@ -193,7 +194,8 @@ the owner (`create-options`; an owner that cannot take one is listed disabled wi
 selected-repositories installation's note is the field's hint), the name with GitHub's rule held as
 it is typed and the name GitHub will use said when it differs (`githubRepoName`), a description,
 visibility (`Segments`, Private first, with an `Explain`), Add a README (on), a `.gitignore`
-template and a licence. A `github_validation` refusal about the name lands on the field; anything
+template and a licence. The chosen owner, final repository name and visibility are repeated
+beside the template choices. A `github_validation` refusal about the name lands on the field; anything
 else is a `Notice`. On success the list is read again, and the page opens the new repository —
 unless `reachable` is false (an installation on selected repositories), when the dialog stays and
 says why.

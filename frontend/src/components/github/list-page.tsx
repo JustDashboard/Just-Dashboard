@@ -92,7 +92,6 @@ const STATES: { key: GitHubListState; label: string }[] = [
   { key: "all", label: "All" },
   { key: "public", label: "Public" },
   { key: "private", label: "Private" },
-  { key: "archived", label: "Archived" },
 ]
 
 const ANY = "__any"
@@ -1007,6 +1006,9 @@ function RepositoryList({
       />
     )
   }
+  // Preserve a saved Archived selection from when it was a visibility choice.
+  const visibility = filters.state === "archived" ? "all" : filters.state
+  const archived = filters.state === "archived" || !!filters.archived
   const page = shown.slice(0, shownRows)
   return (
     <>
@@ -1081,20 +1083,31 @@ function RepositoryList({
           </IconAction>
         }
         chips={
-          <ChipStrip aria-label="Which repositories are listed">
-            {STATES.filter(
-              ({ key }) => key === "all" || key === filters.state || (counts?.[key] ?? 0) > 0,
-            ).map(({ key, label }) => (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 pointer-coarse:gap-y-4">
+            <ChipStrip aria-label="Repository visibility" bleed={false}>
+              {STATES.filter(
+                ({ key }) => key === "all" || key === visibility || (counts?.[key] ?? 0) > 0,
+              ).map(({ key, label }) => (
+                <FilterChip
+                  key={key}
+                  selected={visibility === key}
+                  onClick={() => set({ state: key, archived })}
+                >
+                  {label}
+                  <ChipCount>{counts?.[key] ?? 0}</ChipCount>
+                </FilterChip>
+              ))}
+            </ChipStrip>
+            {(archived || !!counts?.archived) && (
               <FilterChip
-                key={key}
-                selected={filters.state === key}
-                onClick={() => set({ state: key })}
+                selected={archived}
+                onClick={() => set({ state: visibility, archived: !archived })}
               >
-                {label}
-                <ChipCount>{counts?.[key] ?? 0}</ChipCount>
+                Archived
+                <ChipCount>{counts?.archived ?? 0}</ChipCount>
               </FilterChip>
-            ))}
-          </ChipStrip>
+            )}
+          </div>
         }
       />
       {shown.length === 0 ? (
