@@ -2737,7 +2737,7 @@ test("a compact account header reserves the database name and keeps a session co
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addStyleTag({ content: "html { font-size: 200% !important }" })
   const header = page.locator("[data-slot=account-identity]")
-  const sessions = header.getByText(/^[0-9]+ sessions?$/)
+  const sessions = header.getByText(/^[0-9]+ sessions? now$/)
   await expect(sessions).toBeVisible()
   expect(
     await sessions.evaluate(
@@ -2972,6 +2972,162 @@ test("an account's attributes are saved one switch at a time, and its own accoun
   // And it cannot be dropped from here: its line has a new password and no menu.
   await expect(identity(page).getByRole("button", { name: "Change password" })).toBeVisible()
   await expect(identity(page).getByRole("button", { name: /^Actions for/ })).toHaveCount(0)
+})
+
+test("administrator access remains explicit when the account has no object grants", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await visit(page, "/databases/1/access/app")
+  await expect(matrix(page)).toContainText("0 objects with explicit grants")
+  await expect(matrix(page)).toContainText("An administrator may do everything on every database")
+  await expect(matrix(page).getByRole("button", { name: "CONNECT on shop_main" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  )
+})
+
+test.describe("all six grant levels on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 820 } })
+  test("the account, overload, selected table and pending SQL stay together", async ({ page }) => {
+    const signature = "timestamp with time zone, character varying, numeric, integer"
+    const server = await mockOperate(page, {
+      answers: {
+        "GET 1/server/privileges": {
+          ...PRIVILEGES,
+          levels: [
+            PRIVILEGES.levels[0],
+            { level: "schema", privileges: ["USAGE", "CREATE"], needs: ["schema"] },
+            PRIVILEGES.levels[1],
+            {
+              level: "sequence",
+              privileges: ["SELECT", "UPDATE", "USAGE"],
+              needs: ["schema", "table"],
+            },
+            {
+              level: "function",
+              privileges: ["EXECUTE"],
+              needs: ["schema", "routine"],
+              allObjects: true,
+            },
+            {
+              level: "column",
+              privileges: ["SELECT", "UPDATE"],
+              needs: ["schema", "table", "columns"],
+            },
+          ],
+        },
+        "GET 1/catalog": (_n: number, url: URL) => ({
+          ...CATALOG,
+          schema: url.searchParams.get("schema") ?? "public",
+          schemas: [...CATALOG.schemas, { name: "archive" }],
+          objects: {
+            ...CATALOG.objects,
+            sequences: [{ kind: "sequence", name: "orders_id_seq", schema: "public" }],
+            functions: [
+              { name: "total", kind: "function", schema: "public", signature: "integer" },
+              { name: "total", kind: "function", schema: "public", signature },
+            ],
+          },
+        }),
+        "GET 1/table": (_n: number, url: URL) => ({
+          columns: [{ name: url.searchParams.get("table") === "orders" ? "quantity" : "email" }],
+        }),
+        "POST 1/server/roles/reporting/privileges": {
+          preview: true,
+          statements: [`GRANT EXECUTE ON FUNCTION public.total(${signature}) TO reporting`],
+        },
+      },
+    })
+    await visit(page, "/databases/1/access/reporting")
+    const grants = matrix(page)
+    const pick = grants.getByRole("combobox", { name: "Grants by level" })
+    await expect(pick).toContainText("Tables · 2 with grants")
+    await expect(grants).toContainText("3 objects with explicit grants")
+    await expect(grants.locator("[data-slot=whole-scope]")).toContainText(
+      "Every table in public (3)",
+    )
+    const one = grants.getByRole("button", { name: "INSERT on orders" })
+    await one.tap()
+    await expect(one).toHaveAttribute("aria-pressed", "true")
+    await expect(
+      grants.getByRole("button", { name: "INSERT on every table in public" }),
+    ).toHaveAttribute("aria-pressed", "false")
+    await one.tap()
+    const choose = async (label: string) => {
+      await pick.tap()
+      const list = page.getByRole("listbox")
+      await expect(list.getByRole("option")).toHaveCount(6)
+      await list.getByRole("option", { name: new RegExp("^" + label + " ") }).tap()
+      await expect(pick).toContainText(label)
+      await expect(page.locator("[data-slot=account-identity]")).toContainText("reporting")
+    }
+    await choose("Databases")
+    await expect(grants.getByRole("button", { name: "CONNECT on shop_main" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await expect(grants.getByRole("button", { name: "CONNECT on shop_staging" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await choose("Schemas")
+    await expect(grants.getByRole("button", { name: "USAGE on archive" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await expect(grants).toContainText("Schemas of shop_main")
+    await choose("Sequences")
+    await expect(grants.getByRole("button", { name: "USAGE on orders_id_seq" })).toBeVisible()
+    await choose("Functions")
+    await expect(grants).toContainText("EXECUTE is taken from PUBLIC")
+    const row = grants.locator("[data-object]").filter({ hasText: signature })
+    await expectTextFits(row.getByText(`total(${signature})`, { exact: true }))
+    const execute = row.getByRole("button", { name: `EXECUTE on total(${signature})`, exact: true })
+    await execute.focus()
+    await page.keyboard.press("Space")
+    await expect(execute).toHaveAttribute("aria-pressed", "true")
+    await expect(
+      grants.getByRole("button", { name: "EXECUTE on total(integer)", exact: true }),
+    ).toHaveAttribute("aria-pressed", "false")
+    await choose("Columns")
+    const table = grants.getByRole("combobox", { name: "Columns of" })
+    await expect(grants.getByRole("button", { name: "SELECT on customers.email" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    await expect(grants).toContainText("Inherited from the table: SELECT")
+    await table.tap()
+    await page.getByRole("option", { name: "orders", exact: true }).tap()
+    await expect(grants.getByRole("button", { name: "UPDATE on orders.quantity" })).toBeVisible()
+    await expect(grants.getByRole("button", { name: "SELECT on customers.email" })).toHaveCount(0)
+    await expect(grants).toContainText("Table orders.")
+    expect(server.sent).toEqual([])
+    await pending(page).getByRole("button", { name: "Review…" }).tap()
+    const review = page.getByRole("dialog", { name: "Change what reporting holds" })
+    await expect(review).toContainText(`GRANT EXECUTE ON FUNCTION public.total(${signature})`)
+    await expect(review.locator("[data-overlay-footer]")).toContainText(
+      `reporting · public.total(${signature})`,
+    )
+    const cancel = review.getByRole("button", { name: "Cancel" })
+    const apply = review.getByRole("button", { name: "Apply" })
+    expect((await apply.boundingBox())!.y).toBeGreaterThan((await cancel.boundingBox())!.y)
+    expect(server.sent.map((one) => [one.query, one.body])).toEqual([
+      [
+        "?preview=1",
+        {
+          level: "function",
+          schema: "public",
+          routine: "total",
+          arguments: signature,
+          privileges: ["EXECUTE"],
+        },
+      ],
+    ])
+    await cancel.tap()
+    await expect(pending(page)).toContainText("1 change not applied")
+    await expect(table).toContainText("orders")
+  })
 })
 
 test("grants are pressed on a matrix, read as the server's statements, and only then applied", async ({

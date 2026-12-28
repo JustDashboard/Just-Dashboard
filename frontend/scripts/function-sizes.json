@@ -29,9 +29,6 @@
     "src/components/database/mongo/documents/index.tsx": {
       "Documents": 710
     },
-    "src/components/database/ops/access-grants.tsx": {
-      "GrantsMatrix": 667
-    },
     "src/components/database/query/index.tsx": {
       "SqlQuery": 872
     },
