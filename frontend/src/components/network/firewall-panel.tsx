@@ -4,7 +4,7 @@ import { StaleNotice } from "@/components/stale"
 import { Explain } from "@/components/explain"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useBelow } from "@/lib/breakpoints"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
@@ -217,12 +217,6 @@ function FirewallWorkspace({
     profiles: false,
   }
   const writable = admin && Boolean(status?.available) && caps.editable
-  useEffect(() => {
-    if (!status?.available || window.location.hash !== "#firewall-enabled") return
-    const control = document.getElementById("firewall-enabled")
-    control?.scrollIntoView({ block: "center" })
-    control?.focus({ preventScroll: true })
-  }, [status?.available])
   // The rule is looked up by number and opened only while it still names the
   // port the link was about: ufw renumbers on every delete, and the form
   // would otherwise replace whichever rule took the number since.
@@ -410,6 +404,7 @@ function FirewallWorkspace({
         title={status.backend}
         state={
           <Status
+            id="firewall-enabled"
             verdict={status.enabled ? "ok" : "warning"}
             label={status.enabled ? "Active" : "Inactive"}
           />

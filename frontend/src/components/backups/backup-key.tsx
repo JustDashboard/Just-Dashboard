@@ -1,6 +1,5 @@
 "use client"
 
-import { useBackupAnchor } from "./use-backup-anchor"
 import { useState } from "react"
 import { Key } from "@/components/icons"
 import { get, post, postFile } from "@/lib/api"
@@ -66,7 +65,6 @@ export function BackupKeyPanel({
     data?.encryptedArchives ||
     data?.encryptingJobs,
   )
-  useBackupAnchor("backup-key", visible && !key.loading)
   if (!visible) return hold
   const mayExport = can("system.admin") && can("destructive")
   const mayImport = can("system.admin")
@@ -108,7 +106,13 @@ export function BackupKeyPanel({
     })
 
   return (
-    <Panel plain id="backup-key" aria-label="Backup key" className="scroll-mt-6">
+    <Panel
+      plain
+      id="backup-key"
+      data-section-pending={key.loading || undefined}
+      aria-label="Backup key"
+      className="scroll-mt-6"
+    >
       <PanelHeader
         title="Backup key"
         actions={

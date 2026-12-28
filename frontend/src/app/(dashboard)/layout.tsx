@@ -26,6 +26,7 @@ import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
 import { signInAddress } from "@/lib/sign-in-return"
 import { waitingReason } from "@/lib/session-probe"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
+import { focusHeading, SectionLinks } from "./section-links"
 
 /**
  * The page's name in the tab is what tells a row of dashboard tabs apart. This
@@ -122,6 +123,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <HeldSessionsProvider>
               <CommandPaletteProvider>
                 <SkipToContent />
+                <SectionLinks />
                 {/* Owns the metrics socket for the whole shell, so the Overview and
               Metrics charts keep filling while you are on another page. Renders
               nothing. */}
@@ -248,9 +250,8 @@ function SkipToContent() {
         const target = main?.querySelector<HTMLElement>("h1") ?? main
         if (!target) return
         event.preventDefault()
-        target.tabIndex = -1
-        target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true })
-        target.focus()
+        focusHeading(target)
+        target.scrollIntoView({ block: "nearest" })
       }}
       // Held above the window's edge rather than clipped to a pixel, so it is
       // its real size when the focus brings it down: a finger's height, since

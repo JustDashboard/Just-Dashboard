@@ -154,6 +154,12 @@ for (const [label, id] of [
       release()
     }
     await expect(page.locator("#" + id)).toBeInViewport()
+    await expect(
+      page
+        .locator("#" + id)
+        .getByRole("heading")
+        .first(),
+    ).toBeFocused()
     if (id === "backup-key")
       await expect(page.getByText("Check which key opens these archives")).toBeVisible()
   })

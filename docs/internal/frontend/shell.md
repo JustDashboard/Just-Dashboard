@@ -80,6 +80,21 @@ within it leaves it open. Dismissal returns focus to the opener unless the desti
 claimed focus. On supported phones Back closes the top layer first. See
 [phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts` and `hub-link.spec.ts`.
 
+### Links to a section
+
+`app/(dashboard)/section-links.ts` follows named sections after a direct visit, reload, in-app
+link or history traversal. The route chooses its own tab and decides whether the operator can
+see the section. Give the destination an `id`, register the fragment in `sections` and use the
+page's usual scroll margin. If a heading arrives before the panel is ready, set
+`data-section-pending` until the first reading settles. The shell waits for a visible box, scrolls
+it into view once and focuses its heading. The firewall link targets the status text.
+Pending navigation expires after 30 seconds and yields to a new address, scrolling, a press or
+keyboard input. Polling leaves the reader in place. Sign-in, board imports, validation, selections
+and old addresses continue to handle their own fragments.
+
+The direct, reload, history and slow-loading cases run in `section-links.spec.ts` and
+`recovery-checklist.spec.ts`.
+
 ### Home screen
 
 `app/manifest.ts` serves `/manifest.webmanifest`. An installed shortcut asks for a standalone

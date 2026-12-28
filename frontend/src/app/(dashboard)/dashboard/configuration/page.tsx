@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
 import { INLINE_LINK } from "@/components/inline-link"
 import { cn } from "@/lib/utils"
@@ -116,14 +116,6 @@ export default function DashboardConfigurationPage() {
 }
 
 function Configuration() {
-  const landedAccess = useRef(false)
-  useEffect(() => {
-    if (landedAccess.current || window.location.hash !== "#allowlist") return
-    const target = document.getElementById("allowlist")
-    if (!target) return
-    landedAccess.current = true
-    target.scrollIntoView({ block: "start" })
-  })
   const { can } = useAuth()
   const { report, loading, error, restarting, running, apply, restart, issueCertificate, dismiss } =
     useSelfConfig()
