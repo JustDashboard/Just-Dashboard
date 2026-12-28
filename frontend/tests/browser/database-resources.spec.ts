@@ -226,7 +226,7 @@ test("a limit the machine cannot give, or one the server would die under, is sai
 })
 
 test("a refusal from the server stays under the form, and the edit is kept", async ({ page }) => {
-  await mockResources(page, {
+  const server = await mockResources(page, {
     change: {
       status: 400,
       body: {
@@ -240,10 +240,13 @@ test("a refusal from the server stays under the form, and the edit is kept", asy
   })
   await visit(page)
   await memory(page).fill("768")
+  await cpus(page).fill("0.75")
   await save(page).click()
   await expect(form(page)).toContainText("It was not saved. shop-db uses 980 MiB now")
   await expect(section(page)).toContainText("Not saved")
   await expect(memory(page)).toHaveValue("768")
+  await expect(cpus(page)).toHaveValue("0.75")
+  expect(server.sent).toEqual([{ memoryMb: 768, cpus: 0.75 }])
 })
 
 test("a stopped container is not replaced to lift a limit", async ({ page }) => {

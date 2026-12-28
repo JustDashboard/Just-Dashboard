@@ -1391,6 +1391,9 @@ test("a search is asked once, drawn by table with the value marked, and each row
     { column: "email", op: "icontains", value: "pro" },
     { column: "tier", op: "icontains", value: "pro" },
   ])
+  expect(every.pathname).toBe("/databases/1/data")
+  expect(every.searchParams.get("schema")).toBe("public")
+  expect(every.searchParams.get("table")).toBe("customers")
   expect(every.searchParams.get("match")).toBe("any")
   // Keep the warning and the unread count in the summary. The exact limits are in help.
   await expect(page.getByText("There may be more than this")).toHaveCount(0)
@@ -1416,6 +1419,18 @@ test("a search is asked once, drawn by table with the value marked, and each row
     .getByRole("group", { name: "Narrow to one table" })
     .getByRole("button", { name: /audit_log/ })
     .click()
+  await expect(groups).toHaveCount(1)
+  expect(sent.search).toHaveLength(1)
+  await expect(summary).toContainText("1 not read")
+  await groups.first().getByRole("link", { name: "Every row of audit_log that matches" }).click()
+  await expect(page).toHaveURL(/\/databases\/1\/data/)
+  const narrowed = new URL(page.url()).searchParams
+  expect(narrowed.get("schema")).toBe("public")
+  expect(narrowed.get("table")).toBe("audit_log")
+  expect(JSON.parse(narrowed.get("filters") ?? "[]")).toEqual([
+    { column: "action", op: "icontains", value: "pro" },
+  ])
+  await page.goBack()
   await expect(groups).toHaveCount(1)
   expect(sent.search).toHaveLength(1)
 
