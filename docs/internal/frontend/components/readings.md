@@ -192,6 +192,9 @@ button. **Not** `BarList`: bars of
 different lengths are white slabs with figures floating beside them (the `bar-list` lint rule).
 A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch` its legend.
 `RankSkeleton` waits at the list's own height. Pass `pressable={false}` for a read-only list.
+By default a short `hint` gives way to the name. When it carries a fact the reader needs,
+pass `wrapHint` to both `RankList` and `RankSkeleton`. The hint gets its own line below
+the name, wraps as needed and keeps the figures aligned. The skeleton reserves that second line.
 A row's `share` (0 to 1) is printed by
 `sharePercent` from `lib/format.ts` ("<1%", "42%", ">99%"), the one way the product says a share;
 the `percent` this file used to export is a deprecated name for it.
