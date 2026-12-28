@@ -252,8 +252,8 @@ middle of one keeps it under the pointer.
 The head's chevron and menu (*More actions for monitoring*) have a column of their own, always
 drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`). Their glyphs
 scale with the map. As the camera pulls away, each button reserves 24px of screen width for a mouse
-and 44px for touch, up to half the header for both buttons together. Their height stays clear of the
-resize grip. On both editable maps, the inspector's **⋯** menu repeats the same commands
+and 44px for touch, up to half the header for both buttons together. On an open frame, a
+taller target uses the clear space between the top resize grip and the first node. On both editable maps, the inspector's **⋯** menu repeats the same commands
 (`sectionVerbs`) when a system is in focus and no box is selected. Its size stays independent
 of the camera. On a touch screen the trigger and items each reserve a 44px target even when
 a folded frame is smaller than that. A phone shows no frame controls. The head is held
@@ -274,8 +274,8 @@ moved or sized.
 Nothing runs over the canvas: no toolbar, no search, no minimap. On a desk the rail starts at the top
 of the frame, under the map's mark and its name (`MapBoard.rail.head`, which the databases map
 shares, so both maps' rails are headed level with the inspector's head), the zoom controls float at the bottom left (with *Fit*, *All* and *Tidy up*), and the
-inspector's toggle and full screen float at the top right. On a touch screen with the rail
-open, those two controls sit at the bottom right so that the top frame's Fold stays reachable.
+inspector's toggle and full screen float at the top right. On a touch screen or when the columns
+move into the pane switcher, those two controls sit at the bottom right to keep Fold reachable.
 The save status sits above them. A failed save still says so in a toast.
 
 At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
@@ -318,7 +318,7 @@ and the fragment.
   canvas's *All* fits every frame. `/map?system=<id>` opens on one system.
 - **The first view** is the system the address or the last visit named, else where the reader left
   the canvas, else every system at once while their names can be read. Where everything at once
-  would be drawn under two fifths of its size (`READABLE` in `canvas.tsx`), the board's own system
+  would be drawn under two fifths of its size (`homeViewport` in `viewport.ts`), the board's own system
   is opened instead (`MapBoard.home`: the dashboard's, else the first), from its head and at no
   less than half size (`ARRIVE`); *Fit* shows the whole of it and *All* is still everything. That
   choice is the page's and is not written to the arrangement. The databases map names no home and

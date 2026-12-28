@@ -820,7 +820,7 @@ export function MapCanvas({
               tidyLabel="Tidy up: put every system and every box back where the map puts it"
             />
           )}
-          {!bare && <SaveWord state={saved} />}
+          {!bare && <SaveWord state={saved} aboveControls={stops} />}
           {!bare && (
             // Keep the larger controls away from the first frame's Fold and More.
             <CanvasViewControls
@@ -1024,10 +1024,15 @@ function MapDestination({
  * noise. The drawn word is hidden from a screen reader while the region says
  * the same, so it is not read twice.
  */
-function SaveWord({ state }: { state: SaveState }) {
+function SaveWord({ state, aboveControls }: { state: SaveState; aboveControls: boolean }) {
   const landed = state === "saved" ? "Saved" : state === "failed" ? "Not saved" : ""
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3 pointer-coarse:bottom-18">
+    <div
+      className={cn(
+        "pointer-events-none absolute right-3 pointer-coarse:bottom-18",
+        aboveControls ? "bottom-16" : "bottom-3",
+      )}
+    >
       {state && (
         <span
           data-slot="map-saved"

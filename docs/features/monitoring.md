@@ -28,7 +28,7 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
   When zoomed out, select a system in the sidebar and use **⋯** in the inspector to fold or customise the frame.
 - Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
 - Arranged however you like, remembered against your account, and the map says when it is saved
-- On a phone, open **Systems** or **Inspector** from the bottom bar. **Map** or browser Back returns to your selection at the same zoom and position.
+- On a phone, tap a box and choose **Zoom to node** to read it. **Fit** brings its system back into view. Open **Systems** or **Inspector** from the bottom bar. **Map** or browser Back returns to your selection at the same zoom and position.
 
 <a href="../readme/map.png"><img src="../readme/map.png" alt="The server map with a project selected, its containers, domains and databases wired together"></a>
 
