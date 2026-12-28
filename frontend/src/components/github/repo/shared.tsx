@@ -3,8 +3,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { RowsSkeleton } from "@/components/row-list"
-import { EmptyNote, ErrorState } from "@/components/state"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { get } from "@/lib/api"
@@ -355,28 +353,4 @@ export function ShowMore({
       </Button>
     </div>
   )
-}
-
-/**
- * A view's list in its four states: rows at their own pitch while the first
- * page is read, the failure with **Try again**, one line when there is
- * nothing, and the rows.
- */
-export function ListBody({
-  pages,
-  empty,
-  rows = 5,
-  children,
-}: {
-  pages: { items: unknown[]; loading: boolean; error?: Error; reload: () => void }
-  empty: React.ReactNode
-  rows?: number
-  children: React.ReactNode
-}) {
-  if (pages.error && pages.items.length === 0) {
-    return <ErrorState error={pages.error} onRetry={pages.reload} retryable />
-  }
-  if (pages.loading && pages.items.length === 0) return <RowsSkeleton rows={rows} />
-  if (pages.items.length === 0) return <EmptyNote>{empty}</EmptyNote>
-  return <>{children}</>
 }

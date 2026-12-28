@@ -66,6 +66,29 @@ const RETIRED_MODULES = {
  */
 const RETIRED_FROM = {
   __proto__: null,
+  "@/components/backups/marks": {
+    __proto__: null,
+    DestinationGlyph: "Use destinationProduct on the job's destination fact.",
+  },
+  "@/components/docker/shared": {
+    __proto__: null,
+    PortLink: "Use PortTag or PortList from docker/exposure so the binding determines the link.",
+  },
+  "@/components/github/repo/shared": {
+    __proto__: null,
+    ListBody: "Use the repository view's own loading, retained, empty and retry states.",
+  },
+  "@/components/security/line-list": {
+    __proto__: null,
+    LineList: "Use the holds table with HOLD_TABLE.",
+    LineRow: "Use the table row with HOLD_ROW.",
+    LineCell: "Use table cells and AddressLine for an address or range.",
+    WIDE_GONE: "Use the holds table's own narrow layout.",
+  },
+  "@/components/security/marks": {
+    __proto__: null,
+    ProcessList: "Use the process readings where the peer is inspected.",
+  },
   "@/components/proxy/site-form/fields": {
     __proto__: null,
     ListField: "Use components/list-field, or SiteListField inside the site form.",
