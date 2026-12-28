@@ -163,7 +163,6 @@ const selectHost = (state: MetricsState) => state.host
 export function useDockerHost() {
   return useMetricsValue(selectHost) ?? undefined
 }
-}
 
 /** Reserve the mark, state and command while a stack or container is read. */
 export function DockerIdentityWaiting() {

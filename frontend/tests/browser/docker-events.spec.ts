@@ -487,3 +487,35 @@ test("phone filters and long project names stay inside the page", async ({ page 
   await kinds.getByRole("button", { name: /Networks/ }).click()
   await expect(page.getByText("created network monitoring_default")).toBeVisible()
 })
+
+test("a compact timeline jumps to search before Kind and keeps the chosen container", async ({
+  page,
+}) => {
+  await mockEvents(page)
+  await page.goto("/docker/events")
+  const containers = page.getByRole("region", { name: "Containers", exact: true })
+  await expect(containers.getByRole("table")).toBeVisible()
+  const jump = containers.getByRole("link", { name: "Jump to events" })
+  await expect(jump).toHaveCount(0)
+  await page.addStyleTag({ content: "html {font-size:200% !important}" })
+  const redis = containers.getByRole("listitem").filter({ hasText: "redis" })
+  await expect(redis).toBeVisible()
+  await expect(containers.getByRole("table")).toHaveCount(0)
+  await redis.press("Enter")
+  await expect(redis).toHaveAttribute("data-state", "selected")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await jump.click()
+  const feed = page.getByRole("region", { name: "Events", exact: true })
+  const search = feed.getByRole("searchbox", { name: "Search events" })
+  await expect(search).toBeInViewport()
+  await expect(feed.getByRole("button", { name: "Show every container's events" })).toContainText(
+    "redis",
+  )
+  const kind = feed.getByRole("group", { name: "Kind", exact: true })
+  expect((await search.boundingBox())!.y).toBeLessThan((await kind.boundingBox())!.y)
+  await search.fill("started")
+  await expect(
+    page.getByRole("region", { name: "Event feed" }).getByText("redis started"),
+  ).toBeVisible()
+  await expect(redis).toHaveAttribute("data-state", "selected")
+})
