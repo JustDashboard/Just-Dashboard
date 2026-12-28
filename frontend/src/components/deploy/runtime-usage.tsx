@@ -143,9 +143,11 @@ export function RuntimeUsage({
   // Pausing holds the rows the charts were drawn from while the socket keeps
   // filling the window behind them, as on Metrics; a recorded range has nothing
   // moving to pause, so choosing one drops the hold.
-  const [frozen, setFrozen] = useState<ContainerRow[] | null>(null)
-  if (frozen && !streaming) setFrozen(null)
-  const rows = frozen ?? usage.rows
+  // Keep the picker mounted when the service changes so it retains keyboard
+  // focus. A paused frame belongs only to the service it was captured from.
+  const [frozen, setFrozen] = useState<{ containerId: string; rows: ContainerRow[] } | null>(null)
+  if (frozen && (!streaming || frozen.containerId !== containerId)) setFrozen(null)
+  const rows = frozen?.rows ?? usage.rows
 
   const scales = useContainerScales(rows, limit, streaming)
   const hostEvents = usage.events
@@ -210,7 +212,11 @@ export function RuntimeUsage({
         title="Resources"
         actions={
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            {picker && <div className="min-w-0 max-sm:w-full">{picker}</div>}
+            {picker && (
+              <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+                {picker}
+              </div>
+            )}
             <span className="numeric text-hint text-muted-foreground">{span}</span>
             {/* The range has its own Live stop, so a live feed needs no status
                 word beside it; the status stays for what the range cannot say. */}
@@ -226,7 +232,7 @@ export function RuntimeUsage({
               {streaming && (
                 <IconAction
                   label={frozen ? "Resume live feed" : "Pause live feed"}
-                  onClick={() => setFrozen(frozen ? null : usage.rows)}
+                  onClick={() => setFrozen(frozen ? null : { containerId, rows: usage.rows })}
                 >
                   {frozen ? <Play /> : <Pause />}
                 </IconAction>

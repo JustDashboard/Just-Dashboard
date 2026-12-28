@@ -407,8 +407,13 @@ export function MemoryReading({
           tone={nearLimit ? "warning" : undefined}
           value={
             <>
-              {bytes(stat.memUsage)}
-              {limited && <span className="text-muted-foreground"> / {bytes(limit)}</span>}
+              <span className="whitespace-nowrap">{bytes(stat.memUsage)}</span>
+              {limited && (
+                <>
+                  {" "}
+                  <span className="whitespace-nowrap text-muted-foreground">/ {bytes(limit)}</span>
+                </>
+              )}
             </>
           }
           meter={limited ? stat.memPercent : undefined}
