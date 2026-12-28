@@ -11,11 +11,13 @@ import {
 import { useApiOrigin } from "@/components/account/api-keys"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
-import { Field, FormSection } from "@/components/form"
+import { Field, FormSection, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Well } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import { CopyButton } from "@/components/copy"
+import { CredentialValue } from "@/components/credential-value"
+import { useDiscardGuard } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -24,7 +26,7 @@ import { get, post, put } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ApiToken, DbMetricsExport } from "@/lib/types"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 const PATH = "/databases/metrics-export"
 
@@ -75,7 +77,17 @@ function MetricsExportDialog({
   const [saving, setSaving] = useState(false)
   const [keyName, setKeyName] = useState("prometheus")
   const [minting, setMinting] = useState(false)
-  const [secret, setSecret] = useState<string>()
+  const [created, setCreated] = useState<{ token: ApiToken; secret: string }>()
+  const secret = created?.secret
+  const result = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (created) result.current?.focus()
+  }, [created])
+  const guard = useDiscardGuard({
+    busy: minting || saving,
+    oneTime: created ? "API key" : undefined,
+    onClose,
+  })
   const report = saved && saved.at > (read.lastSuccess ?? 0) ? saved.report : read.data
 
   const choose = (days: number) => {
@@ -112,7 +124,7 @@ function MetricsExportDialog({
   }
 
   const mint = async () => {
-    if (!keyName.trim() || minting) return
+    if (!keyName.trim() || minting || created) return
     setMinting(true)
     try {
       const made = await post<{ secret: string; token: ApiToken }>("/tokens/", {
@@ -120,7 +132,7 @@ function MetricsExportDialog({
         scope: "metrics.read",
         ttlDays: 0,
       })
-      setSecret(made.secret)
+      setCreated(made)
     } catch (err) {
       notify.error("Could not create the key", err)
     } finally {
@@ -132,11 +144,17 @@ function MetricsExportDialog({
     <>
       <Modal
         open
-        onOpenChange={(next) => !next && onClose()}
+        onOpenChange={guard.dismiss}
         size="lg"
         title="Metrics export"
         description="Scrape the recorded database metrics with Prometheus, and choose how long they are kept."
-        footer={<Button onClick={onClose}>Done</Button>}
+        footer={
+          guard.footer ?? (
+            <Button disabled={minting || saving} onClick={onClose}>
+              Done
+            </Button>
+          )
+        }
         onCloseAutoFocus={onCloseAutoFocus}
       >
         {read.error && !report ? (
@@ -157,35 +175,44 @@ function MetricsExportDialog({
               >
                 <Well className="break-all">{`${origin}${report.endpoint}`}</Well>
               </Field>
-              <Field
-                label="Key"
-                htmlFor="metrics-key-name"
-                hint="A key made here can read these metrics and nothing else on this dashboard."
-              >
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <Input
-                    id="metrics-key-name"
-                    value={keyName}
-                    onChange={(event) => setKeyName(event.target.value)}
-                    className="min-w-0 flex-1 sm:max-w-xs"
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={() => void mint()}
-                    disabled={!keyName.trim()}
-                    pending={minting}
-                  >
-                    Create metrics key
-                  </Button>
-                </div>
-              </Field>
-              {secret && (
-                <Field
-                  label="New key"
-                  hint="Copy it now. It is stored hashed, so it cannot be shown again."
-                  trailing={<CopyButton label="Copy key" text={secret} />}
+              {created ? (
+                <div
+                  ref={result}
+                  tabIndex={-1}
+                  className="min-w-0 space-y-2 rounded-sm wrap-anywhere focus-ring"
                 >
-                  <Well className="break-all select-all">{secret}</Well>
+                  <p className="text-body">
+                    <span className="font-medium">New key</span> · {created.token.name} · Reads
+                    database metrics only
+                  </p>
+                  <FormNote>
+                    Copy it now. It is stored hashed, so it cannot be shown again.
+                  </FormNote>
+                  <CredentialValue label="Key" value={created.secret} />
+                </div>
+              ) : (
+                <Field
+                  label="Key"
+                  htmlFor="metrics-key-name"
+                  hint="A key made here can read these metrics and nothing else on this dashboard."
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Input
+                      id="metrics-key-name"
+                      value={keyName}
+                      disabled={minting}
+                      onChange={(event) => setKeyName(event.target.value)}
+                      className="min-w-0 flex-[1_1_12rem] sm:max-w-xs"
+                    />
+                    <Button
+                      variant="outline"
+                      onClick={() => void mint()}
+                      disabled={!keyName.trim()}
+                      pending={minting}
+                    >
+                      Create metrics key
+                    </Button>
+                  </div>
                 </Field>
               )}
             </FormSection>
@@ -201,7 +228,7 @@ function MetricsExportDialog({
                   />
                 }
               >
-                <Well className="whitespace-pre">
+                <Well className="wrap-anywhere whitespace-pre-wrap select-all">
                   {scrapeConfig(origin, report.endpoint, secret)}
                 </Well>
               </Field>

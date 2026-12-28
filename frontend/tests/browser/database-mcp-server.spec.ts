@@ -108,6 +108,18 @@ test.describe("MCP server", () => {
   test("makes a key for the databases chosen, and writes each client's configuration", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 700 })
+    await page.addInitScript(() => {
+      const copies: string[] = []
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            copies.push(text)
+          },
+          readText: async () => copies.at(-1) ?? "",
+        },
+      })
+    })
     const server = await mockMcp(page)
     const dialog = await open(page)
     const origin = new URL(page.url()).origin
@@ -135,6 +147,7 @@ test.describe("MCP server", () => {
     await month.click()
     await month.click()
     await expect(month).toBeChecked()
+    await expect(dialog).toContainText("cursor · reads notes, changes shop")
     await create.click()
 
     await expect
@@ -154,7 +167,17 @@ test.describe("MCP server", () => {
       ])
     await expect(dialog.getByRole("heading", { name: "Your new MCP key" })).toBeVisible()
     await expect(dialog.getByText("stored hashed, so it cannot be shown again")).toBeVisible()
-    const config = dialog.locator("[data-slot=well]").nth(1)
+    await expect(dialog).toContainText("cursor · reads notes, changes shop")
+    await dialog.getByRole("button", { name: "Copy URL" }).click()
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(`${origin}/api/v1/mcp`)
+    await dialog.getByRole("button", { name: "Copy key" }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(SECRET)
+    const config = dialog
+      .locator("[data-slot=credential-value]")
+      .filter({ hasText: "Configuration" })
+      .locator("[data-slot=well]")
     await expect(config).toHaveText(
       `claude mcp add --transport http just-dashboard ${origin}/api/v1/mcp --header "Authorization: Bearer ${SECRET}"`,
     )
@@ -162,12 +185,51 @@ test.describe("MCP server", () => {
     await expect(config).toContainText('"mcpServers"')
     await expect(config).toContainText(`"Authorization": "Bearer ${SECRET}"`)
     await expect(dialog.getByText(".cursor/mcp.json")).toBeVisible()
-
-    await dialog.getByRole("button", { name: "Done" }).click()
+    await dialog.getByRole("button", { name: "Copy configuration" }).click()
+    expect(
+      JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).mcpServers[
+        "just-dashboard"
+      ],
+    ).toEqual({
+      url: `${origin}/api/v1/mcp`,
+      headers: { Authorization: `Bearer ${SECRET}` },
+    })
+    await dialog.getByRole("radio", { name: "VS Code" }).click()
+    await expect(config).toContainText('"servers"')
+    await expect(config).not.toContainText('"mcpServers"')
+    await page.keyboard.press("Escape")
+    await expect(dialog.getByRole("button", { name: "Go back" })).toBeFocused()
+    await expect(dialog).toContainText("The API key is not shown again.")
+    await dialog.getByRole("button", { name: "Go back" }).click()
+    await expect(config).toContainText(SECRET)
+    await dialog.getByRole("button", { name: "I have saved it" }).click()
+    await expect(page.locator("body")).not.toContainText(SECRET)
     const keys = dialog.getByRole("list", { name: "MCP keys" })
     await expect(keys.getByRole("listitem")).toHaveCount(1)
     await expect(keys).toContainText("cursor")
     await expect(keys).toContainText("reads notes, changes shop")
+  })
+
+  test("a key can be selected by hand and is gone after the guarded exit", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    )
+    await mockMcp(page)
+    const dialog = await open(page)
+    await dialog.getByRole("button", { name: "New key" }).click()
+    await choice(dialog, "shop").getByRole("checkbox").click()
+    await dialog.getByRole("button", { name: "Create key" }).click()
+    await dialog.getByRole("button", { name: "Copy key" }).click()
+    const secret = dialog.getByText(SECRET, { exact: true })
+    await expect(secret).toBeVisible()
+    await expect(secret).toHaveCSS("user-select", "all")
+    await page.keyboard.press("Escape")
+    await dialog.getByRole("button", { name: "Close", exact: true }).last().click()
+    await expect(dialog.getByText("Server URL")).toBeVisible()
+    await expect(page.locator("body")).not.toContainText(SECRET)
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await expect(page.getByRole("button", { name: "More about the databases" })).toBeFocused()
   })
 
   test("re-points a key without a new one, and revokes it", async ({ page }) => {
@@ -283,7 +345,7 @@ test.describe("MCP server", () => {
           operations: true,
         },
       ])
-    await dialog.getByRole("button", { name: "Done" }).click()
+    await dialog.getByRole("button", { name: "I have saved it" }).click()
     const keys = dialog.getByRole("list", { name: "MCP keys" })
     await expect(keys).toContainText("deploys")
 
@@ -330,7 +392,7 @@ test.describe("MCP server", () => {
           operations: true,
         },
       ])
-    await dialog.getByRole("button", { name: "Done" }).click()
+    await dialog.getByRole("button", { name: "I have saved it" }).click()
     const keys = dialog.getByRole("list", { name: "MCP keys" })
     await expect(keys).toContainText("reads 2 deployments")
 
