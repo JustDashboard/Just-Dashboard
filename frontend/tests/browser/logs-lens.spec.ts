@@ -1030,4 +1030,92 @@ test.describe("log readings in the available space", () => {
       ).toBeLessThanOrEqual(0)
     })
   }
+
+  test("a sparse peak and a long pattern keep their figures and their own actions", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const mocks = await mockLensLogs(page)
+    const word = "orders".repeat(46)
+    const pattern = `[warning] ${word} <*> (literal).`
+    const at = new Date(Date.parse(now) - 12_000).toISOString()
+    const values = [
+      { value: pattern, count: 4, errors: 1, first: at, last: at },
+      { value: "second", count: 2, errors: 0 },
+      { value: "third", count: 1, errors: 0 },
+    ]
+    await page.route("**/api/v1/logs/search?**", (route) => {
+      const params = new URL(route.request().url()).searchParams
+      const keys = params.get("facets")?.split(",") ?? []
+      const overview = keys.includes("pattern")
+      if (!overview && !(keys.length === 1 && keys[0] === "fp")) return route.fallback()
+      const rows = overview
+        ? values
+        : values.map((v, i) => ({
+            ...v,
+            value: `shape-${i}`,
+            samples: { query: `SELECT ${i}` },
+            ...(i === 1 ? {} : { sum: 40, max: 25 }),
+          }))
+      return json(route, {
+        lines: [],
+        scanned: 200,
+        matched: 7,
+        truncated: false,
+        complete: true,
+        files: [],
+        histogram: [{ start: at, total: 7, counts: { info: 7 } }],
+        bucketSeconds: 3600,
+        tookMillis: 2,
+        facets: {
+          [overview ? "pattern" : "fp"]: {
+            values: rows,
+            distinct: rows.length,
+            missing: 0,
+            other: 0,
+          },
+        },
+      })
+    })
+    await page.goto(`${pgLog}&mode=insights`)
+    const readings = page.getByTestId("insights-readings")
+    await expect(readings).toContainText("<1/min")
+    const patterns = page
+      .getByRole("heading", { name: "Patterns", exact: true })
+      .locator("xpath=ancestor::section[1]")
+    const table = patterns.locator("tbody tr")
+    await expect(table).toHaveCount(3)
+    await expect(table.first()).toHaveAttribute("title", `${pattern}: show its lines in History`)
+    const queries = page.locator("table", { hasText: "SELECT 1" })
+    await expect(queries.locator("tbody tr").nth(1).locator("td")).toHaveText([
+      "SELECT 1",
+      "2",
+      "—",
+      "—",
+      "—",
+      "—",
+      "—",
+    ])
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const read = patterns.getByRole("button", { name: "Read pattern 1", exact: true })
+    const apply = patterns.getByRole("button", { name: `${pattern}: show its lines in History` })
+    await read.scrollIntoViewIfNeeded()
+    await expectPressBox(read)
+    await expectPressBox(apply)
+    const neighbour = patterns.locator("[data-slot=rank-row]").nth(1)
+    const y = (await neighbour.boundingBox())!.y
+    await read.tap()
+    const detail = page.getByRole("dialog", { name: "Pattern" })
+    await expect(detail).toContainText(pattern)
+    expect(await detail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect((await neighbour.boundingBox())!.y).toBe(y)
+    const back = detail.getByRole("button", { name: "Back to the ranking" })
+    await expectPressBox(back)
+    await back.tap()
+    await expect(read).toBeFocused()
+    await apply.tap()
+    await expect.poll(() => lineSearches(mocks).at(-1)?.get("regex")).toBe("true")
+    expect(lineSearches(mocks).at(-1)?.get("q")).toBe(`\\[warning\\] ${word} .*? \\(literal\\)\\.`)
+  })
 })

@@ -1871,9 +1871,12 @@ moves to a source in another lens, unless the reader changed them. `insights.tsx
 filter on screen, drawn the way the request record's Insights is: the events over time under a block's
 head, the measure's figures where it is milliseconds, a `RankList` per key — the value as what it is, its
 lines and its share of the window, a press narrows and stays — with one `SplitBar` over a key every line
-has one of (the levels, the events, a status class) in the chart's colours, each group as a ranked table
-whose rows are one line (a group's samples sit beside the value and give way first), and the log's
-patterns last. A level list of one level is left out, and so is a level list that would be the only
+has one of (the levels, the events, a status class) in the chart's colours, then the groups and
+the log's patterns. `InsightRanking` keeps them in the server's order. One or two rows and
+narrow columns use `RankList`. A wider column compares three or more in a table.
+The row filters the group or opens the pattern in History. A separate button in the
+ranked list shows the full text, samples, dates and available figures without applying the filter.
+A level list of one level is left out, and so is a level list that would be the only
 list. The readings, the chart's legend and the level chips already count them. A new question keeps the
 last answer on screen, dimmed and `aria-busy`, until the new one lands, and nothing remounts; an answer
 is never held over a change of source.
@@ -1885,7 +1888,9 @@ between the stream, History and Insights. `LensReadingLine` animates the figure 
 Insights computes its own readings for the chosen window. `Readings` in `insights.tsx` shows
 matched lines, errors, warnings, the busiest minute and, where available, the number of distinct
 addresses and the busiest one. Press Errors or Warnings to narrow the levels. The peak rate
-includes its time. A log without timestamps says why it has no busiest minute. These figures use
+includes its time. A positive peak under one line per minute reads `<1/min`. Only a completed
+empty search confirms zero. A log without timestamps says why it has no busiest minute.
+These figures use
 `ReadingLine` (a row of `StatTile`s until 14 Dec 2026, #724). The full chart follows the readings
 and a measure's p95 appears with its figures below it. The database Logs page passes
 `insightTiles={false}` through `ServiceLogs` to open Insights directly on the chart.
