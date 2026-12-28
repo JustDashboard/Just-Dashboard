@@ -16,8 +16,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { del, get, post } from "@/lib/api"
-import { notify } from "@/lib/toast"
+import { del, errorMessage, get, post } from "@/lib/api"
 import { calendarDate, duration, plural, relativeTime } from "@/lib/format"
 import { keyProduct } from "@/lib/clients"
 import type { ApiToken, DashboardUser, DbConnection, Role } from "@/lib/types"
@@ -87,7 +86,7 @@ import {
   deployReach,
   jdLogin,
 } from "@/components/account/deploy-keys"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useAccountColumns } from "./use-account-columns"
 
 export function useApiKeys() {
   return usePoll((signal) => get<ApiToken[]>("/tokens/", undefined, signal), 30000)
@@ -178,30 +177,31 @@ function keyStatus(token: ApiToken, now: number) {
  * The last two groups go below the name when its column gets narrow.
  */
 function KeyRow({
+  wide,
   token,
   now,
   owner,
   mine,
   verbs,
 }: {
+  wide: boolean
   token: ApiToken
   now: number
   owner?: DashboardUser
   mine: boolean
   verbs: Verb[]
 }) {
-  const wide = useBreakpoint("lg")
   const usage = token.lastUsedAt ? `used ${relativeTime(token.lastUsedAt)}` : "never used"
   const job = scopeWords(token)
   const accessClass =
     "@max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @max-3xs/choice:wrap-anywhere"
   const spent = token.revoked || expired(token, now)
   const readings = (
-    <span className="grid min-w-0 gap-2 text-hint lg:grid-cols-[11rem_11rem] lg:gap-6 xl:grid-cols-[14rem_13rem]">
-      <span className="flex min-w-0 items-center justify-between gap-x-2 lg:flex-col lg:items-start @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-y-1">
+    <span className="grid min-w-0 gap-2 text-hint @3xl/choice:grid-cols-[11rem_11rem] @3xl/choice:gap-6 @4xl/choice:grid-cols-[14rem_13rem]">
+      <span className="flex min-w-0 items-center justify-between gap-x-2 @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-y-1 @3xl/choice:flex-col @3xl/choice:items-start">
         <span className="inline-flex min-w-0 items-center gap-1.5">
           {owner && <UserAvatar user={owner} scope="admin" size="xs" />}
-          <span className="truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+          <span className="min-w-0 wrap-anywhere">
             {mine ? "You" : owner ? displayNameOf(owner) : `User #${token.userId}`}
           </span>
         </span>
@@ -212,7 +212,7 @@ function KeyRow({
           {usage}
         </span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 lg:flex-col lg:items-start lg:gap-y-0 lg:border-0 lg:pt-0 @max-3xs/choice:flex-col @max-3xs/choice:items-start">
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-start @3xl/choice:flex-col @3xl/choice:items-start @3xl/choice:gap-y-0 @3xl/choice:border-0 @3xl/choice:pt-0">
         {job ? (
           <Tag className={accessClass} hue={ROLE_HUE[token.role]}>
             {job}
@@ -244,13 +244,13 @@ function KeyRow({
       }
       title={token.name}
       description={
-        <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+        <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal">
           <span className="shrink-0 font-mono @max-3xs/choice:shrink">{token.prefix}…</span>
-          <span className="hidden shrink-0 sm:inline">made {calendarDate(token.createdAt)}</span>
+          <span className="hidden @xl/choice:inline">made {calendarDate(token.createdAt)}</span>
           {/* Which deployments is the first thing asked of a deploy key that
               leaked, so the row answers it without opening anything. */}
           {token.scope === "deploy" && (
-            <span className="hidden shrink-0 sm:inline">· {deployReach(token)}</span>
+            <span className="hidden @xl/choice:inline">· {deployReach(token)}</span>
           )}
         </span>
       }
@@ -407,11 +407,13 @@ export function ApiKeysView({
   const { confirm, dialog } = useConfirm()
   const now = useNow(30_000)
   const phone = useBelow("sm")
+  const [measure, wide] = useAccountColumns(48)
   const [scope, setScope] = useState<KeyFilter>("all")
   const [query, setQuery] = useState("")
   const [order, setOrder] = useState<KeyOrder>("newest")
   const [mine, setMine] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const newKey = useRef<HTMLButtonElement>(null)
   const [editor, setEditor] = useState<ApiToken | "new" | null>(null)
   const { data, error, loading, refresh } = keys
   // The line and the list stand where they will, so the page does
@@ -564,7 +566,7 @@ export function ApiKeysView({
     setMine(false)
   }
   const createButton = (
-    <Button size="sm" onClick={() => setEditor("new")}>
+    <Button ref={newKey} size="sm" onClick={() => setEditor("new")}>
       <Plus className="size-4" />
       New key
     </Button>
@@ -572,6 +574,7 @@ export function ApiKeysView({
   const row = (token: ApiToken) => (
     <KeyRow
       key={token.id}
+      wide={wide}
       token={token}
       now={now}
       mine={token.userId === me}
@@ -606,7 +609,7 @@ export function ApiKeysView({
         />
       ) : (
         <>
-          <Panel plain id="keys" className="scroll-mt-6">
+          <Panel plain ref={measure} id="keys" className="scroll-mt-6">
             <PanelHeader
               title="In use"
               actions={
@@ -735,6 +738,7 @@ export function ApiKeysView({
         <KeyDialog
           key={editor === "new" ? "new" : editor.id}
           replacement={editor === "new" ? undefined : editor}
+          newKey={newKey}
           onClose={() => setEditor(null)}
           onDone={refresh}
         />
@@ -771,10 +775,12 @@ export const EXPIRY = [
  */
 /** Kept outside the empty/list switch so refreshing the first key cannot lose its secret. */
 function KeyDialog({
+  newKey,
   replacement,
   onClose,
   onDone,
 }: {
+  newKey: React.RefObject<HTMLButtonElement | null>
   replacement?: ApiToken
   onClose: () => void
   onDone: () => void
@@ -784,6 +790,7 @@ function KeyDialog({
   const { confirm, dialog } = useConfirm()
   const now = useNow(30_000)
   const pending = useRef(false)
+  const [refused, setRefused] = useState<string>()
   const [previousRevoked, setPreviousRevoked] = useState(false)
   const previousActive =
     replacement && !replacement.revoked && !expired(replacement, now) && !previousRevoked
@@ -838,6 +845,7 @@ function KeyDialog({
   const create = async () => {
     if (pending.current || !ready) return
     pending.current = true
+    setRefused(undefined)
     const request = generation.current
     setBusy(true)
     try {
@@ -870,7 +878,7 @@ function KeyDialog({
       if (request === generation.current) setSecret(res.secret)
       onDone()
     } catch (err) {
-      notify.error("Could not create the key", err)
+      setRefused(errorMessage(err))
     } finally {
       pending.current = false
       if (request === generation.current) setBusy(false)
@@ -902,6 +910,14 @@ function KeyDialog({
         onOpenChange={(o) => {
           if (!o) close()
         }}
+        onCloseAutoFocus={(event) => {
+          // The empty state's launcher moves to the header after the first
+          // key. A revoked replacement can also lose its original menu.
+          if ((!replacement || previousRevoked) && newKey.current) {
+            event.preventDefault()
+            newKey.current.focus()
+          }
+        }}
         title={secret ? "Your new key" : replacement ? "Replace API key" : "New API key"}
         description="A credential for scripts and other machines to call this dashboard's API."
         footer={
@@ -915,9 +931,14 @@ function KeyDialog({
               <Button onClick={close}>Done</Button>
             </>
           ) : (
-            <Button onClick={create} disabled={!ready || busy} pending={busy}>
-              {replacement ? "Create replacement" : "Create key"}
-            </Button>
+            <>
+              <Button variant="outline" disabled={busy} onClick={close}>
+                Cancel
+              </Button>
+              <Button onClick={create} disabled={!ready || busy} pending={busy}>
+                {replacement ? "Create replacement" : "Create key"}
+              </Button>
+            </>
           )
         }
       >
@@ -941,7 +962,12 @@ function KeyDialog({
               label="Key"
               hint="Copy it now. It is stored hashed, so it cannot be shown again — only replaced."
               trailing={
-                <Button size="xs" variant="outline" onClick={() => copyText(secret, "Key copied")}>
+                <Button
+                  autoFocus
+                  size="xs"
+                  variant="outline"
+                  onClick={() => copyText(secret, "Key copied")}
+                >
                   <Copy />
                   Copy
                 </Button>
@@ -1063,6 +1089,11 @@ function KeyDialog({
                 change passwords, make other keys or manage accounts; those need a real sign-in.
                 {replacement && " A replacement can keep or narrow the previous key’s role."}
               </FormNote>
+            )}
+            {refused && (
+              <Notice tone="danger" live="alert" title="Could not create the key">
+                {refused}
+              </Notice>
             )}
           </fieldset>
         )}

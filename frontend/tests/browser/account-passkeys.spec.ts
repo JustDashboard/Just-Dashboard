@@ -172,6 +172,12 @@ test("adding a passkey asks for the password and the code, then the browser make
   await page.getByRole("button", { name: "Add a passkey" }).click()
   const dialog = page.getByRole("dialog", { name: "Add a passkey" })
   const go = dialog.getByRole("button", { name: "Continue" })
+  await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("button", { name: "Add a passkey" })).toBeFocused()
+  await page.getByRole("button", { name: "Add a passkey" }).click()
   await dialog.getByLabel("Name", { exact: true }).fill("Work laptop")
   await dialog.getByLabel("Current password").fill("Correct-Horse-Battery-9")
   // The account has an authenticator, so its code is asked for too.
@@ -390,8 +396,45 @@ test("regenerating recovery codes asks for the password, and sends it", async ({
   await page.getByLabel("Current password").first().fill("Correct-Horse-Battery-9")
   await go.click()
   await expect(page.getByText("aaaa-bbbb")).toBeVisible()
+  await expect(page.locator("[data-slot=recovery-codes] [data-slot=notice]")).toBeFocused()
+  await page.getByRole("button", { name: "I have saved them" }).click()
+  await expect(page.getByText("aaaa-bbbb")).toHaveCount(0)
+  await expect(go).toBeFocused()
   expect(sent).toEqual([
     { password: "Not-The-Password-1" },
     { password: "Correct-Horse-Battery-9" },
   ])
+})
+
+test("renaming a passkey checks the name and retains the device on refusal", async ({ page }) => {
+  const sent: unknown[] = []
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.replace(/^\/api\/v1/, "")
+    if (path === "/auth/session") return json(route, signedIn)
+    if (path === "/account/passkeys") return json(route, [phone])
+    if (path === "/account/passkeys/5" && request.method() === "PATCH") {
+      sent.push(request.postDataJSON())
+      return json(route, { error: { code: "refused", message: "Use a different name." } }, 409)
+    }
+    return json(route, [])
+  })
+  await page.goto("/account/security")
+  const menu = page.getByRole("button", { name: "Actions for iPhone" })
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Rename" }).click()
+  const dialog = page.getByRole("dialog", { name: "Rename passkey" })
+  await expect(dialog).toContainText(phone.rpId)
+  const name = dialog.getByLabel("Name", { exact: true })
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue(phone.name)
+  await name.fill("q".repeat(65))
+  const save = dialog.getByRole("button", { name: "Save" })
+  await expect(save).toBeDisabled()
+  await name.fill("  My phone  ")
+  await save.click()
+  await expect(dialog).toContainText("Use a different name.")
+  expect(sent).toEqual([{ name: "My phone" }])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(menu).toBeFocused()
 })

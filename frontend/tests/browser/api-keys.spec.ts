@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { keyTokens, mockKeys } from "./api-keys-fixture"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
+import { expectPressBox } from "./press-box"
 
 const rows = (page: Page) => page.locator("#keys [data-slot=choice-row]")
 async function action(page: Page, name: string, label: string) {
@@ -379,6 +380,7 @@ test("the first key keeps its one-time secret through refresh, then discards it 
   )
   expect(calls[0].body).toEqual({ name: "first key", role: "readonly", ttlDays: 7 })
   await page.getByRole("button", { name: "Done", exact: true }).click()
+  await expect(page.getByRole("button", { name: "New key" })).toBeFocused()
   await page.getByRole("button", { name: "New key" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("")
   await expect(page.getByRole("dialog")).not.toContainText("vpsd_synthetic_key_101")
@@ -808,5 +810,38 @@ test("an API key keeps the owner, prefix and readings visible together", async (
     await expectTextFits(key.getByText(/^used /))
     await expectTextFits(key.getByText(/^until /))
     await expect(key.getByRole("button")).toHaveCount(1)
+  }
+})
+
+test("double text keeps every key and its own actions in the list, including after filtering", async ({
+  page,
+}) => {
+  await mockKeys(page)
+  await page.goto("/account/keys")
+  await expect(rows(page)).toHaveCount(4)
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const key of keyTokens.filter(
+      (token) => !token.revoked && (!token.expiresAt || Date.parse(token.expiresAt) > Date.now()),
+    )) {
+      const row = rows(page).filter({ hasText: key.name })
+      await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectTextFits(row.getByText(key.name, { exact: true }))
+      await expectTextFits(row.getByText(key.userId === 1 ? "You" : "Maria Rusu", { exact: true }))
+      const menu = row.getByRole("button", { name: `More actions for ${key.name}` })
+      await expectPressBox(menu, 24)
+      await menu.focus()
+      await page.keyboard.press("Enter")
+      await expect(page.getByRole("menuitem", { name: "Revoke key" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(menu).toBeFocused()
+    }
+    const search = page.getByRole("textbox", { name: "Search keys" })
+    await search.fill("github-actions")
+    await expect(rows(page)).toHaveCount(1)
+    await expectTextFits(rows(page).getByText(/^expires in /))
+    await expectTextFits(rows(page).getByText("You", { exact: true }))
+    await search.clear()
   }
 })
