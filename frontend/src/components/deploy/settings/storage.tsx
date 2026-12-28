@@ -102,8 +102,8 @@ function StorageForm({
   const canAdmin = can("system.admin")
   const project = useProject()
   // Readings beside a mount's name where its column has room, under it where not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 480
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 30
   const draft = useSettingDraft<MountValue[]>(
     `deploy.${project.projectId}.settings.storage`,
     configuration.runtime.mounts ?? [],

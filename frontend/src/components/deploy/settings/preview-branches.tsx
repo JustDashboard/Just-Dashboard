@@ -102,7 +102,7 @@ export function PreviewBranchesForm({
       onSaved()
       return true
     } catch (failure) {
-      notify.error("Could not save what previews get", failure)
+      notify.error("Could not save preview databases", failure)
       setError(failure instanceof Error ? failure.message : String(failure))
       return false
     } finally {
@@ -130,11 +130,11 @@ export function PreviewBranchesForm({
     >
       <SettingSection
         id="preview-branches"
-        title="Previews get"
+        title="Preview databases"
         state={
           <span key={given.length} className="block animate-rise">
             {given.length === 0
-              ? "No database of this environment's"
+              ? "No branches selected"
               : `A branch of ${given.map((link) => link.name).join(", ")}`}
           </span>
         }

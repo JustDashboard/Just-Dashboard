@@ -85,6 +85,7 @@ test.describe("Domains", () => {
 
     await page.getByRole("button", { name: "Add domain", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "Add domain" })
+    await expect(sheet.locator(':scope > [tabindex="-1"]')).toBeFocused()
     await expect(sheet).toBeVisible()
     await sheet.getByRole("textbox", { name: "Hostname" }).fill("next.example.test")
     await sheet.getByRole("textbox", { name: "Hostname" }).press("Tab")
@@ -641,6 +642,47 @@ test.describe("Tailnet only", () => {
 })
 
 test.describe("Maintenance and error pages", () => {
+  test("a page draft belongs to one response in one deployment environment until reset", async ({
+    page,
+  }) => {
+    await mockProject(page, { normalized: true, runtimePlan: { errorPages: [502] } })
+    const writes: string[] = []
+    page.on("request", (request) => {
+      if (request.method() === "PUT" && request.url().includes("/pages/"))
+        writes.push(request.url())
+    })
+    await page.goto("/deploy/7/settings/domains")
+    const pages = page.getByRole("form", { name: "Maintenance page and error pages" })
+    const gateway = pages.getByRole("button", { name: "Edit 502 Bad gateway" })
+    await gateway.click()
+    const editor = page.getByRole("dialog", { name: /502 Bad gateway · api\.example\.test/ })
+    const lines = editor.locator(".monaco-editor .view-lines")
+    await expect(lines).toContainText("Shipped", { timeout: 20_000 })
+    await lines.click()
+    await page.keyboard.press("ControlOrMeta+a")
+    await page.keyboard.insertText("<h1>Gateway-draft</h1>")
+    await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
+      "srcdoc",
+      /Gateway-draft/,
+    )
+    await editor.getByRole("button", { name: "Cancel" }).click()
+    await pages.getByRole("button", { name: "Edit Maintenance page" }).click()
+    const maintenance = page.getByRole("dialog", { name: /Maintenance page · api\.example\.test/ })
+    await expect(maintenance.getByTitle("Preview of Maintenance page")).toHaveAttribute(
+      "srcdoc",
+      /Shipped maintenance page/,
+    )
+    await maintenance.getByRole("button", { name: "Cancel" }).click()
+    await gateway.click()
+    await expect(lines).toContainText("Gateway-draft")
+    await editor.getByRole("button", { name: "Reset draft" }).click()
+    await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
+      "srcdoc",
+      /Shipped 502 page/,
+    )
+    expect(writes).toEqual([])
+  })
+
   test("the switch applies at once, and who is let past and the pages save beside the runtime", async ({
     page,
   }) => {
@@ -1344,8 +1386,8 @@ test.describe("Databases & backups evidence", () => {
         request.method() === "PUT",
     )
     await page.goto("/deploy/7/settings/databases")
-    await expect(page.getByRole("heading", { name: "Previews get" })).toBeVisible()
-    await expect(page.getByText("No database of this environment's")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Preview databases" })).toBeVisible()
+    await expect(page.getByText("No branches selected")).toBeVisible()
     await page.getByRole("radio", { name: "A masked branch" }).click()
     await page
       .getByRole("textbox", { name: "Columns of orders-db to mask" })

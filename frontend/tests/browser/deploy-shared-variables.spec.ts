@@ -259,7 +259,7 @@ test("the server's shared variables name who reads each one and what is not live
 
   await expect(page.getByRole("heading", { name: "Shared variables", exact: true })).toBeVisible()
   await expect(
-    page.locator("[data-slot=panel-header]").filter({ hasText: "Server variables" }),
+    page.locator("[data-slot=panel-header]").filter({ hasText: "Shared variables" }),
   ).toContainText("3 variables · 1 not live yet")
   // The page opens on the list: no picture over it, each row names its readers.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)

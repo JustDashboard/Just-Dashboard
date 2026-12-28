@@ -198,8 +198,8 @@ function DatabasesBody({
   // has room and under it where it does not. A card holds two of them at its
   // end — a database's state and its dump, a run's two verdicts — which left
   // the name a word wide below 600.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 600
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 37.5
   const databaseDependencies = configuration.dependencies.filter((d) => d.kind === "database")
   const savedOthers = configuration.dependencies.filter((d) => d.kind !== "database")
   // Backup and volume dependencies stage through one draft and one Save, the

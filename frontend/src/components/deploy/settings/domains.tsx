@@ -1611,6 +1611,7 @@ function AddDomainPanel({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
       title="Add domain"
+      initialFocus="body"
       description={
         tunnel
           ? "Route a name on Cloudflare through the tunnel."
@@ -2649,7 +2650,7 @@ function RoutePagesForm({
       </SettingForm>
       {canAdmin && (
         <PageEditor
-          key={editing ?? "none"}
+          key={`${projectId}:${environmentId}`}
           open={editing !== null}
           onOpenChange={(open) => !open && setEditing(null)}
           site={
