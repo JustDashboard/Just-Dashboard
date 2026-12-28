@@ -20,9 +20,11 @@ export function TerminalActionsMenu({
   clear,
   shortcuts,
   folder,
+  launchers,
   disabled,
 }: TerminalMenuActions & {
   folder?: { href: string; internal: true } | { run: () => void }
+  launchers?: MenuVerb[]
   disabled?: boolean
 }) {
   const short = useShortTouch()
@@ -45,6 +47,7 @@ export function TerminalActionsMenu({
       }
       groups={[
         output,
+        ...(launchers ? [launchers] : []),
         [
           { key: "shortcuts", label: "Keyboard shortcuts", run: shortcuts },
           { key: "clear", label: "Clear screen", run: clear },

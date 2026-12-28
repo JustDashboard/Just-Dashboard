@@ -9,7 +9,7 @@
       "LogsScreen": 600
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1099
+      "TerminalPage": 1058
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 585

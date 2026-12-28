@@ -39,9 +39,11 @@ type Section = {
  * diff for.
  */
 export function DiffTools({
+  active,
   repoPath,
   status,
 }: {
+  active: boolean
   repoPath: string
   status: { data?: GitStatus | null; loading: boolean; error?: Error }
 }) {
@@ -69,7 +71,7 @@ export function DiffTools({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature stands in for the list's contents
     [repoPath, signature],
   )
-  const diffs = usePoll(fetchDiffs, 0, [repoPath, signature])
+  const diffs = usePoll(fetchDiffs, 0, [repoPath, signature], { enabled: active })
 
   const sections = useMemo<Section[]>(
     () =>

@@ -41,6 +41,14 @@ test("a browser that had the Diff tab open lands on Git, which opens on the diff
   await expect(header).toHaveAttribute("aria-expanded", "false")
   await expect(files.getByText('+  git: "git.svg",')).toHaveCount(0)
 
+  for (const view of ["Branches", "Pull requests"]) {
+    await views.getByRole("button", { name: new RegExp(view) }).click()
+    await expect(page.getByRole("button", { name: "On patch/0.7.0, switch branch" })).toBeVisible()
+  }
+  await views.getByRole("button", { name: /^Changes/ }).click()
+  await expect(header).toHaveAttribute("aria-expanded", "false")
+  await expect(files.getByText('+  git: "git.svg",')).toHaveCount(0)
+
   // Staging and committing stay on the Git page.
   await expect(page.getByRole("button", { name: /Commit/ })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Open in Git" })).toHaveAttribute(
@@ -450,6 +458,72 @@ test.describe("on a touch screen", () => {
     await actions.getByRole("button", { name: "Discard" }).tap()
     await expect(actions).toHaveCount(0)
     await expect.poll(() => occupied(page)).toBeCloseTo(foot.height, 0)
+  })
+
+  test("a draft stays on its file through diff, Git and the working shell", async ({ page }) => {
+    const { mutations } = await mockWorkbench(page, "files")
+    const path = "/home/ubuntu/Just-Dashboard"
+    await page.route("**/api/v1/git/status?*", (route) =>
+      route.fulfill({
+        json: {
+          repo: { path, name: "Just-Dashboard", branch: "main", ahead: 0, behind: 0 },
+          files: [
+            {
+              path: "README.md",
+              index: " ",
+              worktree: "M",
+              label: "modified",
+              staged: false,
+              unstaged: true,
+            },
+          ],
+        },
+      }),
+    )
+    await page.route("**/api/v1/git/diff?*", (route) =>
+      route.fulfill({
+        json: {
+          diff: "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Old\n+On disk\n",
+        },
+      }),
+    )
+    await page.goto("/terminal")
+    const bar = page.getByRole("navigation", { name: "Terminal" })
+    const files = bar.getByRole("button", { name: "Files" })
+    await files.tap()
+    const readme = page.getByRole("button", { name: /README\.md/ }).first()
+    await readme.tap()
+    const editor = page.locator(".monaco-editor").last()
+    await expect(editor).toBeVisible({ timeout: 15_000 })
+    await editor.click()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("Keep this draft")
+    const dirty = page.locator("[data-slot=terminal-file-actions]")
+    await expect(dirty).toBeVisible()
+    const diff = page.getByRole("button", { name: "Diff", exact: true })
+    await diff.tap()
+    await expect(page.getByText("+On disk", { exact: true })).toBeVisible()
+    await diff.press("Escape")
+    await expect(dirty).toBeVisible()
+    await bar.getByRole("button", { name: "Git" }).tap()
+    await expect(page.getByRole("group", { name: "Git view" })).toBeVisible()
+    await bar.getByRole("button", { name: "Terminal" }).tap()
+    await expect(page.locator(".xterm-helper-textarea:visible")).toBeFocused()
+    await files.tap()
+    await expect(dirty).toBeVisible()
+    const close = diff.locator("..").getByRole("button", { name: "Close", exact: true })
+    await close.tap()
+    const guard = page.getByRole("alertdialog", { name: "Discard unsaved changes?" })
+    await expect(guard).toContainText(path + "/README.md")
+    await expect(guard.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(close).toBeFocused()
+    await expect(dirty).toBeVisible()
+    await close.tap()
+    await guard.getByRole("button", { name: "Discard changes" }).tap()
+    await expect(readme).toBeVisible()
+    await expect(dirty).toHaveCount(0)
+    expect(mutations.filter((m) => m.path === "/files/write")).toEqual([])
   })
 
   test("fullscreen clears the phone edges and the keys follow a panned keyboard", async ({

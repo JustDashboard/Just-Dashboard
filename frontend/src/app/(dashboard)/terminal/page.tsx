@@ -34,7 +34,7 @@ import {
   type ShortcutAction,
 } from "@/lib/terminal/keymap"
 import { usePanelSize } from "@/lib/panel-size"
-import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
+import { useWorkbenchSize } from "@/hooks/use-workbench-size"
 import { useAuth } from "@/hooks/use-auth"
 import { breakpointQuery, useMediaQuery } from "@/lib/breakpoints"
 import { SESSIONS, TOOLS, terminalColumns } from "@/lib/workspace-columns"
@@ -63,6 +63,7 @@ import {
   resizeLayout,
   splitLayout,
   TERMINAL_WINDOW_DRAG,
+  type Rect,
   type TerminalLayout,
   type SplitDirection,
 } from "@/lib/terminal/layout"
@@ -96,6 +97,8 @@ const AGENTS = {
   codex: { name: "Codex", command: "codex --yolo", logo: "openai" },
   claude: { name: "Claude", command: "claude --dangerously-skip-permissions", logo: "claude" },
 } as const
+
+const AGENT_IDS = Object.keys(AGENTS) as (keyof typeof AGENTS)[]
 
 /** What a phone shows one of: the bar's stops. The last two are the tools column's two halves. */
 type PhonePane = "sessions" | "terminal" | ToolsTab
@@ -165,9 +168,9 @@ export default function TerminalPage() {
   const [wantTools, setShowTools] = useViewState("terminal.tools", true)
   const [railWidth, setRailWidth, resetRailWidth] = usePanelSize("terminal.rail", SESSIONS.base)
   const [toolsWidth, setToolsWidth, resetToolsWidth] = usePanelSize("terminal.tools", TOOLS.base)
-  const [rowRef, rowWidth, workspaceRef] = useWorkspaceWidth()
+  const { rowRef, width: rowWidth, element: workspaceRef, rem, ruler } = useWorkbenchSize()
   const [choice, setChoice] = useState<"sessions" | "tools" | "neither">()
-  const columns = terminalColumns(rowWidth, railWidth, toolsWidth, wantRail, wantTools, choice)
+  const columns = terminalColumns(rowWidth, railWidth, toolsWidth, wantRail, wantTools, choice, rem)
   const { pair, left, right } = columns
   // Beside a rail the touch toolbar wraps, costing the shell several rows.
   const landscape = useMediaQuery(
@@ -189,7 +192,6 @@ export default function TerminalPage() {
   // draft mounted if the window shrinks while it is open.
   const [toolsSeen, setToolsSeen] = useState(false)
   if (showTools && !toolsSeen) setToolsSeen(true)
-  if (!phone && !pair && !showTools && toolsSeen) setToolsSeen(false)
   // The emulator is put away, not covered, while another pane is up, so
   // nothing in it takes the keyboard or is read out from behind the pane that
   // is shown. Out of sight it has no box to fit, so it is told it is not
@@ -406,6 +408,7 @@ export default function TerminalPage() {
     else setShowRail(!showRail)
   }
   const pickPane = (next: PhonePane) => {
+    if (next === "terminal" && !terminalShown) focusOnShow.current = true
     if (next === "files" || next === "git") {
       setToolsTab(next)
       setToolsSeen(true)
@@ -752,6 +755,8 @@ export default function TerminalPage() {
       </Page>
     )
 
+  // Give the tab strip first claim on the header in a narrow terminal.
+  const compactActions = gridSize.width < 30 * rem
   const terminalHeader = (
     <>
       {/* The two column toggles double as pane switches on a short screen. */}
@@ -786,92 +791,47 @@ export default function TerminalPage() {
         </span>
       )}
       <div className="flex shrink-0 items-center gap-0.5 pointer-coarse:ml-auto pointer-coarse:min-h-11 pointer-coarse:gap-1">
-        {(Object.keys(AGENTS) as (keyof typeof AGENTS)[]).map((agent) => (
-          <IconAction
-            key={agent}
-            label={AGENTS[agent].name}
-            tooltip={
-              <>
-                Run <span className="font-mono">{AGENTS[agent].command}</span> in this terminal
-              </>
-            }
-            disabled={!activeWindow || creating}
-            onClick={() => launchAgent(agent)}
-          >
-            <ProductGlyph id={AGENTS[agent].logo} className="size-4" />
-          </IconAction>
-        ))}
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Split terminal"
-                  disabled={!activeWindow || creating || !data.persistent}
-                >
-                  <SplitGlyph />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Split terminal</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              focusPaneRef.current?.()
-            }}
-          >
-            <DropdownMenuLabel>Split focused terminal</DropdownMenuLabel>
-            {(["left", "right", "up", "down"] as const).map((direction) => (
-              <DropdownMenuItem
-                key={direction}
-                disabled={!canSplit(geometry.panes[activeWindow?.id ?? ""], direction)}
-                onSelect={() => void openWindow(direction)}
-              >
-                Split {direction}
-              </DropdownMenuItem>
-            ))}
-            {tabWindows.some((window) => window.id !== activeTab) && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Move window into split</DropdownMenuLabel>
-                {tabWindows
-                  .filter((window) => window.id !== activeTab)
-                  .map((window) => (
-                    <DropdownMenuSub key={window.id}>
-                      <DropdownMenuSubTrigger>
-                        {windowLabel(window, activity[window.id])}
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        {(["left", "right", "up", "down"] as const).map((direction) => (
-                          <DropdownMenuItem
-                            key={direction}
-                            disabled={
-                              !canSplit(
-                                geometry.panes[activeWindow?.id ?? ""],
-                                direction,
-                                groups.find((tree) => layoutTab(tree) === window.id),
-                              )
-                            }
-                            onSelect={() =>
-                              activeWindow && dockWindow(window.id, activeWindow.id, direction)
-                            }
-                          >
-                            Split {direction}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                  ))}
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {!compactActions &&
+          AGENT_IDS.map((agent) => (
+            <IconAction
+              key={agent}
+              label={AGENTS[agent].name}
+              tooltip={
+                <>
+                  Run <span className="font-mono">{AGENTS[agent].command}</span> in this terminal
+                </>
+              }
+              disabled={!activeWindow || creating}
+              onClick={() => launchAgent(agent)}
+            >
+              <ProductGlyph id={AGENTS[agent].logo} className="size-4" />
+            </IconAction>
+          ))}
+        <SplitMenu
+          disabled={!activeWindow || creating || !data.persistent}
+          tabWindows={tabWindows}
+          activeTab={activeTab}
+          activity={activity}
+          pane={geometry.panes[activeWindow?.id ?? ""]}
+          groups={groups}
+          onClose={() => focusPaneRef.current?.()}
+          split={(direction) => void openWindow(direction)}
+          dock={(id, direction) => activeWindow && dockWindow(id, activeWindow.id, direction)}
+        />
         <TerminalActionsMenu
           disabled={!activeWindow}
+          launchers={
+            compactActions
+              ? AGENT_IDS.map((agent) => ({
+                  key: agent,
+                  label: `Run ${AGENTS[agent].name}`,
+                  group: "Run in this terminal",
+                  hint: <span className="font-mono wrap-anywhere">{AGENTS[agent].command}</span>,
+                  run: () => launchAgent(agent),
+                  disabled: creating,
+                }))
+              : undefined
+          }
           copy={() => actionsRef.current?.copy()}
           save={() => actionsRef.current?.save()}
           clear={() => actionsRef.current?.clear()}
@@ -933,6 +893,7 @@ export default function TerminalPage() {
         paneBar={paneBar}
         onShortChange={setShort}
       >
+        {ruler}
         <div className="flex min-h-0 min-w-0 flex-1">
           {/* Always drawn and hidden by a class, so the filter typed into it
               is still there after a look at the shell. */}
@@ -1195,6 +1156,7 @@ export default function TerminalPage() {
                 className={cn("absolute inset-y-0 -left-1 z-sticky", phone ? "lg:hidden" : "block")}
               />
               <WorkspaceTools
+                visible={phone ? pane === "files" || pane === "git" : showTools}
                 dir={currentDir}
                 tab={toolsTab}
                 onTab={phone ? undefined : setToolsTab}
@@ -1214,6 +1176,93 @@ export default function TerminalPage() {
         )}
       </TerminalFrame>
     </Page>
+  )
+}
+
+function SplitMenu({
+  disabled,
+  tabWindows,
+  activeTab,
+  activity,
+  pane,
+  groups,
+  onClose,
+  split,
+  dock,
+}: {
+  disabled: boolean
+  tabWindows: Window[]
+  activeTab: string | null
+  activity: Record<string, TerminalActivity>
+  pane: Rect | undefined
+  groups: TerminalLayout[]
+  onClose: () => void
+  split: (direction: SplitDirection) => void
+  dock: (id: string, direction: SplitDirection) => void
+}) {
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="Split terminal" disabled={disabled}>
+              <SplitGlyph />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Split terminal</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onClose()
+        }}
+      >
+        <DropdownMenuLabel>Split focused terminal</DropdownMenuLabel>
+        {(["left", "right", "up", "down"] as const).map((direction) => (
+          <DropdownMenuItem
+            key={direction}
+            disabled={!canSplit(pane, direction)}
+            onSelect={() => split(direction)}
+          >
+            Split {direction}
+          </DropdownMenuItem>
+        ))}
+        {tabWindows.some((window) => window.id !== activeTab) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Move window into split</DropdownMenuLabel>
+            {tabWindows
+              .filter((window) => window.id !== activeTab)
+              .map((window) => (
+                <DropdownMenuSub key={window.id}>
+                  <DropdownMenuSubTrigger>
+                    {windowLabel(window, activity[window.id])}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {(["left", "right", "up", "down"] as const).map((direction) => (
+                      <DropdownMenuItem
+                        key={direction}
+                        disabled={
+                          !canSplit(
+                            pane,
+                            direction,
+                            groups.find((tree) => layoutTab(tree) === window.id),
+                          )
+                        }
+                        onSelect={() => dock(window.id, direction)}
+                      >
+                        Split {direction}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ))}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

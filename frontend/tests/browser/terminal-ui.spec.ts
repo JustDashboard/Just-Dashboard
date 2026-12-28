@@ -545,6 +545,66 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
   }
 })
 
+test("enlarged Terminal keeps window titles, New, split and both launchers independent", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { connections, strip, creates, errors } = await terminalFixture(page, "dom")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const header = page.locator("[data-slot=terminal-pane] > [data-slot=pane-header]")
+  const actions = header.getByRole("button", { name: "Terminal actions", exact: true })
+  const add = header.getByRole("button", { name: "New window", exact: true })
+  const split = header.getByRole("button", { name: "Split terminal" })
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => strip.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(256)
+    for (const id of ["window-a", "window-b"]) {
+      const tab = strip.getByRole("button", { name: id, exact: true })
+      await tab.focus()
+      await tab.scrollIntoViewIfNeeded()
+      await expectPressBoxes(tab, 24)
+      await tab.click()
+      await expect(tab).toHaveAttribute("aria-current", "page")
+      const close = strip.getByRole("button", { name: `Close window ${id}`, exact: true })
+      await close.focus()
+      await expectPressBoxes(close, 24)
+    }
+    for (const target of [add, split, actions]) {
+      await target.focus()
+      await expect(target).toBeFocused()
+      await expectPressBoxes(target, 24)
+    }
+  }
+  await actions.click()
+  const menu = page.getByRole("menu")
+  for (const name of ["Run Codex", "Run Claude"]) {
+    const entry = menu.getByRole("menuitem", { name: new RegExp(name) })
+    await entry.scrollIntoViewIfNeeded()
+    await expectPressBoxes(entry, 24)
+  }
+  await page.keyboard.press("Escape")
+  await add.click()
+  await expect.poll(() => creates.length).toBe(1)
+  expect(creates[0].agent).toBeUndefined()
+  expect(connections.get("window-b")![0].input.join("")).not.toMatch(/codex|claude/)
+  expect(errors).toEqual([])
+})
+
+test("shortcuts opens on the title and a single Escape returns to Terminal actions", async ({
+  page,
+}) => {
+  await terminalFixture(page, "dom")
+  const actions = page.getByRole("button", { name: "Terminal actions", exact: true })
+  await actions.press("ArrowDown")
+  await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).press("Enter")
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" })
+  await expect(dialog.getByText("Keyboard shortcuts", { exact: true })).toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(actions).toBeFocused()
+})
+
 test("from lg the three columns stand side by side and no bar is drawn", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
   await terminalFixture(page, "dom")

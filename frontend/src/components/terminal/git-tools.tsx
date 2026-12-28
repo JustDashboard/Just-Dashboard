@@ -131,7 +131,7 @@ export function GitTools({
       <div
         role="group"
         aria-label="Git view"
-        className="flex shrink-0 items-center gap-1 border-b border-hairline px-2 py-1.5"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5"
       >
         <FilterChip selected={view === "changes"} onClick={() => setView("changes")}>
           Changes
@@ -145,7 +145,15 @@ export function GitTools({
           {pulls.data && pulls.data.length > 0 && <ChipCount>{pulls.data.length}</ChipCount>}
         </FilterChip>
       </div>
-      {view === "changes" && <DiffTools repoPath={repo.path} status={status} />}
+      {/* Keep the reader's folds and scroll position until the checkout changes. */}
+      <div className={cn("flex min-h-0 flex-1 flex-col", view !== "changes" && "hidden")}>
+        <DiffTools
+          key={`${repo.path}:${branch}`}
+          repoPath={repo.path}
+          status={status}
+          active={active && view === "changes"}
+        />
+      </div>
       {view === "branches" && (
         <BranchList repoPath={repo.path} current={branch} onChanged={onChanged} />
       )}

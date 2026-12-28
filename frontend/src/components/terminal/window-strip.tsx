@@ -92,11 +92,11 @@ export function WindowStrip({
     overflow.start ? "transparent, black calc(6 * var(--spacing))" : "black"
   }, ${overflow.end ? "black calc(100% - 6 * var(--spacing)), transparent" : "black"})`
   return (
-    // On touch, let the header wrap its other tools before the two arrows
-    // and New window squeeze even a single tab out of the scroller.
+    // Leave room for one readable tab between the two arrows and New window
+    // before wrapping the other tools. Touch needs a wider press for each.
     <div
       data-slot="window-strip"
-      className="flex min-w-0 flex-1 items-center gap-0.5 pointer-coarse:basis-68"
+      className="flex min-w-0 flex-1 basis-56 items-center gap-0.5 pointer-coarse:basis-68"
     >
       {scrolling && (
         <IconAction

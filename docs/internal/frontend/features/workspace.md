@@ -1039,8 +1039,10 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   each button. A file's Save and Discard strip reports its
   actual reach to the bottom stack and reserves room below the editor on touch. It releases
   that room when the file is hidden or clean.
-- At 824px of workspace width the row can hold Sessions (208px minimum), the emulator (360px)
-  and Files/Git (256px). At 616–823px the emulator's toggles and shortcuts switch
+- At the default text size 824px of workspace width holds Sessions (208px minimum),
+  the emulator (360px) and Files/Git (256px). Enlarged text scales these minimums and the
+  breakpoints below with the root font size. `useWorkbenchSize` measures the workspace and
+  one rem so a font change alone triggers a refit. Saved column sizes stay in pixels. At 616–823px the emulator's toggles and shortcuts switch
   between the two side columns. Sessions gets the space first if both were enabled. Widening the
   row restores the saved columns. See `terminalColumns` and `tests/browser/terminal-diff.spec.ts`.
 - Below 616px and on landscape touch screens below `lg` the page opens on the emulator and
@@ -1053,7 +1055,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   Both layouts remember the selected tool in `terminal.tools.tab`. A hidden emulator receives
   `visible={false}` and keeps its socket and grid. The grid ignores zero measurements so a phone
   keyboard opening over the session filter cannot resize the shell. Picking or opening a session
-  shows the emulator, fits it and gives it the keyboard.
+  shows the emulator, fits it and gives it the keyboard. Returning from Files or Git via
+  **Terminal** also restores input to the active window.
 - `session-rail.tsx` is a plain column: a "Sessions" strip with the new-session button, then the
   list, newest first. A row is one line — the program mark, the session's label and, at the end, the
   activity mark (below), with the close button after it under the pointer (`rowReveal`). That is
@@ -1179,7 +1182,11 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   header: a Save on every file opened to be read was a command with nothing to do. The first edit
   brings up a floating bar at the foot of the text — *Unsaved changes*, **Discard**, **Save**, on the
   popover surface and shadow the settings save bar uses (`design-system.md` §2) — and it leaves once
-  the file on disk matches again. Ctrl/⌘+S in the editor is the same Save.
+  the file on disk matches again. Ctrl/⌘+S in the editor is the same Save. An unsaved edit
+  stays with its file across Git, the file diff and a hidden tools panel. Switching to Git still
+  closes a clean file. Escape from the diff returns to the editor. Closing a dirty file asks
+  before discarding and focuses Cancel. Enter applies only to the focused button inside that
+  confirmation, so input to the shell cannot discard an edit.
   **Open in Files** in the Git and Terminal trees is a link, so a reader can open the folder in a
   new tab. In the full editor, the same action checks for unsaved changes before leaving.
   The second tab is **Git** (`git-tools.tsx`): the repository the shell is in. A strip names the
@@ -1190,7 +1197,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
     changed file under its name — the status letter in its colour (M amber, A and untracked green, D
     red, R cyan), the directory muted before the file name, the file's own +/− — with its diff below
     it, staged and unstaged halves both shown and labelled when a file has both. Long diffs start
-    folded. The list is the status the panel already polls; the diffs are read again when that list
+    folded. Fold choices and scroll position survive a visit to Branches or Pull requests
+    within the same repository and branch. The list is the status the panel already polls; the diffs are read again when that list
     changes, as the whole unstaged and the whole staged diff plus one request per untracked file (the
     first twenty), split per file by `lib/diff-files.ts`.
   - **Branches** lists local branches (current one ticked, a branch another worktree holds says
@@ -1218,7 +1226,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   The shared toolbar offers **Codex** and **Claude** (each drawn as its maker's mark — OpenAI's and
   Claude's — with the name as its accessible label and the exact command in its tooltip), **Split
   terminal** (two panes in a window, `terminal/split-glyph.tsx`, with a tooltip: the bar's `+`
-  stays New window and New session), Terminal actions and fullscreen.
+  stays New window and New session), Terminal actions and fullscreen. Below 30rem of
+  emulator width, Terminal actions carries both agent commands and their exact arguments.
+  The window strip reserves room for a readable tab before the other controls wrap.
   Search, snippets and terminal behaviour buttons are absent from the terminal page; search remains
   available through its shortcut. The workspace and standalone panes use one `TerminalActionsMenu`
   (`terminal/actions-menu.tsx`, a `VerbMenu`). Copy selection, Save scrollback, Keyboard shortcuts and
@@ -1275,7 +1285,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   and editor, because a read-only list is opened once and a hidden settings page never. Split creation
   defaults to Ctrl+Alt+Shift plus a direction arrow; pane focus defaults to Ctrl+Alt+H/L/I/K
   (left/right/up/down), and Ctrl+Alt+P cycles visible panes. These appear in that same editable dialog.
-  Each action names its shortcut, **Unbind** and, for a custom binding, **Reset**. The controls wrap
+  The dialog opens on its title so the first shortcut's tooltip stays closed. Each action
+  names its shortcut, **Unbind** and, for a custom binding, **Reset**. The controls wrap
   together when the row runs out of room. Keyboard focus returns to the shortcut when the
   action disappears. Closing the dialog with **Done** also stops recording so the next keystroke
   reaches the terminal. `terminal-ui.spec.ts` checks both paths and restores a default at 320px.
