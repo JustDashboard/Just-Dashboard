@@ -140,6 +140,46 @@ test.describe("traffic chart layout", () => {
     }
   })
 
+  test("a failed refresh and rotation keep the chosen device and six-hour plot", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, [])
+    let failed = false
+    await page.route("**/api/v1/network/traffic/history**", (route) =>
+      failed
+        ? json(route, { error: { code: "unavailable", message: "Traffic sample missing" } }, 503)
+        : route.fallback(),
+    )
+    await visit(page, "/network/traffic?window=6h")
+    const picker = page.getByRole("combobox", { name: "Chart device" })
+    const period = page.getByRole("radio", { name: "6h", exact: true })
+    const chosen = page.getByLabel("wg0 throughput spread")
+    await picker.click()
+    await page.getByRole("option", { name: /^wg0/ }).click()
+    await expect(chosen).toContainText("19 in 20")
+    failed = true
+    await page.clock.fastForward(61_000)
+    const error = page
+      .locator('[data-slot="error-state"]')
+      .filter({ hasText: "Traffic sample missing" })
+    await expect(error).toBeVisible()
+    await expect(picker).toContainText("wg0")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(picker).toHaveCount(0)
+    await expect(period).toBeChecked()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(picker).toContainText("wg0")
+    await expect(chosen).toContainText("19 in 20")
+    failed = false
+    await error.getByRole("button", { name: "Try again" }).click()
+    await expect(error).toHaveCount(0)
+    await expect(period).toBeChecked()
+    await expect(picker).toContainText("wg0")
+    await expect(page).toHaveURL(/\?window=6h$/)
+  })
+
   test("when recording is off the live device choice comes back with the chart", async ({
     page,
   }) => {

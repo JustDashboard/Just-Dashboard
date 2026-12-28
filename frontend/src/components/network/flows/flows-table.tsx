@@ -604,6 +604,7 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
   return (
     <Panel plain aria-label="Selected socket hour" className="@container/reading">
       <PanelHeader
+        plain
         title={flowOwnerName(row.socket.owner)}
         actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
       />

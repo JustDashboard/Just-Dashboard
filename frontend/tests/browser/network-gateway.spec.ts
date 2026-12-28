@@ -313,6 +313,38 @@ test("a NAT entry made by hand sends exactly what the form says", async ({ page 
   })
 })
 
+test("a country choice survives scrolling the list and the rest of the phone form", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await page.setViewportSize({ width: 360, height: 640 })
+  await open(page, "/network/protection", mutations)
+  await page.getByRole("button", { name: "New blocklist" }).click()
+  const dialog = page.getByRole("dialog")
+  const country = dialog.getByRole("checkbox", { name: /Zimbabwe/ })
+  const list = dialog
+    .getByRole("list")
+    .filter({ has: page.getByRole("checkbox", { name: /Zimbabwe/ }) })
+  const form = dialog.locator("form")
+  const firstTop = await form.evaluate((el) => el.getBoundingClientRect().top)
+  await country.click()
+  await expect(country).toBeChecked()
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  const name = dialog.getByRole("textbox", { name: "Name", exact: true })
+  await name.fill("Southern Africa")
+  const selection = dialog.getByLabel("Blocklist sources")
+  await selection.scrollIntoViewIfNeeded()
+  await expect(selection).toContainText("Zimbabwe")
+  expect(await form.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(firstTop)
+  await dialog.getByRole("searchbox", { name: "Search countries" }).fill("Zimbabwe")
+  await expect(country).toBeChecked()
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true })
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await cancel.click()
+  await expect(dialog).toHaveCount(0)
+  expect(mutations).toHaveLength(0)
+})
+
 test("a country blocklist sends lower-case codes", async ({ page }) => {
   const mutations: Mutation[] = []
   await open(page, "/network/protection", mutations)

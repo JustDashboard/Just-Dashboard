@@ -1,5 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
+import { doubleNetworkText } from "./network-reflow"
+import { expectTextFits } from "./text-fit"
 import { expect, test, type Page } from "@playwright/test"
 import {
   firewall,
@@ -116,6 +118,35 @@ test("Paths in use counts flows and the phone topology keeps both rates", async 
   expect(
     await rates.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
   ).toBe(true)
+})
+
+test("an IPv6 uplink keeps both rates while a down tunnel reports its state", async ({ page }) => {
+  const address = "2001:0db8:aafe:998f:1203:abcd:12fa:9876"
+  const devices = links.map((link) =>
+    link.name === "wg0" ? { ...link, adminUp: false, state: "down" } : link,
+  )
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mockNetwork(page, [], {
+    overrides: {
+      "/network/overview": { ...overview, publicAddresses: [`${address}/64`], links: devices },
+      "/network/links": devices,
+    },
+  })
+  await page.goto("/network")
+  await loaded(page)
+  const topology = page.getByTestId("topology")
+  const uplink = topology.getByRole("link", { name: "Uplink · ens3 The internet" })
+  const tunnel = topology.getByRole("link", { name: "WireGuard wg0" })
+  for (const enlarged of [false, true]) {
+    if (enlarged) await doubleNetworkText(page)
+    await expectTextFits(uplink.getByText(address, { exact: true }))
+    await expectTextFits(tunnel.getByText("down", { exact: true }))
+    await expectTextFits(uplink.getByText(/↓ .*B\/s ↑ .*B\/s/))
+    await expect(tunnel).not.toContainText("B/s")
+    for (const row of [uplink, tunnel]) {
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    }
+  }
 })
 
 test("a failed connection-tracking read is said, not drawn as no traffic", async ({ page }) => {

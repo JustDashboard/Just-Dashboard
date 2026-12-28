@@ -615,6 +615,10 @@ test.describe("DNS", () => {
     for (const checkbox of await destinations.getByRole("checkbox").all()) await checkbox.check()
     await expect(resolve).toBeDisabled()
     await page.getByRole("checkbox", { name: "Acknowledge private-name disclosure" }).check()
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+      "example.com",
+    )
+    expect(mutations.filter((m) => m.path === "/network/dns/lookup")).toHaveLength(1)
     await resolve.click()
     await expect(race.getByRole("listitem")).toHaveCount(7)
     await expect(race.getByText("no answer within 2 s")).toBeVisible()
@@ -1005,6 +1009,42 @@ test.describe("DNS", () => {
       await expect(landmark).toBeVisible()
       await expectNamedButtons(page, "[data-slot=page]")
     }
+  })
+
+  test("long search and routing domains leave both active markers beside their own scope", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    const domain = "staging.infra.northern-region.internal.example.net"
+    await open(page, "/network/dns", {
+      overrides: {
+        "/network/dns/": {
+          ...dnsView,
+          resolvConf: { ...dnsView.resolvConf, search: [domain, "corp.example"] },
+          resolved: {
+            ...dnsView.resolved,
+            links: dnsView.resolved.links.map((link) =>
+              link.name === "tailscale0" ? { ...link, domains: [`~${domain}`] } : link,
+            ),
+          },
+        },
+      },
+    })
+    const chain = page.getByRole("region", { name: "Resolver chain" })
+    await expect(chain).toContainText(`search ${domain} corp.example`)
+    const active = chain.getByText("in use")
+    await expect(active).toHaveCount(2)
+    for (const address of ["1.1.1.1", "MagicDNS"]) {
+      const row = chain.getByRole("listitem").filter({ hasText: address })
+      const marker = row.getByText("in use")
+      await expectTextFits(marker)
+      expect(await marker.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(
+        320,
+      )
+    }
+    await expect(chain.getByText("Configured opportunistic DoT")).toHaveCount(1)
+    await expect(chain.getByText("Configured classic DNS")).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   })
 
   for (const width of [390]) {
