@@ -251,3 +251,5 @@ and tombstones, the library and its fetch's URL table, text to diagram against a
 relay with real sockets. `lib/board/files.test.js`, `lib/board/embeds.test.js` and
 `lib/board/live.test.js` hold the editor's pure rules, and `tests/browser/boards-ui.spec.ts` drives the
 editor against a mock of the handlers, the live room included through a routed WebSocket.
+It checks a populated preview with a long name and measures contrast and press targets on the
+welcome menu at double text size on desktop and in both phone orientations.

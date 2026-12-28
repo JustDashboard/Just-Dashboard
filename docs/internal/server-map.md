@@ -625,5 +625,7 @@ center's own copy of that picture went at the same time.
   `tests/browser/map-panes.spec.ts` zooms about a box on each map using a two-finger pinch in
   Chromium and the equivalent trackpad event in other engines. It taps the box, checks its
   position and zoom after *Map*, Back and Forward, and checks that the next Back reaches the
-  previous page.
-  In landscape it checks linked systems, the clearance above *Open* and access to long reports.
+  previous page. It also checks *Zoom to node* and *Fit* on both maps. In landscape it checks
+  linked systems, the clearance above *Open* and access to long reports.
+  `tests/browser/server-map.spec.ts` measures Fold and More at double text size before and after
+  zooming and visiting the inspector.

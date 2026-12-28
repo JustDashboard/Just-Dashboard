@@ -1295,9 +1295,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
     red, R cyan), the directory muted before the file name, the file's own +/− — with its diff below
     it, staged and unstaged halves both shown and labelled when a file has both. Long diffs start
     folded. Fold choices and scroll position survive a visit to Branches or Pull requests
-    within the same repository and branch. The list is the status the panel already polls; the diffs are read again when that list
-    changes, as the whole unstaged and the whole staged diff plus one request per untracked file (the
-    first twenty), split per file by `lib/diff-files.ts`.
+    within the same repository and branch. The list uses the panel's existing status poll.
+    While Changes is visible, a change to the list fetches the staged and unstaged diffs and
+    one diff per untracked file (the first twenty). `lib/diff-files.ts` splits them by file.
   - **Branches** lists local branches (current one ticked, a branch another worktree holds says
     where and offers nothing) with **Switch**, and remote branches with no local counterpart with
     **Check out**, which makes the tracking branch (`POST /git/checkout` with `local`). A filter box
@@ -1500,7 +1500,8 @@ focused-only input, pane shortcuts, reconnect focus, saved layouts, fullscreen a
 containment. It also checks pane detachment, one-tab groups, actual tab drags in all four directions,
 live overlay movement/cancellation, nested drops and menu placement with unchanged socket attachments.
 `tests/browser/terminal-diff.spec.ts` checks the working folder link, menu keyboard focus and the
-standalone shell's shorter menu on touch screens in both orientations.
+standalone shell's shorter menu on touch screens in both orientations. It switches panes with
+a file draft, verifies Cancel and Discard, and delays a save until after an undo.
 `lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.
