@@ -36,11 +36,10 @@ import { Toolbar } from "@/components/toolbar"
 import { RowList } from "@/components/row-list"
 import { FindingList } from "@/components/finding-list"
 import { ErrorState, Notice } from "@/components/state"
-import { Spinner } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { useNow } from "@/hooks/use-now"
+import { ScanProgress } from "@/components/proxy/scan-progress"
 import { Button } from "@/components/ui/button"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { Ago } from "@/components/ago"
@@ -131,7 +130,10 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
       <Panel plain>
         <PanelHeader title="Deep scan" />
         <PanelBody>
-          <DeepProgress onCancel={cancel} />
+          <ScanProgress
+            message="Asking for every cipher suite, key exchange group and connection feature…"
+            onCancel={cancel}
+          />
         </PanelBody>
       </Panel>
     )
@@ -172,30 +174,6 @@ function TurnOff({ onClick }: { onClick: () => void }) {
     <Button type="button" variant="outline" size="xs" onClick={onClick}>
       Turn off deep scan
     </Button>
-  )
-}
-
-/**
- * A deep scan in flight: how long it has run, and the way out of it. It is
- * given 45 seconds, and a spinner with no clock is a page that may have hung.
- */
-function DeepProgress({ onCancel }: { onCancel: (seconds: number) => void }) {
-  const [started] = useState(() => Date.now())
-  const now = useNow(1000)
-  const seconds = Math.max(0, Math.floor((now - started) / 1000))
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="flex min-w-0 items-center gap-2 text-body text-muted-foreground">
-        <Spinner className="size-3.5 shrink-0" />
-        <span>
-          Asking for every cipher suite, key exchange group and connection feature…{" "}
-          <span className="numeric">{duration(seconds)}</span>
-        </span>
-      </p>
-      <Button type="button" variant="outline" size="xs" onClick={() => onCancel(seconds)}>
-        Cancel
-      </Button>
-    </div>
   )
 }
 

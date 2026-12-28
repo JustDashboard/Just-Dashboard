@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -128,6 +128,7 @@ function TrafficPage() {
   const vhosts = useProxyRead("vhosts")
   const ports = useProxyRead("ports")
 
+  const views = useRef<HTMLDivElement>(null)
   const [tab, setTabState] = useState<TrafficTab>(() => trafficTab(params))
   const [site, setSiteState] = useState(() => params.get("site") ?? "")
   // The view and the site it is narrowed to are in the address, so a link to
@@ -144,7 +145,12 @@ function TrafficPage() {
   }, [])
   const setTab = (next: string) => {
     const chosen: TrafficTab = next === "errors" ? "errors" : "sites"
+    if (chosen === tab) return
     setTabState(chosen)
+    // The tab can be just above the fold, leaving all its results below it.
+    // Land on the strip with the site and period directly under it. A link
+    // or a background poll must never move the reader.
+    requestAnimationFrame(() => views.current?.scrollIntoView({ block: "start" }))
     write({ tab: chosen, site })
   }
   const setSite = (next: string) => {
@@ -270,7 +276,7 @@ function TrafficPage() {
           </PanelBody>
         </Panel>
       ) : !status || nginx ? (
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <Tabs ref={views} value={tab} onValueChange={setTab} className="scroll-mt-20 gap-0">
           <ViewTabList
             label="Traffic views"
             value={tab}
@@ -651,7 +657,7 @@ function SitesView({
     return (
       <div className="space-y-3" data-slot="traffic-sites">
         <SplitBar parts={[]} label="Requests this hour by site" />
-        <RankSkeleton rows={4} />
+        <RankSkeleton rows={4} wrapHint />
       </div>
     )
   }
@@ -659,26 +665,34 @@ function SitesView({
   const rows = busiestSites(sites)
   const readings = new Map(sites.map((s) => [s.site, s]))
   const lanes = rows.filter((r) => r.share !== undefined && r.share > 0).slice(0, LANES.length)
-  const lane = new Map(lanes.map((r, i) => [r.key, LANES[i]]))
+  const lane = new Map<string, string>(lanes.map((r, i) => [r.key, LANES[i]]))
   const laned = lanes.reduce((n, r) => n + (readings.get(r.key)?.requests ?? 0), 0)
   const whole = sites.reduce((n, s) => n + (s.status === "available" ? s.requests : 0), 0)
+  // The ranked rows are the visible legend. Name each non-empty slice for
+  // readers who cannot match its colour to the corresponding rows.
+  const remaining = "var(--muted-foreground)"
+  const parts = lanes.map((row) => ({
+    key: row.key,
+    label: byName.get(row.key)?.serverNames?.[0] ?? row.label,
+    count: readings.get(row.key)?.requests ?? 0,
+    color: lane.get(row.key)!,
+  }))
+  if (whole > laned)
+    parts.push({ key: "rest", label: "Other sites", count: whole - laned, color: remaining })
   return (
     <div className="space-y-3" data-slot="traffic-sites">
       {/* Nothing logged is nothing to share out: the card above says why. */}
       {whole > 0 && (
         <SplitBar
-          label="Requests this hour by site"
-          parts={[
-            ...lanes.map((r) => ({
-              key: r.key,
-              count: readings.get(r.key)?.requests ?? 0,
-              color: lane.get(r.key)!,
-            })),
-            { key: "rest", count: whole - laned, color: "var(--muted-foreground)" },
-          ]}
+          label={[
+            "Requests this hour by site",
+            ...parts.map((part) => `${part.label} ${part.count}`),
+          ].join(", ")}
+          parts={parts}
         />
       )}
       <RankList
+        wrapHint
         items={rows.map((row) => {
           const reading = readings.get(row.key)!
           const vhost = byName.get(row.key)
@@ -686,9 +700,13 @@ function SitesView({
           const label = vhost?.serverNames?.[0] ?? row.label
           return {
             key: row.key,
-            label,
+            label: <span className="wrap-anywhere whitespace-normal">{label}</span>,
             mono: false,
-            swatch: lane.get(row.key) ?? "var(--meter-track)",
+            swatch:
+              lane.get(row.key) ??
+              (reading.requests > 0 && reading.status === "available"
+                ? remaining
+                : "var(--meter-track)"),
             mark: <SiteGlyph reading={reading} backend={backend} />,
             value: row.value,
             share: row.share,

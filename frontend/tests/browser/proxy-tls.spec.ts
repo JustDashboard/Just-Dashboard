@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
+import { siteSpec } from "./fixtures/proxy/siteform"
+import { expectTextFits } from "./text-fit"
 import { expectPressBox } from "./press-box"
 import {
   availability,
@@ -35,8 +37,128 @@ async function scans(page: Page, report: (url: URL) => object = () => scan) {
 
 const readOnly = { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }
 
+test("at 200% text the entire Scan command fits both before and after entering an endpoint", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockProxy(page, { included: true })
+  const seen = await scans(page)
+  await page.goto("/proxy/tls")
+  await page.addStyleTag({ content: "html{font-size:32px !important}" })
+  const scan = page.getByRole("button", { name: "Scan", exact: true })
+  const check = async () => {
+    await scan.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expect(scan).toBeInViewport({ ratio: 1 })
+    await expectTextFits(scan)
+    expect(
+      await scan.evaluate(
+        (el) =>
+          el.getBoundingClientRect().right <= el.closest("form")!.getBoundingClientRect().right + 1,
+      ),
+    ).toBe(true)
+  }
+  await expect(scan).toBeDisabled()
+  await risen(page)
+  await check()
+  await page.getByLabel("Domain to scan").fill("app.example.com")
+  await page.getByLabel("Port", { exact: true }).fill("65535")
+  await expect(scan).toBeEnabled()
+  await check()
+  await scan.click()
+  await expect.poll(() => seen.map((url) => url.searchParams.get("port"))).toEqual(["65535"])
+})
+
+test("a TLS remedy previews a long change before applying and returns to its finding", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await scans(page, () => ({
+    ...scan,
+    findings: [{ ...scan.findings[0], fix: "hsts" }],
+    origin: { state: "match", site: "app.example.com" },
+  }))
+  await page.route("**/api/v1/proxy/sites/app.example.com", (route) =>
+    json(route, { spec: siteSpec({ hsts: false }), managed: true, content: "server {\n}\n" }),
+  )
+  await page.route("**/api/v1/proxy/sites/preview", (route) =>
+    json(route, {
+      content: `server {\n  add_header Strict-Transport-Security "max-age=31536000"; # ${"a".repeat(130)}\n}\n`,
+    }),
+  )
+  const saves: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/proxy/sites/")
+      saves.push(request.url())
+  })
+  await page.goto("/proxy/tls?domain=app.example.com")
+  const action = page.locator('[data-finding="hsts"]').getByRole("button", { name: "Turn on HSTS" })
+  await action.press("Enter")
+  const panel = page.getByRole("dialog", { name: "Turn on HSTS" })
+  await expect(panel.getByText(/Scroll sideways/)).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Save, reload and scan again" })).toBeEnabled()
+  const diff = panel.locator("pre")
+  expect(
+    await diff.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+      return el.scrollLeft
+    }),
+  ).toBeGreaterThan(0)
+  await panel.getByRole("button", { name: "Cancel" }).click()
+  await expect(action).toBeFocused()
+  expect(saves).toEqual([])
+})
+
 test.describe("a TLS scan on a phone", () => {
   test.use({ hasTouch: true })
+
+  test("the request scheme and following help do not share a touch target", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockProxy(page, { included: true })
+    await page.goto("/proxy/tls?tool=request")
+    const scheme = page.getByRole("radio", { name: "https", exact: true })
+    await scheme.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(scheme)
+    const help = page
+      .getByText("Connect to", { exact: true })
+      .locator("xpath=..")
+      .getByRole("button", { name: "What this setting does" })
+    await expectPressBox(help)
+  })
+
+  test("each fleet checkbox keeps its touch area apart from search and the endpoint", async ({
+    page,
+  }) => {
+    await mockFleet(page)
+    await page.goto("/proxy/tls?view=fleet")
+    const master = page.getByRole("checkbox", { name: "Select every target shown" })
+    const search = page.getByLabel("Search TLS targets")
+    const endpoint = page.getByText("mail.example.com:993", { exact: true })
+    for (const [width, height] of [
+      [320, 568],
+      [360, 800],
+      [430, 932],
+      [820, 1180],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect(master).toBeEnabled()
+      await master.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(master)
+      await master.tap()
+      await expect(
+        page.getByRole("checkbox", { name: "Select mail.example.com:993" }),
+      ).toBeChecked()
+      await master.tap()
+      await expect(master).not.toBeChecked()
+      await expectTextFits(endpoint)
+      await search.fill("no-such-name")
+      await expect(master).toBeDisabled()
+      await master.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(master)
+      await search.clear()
+    }
+  })
 
   test("a five-digit port fits beside the domain on a phone", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 780 })
@@ -256,6 +378,8 @@ async function heldScans(page: Page) {
 }
 
 test("Cancel stops a scan in flight, with a clock until then", async ({ page }) => {
+  const start = Date.now()
+  await page.clock.setFixedTime(new Date(start))
   await mockProxy(page, { included: true })
   const held = await heldScans(page)
   await page.goto("/proxy/tls?domain=slow.example.com")
@@ -263,11 +387,13 @@ test("Cancel stops a scan in flight, with a clock until then", async ({ page }) 
   await expect(progress).toBeVisible()
   await expect(page.getByRole("heading", { name: "slow.example.com" })).toBeVisible()
   // The clock moves.
-  await expect(progress.locator(".numeric")).toHaveText(/^[1-9]\d*s$/, { timeout: 5000 })
+  await expect(progress.locator(".numeric")).toHaveText("0s")
+  await page.clock.setFixedTime(new Date(start + 9000))
+  await expect(progress.locator(".numeric")).toHaveText("9s")
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
   await expect(progress).toHaveCount(0)
   await expect(
-    page.getByText(/^The scan was cancelled after \d+s\. Scan to run it again\.$/),
+    page.getByText(/^The scan was cancelled after 9s\. Scan to run it again\.$/),
   ).toBeVisible()
   await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
   await expect.poll(() => held[0]?.aborted).toBe(true)
@@ -279,6 +405,7 @@ test("Cancel stops a scan in flight, with a clock until then", async ({ page }) 
   await expect(progress).toBeVisible()
   await expect.poll(() => held.length).toBe(2)
   await expect(page.getByText(/cancelled after/)).toHaveCount(0)
+  await expect(progress.locator(".numeric")).toHaveText("0s")
   await held[1].answer({ ...scan, domain: "slow.example.com", summary: "The answer after all" })
   await expect(page.getByText("The answer after all")).toBeVisible()
   await expect(progress).toHaveCount(0)

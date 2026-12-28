@@ -80,7 +80,7 @@ import type { Tone } from "@/components/tone"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { useNow } from "@/hooks/use-now"
+import { ScanProgress } from "@/components/proxy/scan-progress"
 import { CertLife } from "@/components/proxy/expiry-status"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
@@ -127,6 +127,8 @@ export function TLSReportPage() {
   const params = useSearchParams()
   return params.get("tool") === "request" ? <RequestTester /> : <TLSReport />
 }
+
+const SCAN_STEPS = "Handshaking, probing each TLS version separately, and fetching the headers…"
 
 function TLSReport() {
   const { can } = useAuth()
@@ -395,7 +397,7 @@ function TLSReport() {
           event.preventDefault()
           if (admin && !busy) run()
         }}
-        className="w-full min-w-0 max-sm:@container/scan sm:w-min"
+        className="@container/scan w-full max-w-lg min-w-0"
       >
         {/* Keep the button aligned with the field above any hint or error.
             When the port would crowd out the domain, each gets a line.
@@ -410,8 +412,8 @@ function TLSReport() {
           }
           error={fieldError && <span className="wrap-anywhere">{fieldError}</span>}
         >
-          <div className="flex min-w-0 items-center gap-2 @max-3xs/scan:flex-col @max-3xs/scan:items-stretch">
-            <InputGroup className="w-full sm:w-96 @max-3xs/scan:grid @max-3xs/scan:min-h-23 @max-3xs/scan:grid-cols-start-main @max-3xs/scan:grid-rows-2">
+          <div className="flex min-w-0 items-center gap-2 @max-md/scan:flex-col @max-md/scan:items-stretch">
+            <InputGroup className="w-full min-w-0 @max-3xs/scan:grid @max-3xs/scan:min-h-23 @max-3xs/scan:grid-cols-start-main @max-3xs/scan:grid-rows-2 @md/scan:flex-1">
               <InputGroupInput
                 id="tls-domain"
                 className="@max-3xs/scan:col-span-full @max-3xs/scan:border-b @max-3xs/scan:border-hairline"
@@ -483,7 +485,7 @@ function TLSReport() {
 
       {(busy || cancelled || report.error || offeredSites.length > 0) && (
         <div className="min-w-0">
-          {busy && <ScanProgress key={askKey} onCancel={cancel} />}
+          {busy && <ScanProgress key={askKey} onCancel={cancel} message={SCAN_STEPS} />}
           {cancelled && (
             <p className="text-body text-muted-foreground">
               {cancelled.over
@@ -1725,31 +1727,6 @@ function AddressesPanel({ scan }: { scan: TLSScan }) {
         )}
       </PanelBody>
     </Panel>
-  )
-}
-
-/**
- * A scan in flight: how long it has run, and the way out of it. A scan is
- * allowed a minute, and a spinner with no clock and no way out of it is
- * indistinguishable from a page that has hung.
- */
-function ScanProgress({ onCancel }: { onCancel: (seconds: number) => void }) {
-  const [started] = useState(() => Date.now())
-  const now = useNow(1000)
-  const seconds = Math.max(0, Math.floor((now - started) / 1000))
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="flex min-w-0 items-center gap-2 text-body text-muted-foreground">
-        <Spinner className="size-3.5 shrink-0" />
-        <span>
-          Handshaking, probing each TLS version separately, and fetching the headers…{" "}
-          <span className="numeric">{duration(seconds)}</span>
-        </span>
-      </p>
-      <Button type="button" variant="outline" size="xs" onClick={() => onCancel(seconds)}>
-        Cancel
-      </Button>
-    </div>
   )
 }
 

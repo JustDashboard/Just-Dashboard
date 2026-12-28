@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
+import { expectTextFits } from "./text-fit"
 import { risen, stillFrame } from "./risen"
 
 /**
@@ -182,6 +183,37 @@ for (const width of [390, 1440]) {
     await checkTicks()
   })
 }
+
+test("Traffic brings each chosen view into sight with its scope and a full long site name", async ({
+  page,
+}) => {
+  const name = `${"a".repeat(50)}.example.com`
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, [hour(name, [minute(1, 2000, 25)]), ...BUSY])
+  const sites = page.locator("[data-slot=traffic-sites]")
+  const errors = page.locator("[data-slot=traffic-errors]")
+  const first = sites.locator("[data-slot=rank-row]").first()
+  await expect(first).toContainText(name)
+  await expect(sites.getByRole("img", { name: /Requests this hour by site/ })).toHaveAccessibleName(
+    new RegExp(`${name} 2000.*app.example.com 1200`),
+  )
+  await page.getByRole("tab", { name: /Errors/ }).click()
+  await expect(errors.getByRole("combobox", { name: "Site" })).toBeInViewport()
+  await expect(errors.getByRole("radio", { name: "1h" })).toBeInViewport()
+  await expect(errors.getByText(TIMEOUT.title)).toBeInViewport()
+  await expect(errors.getByRole("link", { name: "Inspect upstream owner" })).toHaveAttribute(
+    "href",
+    /3000/,
+  )
+  await page.getByRole("tab", { name: /Sites/ }).click()
+  await expect(first).toBeInViewport()
+  await expectTextFits(first.getByText(name, { exact: true }))
+  await page.addStyleTag({ content: "html{font-size:32px !important}" })
+  await expectTextFits(first.getByText(name, { exact: true }))
+  await expect(first).toContainText(/failing/)
+  await first.getByRole("button").click()
+  await expect(page).toHaveURL(`/proxy/sites/${name}`)
+})
 
 test("the sites are a ranked list, busiest first, and a row opens its page", async ({ page }) => {
   await open(page)

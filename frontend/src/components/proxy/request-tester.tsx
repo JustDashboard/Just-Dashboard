@@ -245,7 +245,7 @@ export function RequestTester() {
           }}
           className="flex min-w-0 flex-col gap-4"
         >
-          <FieldRow columns={3}>
+          <FieldRow columns={3} className="pointer-coarse:gap-y-6">
             <Field label="Method" htmlFor="request-method">
               <Select
                 value={fields.method}
@@ -262,6 +262,7 @@ export function RequestTester() {
             </Field>
             <Field label="Scheme">
               <Segments
+                className="pointer-coarse:min-h-11"
                 label="Scheme"
                 value={fields.scheme}
                 onChange={(scheme) => edit({ scheme })}
