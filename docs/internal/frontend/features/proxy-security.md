@@ -25,7 +25,11 @@ one. A certificate Caddy
 holds has Delete behind its menu once no route serves it (`DELETE /certificates/caddy`), and the verb
 held with "Served by <project>" as its reason while one does. Under the list, "Delete unused"
 (`certificate-cleanup.tsx`) is a checklist of every unused certbot, imported and Caddy certificate
-with its source, only Caddy's ticked; "N leftover certificate copies · Remove"
+with its source and only Caddy's ticked. It opens on **Cancel**. Review freezes the exact
+selection for a second confirmation, with names, sources, paths and available fingerprints.
+A changed selection or identity invalidates confirmation. On a partial failure only the failed
+identities still listed as unused can be retried. Certbot accepts its lineages as one job.
+"N leftover certificate copies · Remove"
 (`caddy-evidence.tsx`) clears the copies deployments left.
 Where the Docker Caddy ingress runs and certbot is not installed (`caddyOnly` in the work context,
 from `/proxy/status`'s `ingressContainer` and certbot's `certbot_unavailable`), the header says
@@ -34,7 +38,11 @@ only while one waits, Renewal puts Install certbot second, for an nginx site or 
 empty list's next step is "Add a domain to a project" (`/deploy`). Wherever the ingress runs,
 certbot or not, Renewal opens on Caddy's certificates (`CaddyRenewals`) without waiting for
 certbot's read. It uses the same row with an estimated renewal date or **no renewal** for an unused
-certificate.
+certificate. For certbot, Renewal combines a missing schedule with the latest failed outcome
+and distinguishes the system scheduler from an individual retry or **Renew all**. **Renewal
+diagnostics** keeps the current log source next to its views. The certificate page's **Files**
+view groups public artifacts. **Export key…** is in the certificate menu for administrators
+after a successful detail read confirms a matching key. It still requires an explicit export.
 
 Alerts (`/proxy/alerts`, administrators) leads with **Firing**, the affected subjects, reasons and
 **Mute**. Under **Rules**, **Rule coverage** opens the five areas the rules watch
@@ -87,7 +95,9 @@ Streams (`/proxy/streams`, 0.8.7) opens on its identity line — the forwards as
 ports are, the stream module's state, how many forward and how many are open to anyone, the hour's
 sessions, the verdict (a press narrows the list to what it counts) and New stream — then the module and
 include steps where they are still to do (`stream-setup.tsx`), and the forwards as rows,
-each a way to its own page. Below `lg` the access scope precedes the route, including **Open to
+each a way to its own page. A warning names the streams with a confirmed port conflict
+that blocks every reload. **Not live** still includes other reasons a stream is inactive.
+In rows narrower than 48rem the access scope precedes the route, including **Open to
 anyone**, **Open with exceptions** or **Restricted**. In narrow rows the scope can wrap in
 full even when the route is shortened. A file error takes the place of the route.
 Without nginx it is the overview's install screen (`engine-setup.tsx`),
@@ -105,17 +115,23 @@ name. Below 16rem, who can connect, including an allowed network or a public acc
 own line under the state. In both New stream and
 Settings, a narrow access list gives each address or
 CIDR its own line below the rule's Allow or Deny choice and ordering controls. The rule order
-matters because nginx uses the first match. Checked by `tests/browser/proxy-streams.spec.ts`.
+matters because nginx uses the first match. New stream focuses **Service preset**. Changing
+transport preserves the draft. A protocol that cannot use the selected TLS, incoming PROXY
+header or name routing blocks submission until the conflict is resolved. Review keeps the
+transport, listening port, access scope and destination together. Checked by `tests/browser/proxy-streams.spec.ts`.
 
 Configuration (`/proxy/config`) opens on nginx's directory, with counts for broken links and
-backups read by nginx. **Files** puts the main file first. **Filter by folder** works alongside
+backups read by nginx. The identity counts unique files read separately from directory entries
+and aliases. **Files** puts the main file first. **Filter by folder** works alongside
 search and shows include sources, file counts, read status and protected folders
 (`config-reach.tsx`, `config-files.tsx`). Password files and links to missing targets or outside
 the directory stay closed. Administrators also have **Test config** and the views **What nginx
 loads**, **Settings** (including Unknown hosts, one save bar and a reload switch), **Lint** and
 **History** under `?tab=`. A file's revisions and
 restore are the config editor's History view (`?view=history`, the old `?history=` link lands
-there).
+there). Review above a write names the file, validation status and reload effect. Returning
+to editing restores the editor and caret. Revision comparison names both endpoints above a
+locally scrollable diff. `ConfigDiff` signals when longer lines extend past its viewport.
 
 Tunnel (`/proxy/tunnel`) shows the full local target when known and explains that Cloudflare
 terminates HTTPS and forwards requests over an outbound tunnel. No inbound port opens.
@@ -128,8 +144,8 @@ card's state in place. When the TLS column does not fit, the card keeps **Plain 
 certificate warning beside the health reading. The count of routes down or partly down links to
 `/proxy/sites?chip=down`. The list applies **Upstream down**, clears any earlier search and
 removes that parameter from the address, so the reader can change the filter. The header keeps
-the site total while the toolbar shows the matching count. From `xl` the first filters and the
-selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
+the site total while the toolbar shows the matching count. From `xl` with 56rem available in
+the toolbar, the first filters and the selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
 clears search and filters and restores urgency order.
 
 The proxy overview, Sites, Traffic and a site's page share the destination lookup
@@ -148,7 +164,9 @@ The destination mark sits beside its title over who writes it and where its requ
 then its hour in words (`HourWords`, requests an hour and the 5xx share, read wherever
 nginx or the ingress container is, since `/proxy/traffic` covers both), ports, TLS, certificate and
 state in aligned columns, every verb in its menu. Keep the destination ahead of a long filename.
-On a phone the hostname and state share a line, with the hour and any urgent renewal below.
+The available row width determines how many secondary columns fit. On a phone the hostname
+and state share a line. The hour and the same **Plain HTTP** or urgent expiry as Overview
+precede the local target.
 Reserve the space for both readings before showing the route. On the narrowest screens let the state
 drop under the name, and wrap enlarged text without hiding the action. From `sm`, a site
 that supports bulk actions has a checkbox beside its menu. `PlainActions` gives each a separate
@@ -161,15 +179,22 @@ and Deleted & backups (`site-backups.tsx`) are titled sections of one-line rows;
 logins and an access list's addresses, sites and include line are in the sheet its row opens. A
 site's page (`/proxy/sites/<name>`, `site-page.tsx`) keeps its views in the address (`site-tabs.ts`, unit-tested): Overview, Logs
 (`?tab=logs`) and, for an administrator and a file the form saves back, Settings (`?tab=settings`).
-On Overview, `site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
+On Overview the enabled state belongs to the proxy. `upstreamProblem` in `site-overview.ts`
+reports a confirmed failed connection separately from a missing local listener or a dynamic
+address, which leave reachability unknown. Errors and log files remain accessible when
+the site's own access log is off. `site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
 features beyond the first two (six from `xl`). Below 16rem each step in the request path
 puts its reading under its label. Domains, file paths and upstream addresses can wrap to keep
 the final port or file name visible.
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
-parts that hold unsaved changes (`site-sections.ts`, unit-tested) and one floating bar holding the
-form's saves (`site-settings.tsx`). On phones the page and settings column
+parts that hold unsaved changes (`site-sections.ts`, unit-tested). Under 42rem the section picker
+shows the current section and the adjacent **File** link counts checks and warnings. The selected
+document survives a section change. Following **Edit field** from Checks adds a history entry
+so Back can return to that review. One save bar holds both commands (`site-settings.tsx`).
+It moves into the form below 22rem of visible width or 30rem of visible height, including when
+the keyboard opens. Where it floats, the page and settings column
 [share the space](../components/forms.md) above the bar. The phone test checks that the last
 field scrolls clear of the bar and Discard restores the usual page and column padding.
 Leaving with unsaved changes through a link or dashboard Search
@@ -179,6 +204,14 @@ another file, and lands on the site's page where there is no file. On Settings t
 form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `proxy-site-builder.spec.ts`,
 `proxy-sites-list.spec.ts` and `proxy-sites-tools.spec.ts`.
 
+`PageEditor` in `page-editor.tsx` keeps hosted responses separate from the site form's save.
+A map owned by the active site settings or deployment environment holds each dirty response
+by its full API path in memory. Cancel, Escape and Close preserve that draft. Reopening reads
+the current response and flags changes since editing began. A confirmed **Reset draft** or a
+successful save clears just that response. Leaving the subject releases the map. HTML uses a
+sandboxed preview beside the editor where both fit and below it otherwise. **Wrap lines** for
+`security.txt` and `robots.txt` changes only their display.
+
 The site form, stream and certificate controls use `Segments` for single choices. Choosing the
 active option again leaves its settings intact, including the trusted proxy addresses and header.
 **Backup** and **Down** on a stream server and the certificate expiry thresholds can each have
@@ -186,7 +219,9 @@ several selections, so those stay multi-select. The history view names its group
 
 **New site** and **Duplicate** open `/proxy/new` (`?copy=<name>` for a copy), outside the
 site namespace so a file called `new` keeps its own address. The three questions use the flow
-register (§17) and the same fields as Settings. Kind offers presets. Routing groups domains,
+register (§17) and the same fields as Settings. Kind is a radio choice. Optional starters
+matching that type come first and explain when a choice replaces it. On narrow forms Review
+names the domain, target, transport and effect above the save commands. Routing groups domains,
 the target and HTTPS, with the remaining rules in a disclosure. Review opens on Checks with
 the rendered file and warnings a tab away. Save only writes the file. Save and reload also
 asks nginx to load all pending changes. Getting a certificate can itself save and reload,
@@ -263,7 +298,9 @@ Every page of the section opens on an identity line laid out as a project's head
 name with its state beside it, the facts under them, one command at the end and the rest behind
 `⋯`. The overview's command is Reload (Start while the engine is stopped), and Test config, Alerts,
 Refresh, Service details, Restart and Stop are in its menu (`useEngineCommands` and `EngineMenu` in
-`engine.tsx`). `VerbMenu` shows the age of the data beside Refresh. When a source times out,
+`engine.tsx`). `VerbMenu` shows the age of the data beside Refresh using `Ago` with two
+units after reads settle. Alerts in the menu carries the firing count even if the header
+runs out of space. When a source times out,
 the menu names it there even if the phone header has room for only the first alert. Alerts, Service details and
 the Docker ingress's Container logs are links that also open in another tab. Alerts' command
 is Add rule, Streams' New stream, Ports' Find a free port, Certificates'
@@ -288,12 +325,24 @@ It draws no picture, chart or band. Checked by
 `site-card.ts`, `certificate-digest.ts`, `overview-logs-model.ts` and `site-backend.ts`
 (unit-tested).
 
+`useNginxOutput` in `nginx-output.tsx` moves focus from a notification to a stable owner
+before opening the shared, copyable output. Dismissing the notification cannot pull focus
+out of the dialog. A refusal displayed in an existing editor or control dialog gets its own
+focusable result. Validation and reload remain separate commands.
+
+TLS live and deep reports share `ScanProgress` with distinct explanations. Each operation
+owns its start, cancellation and retry. A retry mounts a fresh elapsed clock. The fleet
+moves lifetime and grade below the full endpoint on compact rows. A remedy returns focus to
+its originating finding, including after a handoff to the raw config editor.
+
 Traffic (`/proxy/traffic`, every account) is the last hour across every site from
 `GET /proxy/traffic`: requests a minute, the failing share, the slowest site's response time in
 words and bytes sent, the hour by the minute, the sites busiest first (each opening its site page,
 where its requests are read), nginx's own counters at its foot (`nginx-counters.tsx`), and the
 error logs grouped from `GET /proxy/errors` over a window, for every site (`scope=all`, every log
-nginx writes) or one (`?tab=errors&site=`). The old one-site address `?site=<name>` redirects to
+nginx writes) or one (`?tab=errors&site=`). Choosing a tab brings its ranking or filters into
+view without scrolling on the initial load or a refresh. Site names and error hints can wrap
+and each coloured share is named. The old one-site address `?site=<name>` redirects to
 `/proxy/sites/<name>`. Checked by `tests/browser/proxy-traffic.spec.ts`; the logic is
 `components/proxy/site-traffic.ts` (unit-tested)
 

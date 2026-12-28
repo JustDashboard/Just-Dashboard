@@ -12,16 +12,27 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
 - Open the overview menu to see how old the readings are. If a source timed out, **Refresh** names it and lets you try again.
 - Every site's requests read as one record, and every error log grouped by what went wrong
 - Create a site or duplicate one in three steps. Choose what it serves, set up routing and review the configuration before saving
+- A site's Overview shows whether the proxy is enabled and whether a check reached its upstream.
+  A missing local listener alone leaves the upstream status unknown
+- Under **Settings**, use **File** to review changes and warnings. When a check names a field,
+  **Edit field** takes you to it. Back returns to the checks with your changes intact
+- In **Headers & pages**, closing a response editor keeps that response's draft in memory while
+  you remain in the site's settings. **Reset draft** discards it after confirmation. Save the
+  response before leaving or refreshing the page
 - Sites written as ordinary config, with a builder for auth and access rules
 - In **Sites**, choose **Review** beside the leftover route count to see which domains and files
   belong to deleted or archived deployments. Administrators confirm **Remove route** or **Remove all**
   separately. **Remove all** covers every leftover, even when Sites is filtered. A new deployment
   of the same domain takes it over automatically
 - Choose **Review** beside pending nginx changes to see which files differ from the live configuration.
-  Administrators can choose **Test config** or **Reload nginx**. A configuration error blocks reload
+  Administrators can choose **Test config** or **Reload nginx**. A configuration error blocks reload.
+  **Show nginx output** opens the complete, copyable test output when a notification offers it
 - Certificates through certbot, including DNS wildcards, with runway at a glance
 - Caddy's certificates listed with the projects that serve them. **Delete unused** opens a checklist
-  with only unused Caddy certificates selected by default
+  with only unused Caddy certificates selected by default. Review the names, sources and paths
+  before confirming. If a deletion fails, only the failed entries remain selected for retry
+- **Files** groups the public downloads for a certificate. Administrators can choose **Export key…**
+  from the certificate's menu when a matching private key is available
 - A live TLS report, streams, ports and per-site traffic
 - Alerts on renewals and certificate drift. Open **Rule coverage** under **Rules** to see what the alerts watch
 
