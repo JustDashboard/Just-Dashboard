@@ -100,7 +100,8 @@ export function CopyIdentifier({
         "group relative font-mono focus-ring select-text",
         framed
           ? "w-full rounded-md border border-hairline bg-surface-sunken p-2 text-left text-micro break-all transition-colors hover:border-border-strong pointer-coarse:min-h-[44px]"
-          : "hit-area inline-flex shrink-0 items-center gap-1 rounded-sm hover:text-foreground",
+          : // A drag has to start on the text, above the enlarged press box.
+            "hit-area isolate inline-flex shrink-0 items-center gap-1 rounded-sm hover:text-foreground [&>span]:z-raised",
         className,
       )}
     >

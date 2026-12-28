@@ -76,13 +76,14 @@ export function ContainerIdentity({
 
 /** The short id, one press from the clipboard as the full one. */
 export function ContainerId({ container }: { container: Container }) {
+  // The description clips the press box to its line. Reserve its height here.
   return (
     <CopyIdentifier
       value={container.id}
       display={container.id.slice(0, 12)}
       title="Copy the full container id"
       announce="Container id copied"
-      className="[&_svg]:size-2.5"
+      className="min-h-[24px] pointer-coarse:min-h-[44px] [&_svg]:size-2.5"
     />
   )
 }

@@ -35,6 +35,18 @@ test("copying a short container id leaves the runtime row closed", async ({ page
   await page.goto("/deploy/7/runtime")
   const id = page.getByRole("button", { name: `Copy ${N8N}`, exact: true })
   await expect(id).toHaveText(N8N.slice(0, 12))
+  await expectPressBox(id, 24)
+  await page.evaluate(() => navigator.clipboard.writeText("before selection"))
+  const text = (await id.locator("span").boundingBox())!
+  const y = text.y + text.height / 2
+  await page.mouse.move(text.x + 1, y)
+  await page.mouse.down()
+  await page.mouse.move(text.x + text.width - 1, y, { steps: 8 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(N8N.slice(0, 12))
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("before selection")
+  await expect(page).toHaveURL(/\/deploy\/7\/runtime$/)
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
   await id.click()
   await expect(page.getByText("Container id copied", { exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(N8N)
