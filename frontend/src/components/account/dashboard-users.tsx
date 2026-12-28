@@ -73,7 +73,7 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-full max-w-44 text-xs @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @4xl/choice:w-36 @4xl/choice:pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-36 @5xl/choice:pointer-coarse:w-44"
       aria-label={label}
       leading={
         <Mark
@@ -103,7 +103,7 @@ function RolePicker({
  *
  * A card rather than a table row because each one is a destination — the
  * editor — and the Docker lists and the backup jobs draw theirs the same way
- * (§12, §16). With 56rem the readings sit beside the name. In a narrower list
+ * (§12, §16). With 64rem the readings sit beside the name. In a narrower list
  * they use the full width below it.
  */
 function UserCard({
@@ -128,7 +128,7 @@ function UserCard({
     // Role options live in a portal. Keep their events out of the account editor.
     <span
       role="presentation"
-      className="min-w-0 flex-1 @4xl/choice:flex-none"
+      className="min-w-0 flex-1 @5xl/choice:flex-none"
       onClick={(event) => event.stopPropagation()}
     >
       <RolePicker
@@ -154,8 +154,8 @@ function UserCard({
     </label>
   )
   const security = (
-    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @4xl/choice:gap-x-5">
-      <span className="flex @4xl/choice:w-36">
+    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @5xl/choice:gap-x-5">
+      <span className="flex @5xl/choice:w-36">
         <Status
           className="@max-3xs/choice:whitespace-normal"
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
@@ -164,7 +164,7 @@ function UserCard({
           }
         />
       </span>
-      <span className="text-hint text-muted-foreground @4xl/choice:w-36">
+      <span className="text-hint text-muted-foreground @5xl/choice:w-36">
         {neverSignedIn(user) ? "never signed in" : `signed in ${relativeTime(user.lastLoginAt)}`}
       </span>
     </span>
@@ -341,7 +341,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<DashboardUser | null>(null)
   const phone = useBelow("sm")
-  const [measure, wide] = useAccountColumns(56)
+  const [measure, wide] = useAccountColumns(64)
   const [scope, setScope] = useState<UserScope>("all")
   const list = useRef<HTMLDivElement>(null)
   const { data, error, loading, refresh } = users

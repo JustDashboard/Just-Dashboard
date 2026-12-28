@@ -646,7 +646,7 @@ lack an authenticator. Press it to see all enabled accounts without one.
 With enlarged text, the warning keeps the count, role and two-factor status on one line.
 The button's accessible name also states the full warning. Counts and
 the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
-name and menu. Below 56rem of panel width, two-factor status and recent sign-in share a line. The role picker and
+name and menu. Below 64rem of panel width, two-factor status and recent sign-in share a line. The role picker and
 labelled sign-in switch have their own row below. When large text leaves less than 16rem for a
 card, put the name below the face and menu and the sign-in switch below the role.
 On a desktop these readings and controls align
