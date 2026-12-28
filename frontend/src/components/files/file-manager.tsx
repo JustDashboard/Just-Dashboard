@@ -176,13 +176,23 @@ function PlacesPane({
   )
 }
 
+function listedEntry(contents: HTMLElement | null, entry: FileEntry | null) {
+  return entry
+    ? contents?.querySelector<HTMLElement>(`[data-entry-path="${CSS.escape(entry.path)}"]`)
+    : null
+}
+
 function FileDetails({
   columns: { single, inDrawer, strip, right },
   pane,
+  listing,
+  active,
   children,
 }: {
   columns: ReturnType<typeof useFileColumns>
   pane: FilesPane
+  listing: React.RefObject<HTMLElement | null>
+  active: FileEntry | null
   children: ReactNode
 }) {
   if (inDrawer) {
@@ -193,6 +203,15 @@ function FileDetails({
         size="sm"
         title="Details"
         initialFocus="body"
+        onCloseAutoFocus={(event) => {
+          // Moving on to a viewer or editor gives that layer the keyboard.
+          if (document.querySelector('[role="dialog"][data-state="open"]')) return
+          const row = listedEntry(listing.current, active)
+          if (!row || !row.getClientRects().length) return
+          event.preventDefault()
+          row.scrollIntoView({ block: "nearest" })
+          row.focus({ preventScroll: true })
+        }}
         bodyClassName="flex flex-col"
       >
         {children}
@@ -601,11 +620,7 @@ function ManagerBody({
       requestAnimationFrame(() => {
         const contents = listingElement.current
         if (contents?.dataset.folderPath !== path) return
-        const row = activeEntry
-          ? contents.querySelector<HTMLElement>(
-              `[data-entry-path="${CSS.escape(activeEntry.path)}"]`,
-            )
-          : null
+        const row = listedEntry(contents, activeEntry)
         const focusTarget = row ?? contents
         focusTarget?.focus({ preventScroll: true })
       })
@@ -892,9 +907,7 @@ function ManagerBody({
   const focusEntry = (entry: FileEntry) => {
     activateEntry(entry)
     requestAnimationFrame(() => {
-      const el = listingElement.current?.querySelector<HTMLElement>(
-        `[data-entry-path="${CSS.escape(entry.path)}"]`,
-      )
+      const el = listedEntry(listingElement.current, entry)
       el?.scrollIntoView({ block: "nearest" })
       el?.focus({ preventScroll: true })
     })
@@ -1145,7 +1158,12 @@ function ManagerBody({
           )}
 
           {!body && (
-            <FileDetails columns={columns} pane={pane}>
+            <FileDetails
+              columns={columns}
+              pane={pane}
+              listing={listingElement}
+              active={activeEntry}
+            >
               <PreviewPanel
                 entry={activeEntry}
                 folder={paneFolder(here, root)}

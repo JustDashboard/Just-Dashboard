@@ -209,6 +209,7 @@ export function ImageEditor({
 
   const viewRef = useRef<HTMLCanvasElement>(null)
   const current = history[history.length - 1]
+  const preview = compare && original ? original : current
   const dirty = !!current && (current !== (savedCanvas ?? original) || filterFor(adjust) !== "none")
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -287,14 +288,13 @@ export function ImageEditor({
   // stack, one per pointer event.
   useEffect(() => {
     const view = viewRef.current
-    if (!view || !current) return
-    const source = compare ? (original ?? current) : current
-    view.width = source.width
-    view.height = source.height
+    if (!view || !preview) return
+    view.width = preview.width
+    view.height = preview.height
     const ctx = view.getContext("2d")
     if (!ctx) return
-    drawAdjusted(ctx, source, compare ? undefined : adjust)
-  }, [current, adjust, compare, cropping, original])
+    drawAdjusted(ctx, preview, compare ? undefined : adjust)
+  }, [preview, adjust, compare, cropping])
 
   const push = useCallback((canvas: HTMLCanvasElement) => {
     // Ten steps of undo, which is more than anybody needs for a crop and a
@@ -496,16 +496,7 @@ export function ImageEditor({
     return <p className="p-4 text-body text-destructive">{error}</p>
   }
 
-  const facts = (
-    <>
-      <span className="numeric truncate text-hint text-muted-foreground">
-        {current.width} × {current.height}
-      </span>
-      <span className="text-hint text-muted-foreground">
-        {dirty ? "Unsaved edits" : savedCanvas ? "Saved" : "Original"}
-      </span>
-    </>
-  )
+  const facts = <ImageFacts preview={preview} dirty={dirty} saved={!!savedCanvas} />
   const openFull = !destination && (
     <Button
       size="sm"
@@ -551,7 +542,7 @@ export function ImageEditor({
         </PaneHeader>
       )}
       <PaneHeader className="flex-wrap gap-1.5 px-3 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto">
-        {touch && openFull}
+        {touch && !cropping && openFull}
         <div
           className={cn(
             "contents max-lg:pointer-coarse:[&>button]:w-10",
@@ -583,7 +574,6 @@ export function ImageEditor({
         <Button
           size="sm"
           variant="ghost"
-          aria-pressed={cropping}
           onClick={() => {
             setCropping((v) => !v)
             setCompare(false)
@@ -592,7 +582,7 @@ export function ImageEditor({
           }}
         >
           <Crop className="size-3" />
-          Crop
+          {cropping ? "Cancel crop" : "Crop"}
         </Button>
         {cropping && (
           <>
@@ -618,6 +608,7 @@ export function ImageEditor({
             Apply {Math.round(crop.w)}×{Math.round(crop.h)}
           </Button>
         )}
+        {touch && cropping && openFull}
         <span className="flex-1" />
         <Button
           size="sm"
@@ -626,6 +617,8 @@ export function ImageEditor({
           onClick={() => {
             setRedo((prev) => [...prev, current])
             setHistory((prev) => prev.slice(0, -1))
+            setCompare(false)
+            setCropping(false)
             setCrop(null)
             setResizeDraft(null)
           }}
@@ -640,6 +633,8 @@ export function ImageEditor({
           onClick={() => {
             setHistory((prev) => [...prev, redo[redo.length - 1]])
             setRedo((prev) => prev.slice(0, -1))
+            setCompare(false)
+            setCropping(false)
             setCrop(null)
             setResizeDraft(null)
           }}
@@ -711,7 +706,7 @@ export function ImageEditor({
                   ? "max-h-[45svh] max-w-full max-lg:pointer-coarse:max-h-[min(45svh,calc(100cqh-1rem))]"
                   : "max-w-none",
               )}
-              style={zoom === "fit" ? undefined : { width: (current.width * Number(zoom)) / 100 }}
+              style={zoom === "fit" ? undefined : { width: (preview.width * Number(zoom)) / 100 }}
             />
           </ReactCrop>
         </div>
@@ -858,6 +853,28 @@ export function ImageEditor({
       </PaneFooter>
       {dialog}
     </div>
+  )
+}
+
+/** Dimensions describe the visible bitmap. Unsaved edits belong to the working copy. */
+function ImageFacts({
+  preview,
+  dirty,
+  saved,
+}: {
+  preview: HTMLCanvasElement
+  dirty: boolean
+  saved: boolean
+}) {
+  return (
+    <>
+      <span className="numeric truncate text-hint text-muted-foreground">
+        {preview.width} × {preview.height}
+      </span>
+      <span className="text-hint text-muted-foreground">
+        {dirty ? "Unsaved edits" : saved ? "Saved" : "Original"}
+      </span>
+    </>
   )
 }
 

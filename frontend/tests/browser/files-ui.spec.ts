@@ -1388,6 +1388,20 @@ test("a deep-linked file unfolds its ancestor folders in the full editor", async
   ).toBeVisible()
 })
 
+test("leaving the Details drawer restores the active file in the folder", async ({ page }) => {
+  await mockFiles(page)
+  await openFiles(page)
+  const row = page.locator(`tr[data-entry-path="${home}/notes.md"]`)
+  await row.click()
+  await page.getByRole("button", { name: "Show the details" }).click()
+  const drawer = page.getByRole("dialog", { name: "Details" })
+  await expect(drawer).toContainText("notes.md")
+  await page.keyboard.press("Escape")
+  await expect(drawer).toBeHidden()
+  await expect(row).toBeFocused()
+  await expect(row).toBeInViewport()
+})
+
 test("image edits have crop handles, redo and a full editor that keeps the edit", async ({
   page,
 }) => {
@@ -1408,6 +1422,13 @@ test("image edits have crop handles, redo and a full editor that keeps the edit"
   await page.getByRole("button", { name: "Open full editor" }).click()
   await expect(page).toHaveURL(/\/files\/editor\?/)
   await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
+  const original = page.getByRole("button", { name: "Original", exact: true })
+  await original.click()
+  await expect(original).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "80")
+  await expect(page.getByText("80 × 40", { exact: true })).toBeVisible()
+  await original.click()
+  await expect(page.getByText("40 × 80", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Crop", exact: true }).click()
   await expect(page.locator(".ReactCrop__drag-handle").first()).toBeVisible()
   await expect(page.getByRole("combobox", { name: "Crop aspect ratio" })).toBeVisible()

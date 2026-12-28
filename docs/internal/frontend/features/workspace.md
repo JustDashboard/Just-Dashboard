@@ -847,7 +847,9 @@ on the server, a save keeps the edits and offers a copy or a confirmed reload.
 The image preview, **Apply** and both save commands use the same brightness, contrast and
 saturation settings. Where the browser lacks canvas filters, the editor adjusts the pixels
 in strips and preserves transparency.
-In the image editor the format button opens the export options and **Save as**. The canvas
+**Original** switches the preview, dimensions and zoom to the source picture without
+changing the edits. **Cancel crop** removes just the selection. Undo and Redo return to
+the working image. The format button opens the export options and **Save as**. The canvas
 fits the space left by the commands. In landscape **Save** sits beside the commands when
 the pane is wide enough. The full editor and Terminal use `lib/workspace-viewport.ts` to
 track how much of the workbench is visible above a touch keyboard, including after a pan.

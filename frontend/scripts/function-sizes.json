@@ -3,7 +3,7 @@
   "limit": 500,
   "functions": {
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
-      "Configuration": 631
+      "Configuration": 623
     },
     "src/app/(dashboard)/logs/page.tsx": {
       "LogsScreen": 600
@@ -12,7 +12,7 @@
       "TerminalPage": 1099
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 598
+      "LoadedBoard": 585
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 706
@@ -63,10 +63,10 @@
       "VariablesBody": 817
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 870
+      "ManagerBody": 869
     },
     "src/components/files/image-editor.tsx": {
-      "ImageEditor": 725
+      "ImageEditor": 720
     },
     "src/components/git/branches-panel.tsx": {
       "BranchesPanel": 544
@@ -90,10 +90,10 @@
       "IssueDialogBody": 736
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 537
+      "ConfigEditorBody": 523
     },
     "src/components/proxy/site-form.tsx": {
-      "SiteFormBody": 1745
+      "SiteFormBody": 1742
     },
     "src/components/proxy/tls-report.tsx": {
       "TLSReport": 720

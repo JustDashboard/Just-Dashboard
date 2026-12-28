@@ -86,7 +86,7 @@ export function useDiscardGuard({
 }: {
   dirty?: boolean
   busy?: boolean
-  oneTime?: "password" | "private key" | "signing secret"
+  oneTime?: "password" | "private key" | "signing secret" | "API key"
   question?: string
   acknowledge?: string
   onClose: () => void

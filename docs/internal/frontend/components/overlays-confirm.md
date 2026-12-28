@@ -105,8 +105,9 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
   (`useFocusReturn`), trigger or not. A page that removes the opener with the dialog's own act (a
   key's Delete) also runs `useFocusTrail`, which acts only when nothing holds the keyboard after
   the dialog leaves. Settings Save and Trash Restore use the same fallback when a pending
-  operation disables the launcher before the review opens. A file's Permissions dialog returns
-  to its named row or tile because a context menu leaves no button behind.
+  operation disables the launcher before the review opens. A file's Permissions dialog and
+  Details drawer return to the active row or tile. A viewer or editor opened from Details
+  keeps the keyboard until it closes.
 - **The phone.** A regular dialog leaves a 1rem gutter below `sm`. The close control is 44px
   square, 32px with a fine pointer from `sm` up.
 
@@ -125,7 +126,8 @@ specific choice, such as leaving a drawing.
 press, Escape and supported Back gestures. While a request is busy, it stays open. For an
 unsaved draft, `dirty` puts Keep editing and Discard below the question. For a one-time
 result, pass only its kind as `oneTime` and keep its value in the owning component. Database
-passwords, webhook signing secrets and generated SSH private keys share this guard.
+passwords, webhook signing secrets, generated SSH private keys and one-time API keys share this
+guard.
 
 Use the returned `footer` while it is present. It offers an explicit acknowledgement or,
 after a dismissal attempt, Go back and Close. A second Escape keeps the value. The text stays

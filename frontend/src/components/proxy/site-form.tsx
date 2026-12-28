@@ -1674,6 +1674,25 @@ function SiteFormBody({
     </>
   )
 
+  const discard = (
+    <DiscardDialog
+      open={leaving !== null}
+      onStay={() => setLeaving(null)}
+      onDiscard={() => {
+        const go = leaving?.go
+        setLeaving(null)
+        if (page) resetDraft()
+        go?.()
+      }}
+    >
+      {page
+        ? `What you changed in ${editing ?? ""} is not saved. Discarding it leaves the file as it is.`
+        : challenge
+          ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
+          : "This new site is not saved. Discarding it throws away what was filled in."}
+    </DiscardDialog>
+  )
+
   if (page) {
     const name = editing ?? ""
     const command = ({ label, mode }: typeof saves.primary) => ({
@@ -1804,18 +1823,7 @@ function SiteFormBody({
             saving={busy !== null}
           />
         )}
-        <DiscardDialog
-          open={leaving !== null}
-          onStay={() => setLeaving(null)}
-          onDiscard={() => {
-            const go = leaving?.go
-            setLeaving(null)
-            resetDraft()
-            go?.()
-          }}
-        >
-          What you changed in {name} is not saved. Discarding it leaves the file as it is.
-        </DiscardDialog>
+        {discard}
         {rawEditor}
       </PageLayout.Provider>
     )
@@ -1936,19 +1944,7 @@ function SiteFormBody({
         )}
         {step !== "kind" && checkNotice}
       </CreateSiteFlow>
-      <DiscardDialog
-        open={leaving !== null}
-        onStay={() => setLeaving(null)}
-        onDiscard={() => {
-          const go = leaving?.go
-          setLeaving(null)
-          go?.()
-        }}
-      >
-        {challenge
-          ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
-          : "This new site is not saved. Discarding it throws away what was filled in."}
-      </DiscardDialog>
+      {discard}
     </>
   )
 }
