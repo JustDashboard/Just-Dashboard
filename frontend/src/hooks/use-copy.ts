@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { copyText } from "@/lib/clipboard"
+import { copyText, type CopySource } from "@/lib/clipboard"
 
 /**
  * Copying, with an inline tick instead of a toast.
@@ -36,7 +36,7 @@ export function useCopy(options?: {
   )
 
   const copy = useCallback(
-    async (text: string, announce?: string) => {
+    async (text: CopySource, announce?: string) => {
       const current = ++attempt.current
       const accepted = await copyText(text, announce)
       // Only the latest press owns the tick. In particular a refusal must

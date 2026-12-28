@@ -2,7 +2,6 @@
 
 import { Check, Copy, Eye, EyeOff } from "@/components/icons"
 import { useCopy } from "@/hooks/use-copy"
-import { canCopy } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Well } from "@/components/panel"
@@ -55,12 +54,7 @@ export function ConnectionString({
   className?: string
 }) {
   const { copy: write, copied } = useCopy()
-  const press = async () => {
-    // Without a clipboard, let the standard writer explain the refusal
-    // without first making an audited request for a password.
-    const value = onCopy && canCopy() ? await onCopy() : text
-    if (value !== null) await write(value, "Connection string copied")
-  }
+  const press = () => write(onCopy ?? text, "Connection string copied")
   return (
     <div data-slot="connection-string-block" className={cn("min-w-0 space-y-2", className)}>
       {/* The controls step under the shapes where both do not fit: a

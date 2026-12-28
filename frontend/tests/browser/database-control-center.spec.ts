@@ -573,6 +573,55 @@ test.describe("the control center", () => {
     expect(server.asked.filter((request) => request === call)).toHaveLength(2)
   })
 
+  test("a masked copy starts during the press and a changed format cancels the write", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    await page.addInitScript(() => {
+      const write = navigator.clipboard.write.bind(navigator.clipboard)
+      navigator.clipboard.write = async (items) => {
+        const status = document.documentElement.dataset
+        status.copy = "pending"
+        try {
+          await write(items)
+          status.copy = "done"
+        } catch (error) {
+          status.copy = "cancelled"
+          throw error
+        }
+      }
+    })
+    const server = await mockFleet(page)
+    const reply = hold()
+    const call = "GET /databases/1/url"
+    server.answer(call, async () => {
+      await reply.until
+      return { body: { url: "postgres://app:synthetic_pw@127.0.0.1:5432/shop_main" } }
+    })
+    await page.goto("/databases")
+    await page.evaluate(() => navigator.clipboard.writeText("keep this"))
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Connect to shop" })
+    const copy = dialog.getByRole("button", { name: "Copy", exact: true })
+    const status = () => page.evaluate(() => document.documentElement.dataset.copy)
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+    await copy.click()
+    await expect.poll(status).toBe("pending")
+    await expect.poll(() => server.asked).toContain(call)
+    await dialog.getByRole("radio", { name: ".env", exact: true }).click()
+    reply.release()
+    await expect.poll(status).toBe("cancelled")
+    expect(await clipboard()).toBe("keep this")
+    await expect(page.getByText("Could not copy", { exact: true })).toHaveCount(0)
+    await copy.click()
+    await expect.poll(status).toBe("done")
+    await expect.poll(clipboard).toContain("synthetic_pw")
+    await expect(dialog.locator("[data-slot=connection-string]")).toContainText("••••••")
+    expect(server.asked.filter((request) => request === call)).toHaveLength(2)
+  })
+
   test("the fleet discards credentials for a previous address or opening", async ({ page }) => {
     await page.addInitScript(() =>
       Object.defineProperty(navigator, "clipboard", {
@@ -648,6 +697,9 @@ test.describe("the control center", () => {
     await expect(preview).toContainText("••••••")
     expect(routes).toEqual(["host:0", "container:1", "host:1"])
     expect(await page.evaluate(() => document.documentElement.dataset.wrote)).toBeUndefined()
+    await copy.click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.wrote)).toBe("yes")
+    expect(routes).toEqual(["host:0", "container:1", "host:1", "host:1"])
     expect(
       await page.evaluate(() =>
         [localStorage, sessionStorage].some((s) =>

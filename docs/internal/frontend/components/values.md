@@ -208,6 +208,9 @@ Use `copyPending` for text that a request will supply. It starts the clipboard w
 within the user gesture. Pass a function that returns the promise when fetching a secret
 so a browser without clipboard support skips the read. Pass an existing promise when the
 page also needs the result if the write fails, as when showing SQL for manual copying.
+For the usual tick or toast, `useCopy().copy` and `copyText` also accept a function. They use
+`copyPending` when the browser supports it and fall back to a plain text write when that is
+all it offers. Return `null` from the function to cancel a stale copy silently.
 
 - `CopyButton({ text, label, size })`: an outline button, the word Copy turning into Copied with a
   tick. For a command, a code or a URL a dialog hands the reader, where the button is the next

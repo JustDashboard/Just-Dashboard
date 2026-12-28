@@ -13,10 +13,19 @@ import { notify } from "@/lib/toast"
 const REFUSED =
   "The browser would not give the page clipboard access. Select the text and copy it by hand."
 
-/** Whether an ordinary text write can be attempted. Check this before
- * asking the server for a secret solely to copy it. */
-export function canCopy(): boolean {
+/** Return null if the target has changed or the request has reported its own error. */
+export type CopySource = string | (() => Promise<string | null>)
+
+function canCopy(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.clipboard?.writeText === "function"
+}
+
+function canCopyPending(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    typeof navigator.clipboard?.write === "function" &&
+    typeof ClipboardItem !== "undefined"
+  )
 }
 
 /**
@@ -33,12 +42,25 @@ export function canCopy(): boolean {
  * copy-on-select in the terminal, where a toast on every drag would be
  * unusable.
  */
-export async function copyText(text: string, announce?: string): Promise<boolean> {
+export async function copyText(text: CopySource, announce?: string): Promise<boolean> {
+  let cancelled = false
   try {
-    if (!canCopy()) throw new Error("no clipboard")
-    await navigator.clipboard.writeText(text)
+    if (typeof text === "function" && canCopyPending()) {
+      await copyPending(async () => {
+        const value = await text()
+        if (value !== null) return value
+        // Reject the promised item so a stale reply cannot clear the clipboard.
+        cancelled = true
+        throw new Error("Copy cancelled")
+      })
+    } else {
+      if (!canCopy()) throw new Error(REFUSED)
+      const value = typeof text === "string" ? text : await text()
+      if (value === null) return false
+      await navigator.clipboard.writeText(value)
+    }
   } catch {
-    notify.error("Could not copy", undefined, { description: REFUSED })
+    if (!cancelled) notify.error("Could not copy", undefined, { description: REFUSED })
     return false
   }
   if (announce) notify.success(announce)
@@ -64,13 +86,12 @@ export async function copyTextQuietly(text: string): Promise<boolean> {
  * when the browser cannot accept a pending write.
  */
 export async function copyPending(text: Promise<string> | (() => Promise<string>)): Promise<void> {
-  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error(REFUSED)
+  if (!canCopyPending()) throw new Error(REFUSED)
   const pending = typeof text === "function" ? text() : text
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      "text/plain": pending.then((value) => new Blob([value], { type: "text/plain" })),
-    }),
-  ])
+  const blob = pending.then((value) => new Blob([value], { type: "text/plain" }))
+  // Observe the source even when the browser refuses before consuming the item.
+  const write = async () => navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })])
+  await Promise.all([blob, write()])
 }
 
 /** Whether the page may read the clipboard at all (a secure context that offers it). */

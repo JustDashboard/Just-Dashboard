@@ -192,9 +192,8 @@ function TargetString({
       if (url !== null) setReal(url)
     }
   }
-  const copied = async () => {
-    if (!secret) return preview
-    const url = real ?? (await read())
+  const copyMasked = async () => {
+    const url = await read()
     return url === null ? null : snippet(url)
   }
   return (
@@ -210,7 +209,7 @@ function TargetString({
         text={secret && real ? snippet(real) : preview}
         muted={secret && !real}
         copy={admin || !secret}
-        onCopy={copied}
+        onCopy={secret && !real ? copyMasked : undefined}
         busy={busy}
         reveal={admin && secret ? { shown: Boolean(real), onToggle: reveal } : undefined}
       />
