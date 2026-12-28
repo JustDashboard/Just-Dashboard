@@ -75,7 +75,7 @@
       "GitHubListPage": 578
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 782
+      "MapCanvas": 780
     },
     "src/components/metrics/alerts-page.tsx": {
       "HostAlertsPage": 530

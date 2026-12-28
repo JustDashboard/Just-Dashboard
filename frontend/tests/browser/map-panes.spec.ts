@@ -117,7 +117,8 @@ for (const [path, query, id, name, mock] of [
     const bar = page.getByRole("navigation", { name: "Map panes" })
     const foot = (await bar.boundingBox())!
     const system = (await frame.boundingBox())!
-    expect(system.y + system.height).toBeLessThanOrEqual(foot.y)
+    const fit = page.getByRole("button", { name: "Fit system" })
+    expect(system.y + system.height).toBeLessThanOrEqual((await fit.boundingBox())!.y)
     await page.locator(`.react-flow__node[data-id="${id}"]`).tap()
     const open = page.getByRole("link", { name: `Open ${name}`, exact: true })
     await expect(open).toBeInViewport({ ratio: 1 })
@@ -150,7 +151,7 @@ for (const [path, query, id, name, mock] of [
     const zoom = () => viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
     const initial = await zoom()
     await box.tap()
-    const focus = page.getByRole("button", { name: `Zoom to ${name}`, exact: true })
+    const focus = page.getByRole("button", { name: `Zoom to node ${name}`, exact: true })
     const fit = page.getByRole("button", { name: "Fit system", exact: true })
     await expectPressBoxes(focus.or(fit))
     await focus.tap()
@@ -170,6 +171,10 @@ for (const [path, query, id, name, mock] of [
     expect(await zoom()).toBeCloseTo(selected)
     await fit.tap()
     await expect.poll(zoom).toBeLessThanOrEqual(initial + 0.02)
+    await stillFrame(page)
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    const system = (await frame.boundingBox())!
+    expect(system.y + system.height).toBeLessThanOrEqual((await fit.boundingBox())!.y)
     await expect(page.getByRole("link", { name: `Open ${name}`, exact: true })).toHaveAttribute(
       "href",
       "/databases/1",

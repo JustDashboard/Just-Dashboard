@@ -176,9 +176,8 @@ export function MapCanvas({
   const router = useRouter()
   const canvasRef = useRef<HTMLDivElement>(null)
   const reportsRef = useRef<HTMLDivElement>(null)
-  // Where the map is nothing but the map: below the width the rail and the
-  // inspector fit beside a canvas, there is no chrome at all. A tap on a box or
-  // a system's head offers one way on, to its page.
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
+  useStackOccupant(actions, "bar", { nested: true })
   const bare = useBelow("lg")
   const { rowRef, width: workspaceWidth, rem, ruler } = useWorkbenchSize()
   // Both columns take 35rem. An enlarged desk still edits and saves the map
@@ -323,14 +322,14 @@ export function MapCanvas({
     [board, unread],
   )
 
-  // The first view: the system the address or the last visit named, else
-  // where the reader left the canvas, else every system at once. A phone opens
-  // on a system whatever the desk left behind: every system at once is too
-  // small there to read or to tap.
+  // A phone opens on one system whatever the desk left behind. Wait for the
+  // actions to mount so a linked system fits above them in landscape.
+  const hasActions = bare && systems.length > 0 && (!stops || pane === "map")
   const layout = bare ? "phone" : stops ? "compact" : "columns"
   const restored = useRef<typeof layout | null>(null)
   useEffect(() => {
     if (!workspaceWidth || restored.current === layout || placed.length === 0) return
+    if (hasActions && !actions) return
     const initial = !restored.current
     restored.current = layout
     window.setTimeout(() => {
@@ -345,7 +344,7 @@ export function MapCanvas({
       const asked = wanted !== undefined && bySystem.has(wanted)
       const home = board.home?.(placed.map((p) => p.system))
       const width = canvasRef.current?.clientWidth
-      const height = canvasRef.current?.clientHeight
+      const height = bare && actions ? actions.offsetTop : canvasRef.current?.clientHeight
       const rect = bare
         ? frameRect(asked ? wanted : home && bySystem.has(home) ? home : placed[0].system.id)
         : null
@@ -369,6 +368,8 @@ export function MapCanvas({
     }, 0)
   }, [
     layout,
+    hasActions,
+    actions,
     workspaceWidth,
     frameNode,
     placed,
@@ -717,8 +718,18 @@ export function MapCanvas({
         canSize: focusSystem && ((direction) => canSize(focusSystem.id, direction)),
       }
 
+  const fitPhone = (node?: SystemNode) => {
+    const id = node?.id ?? `frame:${focusSystem?.id ?? board.home?.(systems) ?? systems[0].id}`
+    void flow.fitView({
+      nodes: [{ id }],
+      padding: phonePadding(reportsRef.current, actions),
+      minZoom: node ? 1 : ZOOM.min,
+      maxZoom: node ? 1.5 : 1,
+      duration: motionMs(300),
+    })
+  }
   const tappedSystem = tapped ? bySystem.get(tapped)?.system : undefined
-  // What a phone's one button opens: nothing draws "Everything else" a page of its own.
+  // "Everything else" has no page of its own.
   const wayOn = chosenNode
     ? { name: chosenNode.item.name, href: chosenNode.item.href }
     : tappedSystem && tappedSystem.kind !== "loose"
@@ -835,26 +846,13 @@ export function MapCanvas({
               }
             />
           )}
-          {bare && systems.length > 0 && (!stops || pane === "map") && (
+          {hasActions && (
             <MapDestination
+              ref={setActions}
               destination={wayOn}
               aboveBar={stops}
-              onFit={() => flyTo(focusSystem?.id ?? board.home?.(systems) ?? systems[0].id)}
-              onZoom={
-                chosenNode
-                  ? (bottom) => {
-                      const reports = reportsRef.current
-                      const top = reports ? reports.offsetTop + reports.offsetHeight : 0
-                      void flow.fitView({
-                        nodes: [{ id: chosenNode.id }],
-                        padding: { x: "8px", top: `${top + 8}px`, bottom: `${bottom + 8}px` },
-                        minZoom: 1,
-                        maxZoom: 1.5,
-                        duration: motionMs(300),
-                      })
-                    }
-                  : undefined
-              }
+              onFit={() => fitPhone()}
+              onZoom={chosenNode ? () => fitPhone(chosenNode) : undefined}
             />
           )}
           <MapReports ref={reportsRef} notices={notices} unread={unread} inspecting={inspecting} />
@@ -965,23 +963,30 @@ function MapReports({
   )
 }
 
+/** Fit between the reports and the actions, even when a long name wraps the bar. */
+function phonePadding(reports: HTMLDivElement | null, actions: HTMLDivElement | null) {
+  const top = reports ? reports.offsetTop + reports.offsetHeight : 0
+  const bottom = actions?.offsetParent ? actions.offsetParent.clientHeight - actions.offsetTop : 0
+  return { x: "8px", top: `${top + 8}px`, bottom: `${bottom + 8}px` } as const
+}
+
 /** Toasts and docks clear the actions as well as the pane bar underneath. */
 function MapDestination({
+  ref,
   destination,
   aboveBar,
   onFit,
   onZoom,
 }: {
+  ref: React.Ref<HTMLDivElement>
   destination: { name: string; href: string } | null
   aboveBar: boolean
   onFit: () => void
-  onZoom?: (bottom: number) => void
+  onZoom?: () => void
 }) {
-  const [element, setElement] = useState<HTMLDivElement | null>(null)
-  useStackOccupant(element, "bar", { nested: true })
   return (
     <div
-      ref={setElement}
+      ref={ref}
       className={cn(
         "pointer-events-none absolute inset-x-0 flex flex-wrap items-center justify-center gap-1.5 px-2 [&>*]:pointer-events-auto",
         aboveBar ? "bottom-4" : "bottom-[max(1rem,env(safe-area-inset-bottom))]",
@@ -994,10 +999,8 @@ function MapDestination({
         <Button
           size="sm"
           variant="outline"
-          aria-label={`Zoom to ${destination.name}`}
-          onClick={() => {
-            if (element?.offsetParent) onZoom(element.offsetParent.clientHeight - element.offsetTop)
-          }}
+          aria-label={`Zoom to node ${destination.name}`}
+          onClick={onZoom}
         >
           Zoom to node
         </Button>
