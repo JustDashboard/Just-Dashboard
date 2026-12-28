@@ -260,7 +260,8 @@ export function CategoryRow({
     <li
       className={cn(
         "flex min-w-0 items-center gap-3 px-4 py-2.5",
-        "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1 @max-md/reclaim:px-0 @max-3xs/reclaim:compact-toolbar",
+        "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1 @max-md/reclaim:px-0",
+        "@max-3xs/reclaim:compact-toolbar @max-3xs/reclaim:gap-x-2",
         ROW_BLEED,
         empty && "opacity-50",
         category.destroys && !empty && "bg-wash-danger",
@@ -268,18 +269,18 @@ export function CategoryRow({
     >
       <Checkbox
         id={`cleanup-${category.key}`}
+        className="@max-3xs/reclaim:justify-self-center"
         checked={selected}
         disabled={empty || disabled || aside?.held === true}
         onCheckedChange={onToggle}
       />
-      {/* The `?` sits beside the name rather than out at the numeric columns:
-          it explains the category, and a column of detached question marks
-          reads as a column of its own. Outside the `<label>` on purpose — a
-          click inside one toggles the checkbox it is for. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* The question mark stays outside the label so a press never changes
+          the choice. At large text sizes it moves below the checkbox to
+          leave whole words of the category on each line. */}
+      <div className="flex min-w-0 flex-1 items-center gap-2 @max-3xs/reclaim:contents">
         <label
           htmlFor={`cleanup-${category.key}`}
-          className="flex min-w-0 items-center gap-2 text-body font-medium"
+          className="flex min-w-0 items-center gap-2 text-body font-medium @max-3xs/reclaim:pointer-coarse:min-h-11"
         >
           {/* The name stays whole beside the words, which give way first. */}
           <span
@@ -362,6 +363,7 @@ function CategoryExplain({
   return (
     <Explain
       glyph="question"
+      className="@max-md/reclaim:m-0 @max-3xs/reclaim:justify-self-center @max-md/reclaim:pointer-coarse:m-0"
       label={`What removing ${category.label} costs`}
       entry={{
         title: category.label,

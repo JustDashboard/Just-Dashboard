@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
@@ -33,6 +34,25 @@ test.describe("narrow image inventory", () => {
     await expect(items).toHaveCount(IMAGES.length)
     await expectInventoryFacts(items)
     await expectInventoryFilters(items, "All images", "Registry: every answer", "Untagged", 2)
+  })
+
+  test("asking about reclaim costs keeps the selected category intact", async ({ page }) => {
+    await mockImages(page)
+    await page.goto("/docker/images")
+    await reclaim(page).tap()
+    const dialog = page.getByRole("dialog", { name: "Reclaim space" })
+    const cache = dialog.getByRole("checkbox", { name: /Build cache/ })
+    const help = dialog.getByRole("button", { name: "What removing Build cache costs" })
+    await cache.evaluate((node) => node.scrollIntoView({ block: "center" }))
+    await expectPressBox(cache)
+    await expectPressBox(help)
+    await help.tap()
+    await expect(page.locator('[data-slot="explain-content"]')).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(cache).toBeChecked()
+    await page.addStyleTag({ content: "html {font-size:200% !important}" })
+    const choices = dialog.getByRole("list", { name: "What can be reclaimed" })
+    expect(await choices.evaluate((list) => list.scrollWidth <= list.clientWidth)).toBe(true)
   })
 })
 
