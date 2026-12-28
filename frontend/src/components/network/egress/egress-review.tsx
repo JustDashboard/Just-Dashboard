@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/state"
 import {
   egressHop,
+  egressNetwork,
   egressPolicySummary,
   egressRequestFromDraft,
   type EgressDraft,
@@ -15,13 +16,21 @@ import {
 export function EgressReview({
   draft,
   editing,
+  busy,
   change,
 }: {
   draft: EgressDraft
   editing: boolean
+  busy: boolean
   change: (step: EgressStep) => void
 }) {
   const group = egressRequestFromDraft(draft)
+  const policy = {
+    ...group.policy,
+    from: egressNetwork(group.policy.from),
+    to: egressNetwork(group.policy.to),
+  }
+  const protectedNetworks = [...new Set(group.protected.map(egressNetwork))]
   const t = group.thresholds
   const heading = (step: EgressStep, title: string) => (
     <FlowPanelHeader
@@ -31,6 +40,7 @@ export function EgressReview({
         <Button
           size="sm"
           variant="outline"
+          disabled={busy}
           onClick={() => change(step)}
           aria-label={`Edit ${title.toLowerCase()}`}
         >
@@ -66,12 +76,12 @@ export function EgressReview({
       </section>
       <section className="space-y-2 border-t border-hairline pt-3">
         {heading("traffic", "Traffic")}
-        <p>{egressPolicySummary(group.policy)}.</p>
+        <p>{egressPolicySummary(policy)}.</p>
         <p>
-          {group.protected.length ? (
+          {protectedNetworks.length ? (
             <>
               Protected on the main table ·{" "}
-              <span className="font-mono">{group.protected.join(", ")}</span>
+              <span className="font-mono">{protectedNetworks.join(", ")}</span>
             </>
           ) : (
             "No extra protected addresses."

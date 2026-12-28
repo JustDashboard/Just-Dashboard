@@ -8,6 +8,7 @@ import {
   egressHop,
   egressManualActions,
   egressMemberReading,
+  egressNetwork,
   egressPhaseSummary,
   egressPolicySummary,
   egressRequestFromDraft,
@@ -284,6 +285,29 @@ test("durations read in the unit that fits", () => {
   expect(egressDuration(45)).toBe("45 s")
   expect(egressDuration(120)).toBe("2 min")
   expect(egressDuration(90)).toBe("1 min 30 s")
+})
+
+test("egress reviews and counts masked networks while sending the original draft", () => {
+  expect(egressNetwork("192.0.2.130/25")).toBe("192.0.2.128/25")
+  expect(egressNetwork("2001:db8:1:2::f/64")).toBe("2001:db8:1:2::/64")
+  expect(egressNetwork("2001:0db8::1")).toBe("2001:db8::1/128")
+  const draft = egressDraftFromGroup(group())
+  const addresses = [
+    "192.0.2.2/24",
+    "192.0.2.100/24",
+    "198.51.100.23",
+    "198.51.100.23/32",
+    "203.0.113.0/25",
+    "203.0.113.128/25",
+  ]
+  draft.protected = addresses.join(", ")
+  const problem = () => egressDraftProblems(draft).find((p) => p.field === "egress-protected")
+  expect(problem()).toBeUndefined()
+  expect(egressRequestFromDraft(draft).protected).toEqual(addresses)
+  draft.protected += ", 192.0.2.33"
+  expect(problem()).toBeDefined()
+  draft.protected = "0.0.0.0/0"
+  expect(problem()).toBeDefined()
 })
 
 test("egress problems identify the exact control, including edits after review", () => {

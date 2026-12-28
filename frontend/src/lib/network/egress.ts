@@ -1,4 +1,5 @@
-import { parseAddress, sourceError } from "@/lib/cidr"
+import { calcSubnet } from "@/components/network/tools/subnet-math"
+import { parseAddress } from "@/lib/cidr"
 import type { Tone } from "@/components/tone"
 
 /** A policy selecting the traffic an egress group carries. */
@@ -565,6 +566,18 @@ function inBounds(raw: string, min: number, max: number) {
   return /^\d+$/.test(raw.trim()) && Number(raw) >= min && Number(raw) <= max
 }
 
+/** The server masks host bits before counting distinct exceptions or matching a selector. */
+export function egressNetwork(input?: string) {
+  const value = input?.trim()
+  if (!value) return undefined
+  const host = value.includes(":") ? 128 : 32
+  try {
+    return calcSubnet(value.includes("/") ? value : `${value}/${host}`).cidr
+  } catch {
+    return undefined
+  }
+}
+
 /** Each error identifies its control so a step can focus it, including after changing family. */
 export function egressDraftProblems(draft: EgressDraft): EgressProblem[] {
   const out: EgressProblem[] = []
@@ -572,8 +585,12 @@ export function egressDraftProblems(draft: EgressDraft): EgressProblem[] {
     out.push({ step, field: `egress-${field}`, message })
   const address = (value: string) =>
     parseAddress(value.trim())?.length === (draft.family === "inet6" ? 16 : 4)
-  const prefix = (value: string) =>
-    !sourceError(value) && address(value.split("/")[0]) && !/\/0+$/.test(value)
+  const prefix = (value: string) => {
+    const network = egressNetwork(value)
+    return network && !network.endsWith("/0") && address(network.split("/")[0])
+      ? network
+      : undefined
+  }
   if (!draft.name.trim()) problem("members", "name", "Name the group.")
   if (draft.members.length < 2)
     problem("members", "name", "A group needs at least two members to fail over between.")
@@ -612,8 +629,13 @@ export function egressDraftProblems(draft: EgressDraft): EgressProblem[] {
   }
   if (policy.kind === "rule" && !policy.iif.trim() && !policy.fwmark.trim())
     problem("traffic", "mark", "A rule policy needs a packet mark or an incoming interface.")
-  const exceptions = draft.protected.split(/[\s,]+/).filter(Boolean)
-  if (new Set(exceptions).size > 4 || !exceptions.every(prefix))
+  const exceptions = new Set(
+    draft.protected
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map(prefix),
+  )
+  if (exceptions.size > 4 || exceptions.has(undefined))
     problem(
       "traffic",
       "protected",

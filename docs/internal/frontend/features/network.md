@@ -69,8 +69,9 @@ are used, how many carry traffic, how many switch on their own, members proven) 
 group (the carrying member, how many members are down, how it switches, its verbs in a menu).
 The warning stays with its group when the line wraps. **New egress group** keeps one draft
 through **Members**, **Traffic**, **Probes**, **Recovery** and **Review**. The pinned footer
-moves between steps without writing. Review links back to each section, and the first invalid
-field gets focus in its step. Editing an existing group starts at Members and goes straight to
+moves between steps without writing. Review links back to each section and displays selectors
+and protected addresses as masked networks. The limit applies to four distinct protected
+networks. Editing preserves the original input. The first invalid field gets focus in its step. Editing an existing group starts at Members and goes straight to
 Review. Only the final action sends the group. A refused request leaves the draft open and
 dismissing a changed draft asks before discarding it. Creation leaves the group disabled.
 `/network/egress/[name]` is the group: the carrying member as its state, **Run simulation** as the

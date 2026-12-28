@@ -159,11 +159,7 @@ export function EgressGroupForm({
           </div>
         )}
         {step === "review" ? (
-          <EgressReview
-            draft={draft}
-            editing={Boolean(editing)}
-            change={(next) => !busy && move(next)}
-          />
+          <EgressReview draft={draft} editing={Boolean(editing)} busy={busy} change={move} />
         ) : (
           <EgressFields
             step={step}
