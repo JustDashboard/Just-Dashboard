@@ -104,7 +104,9 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
 - **Focus.** It opens on its first field, and on close the keyboard goes back to what opened it
   (`useFocusReturn`), trigger or not. A page that removes the opener with the dialog's own act (a
   key's Delete) also runs `useFocusTrail`, which acts only when nothing holds the keyboard after
-  the dialog leaves.
+  the dialog leaves. Settings Save and Trash Restore use the same fallback when a pending
+  operation disables the launcher before the review opens. A file's Permissions dialog returns
+  to its named row or tile because a context menu leaves no button behind.
 - **The phone.** A regular dialog leaves a 1rem gutter below `sm`. The close control is 44px
   square, 32px with a fine pointer from `sm` up.
 

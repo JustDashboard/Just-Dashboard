@@ -805,8 +805,10 @@ the folder on screen as `here` and says the index's age beside the count when th
 
 The Trash (`trash-view.tsx`) is the last entry in Places (`trash-place.tsx`) and its menu. From
 `lg` a table lists each item's name, original folder, deletion time and user, retention and size as
-space allows. Below `lg` the bar offers Places, Trash and Details. Each `ChoiceRow` in Trash opens
-its details (`?item=`). Below `xl` these open in a sheet. **Done** returns to the same place in
+space allows. The original folder loses its leading directories first and the full path stays
+in Details. Below `lg` or with less than 48rem inside the workspace, the bar offers Places,
+Trash and Details. Each `ChoiceRow` in Trash opens
+its details (`?item=`). Below `xl` or with less than 60rem inside the workspace these open in a sheet. **Done** returns to the same place in
 the list and **Details** can reopen the last item. Names occupy one line above the deletion time.
 In a card under 16rem, a long name wraps below the actions. Wider screens keep details beside the table.
 

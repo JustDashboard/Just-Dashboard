@@ -1710,6 +1710,21 @@ test("pictures are visible in the listing and Space opens the viewer", async ({ 
   await expect(dialog).toBeHidden()
 })
 
+for (const width of [1440, 390]) {
+  test(`Permissions hands the keyboard back to its file at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockFiles(page)
+    await openFiles(page)
+    const row = page.locator(`[data-file-listing] [data-entry-path="${home}/notes.md"]`)
+    await row.click({ button: "right" })
+    await page.getByRole("menuitem", { name: /Permissions/ }).click()
+    const dialog = page.getByRole("dialog", { name: "notes.md" })
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(row).toBeFocused()
+    await expect(row).toBeInViewport()
+  })
+}
+
 test("a right-click offers the row's verbs, or the folder's between rows", async ({ page }) => {
   await mockFiles(page)
   await openFiles(page)

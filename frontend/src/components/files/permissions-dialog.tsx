@@ -29,23 +29,25 @@ const BITS = [
  */
 export function PermissionsDialog({
   entry,
-  onOpenChange,
-  onDone,
+  ...actions
 }: {
   entry: FileEntry | null
+  focusEntry: (entry: FileEntry) => void
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
   if (!entry) return null
-  return <Body key={entry.path} entry={entry} onOpenChange={onOpenChange} onDone={onDone} />
+  return <Body key={entry.path} entry={entry} {...actions} />
 }
 
 function Body({
   entry,
+  focusEntry,
   onOpenChange,
   onDone,
 }: {
   entry: FileEntry
+  focusEntry: (entry: FileEntry) => void
   onOpenChange: (open: boolean) => void
   onDone: () => void
 }) {
@@ -100,6 +102,12 @@ function Body({
     <Modal
       open
       onOpenChange={(o) => !busy && onOpenChange(o)}
+      onCloseAutoFocus={(event) => {
+        // A context menu has no surviving trigger. The listing owns the
+        // roving tab stop, including after a refresh or a change of view.
+        event.preventDefault()
+        focusEntry(entry)
+      }}
       size="sm"
       title={entry.name}
       footer={

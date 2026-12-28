@@ -1188,7 +1188,7 @@ function ManagerBody({
       viewing={{ index: viewing, set: setViewing }}
       editing={{ path: editing, set: setEditing, at: searchLocation, setAt: setSearchLocation }}
       editingImage={{ path: editingImage, set: setEditingImage }}
-      perms={{ entry: permsEntry, set: setPermsEntry }}
+      perms={{ entry: permsEntry, set: setPermsEntry, focusEntry }}
       symlink={{ open: symlinkOpen, setOpen: setSymlinkOpen }}
       guarded={guard.at}
       navigate={navigate}
@@ -1291,7 +1291,11 @@ function ManagerSheets({
     setAt: (at: { path: string; line?: number }) => void
   }
   editingImage: { path: string | null; set: (path: string | null) => void }
-  perms: { entry: FileEntry | null; set: (entry: FileEntry | null) => void }
+  perms: {
+    entry: FileEntry | null
+    set: (entry: FileEntry | null) => void
+    focusEntry: (entry: FileEntry) => void
+  }
   symlink: Toggle
   /** Runs an opening unless the path is a link that leads out of the place. */
   guarded: (path: string, go: () => void) => void
@@ -1369,6 +1373,7 @@ function ManagerSheets({
       />
       <PermissionsDialog
         entry={perms.entry}
+        focusEntry={perms.focusEntry}
         onOpenChange={(open) => !open && perms.set(null)}
         onDone={reload}
       />

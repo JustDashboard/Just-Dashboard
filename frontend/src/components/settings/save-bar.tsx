@@ -11,6 +11,7 @@ import {
   useState,
 } from "react"
 import { FloatingBar, SaveKey } from "@/components/floating-bar"
+import { useFocusTrail } from "@/hooks/use-focus-return"
 import { Button } from "@/components/ui/button"
 import { appliesLine, pendingLine, type SettingApplies } from "@/components/settings/save-bar-words"
 
@@ -252,6 +253,9 @@ function SaveBar({
   const invalid = dirty.some((entry) => entry.invalid)
   const saving = phase === "saving" || all.some((entry) => entry.saving)
   const visible = dirty.length > 0 || phase !== "idle"
+  // A review can open after Save has become disabled and lost focus. Keep
+  // its place until the review closes and the same draft is editable again.
+  useFocusTrail()
 
   useEffect(() => {
     if (dirty.length === 0) return
@@ -306,7 +310,10 @@ function SaveBar({
               size="sm"
               pending={saving}
               disabled={invalid}
-              onClick={onSave}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                onSave()
+              }}
               aria-keyshortcuts="Control+S Meta+S"
             >
               {verb}
