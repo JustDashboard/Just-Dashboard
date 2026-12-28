@@ -352,7 +352,9 @@ export function MapCanvas({
       if (rect && width && height) {
         const reports = reportsRef.current
         const bottom = reports ? reports.offsetTop + reports.offsetHeight : 0
-        void flow.setViewport(phoneViewport(rect, width, height, bottom, !asked && Boolean(home)))
+        void flow.setViewport(
+          phoneViewport(rect, width, height, bottom, !asked && Boolean(home), board.centerHome),
+        )
       } else if (wanted && bySystem.has(wanted)) flyTo(wanted, 0)
       else if (doc.viewport) void flow.setViewport(doc.viewport)
       else {

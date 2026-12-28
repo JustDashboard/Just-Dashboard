@@ -17,6 +17,7 @@ export function phoneViewport(
   height: number,
   noticesBottom: number,
   home: boolean,
+  centerHome = false,
 ) {
   const margin = 8
   const fit = Math.min(
@@ -25,9 +26,10 @@ export function phoneViewport(
     (height - noticesBottom - 2 * margin) / rect.height,
   )
   const zoom = clampZoom(home ? Math.max(fit, ARRIVE) : fit)
+  const above = home && centerHome ? (height - noticesBottom - rect.height * zoom) / 2 : margin
   return {
     x: Math.max(margin, (width - rect.width * zoom) / 2) - rect.x * zoom,
-    y: noticesBottom + margin - rect.y * zoom,
+    y: noticesBottom + Math.max(margin, above) - rect.y * zoom,
     zoom,
   }
 }

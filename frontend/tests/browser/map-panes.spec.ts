@@ -10,6 +10,47 @@ for (const [path, query, id, name, mock] of [
   ["/map", "?system=system:project:1", "system:project:1/db:1", "shop-db", mockServerMap],
   ["/databases/map", "?database=1", "system:db:1/db:1", "shop", mockFleet],
 ] as const) {
+  test(`Large text leaves the map, selection and editing controls in reach on ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mock(page)
+    await page.goto(path + query)
+    const canvas = page.locator("[data-slot=server-map]")
+    const bar = page.getByRole("navigation", { name: "Map panes" })
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    await expect(frame).toBeVisible({ timeout: 15000 })
+    await expect(bar).toHaveCount(0)
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%"
+      })
+      await expect(bar).toBeVisible()
+      await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(600)
+      const fit = canvas.getByRole("button", { name: "Fit", exact: true })
+      await fit.tap()
+      await stillFrame(page)
+      await expect(frame).toBeInViewport()
+      await expectPressBoxes(
+        canvas.getByRole("button", { name: /^(Zoom |Fit$|All$|Show the inspector|Full screen$)/ }),
+      )
+      const viewport = page.locator(".react-flow__viewport")
+      const transform = await viewport.evaluate((el) => getComputedStyle(el).transform)
+      await bar.getByRole("button", { name: "Inspector" }).tap()
+      await expect(page.getByRole("button", { name: /^Frame actions for / })).toBeInViewport()
+      await expect(canvas).toHaveAttribute("inert", "")
+      await page.goBack()
+      await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
+      await expect(viewport).toHaveCSS("transform", transform)
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("font-size")
+    })
+    await expect(bar).toHaveCount(0)
+    await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible()
+  })
+
   test(`Frame actions stay full size in the tablet inspector on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
     await mock(page)

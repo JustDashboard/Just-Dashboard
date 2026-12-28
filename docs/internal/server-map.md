@@ -507,12 +507,13 @@ the danger or warning colour, and the inspector names each with its sessions (`l
 `linked database · 3 sessions`). Either reading may fail and the other is still drawn, with what
 could not be read said over the canvas; both failing is the page's error state.
 
-Below `lg` it is one pane at a time, *Databases*, *Map* and *Inspector*, picked from a bar at the
+Below `lg` or with less than 56rem of clear width it is one pane at a time, *Databases*, *Map* and *Inspector*, picked from a bar at the
 foot. A database picked from the rail is shown on the canvas, and so is a link or a kind picked in
 the inspector; the canvas stays drawn under the other two, so it is where it was left. Like the
 server map's, a phone's view keeps nothing against the account. Both maps use the same opening
-view. A chosen database fits below the notices in either orientation. An automatic choice starts
-at half size or larger and the reader pans to explore it.
+view for a chosen database, which fits below the notices in either orientation. The default
+database starts at half size or larger. A short frame is centred vertically below the notices,
+and a wide one starts at its first column so the reader can pan to explore it.
 
 What differs from `/map` is a `MapBoard` (`components/map/board.ts`): the rail grouped by engine and
 named *Databases*, a diagram summed up as what it feeds, the sessions open and where it runs, and the

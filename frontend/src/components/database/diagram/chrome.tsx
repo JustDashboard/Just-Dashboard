@@ -1,9 +1,18 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { Crosshair, Fingerprint, Key, Linked, LockClosed, Trash } from "@/components/icons"
+import {
+  Crosshair,
+  Fingerprint,
+  Key,
+  Linked,
+  LockClosed,
+  MoreHorizontal,
+  Trash,
+} from "@/components/icons"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { IconAction } from "@/components/icon-action"
 import { KeyHint } from "@/components/keycaps"
 import { ARROW_CAPS } from "@/components/map/canvas-keys"
 import { Field } from "@/components/form"
@@ -13,16 +22,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { useSurfaceFocusReturn } from "@/components/database/schema/focus"
 import { NameMark } from "@/components/database/kit/marks"
 import type { MemoryStatus } from "@/components/database/diagram/memory"
-
-/** How long a fit glides; the diagram asks `motionMs` for it, so a reduced-motion reader gets none. */
-export const FIT = { duration: 300 }
-
-/**
- * The room a fitted picture leaves around itself: what the canvas is held to
- * stands over its top, and the zoom bar and the legend over its foot. What
- * is fitted is fitted clear of them, not under them.
- */
-export const FIT_PADDING = { top: "56px", right: "24px", bottom: "56px", left: "24px" } as const
 
 /** Whether the arrangement is kept, in a word the operator can trust. */
 export function Saved({
@@ -63,27 +62,57 @@ export function CanvasHolds({
   locked,
   onClear,
   onUnlock,
+  onMenu,
+  relation,
 }: {
   /** The focused table's name, as the canvas says it. */
   focus: string | null
   locked: boolean
   onClear: () => void
   onUnlock: () => void
+  onMenu: (trigger: HTMLButtonElement) => void
+  relation?: { from: string; to: string; description: string; open: () => void }
 }) {
-  if (!focus && !locked) return null
+  if (!focus && !locked && !relation) return null
   return (
     <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1.5 pointer-coarse:max-w-[calc(100%-8rem)] pointer-coarse:[&>button]:h-11">
-      {focus && (
+      {!focus && relation && (
         <Button
           size="xs"
           variant="outline"
-          className="pointer-events-auto max-w-64 min-w-0 shrink"
-          onClick={onClear}
+          className="pointer-events-auto max-w-full min-w-0 font-mono"
+          aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
+          title={relation.description}
+          onClick={relation.open}
         >
-          <Crosshair className="size-3" />
-          <span className="min-w-0 truncate font-mono">{focus}</span>
-          <span className="text-muted-foreground">· clear</span>
+          <span className="min-w-0 truncate">{relation.from}</span>
+          <span aria-hidden>→</span>
+          <span className="min-w-0 truncate">{relation.to}</span>
         </Button>
+      )}
+      {focus && (
+        <div className="pointer-events-auto flex max-w-full min-w-0 gap-1 pointer-coarse:[&>button]:h-11">
+          <Button
+            size="xs"
+            variant="outline"
+            className="max-w-64 min-w-0 shrink"
+            title={focus}
+            onClick={onClear}
+          >
+            <Crosshair className="size-3" />
+            <span className="min-w-0 truncate font-mono">{focus}</span>
+            <span className="text-muted-foreground">· clear</span>
+          </Button>
+          <IconAction
+            variant="outline"
+            size="icon-xs"
+            className="size-11 shrink-0"
+            label={`Actions for selected ${focus}`}
+            onClick={(event) => onMenu(event.currentTarget)}
+          >
+            <MoreHorizontal />
+          </IconAction>
+        </div>
       )}
       {locked && (
         <Button
@@ -225,16 +254,10 @@ export function NoteDialog({
           </>
         ) : (
           <>
-            {initial && (
-              <Button variant="ghost" className="mr-auto" onClick={() => onSave("")}>
-                <Trash />
-                Remove
-              </Button>
-            )}
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={() => onSave(text)} disabled={!dirty}>
+            <Button onClick={() => onSave(text)} disabled={!dirty || !text.trim()}>
               Save note
             </Button>
           </>
@@ -260,6 +283,16 @@ export function NoteDialog({
           autoFocus
         />
       </Field>
+      {initial && !asking && (
+        <Button
+          variant="ghost"
+          className="justify-self-start text-destructive"
+          onClick={() => onSave("")}
+        >
+          <Trash />
+          Remove note
+        </Button>
+      )}
     </Modal>
   )
 }

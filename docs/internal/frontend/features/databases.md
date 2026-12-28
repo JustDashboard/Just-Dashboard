@@ -83,7 +83,9 @@ The map (`/databases/map`) is the server map's canvas with one diagram for each 
 that take it — its rail by engine, its arrangement kept per account under its own name,
 `?database=<id>` opening on one ([server map](../../server-map.md#the-databases-map);
 `lib/database-systems.ts`, unit-tested). At an editable width, select a database in the rail to
-reach its frame actions in the inspector's **⋯** menu. Both maps use the same phone bar.
+reach its frame actions in the inspector's **⋯** menu. Both maps use the same pane bar when the work area has less than 56rem for three columns
+or the screen is below `lg`. A short default database frame sits in the middle of the height
+left below notices. An addressed or remembered system keeps its own opening view.
 Opening the list or
 Inspector adds one history entry (`?pane=list` or `?pane=inspector`). Switching between them
 replaces it. Back or *Map* returns to the same selection, position and zoom. On a direct link
@@ -414,6 +416,13 @@ at the foot of its canvas (no minimap). On a short touch screen the Diagram cont
 horizontally and include *Export the diagram*, leaving the height for the canvas.
 The inspector's colour buttons wrap on touch screens so each has 44px. The swatch stays
 small and the button names the colour and carries its selected state.
+The diagram tries the complete graph, its connected tables and one neighbourhood in order.
+If none is readable it centres one table and offers the first visible relationship by its
+two names. The relation inspector identifies both columns, the direction and the constraint.
+Choose either endpoint to centre it at the current scale or *Show relation on diagram* to fit
+the pair. Closing the inspector leaves the viewport in place. *Fit* always shows every visible
+table. A selected table also has an unscaled menu beside its name. *Remove note* is separate
+from the Cancel and Save controls.
 An empty Diagram names the schema and offers *Show every
 schema* when filtered. A table the Diagram's inspector reads moves by the four Move
 buttons in its foot as well as by a drag or the arrows, for a pointer that cannot drag (`MoveBar`;

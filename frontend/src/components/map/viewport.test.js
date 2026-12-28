@@ -35,3 +35,24 @@ test("the home frame fits the usable width after the map rail and inspector move
   expect(small.zoom).toBe(0.5)
   expect(small.x + system.x * small.zoom).toBe(16)
 })
+
+test("the short database home is centred below notices without changing its pan or zoom", () => {
+  const view = phoneViewport(system, 390, 740, 40, true, true)
+  expect(view.zoom).toBe(0.5)
+  expect(view.x + system.x * view.zoom).toBe(8)
+  expect(view.y + (system.y + system.height / 2) * view.zoom).toBe(390)
+  const tall = phoneViewport(system, 390, 240, 60, true, true)
+  expect(tall.y + system.y * tall.zoom).toBe(68)
+  expect(phoneViewport(system, 390, 740, 0, false, true)).toEqual(
+    phoneViewport(system, 390, 740, 0, false),
+  )
+})
+
+test("the desktop home is only chosen when the atlas cannot be read", () => {
+  expect(homeViewport([system], system, 960, 880)).toBeUndefined()
+  const far = { ...system, x: 4000 }
+  const start = homeViewport([system, far], system, 480, 880)
+  expect(start.zoom).toBe(0.5)
+  expect(start.x + system.x * start.zoom).toBe(16)
+  expect(start.y + (system.y + system.height / 2) * start.zoom).toBe(440)
+})

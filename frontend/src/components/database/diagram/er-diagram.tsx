@@ -8,7 +8,6 @@ import {
   MarkerType,
   ReactFlow,
   ReactFlowProvider,
-  getViewportForBounds,
   useNodesState,
   useOnSelectionChange,
   useReactFlow,
@@ -37,8 +36,10 @@ import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useFullscreen } from "@/hooks/use-fullscreen"
+import { useColumnRoom } from "@/hooks/use-column-width"
+import { watchPhoneBack } from "@/hooks/use-phone-overlay"
 import { usePoll } from "@/hooks/use-poll"
-import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
+import { CANVAS_MOVE, zoomKey } from "@/components/canvas-move"
 import { arrowOf, moved, panned, type Direction } from "@/components/map/canvas-keys"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
@@ -73,14 +74,7 @@ import { selectStatement } from "@/components/database/schema/select"
 import { useSettledAddress } from "@/components/database/schema/use-settled-address"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { HeadVerbs, WorkbenchFrame, useHeadMenu } from "@/components/database/workbench/chrome"
-import {
-  CanvasHolds,
-  FIT,
-  FIT_PADDING,
-  Legend,
-  NoteDialog,
-  Saved,
-} from "@/components/database/diagram/chrome"
+import { CanvasHolds, Legend, NoteDialog, Saved } from "@/components/database/diagram/chrome"
 import { CanvasViewControls, CanvasZoom } from "@/components/canvas-zoom"
 import {
   DIAGRAM_COLORS,
@@ -98,6 +92,8 @@ import {
   toMermaid,
 } from "@/components/database/diagram/export"
 import type { DiagramDetail } from "@/components/database/diagram/geometry"
+import { FIT_PADDING } from "@/components/database/diagram/viewport"
+import { useDiagramCamera, ZOOM } from "@/components/database/diagram/use-camera"
 import { Inspector } from "@/components/database/diagram/inspector"
 import {
   applyPositions,
@@ -125,14 +121,6 @@ const MOST = 1000
 /** What "show more" asks for first: enough for most schemas, still a readable picture. */
 const MORE = 400
 
-/**
- * Below this the names on the canvas stop being read: a table's name is set
- * at 12px and its columns at 11, so seven tenths is eight pixels of type.
- */
-const READABLE = 0.7
-/** The picture never opens larger than this, however few tables it holds. */
-const ARRIVE_AT_MOST = 1.15
-const ZOOM = { min: 0.08, max: 2.5 }
 /** The grid a table snaps to, when the layout snaps: by a drag and by the arrows. */
 const GRID = 16
 
@@ -430,13 +418,15 @@ function Canvas({
   const [query, setQuery] = useState("")
   const [menu, setMenu] = useState<Menu | null>(null)
   const menuFor = useRef("")
+  const menuOrigin = useRef<HTMLButtonElement | null>(null)
   const [noteFor, setNoteFor] = useState<DbGraphTable | null>(null)
   // The inspector is what a table or a relation says about itself, so it
   // opens when one is chosen and gives the canvas back when nothing is. A
   // reader who wants it beside the canvas all the time pins it. On a narrow
   // window it would take the lower half of a canvas that has none to spare:
   // there it opens only when asked for, and is closed on every arrival.
-  const wide = useBreakpoint("lg")
+  const [frame, width, scale] = useColumnRoom()
+  const wide = useBreakpoint("lg") && (!width || width >= 640 * scale)
   const [pinned, setPinned] = useViewState("databases.diagram.inspector", false)
   const [askedFor, setAskedFor] = useState(false)
   const [closedOn, setClosedOn] = useState<string | null>(null)
@@ -482,86 +472,21 @@ function Canvas({
   useEffect(() => {
     positions.current = doc.positions
   }, [doc.positions])
-  const restored = useRef(false)
-
-  /**
-   * The picture fitted to the canvas — as much of it as can be read. A schema
-   * of ten tables used to open with its names five pixels tall, every table
-   * on screen and none of them legible: a picture is for reading, so what is
-   * fitted is the widest part of it that leaves the type readable.
-   */
-  const canvas = useRef<HTMLDivElement>(null)
-  useCanvasPinch(canvas, ZOOM)
-  const fitPicture = useCallback(
-    (duration: number, all = false) => {
-      const nodes = flow.getNodes()
-      const box = canvas.current?.getBoundingClientRect()
-      if (nodes.length === 0 || !box || box.width === 0) return
-      // "Fit to view" is the reader asking for everything, however small.
-      const padding = FIT_PADDING
-      if (all) return void flow.fitView({ padding, duration: motionMs(duration) })
-      const zoomFor = (part: Node[]) =>
-        getViewportForBounds(
-          flow.getNodesBounds(part),
-          box.width,
-          box.height,
-          ZOOM.min,
-          ZOOM.max,
-          padding,
-        ).zoom
-      // What is fitted on arrival, widest first: everything; the tables that
-      // have relations; the best-connected table with what it touches. The
-      // first that can be read is the one drawn, and the last is drawn at the
-      // floor even if it overflows — the rest is a pan away.
-      const degree = new Map<string, number>()
-      for (const e of graph.edges) {
-        if (e.from === e.to) continue
-        degree.set(e.from, (degree.get(e.from) ?? 0) + 1)
-        degree.set(e.to, (degree.get(e.to) ?? 0) + 1)
-      }
-      const related = nodes.filter((n) => degree.has(n.id))
-      const hub = [...related].sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))[0]
-      const around = hub ? neighbourhood(graph, hub.id) : null
-      const tiers = [nodes, related, around ? nodes.filter((n) => around.has(n.id)) : []].filter(
-        (tier) => tier.length > 0,
-      )
-      const target = tiers.find((tier) => zoomFor(tier) >= READABLE) ?? tiers[tiers.length - 1]
-      void flow.fitView({
-        nodes: target.length === nodes.length ? undefined : target.map((n) => ({ id: n.id })),
-        padding,
-        duration: motionMs(duration),
-        minZoom: READABLE,
-        maxZoom: ARRIVE_AT_MOST,
-      })
-    },
-    [flow, graph],
+  const { canvas, restored, entry, arrive, panTo, fit } = useDiagramCamera(
+    graph.edges,
+    focus,
+    doc.viewport,
   )
 
-  // Re-laying out is a deliberate act — changing the direction or the detail,
-  // hiding a table, pressing Tidy — not something that happens under a drag.
+  // A drag writes positions without re-laying out the graph. Changing the
+  // detail, direction, visibility or choosing Tidy deliberately lays it out.
   useEffect(() => {
-    setNodes(applyPositions(graph, laid, positions.current, layoutOpts))
-    if (restored.current) {
-      window.setTimeout(() => fitPicture(FIT.duration), 0)
-      return
-    }
-    restored.current = true
-    // The first paint: where the operator left the viewport, or fitted.
-    window.setTimeout(() => {
-      if (doc.viewport) void flow.setViewport(doc.viewport)
-      else fitPicture(0)
-    }, 0)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- laid follows graph and layoutOpts; the viewport is read on the first paint only
-  }, [laid, epoch, setNodes, flow])
-
-  // The window changed size under the canvas: the picture is fitted again.
-  const sized = useRef(full)
-  useEffect(() => {
-    if (sized.current === full) return
-    sized.current = full
-    const timer = window.setTimeout(() => fitPicture(FIT.duration), 60)
+    const next = applyPositions(graph, laid, positions.current, layoutOpts)
+    setNodes(next)
+    const timer = window.setTimeout(() => arrive(next), 0)
     return () => window.clearTimeout(timer)
-  }, [full, fitPicture])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- arrive reads the selection and saved place only at a layout change
+  }, [laid, epoch, setNodes, graph, layoutOpts])
 
   // Edges follow the tables: the side an edge leaves by is decided by where
   // the two tables are now, so dragging one across the diagram re-routes it.
@@ -592,18 +517,6 @@ function Canvas({
     return out
   }, [query, graph.tables, hidden])
 
-  const panTo = useCallback(
-    (table: string) => {
-      void flow.fitView({
-        nodes: [{ id: table }],
-        padding: 0.6,
-        duration: motionMs(300),
-        maxZoom: 1.2,
-      })
-    },
-    [flow],
-  )
-
   const focusTable = useCallback((table: string | null) => {
     setFocus(table)
     setPickedEdge(null)
@@ -611,12 +524,18 @@ function Canvas({
 
   /** A table's own menu button on the canvas: where the keyboard goes back to. */
   const menuButton = (table: string) =>
-    root.current?.querySelector<HTMLElement>(`[${NODE_MENU}="${CSS.escape(table)}"]`) ?? null
+    (menuFor.current === table && menuOrigin.current?.isConnected ? menuOrigin.current : null) ??
+    root.current?.querySelector<HTMLElement>(`[${NODE_MENU}="${CSS.escape(table)}"]`) ??
+    null
 
-  const openMenu = useCallback((table: DbGraphTable, at: { x: number; y: number }) => {
-    menuFor.current = table.id
-    setMenu({ table, ...at })
-  }, [])
+  const openMenu = useCallback(
+    (table: DbGraphTable, at: { x: number; y: number }, origin?: HTMLButtonElement) => {
+      menuFor.current = table.id
+      menuOrigin.current = origin ?? null
+      setMenu({ table, ...at })
+    },
+    [],
+  )
 
   /** The positions of every table on the canvas, as the document keeps them. */
   const snapshotPositions = useCallback(() => {
@@ -735,6 +654,10 @@ function Canvas({
   // What the inspector would be about, and whether it is on screen.
   const subject = focus ?? pickedEdge
   const inspector = wide ? pinned || (subject !== null && closedOn !== subject) : askedFor
+  useEffect(() => {
+    if (!wide && inspector) return watchPhoneBack(() => setAskedFor(false))
+  }, [wide, inspector])
+  useSurfaceFocusReturn(!wide && inspector)
   const toggleInspector = () => {
     if (!wide) return setAskedFor(!inspector)
     setPinned(!inspector)
@@ -751,6 +674,11 @@ function Canvas({
     const typing = isTypingTarget(target) || target.closest(OWNER_SELECTOR) !== null
     if (e.key === "Escape") {
       if (typing) return
+      if (!wide && inspector) {
+        e.preventDefault()
+        setAskedFor(false)
+        return
+      }
       // A focused table is cleared first; with nothing to clear, the press
       // goes on to the full screen, which leaves (`useFullscreen`).
       if (focus || pickedEdge) {
@@ -775,7 +703,7 @@ function Canvas({
       return
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.key === "f") fitPicture(FIT.duration, true)
+    if (e.key === "f") fit()
     else if (e.key === "/") {
       e.preventDefault()
       searchRef.current?.focus()
@@ -934,6 +862,8 @@ function Canvas({
   const focused = focus ? byId.get(focus) : undefined
   const picked = pickedEdge ? edges.find((e) => e.id === pickedEdge) : undefined
   const pickedRelation = picked ? (picked.data as { relation: DbGraphEdge }).relation : undefined
+  const next = picked ?? edges.find((e) => e.source === entry || e.target === entry)
+  const related = next ? (next.data as RelationEdgeData).relation : undefined
   const hits = matches ? matches.size : null
   const hiddenHere = graph.tables.filter((t) => hidden.has(t.id))
   const more = Math.min(graph.total, MOST)
@@ -968,7 +898,7 @@ function Canvas({
 
   return (
     // The keys are the diagram's own: heard while focus is inside it.
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKey}>
+    <div ref={frame} className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKey}>
       <PaneHeader
         className={cn(
           "min-h-10 flex-wrap gap-x-1.5 gap-y-1 pointer-coarse:py-0.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11",
@@ -1136,13 +1066,18 @@ function Canvas({
           // inspector is a pane of its own and the bar at the foot moves
           // between the two, where it used to take the lower half of a
           // canvas that had none to spare.
-          inspector ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem]" : "grid-cols-1",
+          wide && inspector ? "grid-cols-[minmax(0,1fr)_18rem]" : "grid-cols-1",
         )}
       >
         <div
           ref={canvas}
           onKeyDownCapture={onArrow}
-          className={cn("relative min-h-0 min-w-0", inspector && "max-lg:hidden")}
+          inert={!wide && inspector}
+          className={cn(
+            "relative min-h-0 min-w-0",
+            !wide && "col-start-1 row-start-1",
+            !wide && inspector && "invisible",
+          )}
         >
           <ReactFlow
             nodes={shown}
@@ -1209,6 +1144,25 @@ function Canvas({
             focus={focused ? nameOf(focused) : null}
             locked={doc.locked}
             onClear={() => focusTable(null)}
+            onMenu={(button) => {
+              if (!focused) return
+              const box = button.getBoundingClientRect()
+              openMenu(focused, { x: box.left, y: box.bottom }, button)
+            }}
+            relation={
+              !wide && related && next
+                ? {
+                    from: nameOf(byId.get(related.from)!),
+                    to: nameOf(byId.get(related.to)!),
+                    description: `${related.fromTable}.${related.fromColumn} → ${related.toTable}.${related.toColumn}`,
+                    open: () => {
+                      setFocus(null)
+                      setPickedEdge(next.id)
+                      setAskedFor(true)
+                    },
+                  }
+                : undefined
+            }
             onUnlock={() => update({ locked: false })}
           />
           {/* Keep the touch controls inside the room FIT_PADDING reserves. */}
@@ -1222,7 +1176,7 @@ function Canvas({
           <CanvasZoom
             slot="diagram-zoom"
             className="pointer-coarse:bottom-1"
-            onFit={() => fitPicture(FIT.duration, true)}
+            onFit={fit}
             onTidy={tidy}
             tidyLabel="Tidy: lay every table out again"
           />
@@ -1237,11 +1191,22 @@ function Canvas({
             qualified={qualified}
             focused={focused}
             relation={pickedRelation}
+            beside={wide}
+            onLocateRelation={() => {
+              if (!picked) return
+              setAskedFor(false)
+              void flow.fitView({
+                nodes: [{ id: picked.source }, { id: picked.target }],
+                padding: FIT_PADDING,
+                duration: motionMs(300),
+              })
+            }}
             canQuery={engine.has("query")}
             onFocus={(table) => {
               if (!byId.has(table) || hidden.has(table)) return
               focusTable(table)
               panTo(table)
+              setAskedFor(false)
             }}
             onToggleHidden={(table, visible) => (visible ? show([table]) : hide([table]))}
             onShowAll={() => show(hiddenHere.map((t) => t.id))}
@@ -1266,20 +1231,23 @@ function Canvas({
         )}
       </div>
 
-      <PaneBar<"diagram" | "inspector">
-        label="Diagram"
-        active={inspector ? "inspector" : "diagram"}
-        onPick={(pane) => setAskedFor(pane === "inspector")}
-        stops={[
-          { key: "diagram", label: "Diagram", icon: <Layout /> },
-          {
-            key: "inspector",
-            // Named for what it would be about.
-            label: focused ? "Table" : pickedRelation ? "Relation" : "Tables",
-            icon: <SidebarRightOpen />,
-          },
-        ]}
-      />
+      {!wide && (
+        <PaneBar<"diagram" | "inspector">
+          until="measured"
+          label="Diagram"
+          active={inspector ? "inspector" : "diagram"}
+          onPick={(pane) => setAskedFor(pane === "inspector")}
+          stops={[
+            { key: "diagram", label: "Diagram", icon: <Layout /> },
+            {
+              key: "inspector",
+              // Named for what it would be about.
+              label: focused ? "Table" : pickedRelation ? "Relation" : "Tables",
+              icon: <SidebarRightOpen />,
+            },
+          ]}
+        />
+      )}
 
       {/* One menu for every table, opened at the point it was asked for from —
           a table's own button or a right-click — rather than a menu per node.

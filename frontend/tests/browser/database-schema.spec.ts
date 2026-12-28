@@ -2836,3 +2836,129 @@ test.describe("touch schema reorder", () => {
     expect(runs(sent)).toEqual([])
   })
 })
+
+test.describe("phone relationships", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+
+  for (const width of [320, 390]) {
+    test(`a readable endpoint and its relation lead to the other table at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await mockSchema(page, { graphs: GRAPHS })
+      await page.goto("/databases/1/diagram?schema=public")
+      const orders = tableNode(page, "public.orders")
+      const customers = tableNode(page, "public.customers")
+      const diagram = page.locator(".react-flow")
+      const relation = page.getByRole("button", {
+        name: "Inspect relation from orders to customers",
+      })
+      await expect(relation).toBeVisible()
+      await diagramStill(page)
+      const frame = (await diagram.boundingBox())!
+      // Fractional transforms make even an entirely visible node report
+      // intersectionRatio 0.999999. Compare its edges to the canvas itself.
+      const fits = async (table: typeof orders) => {
+        const box = (await table.boundingBox())!
+        expect(box.x).toBeGreaterThanOrEqual(frame.x)
+        expect(box.y).toBeGreaterThanOrEqual(frame.y)
+        expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width)
+        expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height)
+      }
+      await fits(orders)
+      const before = await diagramView(page)
+      expect(before.zoom).toBeGreaterThanOrEqual(1)
+      await expectPressBox(relation)
+      await relation.tap()
+      const inspector = page.getByRole("complementary", { name: "Diagram inspector" })
+      await expect(inspector).toContainText("orders.customer_id")
+      await expect(inspector).toContainText("customers.id")
+      await expect(inspector).toContainText("many to one")
+      await expect(diagram).toBeHidden()
+      await showPane(page, "Diagram")
+      await expect(diagram).toBeVisible()
+      expect(await diagramView(page)).toEqual(before)
+      await showPane(page, "Relation")
+      await inspector.getByRole("button", { name: "Locate customers" }).tap()
+      await expect(inspector).toBeHidden()
+      await diagramStill(page)
+      await fits(customers)
+      expect((await diagramView(page)).zoom).toBeCloseTo(before.zoom)
+      const selected = page.getByRole("button", { name: "Actions for selected customers" })
+      await page.getByRole("button", { name: "Fit", exact: true }).tap()
+      await diagramStill(page)
+      await fits(customers)
+      await fits(orders)
+      expect((await diagramView(page)).zoom).toBeLessThan(before.zoom)
+      await expectPressBox(selected)
+      await selected.tap()
+      await expect(page.getByRole("menuitem", { name: "Open data" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(selected).toBeFocused()
+      await showPane(page, "Table")
+      await expect(inspector.getByRole("button", { name: /orders.customer_id → id/ })).toBeVisible()
+    })
+  }
+
+  test("table list, detail levels and rotation keep the selected table and a manual scale", async ({
+    page,
+  }) => {
+    const orders = {
+      ...PUBLIC.tables[0],
+      columns: [...PUBLIC.tables[0].columns, column("status"), column("price")],
+    }
+    await mockSchema(page, {
+      graphs: { public: { ...PUBLIC, tables: [orders, PUBLIC.tables[1]] } },
+    })
+    await page.goto("/databases/1/diagram?schema=public")
+    await showPane(page, "Tables")
+    await page.getByRole("button", { name: "Focus orders" }).tap()
+    const selected = page.getByRole("button", { name: "Actions for selected orders" })
+    await expect(selected).toBeVisible()
+    const card = tableNode(page, "public.orders")
+    await expect(card).toContainText("status")
+    const modes = page.getByRole("radiogroup", { name: "How much of each table is drawn" })
+    await modes.getByText("Keys", { exact: true }).tap()
+    await expect(card).not.toContainText("status")
+    await expect(card).toContainText("customer_id")
+    await modes.getByText("Names", { exact: true }).tap()
+    await expect(card).not.toContainText("customer_id")
+    await expect(card).toContainText("orders")
+    await modes.getByText("Columns", { exact: true }).tap()
+    await expect(card).toContainText("price")
+    await diagramStill(page)
+    const opening = (await diagramView(page)).zoom
+    await page.getByRole("button", { name: "Zoom in" }).tap()
+    await expect.poll(async () => (await diagramView(page)).zoom).toBeGreaterThan(opening)
+    await diagramStill(page)
+    const zoom = (await diagramView(page)).zoom
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(selected).toBeVisible()
+    await diagramStill(page)
+    expect((await diagramView(page)).zoom).toBeCloseTo(zoom)
+    await showPane(page, "Table")
+    await expect(page.getByRole("complementary", { name: "Diagram inspector" })).toContainText(
+      "orders",
+    )
+  })
+
+  test("a saved note has a separate removal command outside the draft footer", async ({ page }) => {
+    await mockSchema(page, {
+      graphs: GRAPHS,
+      layout: { layout: { version: 2, notes: { "public.orders": "Imported each night" } } },
+    })
+    await page.goto("/databases/1/diagram?schema=public")
+    await showPane(page, "Tables")
+    await page.getByRole("button", { name: "Focus orders" }).tap()
+    await page.getByRole("button", { name: "Actions for selected orders" }).tap()
+    await page.getByRole("menuitem", { name: "Edit note…" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Edit note" })
+    const footer = dialog.locator("[data-overlay-footer]")
+    await expect(footer.getByRole("button")).toHaveText(["Cancel", "Save note"])
+    await dialog.getByRole("textbox").fill("")
+    await expect(footer.getByRole("button", { name: "Save note" })).toBeDisabled()
+    await dialog.getByRole("button", { name: "Remove note" }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(tableNode(page, "public.orders")).not.toContainText("Imported each night")
+  })
+})

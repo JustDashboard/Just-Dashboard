@@ -50,6 +50,8 @@ export type MapBoard = {
    * one opens on everything, however small.
    */
   home?: (systems: System[]) => string | undefined
+  /** Float a short opening frame in the available height. A linked frame still starts at its head. */
+  centerHome?: boolean
   /**
    * Where what could not be read is said: `inspector` is one line per cause
    * in the inspector (`unread.ts`), and over the canvas only while the
