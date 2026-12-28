@@ -481,7 +481,7 @@ test("a replication shows each table, how far behind it is, and no cutover until
   await visit(page, "/databases/1/import")
 
   // With one still going, the page opens on it.
-  await expect(question(page, "Ready to cut over?")).toBeVisible()
+  await expect(question(page, "How far has it got?")).toBeVisible()
   const run = page.getByRole("region", { name: /shop on db.example.com:5432 → shop_copy/ })
   await expect(run).toContainText("replicating")
   // The replication is said in rows, not drawn: the source with how far behind
@@ -505,6 +505,32 @@ test("a replication shows each table, how far behind it is, and no cutover until
   await expect(
     page.getByRole("list", { name: "Progress" }).locator("[aria-current=step]"),
   ).toHaveText("Copy")
+})
+
+test("cutover follows current lag, including a changed reading during review", async ({ page }) => {
+  const state = { 7: caughtUp({ lag: { exists: true, active: true, bytes: 2_516_582 } }) }
+  const { sent } = await mockImports(page, { imports: [record()], live: state })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await visit(page, "/databases/1/import")
+  const step = page.getByRole("list", { name: "Progress" }).locator("[aria-current=step]")
+  const advance = page.getByRole("button", { name: "Cut over…" })
+  await expect(page.getByText(/The target is catching up/)).toBeVisible()
+  await expect(step).toHaveText("Copy")
+  await expect(question(page, "How far has it got?")).toBeVisible()
+  await expect(advance).toBeDisabled()
+  state[7] = caughtUp()
+  await expect(advance).toBeEnabled()
+  await expect(question(page, "Ready to cut over?")).toBeVisible()
+  await expect(step).toHaveText("Cutover")
+  await advance.click()
+  const dialog = page.getByRole("dialog", { name: "Cut over" })
+  await dialog.getByRole("switch").click()
+  const confirm = dialog.getByRole("button", { name: "Cut over", exact: true })
+  await expect(confirm).toBeEnabled()
+  state[7] = copying()
+  await expect(confirm).toBeDisabled()
+  await expect(dialog).toContainText("3 tables are still being copied")
+  expect(sent.some((one) => one.request.endsWith("/cutover"))).toBe(false)
 })
 
 test("the cutover is offered once every table is in, and asks that the writes have stopped", async ({

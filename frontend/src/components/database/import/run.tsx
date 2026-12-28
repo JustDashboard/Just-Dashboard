@@ -9,8 +9,7 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import {
-  canCutOver,
-  copyFinished,
+  type importStage,
   copyShare,
   importTitle,
   progressWords,
@@ -34,6 +33,7 @@ import type { DbImportLive } from "@/components/database/import/types"
  */
 export function RunStep({
   live,
+  stage,
   mayAct,
   mayStop,
   busy,
@@ -45,6 +45,7 @@ export function RunStep({
   onNew,
 }: {
   live: DbImportLive
+  stage: ReturnType<typeof importStage>
   /** The role may cut over, stop a replication and forget an import. */
   mayAct: boolean
   /** The role may stop the job (`service.control`). */
@@ -65,16 +66,11 @@ export function RunStep({
   const running = imp.status === "running"
   const cutting = imp.status === "cutting"
   const replicating = imp.mode === "replication" && (imp.status === "replicating" || cutting)
-  const finished = copyFinished(live)
-  const waiting = subscription ? subscription.tables.length - subscription.ready : 0
 
   return (
     <div className="relative rounded-xl">
       <FlowPanel aria-label={importTitle(imp)} aria-busy={running || cutting} className="min-w-0">
-        <FlowPanelHeader
-          title={<span className="block truncate">{importTitle(imp)}</span>}
-          actions={<Status tone={tone} label={word} />}
-        />
+        <FlowPanelHeader title={importTitle(imp)} actions={<Status tone={tone} label={word} />} />
         <FlowPanelBody className="space-y-4">
           {imp.status === "failed" && (
             <Notice tone="danger" title="It stopped">
@@ -86,7 +82,7 @@ export function RunStep({
           {imp.status === "cancelled" && (
             <Notice title="It was stopped">
               <span className="break-words whitespace-pre-wrap">
-                The replication was taken away from both servers.
+                {imp.mode === "stream" ? "The copy stopped." : "Replication stopped."}
                 {imp.detail ? ` ${imp.detail}` : ""} {imp.database} still holds what was copied.
               </span>
             </Notice>
@@ -97,6 +93,11 @@ export function RunStep({
                 (imp.mode === "replication"
                   ? "It no longer follows the source."
                   : "The import finished.")}
+            </Notice>
+          )}
+          {imp.status === "replicating" && imp.detail && (
+            <Notice tone="warning" title="The last cutover did not finish">
+              <span className="wrap-anywhere whitespace-pre-wrap">{imp.detail}</span>
             </Notice>
           )}
           {live.sourceError && replicating && (
@@ -122,10 +123,9 @@ export function RunStep({
           {/* Said from the first moment of a replication, before there is a
               subscription to read, so the step keeps its shape when one
               appears. */}
-          {imp.mode === "replication" &&
-            ((running && !subscription) || (replicating && subscription)) && (
-              <ReplicationFacts live={live} />
-            )}
+          {imp.mode === "replication" && (running || (replicating && subscription)) && (
+            <ReplicationFacts live={live} />
+          )}
           {imp.mode === "replication" && running && !subscription && (
             <FormNote>
               Making {imp.database}, copying its structure, publishing on the source and
@@ -142,16 +142,18 @@ export function RunStep({
                 {subscription.tables.map((table) => (
                   <li
                     key={`${table.schema}.${table.name}`}
-                    className="flex min-w-0 items-center gap-3 py-1.5 text-body"
+                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-body"
                   >
                     <StatusDot tone={tableStateTone(table.state)} />
-                    <span className="min-w-0 flex-1 truncate font-mono">{tableLine(table)}</span>
+                    <span className="min-w-0 flex-1 basis-24 font-mono wrap-anywhere">
+                      {tableLine(table)}
+                    </span>
                     {table.state === "copying" && table.rowsCopied >= 0 && (
                       <span className="numeric text-hint text-muted-foreground">
                         {table.rowsCopied.toLocaleString()} rows
                       </span>
                     )}
-                    <span className="w-24 shrink-0 text-right text-hint text-muted-foreground">
+                    <span className="ml-auto text-right text-hint text-muted-foreground">
                       {tableStateWords(table.state)}
                     </span>
                   </li>
@@ -159,16 +161,10 @@ export function RunStep({
               </ul>
             </>
           )}
-          {replicating && !subscription && !cutting && (
-            <Notice tone="danger" title="The subscription is not on this server">
-              Nothing is following the source. Stop the replication to take what is left of it away
-              from both servers.
-            </Notice>
-          )}
         </FlowPanelBody>
 
         {running && (
-          <FlowActions note="It carries on if you leave this page.">
+          <FlowActions note={stage.note}>
             <Button variant="outline" disabled={!mayStop || !imp.job} onClick={onStopJob}>
               <Stop />
               Stop
@@ -178,13 +174,9 @@ export function RunStep({
         {replicating && (
           <FlowActions
             note={
-              cutting
-                ? "Waiting for the target to catch up, setting the sequences and removing the subscription."
-                : finished
-                  ? "Stop the writes to the source, then cut over. Nothing is changed on the source."
-                  : waiting > 0
-                    ? `${waiting} ${waiting === 1 ? "table is" : "tables are"} still being copied. The cutover waits for all of them.`
-                    : "Waiting for the first tables."
+              mayAct || !stage.ready
+                ? stage.note
+                : "An administrator with write access can cut over."
             }
             secondary={
               mayAct && (
@@ -196,7 +188,7 @@ export function RunStep({
             }
           >
             <Button
-              disabled={!mayAct || !canCutOver(live) || busy}
+              disabled={!mayAct || !stage.ready || busy}
               pending={cutting}
               onClick={onCutover}
             >

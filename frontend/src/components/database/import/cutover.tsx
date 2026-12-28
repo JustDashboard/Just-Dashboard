@@ -5,7 +5,7 @@ import { ApiError, errorMessage, post } from "@/lib/api"
 import type { Job } from "@/lib/types"
 import { FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
-import { lagWords } from "@/components/database/import/model"
+import { type importStage, lagWords } from "@/components/database/import/model"
 import type { DbImportLive } from "@/components/database/import/types"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -19,11 +19,13 @@ import { useDatabase } from "@/components/database/shell/database-context"
  */
 export function CutoverDialog({
   live,
+  stage,
   onStarted,
   onRunning,
   onClose,
 }: {
   live: DbImportLive
+  stage: ReturnType<typeof importStage>
   onStarted: (job: Job) => void
   onRunning: (jobId: string) => void
   onClose: () => void
@@ -35,6 +37,7 @@ export function CutoverDialog({
   const [refusal, setRefusal] = useState<string>()
 
   const run = async () => {
+    if (!stopped || !stage.ready || busy) return
     setBusy(true)
     setRefusal(undefined)
     try {
@@ -63,6 +66,7 @@ export function CutoverDialog({
             {imp.database}
           </FormFact>
           <FormFact label="From" mono>
+            {imp.source.database && `${imp.source.database} on `}
             {imp.source.address}
           </FormFact>
           <FormFact label="Behind">{lagWords(live.lag)}</FormFact>
@@ -71,9 +75,9 @@ export function CutoverDialog({
       dirty={stopped}
       busy={busy}
       refusal={refusal}
-      note="Nothing is changed on the source."
+      note={stage.ready ? "The source data stays in place." : stage.note || "The import has ended."}
       command="Cut over"
-      disabled={!stopped}
+      disabled={!stopped || !stage.ready}
       onRun={() => void run()}
       onClose={onClose}
     >
