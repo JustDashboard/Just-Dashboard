@@ -523,7 +523,7 @@ function ForgeRequest({
               { key: "conversation", label: "Conversation" },
             ]}
           >
-            <TabsPrimitive.Content value={tab} className="outline-none pointer-coarse:pt-2">
+            <TabsPrimitive.Content value={tab} className="focus-ring-inset pointer-coarse:pt-2">
               {tab === "files" ? (
                 <>
                   {files.error && <ErrorState error={files.error} className="m-3" />}

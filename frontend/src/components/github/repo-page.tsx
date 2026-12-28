@@ -6,12 +6,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Clock, GitHubMark } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useDetailTab } from "@/components/detail-page"
-import { ForgeFace } from "@/components/git/marks"
 import { CloneToServerDialog } from "@/components/github/clone-dialog"
 import { RepoAccess } from "@/components/github/repo/access"
 import { RepoActionsWorkbench } from "@/components/github/repo/actions"
 import { RepoCommitsWorkbench } from "@/components/github/repo/commits"
-import { RepoIdentity } from "@/components/github/repo/identity"
+import { RepoIdentity, RepoIdentityWaiting } from "@/components/github/repo/identity"
 import { RepoIssuesWorkbench } from "@/components/github/repo/issues"
 import {
   REPO_TAB_ADDRESSES,
@@ -32,7 +31,6 @@ import {
   repoPathOf,
   useReadAgain,
 } from "@/components/github/repo/shared"
-import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
@@ -218,30 +216,12 @@ function RepoBody({
   if (!repo || connection === null) {
     return (
       <>
-        {head(
-          // The line's final shape while the repository is read, its
-          // command's and menu's places held, so nothing under it moves when
-          // it lands.
-          <IdentityHeader
-            loading
-            className="border-b-0 pb-0"
-            logo={
-              <ForgeFace
-                login={fullName.split("/")[0]}
-                provider="github"
-                className="size-10 rounded-lg max-sm:size-8"
-              />
-            }
-            title={fullName.split("/")[1]}
-            command
-            menu={false}
-          />,
-        )}
+        {head(<RepoIdentityWaiting fullName={fullName} />)}
         <div
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
           data-slot="github-repo-waiting"
         >
-          <PageViewsWaiting className="min-h-0 flex-1">
+          <PageViewsWaiting className="min-h-0 flex-1 transition-none">
             <div className="flex flex-col gap-3">
               <LoadingRows rows={6} />
             </div>
@@ -349,6 +329,7 @@ function RepoLoaded({
     key,
     label: REPO_TAB_LABEL[key],
     count: key === "issues" && repo.settings.hasIssues ? repo.openIssues || undefined : undefined,
+    countRoom: key === "issues" && repo.settings.hasIssues ? 3 : undefined,
     dot:
       key === "settings" && settingsDirty
         ? { tone: "warning" as const, label: "Unsaved" }
@@ -387,7 +368,7 @@ function RepoLoaded({
         data-reserve-stack={REPO_WORKBENCH[tab] || undefined}
         value={tab}
         onValueChange={switchTab}
-        className="min-h-0 flex-1"
+        className="min-h-0 flex-1 transition-none [&_[data-slot=page-view-controls]]:transition-none"
       >
         <ViewTabList label={`Views of ${repo.fullName}`} views={views} value={tab} />
         <TabsContent value="overview" className={pane("overview")}>

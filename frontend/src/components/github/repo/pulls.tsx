@@ -2,11 +2,10 @@
 
 import { useState } from "react"
 import { CheckCircle, Clock, Copy, CrossCircle, GitHubMark, Slash } from "@/components/icons"
-import { Fact, FactLine } from "@/components/fact-line"
+import { Fact } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { PullStateMark, PullStateWord } from "@/components/git/pull-state"
-import { Markdown } from "@/components/markdown"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Segments } from "@/components/segments"
@@ -21,6 +20,7 @@ import {
   RepoDetailBody,
   RepoDetailEmpty,
   RepoDetailHead,
+  RepoDetailSummary,
   RepoListBody,
   RepoListRow,
   RepoListWorkbench,
@@ -30,7 +30,6 @@ import {
 } from "@/components/github/repo/list-workbench"
 import {
   AbilityButton,
-  LabelTag,
   useActReason,
   usePages,
   useReadAgain,
@@ -159,6 +158,7 @@ export function RepoPullsWorkbench() {
             number={showing}
             round={round}
             onBack={pick.back}
+            onAct={() => pick.keep(showing)}
             onChanged={() => {
               pick.keep(showing)
               pages.reload()
@@ -176,11 +176,13 @@ function PullDetail({
   number,
   round,
   onBack,
+  onAct,
   onChanged,
 }: {
   number: number
   round: number
   onBack: () => void
+  onAct: () => void
   /** The request changed state, so the list's row may have too. */
   onChanged: () => void
 }) {
@@ -196,7 +198,9 @@ function PullDetail({
   )
   // The page's Refresh reads it again with the request kept in the pane.
   useReadAgain(round, read.refresh)
-  const [merging, setMerging] = useState(false)
+  // Hold the revision and methods the operator chose to review while the
+  // mergeability poll and the page refresh keep reading the request.
+  const [merging, setMerging] = useState<GitHubPullDetail>()
   const pull = read.data
   if (pull && read.lastSuccess !== undefined && read.lastSuccess !== settle.at) {
     const unsettled = pull.state === "open" && pull.mergeable === null
@@ -234,33 +238,59 @@ function PullDetail({
       {head(
         <PullVerbs
           pull={pull}
-          onMerge={() => setMerging(true)}
+          onAct={onAct}
+          onMerge={() => {
+            onAct()
+            setMerging(pull)
+          }}
           onChanged={() => {
             read.refresh()
             onChanged()
           }}
         />,
       )}
-      <RepoDetailBody label={`Pull request #${pull.number}`}>
-        <div className="flex min-w-0 flex-col gap-6" data-slot="github-pull">
-          <PullFacts pull={pull} />
-          <div className="min-w-0">
-            {pull.body.trim() ? (
-              <Markdown source={pull.body} repoUrl={repo.htmlUrl} sameTab />
-            ) : (
-              <p className="text-body text-muted-foreground">No description.</p>
+      <RepoDetailSummary
+        kind="pull"
+        item={pull}
+        repoUrl={repo.htmlUrl}
+        facts={
+          <>
+            {/* Bot branches can run past the width of a phone without a space. */}
+            <Fact className="wrap-anywhere">
+              <span className="text-foreground">{pull.author}</span> wants{" "}
+              <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
+              <span className="font-mono text-foreground">{pull.base.ref}</span>
+            </Fact>
+            <Fact className="numeric" data-slot="github-pull-size">
+              <span className="text-success">+{pull.additions}</span>{" "}
+              <span className="text-destructive">−{pull.deletions}</span>
+            </Fact>
+            <Fact className="numeric">{plural(pull.changedFiles, "file")}</Fact>
+            <Fact className="numeric">{plural(pull.commits, "commit")}</Fact>
+            {pull.state === "open" && (
+              <Fact>
+                {pull.mergeable === null ? (
+                  "still being worked out"
+                ) : pull.mergeable ? (
+                  <span className="text-success">merges cleanly</span>
+                ) : (
+                  <span className="text-destructive">has conflicts</span>
+                )}
+              </Fact>
             )}
-          </div>
-          <PullChecks pull={pull} />
-          <PullReviews pull={pull} />
-        </div>
-      </RepoDetailBody>
+          </>
+        }
+      >
+        <PullChecks pull={pull} />
+        <PullReviews pull={pull} />
+      </RepoDetailSummary>
       {merging && (
         <MergeDialog
-          pull={pull}
-          onClose={() => setMerging(false)}
+          pull={merging}
+          current={pull}
+          onClose={() => setMerging(undefined)}
           onMerged={() => {
-            setMerging(false)
+            setMerging(undefined)
             read.refresh()
             onChanged()
             refresh()
@@ -277,11 +307,13 @@ function PullDetail({
  * the way to it on GitHub, in the same tab.
  */
 function PullVerbs({
+  onAct,
   pull,
   onMerge,
   onChanged,
 }: {
   pull: GitHubPullDetail
+  onAct: () => void
   onMerge: () => void
   onChanged: () => void
 }) {
@@ -296,14 +328,18 @@ function PullVerbs({
       : pull.mergeMethods.length === 0
         ? "This repository allows no merge method."
         : undefined
-  const setState = () =>
+  const setState = () => {
+    onAct()
     confirm({
       title: open ? `Close #${pull.number}` : `Reopen #${pull.number}`,
       confirmLabel: open ? "Close" : "Reopen",
-      description: open ? (
-        <p>Closes it without merging. It can be reopened.</p>
-      ) : (
-        <p>Opens it again for review and merging.</p>
+      description: (
+        <p className="wrap-anywhere">
+          <span className="block font-medium">{pull.title}</span>
+          {open
+            ? "Closes it without merging. It can be reopened."
+            : "Opens it again for review and merging."}
+        </p>
       ),
       action: async () => {
         await post<GitHubPull>(path(`/pulls/${pull.number}/state`), {
@@ -312,6 +348,7 @@ function PullVerbs({
         onChanged()
       },
     })
+  }
   const canChangeState = pull.state !== "merged"
   const verbs: VerbSpec[] = [
     ...(phone && canChangeState
@@ -348,53 +385,6 @@ function PullVerbs({
       )}
       <VerbMenu verbs={verbs} label={`More for #${pull.number}`} />
     </>
-  )
-}
-
-/** Who wants what where, its size, and whether it merges: the facts not in the head. */
-function PullFacts({ pull }: { pull: GitHubPullDetail }) {
-  const now = useNow(60_000)
-  return (
-    <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
-      {/* A branch name has no spaces to break at (a bot's runs past a phone's
-          width), so it breaks anywhere rather than being cut at the line's edge. */}
-      <Fact className="wrap-anywhere">
-        <span className="text-foreground">{pull.author}</span> wants{" "}
-        <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
-        <span className="font-mono text-foreground">{pull.base.ref}</span>
-      </Fact>
-      <Fact className="numeric" data-slot="github-pull-size">
-        <span className="text-success">+{pull.additions}</span>{" "}
-        <span className="text-destructive">−{pull.deletions}</span>
-      </Fact>
-      <Fact className="numeric">{plural(pull.changedFiles, "file")}</Fact>
-      <Fact className="numeric">{plural(pull.commits, "commit")}</Fact>
-      {pull.state === "open" && (
-        <Fact>
-          {pull.mergeable === null ? (
-            "still being worked out"
-          ) : pull.mergeable ? (
-            <span className="text-success">merges cleanly</span>
-          ) : (
-            <span className="text-destructive">has conflicts</span>
-          )}
-        </Fact>
-      )}
-      <Fact className="numeric" title={timestamp(pull.updatedAt)}>
-        updated {ago(Date.parse(pull.updatedAt), now)}
-      </Fact>
-      {/* A row draws its labels only on a list widened past its default, so
-          the request read says them. */}
-      {pull.labels.length > 0 && (
-        <Fact>
-          <span className="inline-flex items-center gap-1 align-middle">
-            {pull.labels.map((label) => (
-              <LabelTag key={label.name} label={label} />
-            ))}
-          </span>
-        </Fact>
-      )}
-    </FactLine>
   )
 }
 
@@ -513,11 +503,13 @@ function CheckMark({ check }: { check: GitHubCheck }) {
  * sentence, said in the dialog.
  */
 function MergeDialog({
+  current,
   pull,
   onClose,
   onMerged,
 }: {
   pull: GitHubPullDetail
+  current: GitHubPullDetail
   onClose: () => void
   onMerged: () => void
 }) {
@@ -527,7 +519,15 @@ function MergeDialog({
   const [title, setTitle] = useState("")
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
+  const changed =
+    current.head.sha !== pull.head.sha ||
+    current.base.ref !== pull.base.ref ||
+    current.state !== "open" ||
+    current.draft ||
+    current.mergeable === false ||
+    !current.mergeMethods.includes(method)
   const merge = async () => {
+    if (changed || busy) return
     setBusy(true)
     setRefused(undefined)
     try {
@@ -557,7 +557,7 @@ function MergeDialog({
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={merge} pending={busy}>
+          <Button onClick={merge} pending={busy} disabled={changed}>
             Merge
           </Button>
         </>
@@ -593,6 +593,11 @@ function MergeDialog({
               onChange={(event) => setTitle(event.target.value)}
             />
           </Field>
+        )}
+        {changed && (
+          <p role="alert" className="text-body text-warning">
+            This request changed. Cancel and review #{pull.number} again before merging.
+          </p>
         )}
         {refused && (
           <p role="alert" className="text-body text-destructive">

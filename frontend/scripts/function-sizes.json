@@ -69,7 +69,7 @@
       "BranchesPanel": 526
     },
     "src/components/git/github-panel.tsx": {
-      "GitHubPanel": 607
+      "GitHubPanel": 601
     },
     "src/components/git/repo-workspace.tsx": {
       "RepoWorkspace": 986

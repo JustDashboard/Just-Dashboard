@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBoxes, expectPressBox } from "./press-box"
 import { heldResponse } from "./progress-recording"
+import { watchGitPane } from "./git-layout"
 
 /**
  * The Git page's claims, checked in a browser.
@@ -984,3 +985,60 @@ test("workspace: Git retains its commit draft and walks changed files without a 
   await expect(rows.nth(1)).toBeFocused()
   await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "false")
 })
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(
+    "workspace first paint holds the loaded column widths · " + reducedMotion,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await mockGit(page)
+      const hold = await heldResponse(
+        page,
+        "/git/",
+        { available: true, repos: [app, lib] },
+        200,
+        "GET",
+      )
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      await expect.poll(hold.calls).toBeGreaterThan(0)
+      const stable = await watchGitPane(page, "[data-slot=git-preview]")
+      hold.release()
+      await stable()
+    },
+  )
+
+  test(
+    "a direct pull keeps its identity, distinguishes empty files and preserves the address · " +
+      reducedMotion,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await mockGit(page)
+      const hold = await heldResponse(
+        page,
+        "/git/github/pulls/12",
+        pr(12, "Add caching"),
+        200,
+        "GET",
+      )
+      const address = "/git?repo=%2Fsrv%2Fapp&pull=12"
+      await page.goto(address)
+      const pane = page.locator("[data-slot=git-preview]")
+      const before = pane.getByText("#12", { exact: true })
+      await expect(before).toBeVisible()
+      const x = (await before.boundingBox())!.x
+      hold.release()
+      await expect(pane.getByText("Add caching", { exact: true })).toBeVisible()
+      await expect(pane.getByText("#12", { exact: true })).toBeVisible()
+      expect(
+        Math.abs((await pane.getByText("#12", { exact: true }).boundingBox())!.x - x),
+      ).toBeLessThanOrEqual(1)
+      await pane.getByRole("tab", { name: /Files changed/ }).click()
+      await expect(pane).toContainText("No changed files on this revision.")
+      await page.reload()
+      await expect(page).toHaveURL(address)
+      await expect(pane.getByText("Add caching", { exact: true })).toBeVisible()
+    },
+  )
+}

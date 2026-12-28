@@ -12,6 +12,8 @@ import {
   runs as fixtureRuns,
 } from "./github-repo-fixture"
 import { risen, stillFrame } from "./risen"
+import { watchGitPane } from "./git-layout"
+import { expectPressBox } from "./press-box"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -2431,7 +2433,9 @@ test.describe("Pull requests and Issues", () => {
 
     await pane.getByRole("button", { name: "Merge", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "Merge #42" })
-    await expect(dialog).toContainText(HEAD_SHA.slice(0, 7))
+    await expect(dialog).toContainText(HEAD_SHA)
+    await expect(dialog).toContainText("northwind/api")
+    await expect(dialog).toContainText("feature/invoices into main")
     await dialog.getByRole("button", { name: "Merge", exact: true }).click()
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
@@ -2650,6 +2654,8 @@ test.describe("Pull requests and Issues", () => {
       json(route, { issues: [issues[1]], hasMore: false }),
     )
     await pane.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(page).toHaveURL(/tab=issues&issue=51$/)
+    await expect(page.getByRole("menu")).toContainText("Close #51")
     await page.getByRole("menuitem", { name: "As completed" }).click()
     await expect
       .poll(() => mock.calls.find((c) => c.method === "PATCH")?.body)
@@ -2825,7 +2831,7 @@ test.describe("Pull requests and Issues", () => {
     await dialog.getByLabel("Title").fill("Totals round down")
     await dialog.getByLabel("Description").fill("By a cent.")
     await dialog.getByText("billing", { exact: true }).click()
-    await dialog.getByRole("button", { name: "Open", exact: true }).click()
+    await dialog.getByRole("button", { name: "Create issue", exact: true }).click()
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/issues")?.body).toEqual({
       title: "Totals round down",
@@ -3694,4 +3700,122 @@ test.describe("settings and the danger zone", () => {
       "northwind/api",
     )
   })
+})
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(
+    "owner, repository and list keep their positions through a delayed read · " + reducedMotion,
+    async ({ page }) => {
+      await mockGitHubRepo(page)
+      await page.emulateMedia({ reducedMotion })
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(/\/repos\/northwind\/api(\?|$)/, async (route) => {
+        await held
+        return route.fallback()
+      })
+      await page.goto(API + "&tab=pulls&pull=42")
+      const before = page.locator("[data-slot=github-repo-identity-waiting]")
+      const name = before.locator('[title="northwind/api"]')
+      await expect(name).toBeVisible()
+      await risen(page)
+      const box = (await name.boundingBox())!
+      const identity = (await before.boundingBox())!
+      const stable = await watchGitPane(page, "[data-slot=github-list-pane]")
+      release()
+      await stable()
+      const after = page.locator("[data-slot=github-repo-identity]")
+      await expect(after).toContainText("private")
+      await risen(page)
+      const next = (await after.locator('[title="northwind/api"]').boundingBox())!
+      expect(Math.abs(box.x - next.x)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.y - next.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(identity.height - (await after.boundingBox())!.height)).toBeLessThanOrEqual(1)
+    },
+  )
+}
+
+test.describe("GitHub issue and pull headings on touch", () => {
+  test.use({ hasTouch: true, isMobile: true })
+  for (const [tab, kind, number, title, verb] of [
+    ["pulls", "pull", 42, "Send invoices as PDF", "Merge"],
+    ["issues", "issue", 51, "Refunds show the wrong currency", "Close"],
+  ] as const) {
+    test(
+      "the " + kind + " keeps its number, title and author clear of the action",
+      async ({ page }) => {
+        await mockGitHubRepo(page)
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.goto(API + "&tab=" + tab + "&state=open&" + kind + "=" + number)
+        const pane = page.locator("[data-slot=github-detail-pane]")
+        const heading = pane.getByRole("heading", { name: "#" + number + " " + title })
+        const primary = pane.getByRole("button", { name: verb, exact: true })
+        await expect(heading).toBeVisible()
+        await expect(
+          page
+            .locator("[data-slot=github-repo-identity] [data-slot=identity-facts]")
+            .getByText("northwind", { exact: true }),
+        ).toBeVisible()
+        const facts = pane.locator("[data-slot=github-" + kind + "-facts]")
+        await expect(facts).toContainText("sam-k")
+        await expect(facts).toContainText(kind === "issue" ? "bug" : "feature/invoices into main")
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 780 })
+          await risen(page)
+          const h = (await heading.boundingBox())!
+          expect(h.y + h.height).toBeLessThanOrEqual((await primary.boundingBox())!.y + 1)
+          expect(
+            await heading.evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+            ),
+          ).toBe(true)
+          await expectPressBox(primary)
+          await expectPressBox(pane.getByRole("button", { name: "More for #" + number }))
+          await expectPressBox(pane.getByRole("button", { name: /^Back to the / }))
+        }
+        await primary.tap()
+        if (kind === "issue") {
+          await expect(page.getByRole("menu")).toContainText("Close #51")
+          await page.keyboard.press("Escape")
+        } else {
+          await expect(page.getByRole("dialog", { name: "Merge #42" })).toContainText(
+            "northwind/api",
+          )
+          await page.getByRole("button", { name: "Cancel", exact: true }).tap()
+        }
+        await pane.getByRole("button", { name: /^Back to the / }).tap()
+        await expect(page.locator("[data-slot=github-list-pane]")).toBeVisible()
+        await expect(page).toHaveURL(new RegExp("tab=" + tab + "&state=open$"))
+      },
+    )
+  }
+})
+
+test("a late push cannot silently retarget a merge on the first row", async ({ page }) => {
+  const mock = await mockGitHubRepo(page)
+  let reads = 0
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, async (route) => {
+    const pull = pullDetail(42)!
+    if (++reads === 1) return json(route, { ...pull, mergeable: null })
+    await wait
+    return json(route, { ...pull, head: { ...pull.head, sha: "b".repeat(40) }, mergeable: true })
+  })
+  await page.goto(API + "&tab=pulls")
+  const pane = page.locator("[data-slot=github-detail-pane]")
+  await pane.getByRole("button", { name: "Merge", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText(HEAD_SHA)
+  await expect(page).toHaveURL(/tab=pulls&pull=42$/)
+  release()
+  await expect(dialog).toContainText("This request changed", { timeout: 20000 })
+  await expect(dialog).toContainText(HEAD_SHA)
+  await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toBeDisabled()
+  expect(mock.calls.some((c) => c.path.endsWith("/merge"))).toBe(false)
 })

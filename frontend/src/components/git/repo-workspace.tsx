@@ -835,11 +835,11 @@ export function RepoWorkspace({
             {/* The three columns. Side by side they share the frame's height and
             each scrolls inside itself. On a small screen each takes the whole
             of it, one at a time, and scrolls inside itself the same way, so
-            the commit box stays above the fold. */}
+            the commit box stays above the fold. Column sizing never transitions. */}
             <div ref={rowRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
               <div
                 className={cn(
-                  "relative flex min-h-0 min-w-0 flex-col",
+                  "relative flex min-h-0 min-w-0 flex-col transition-none",
                   single ? "flex-1" : "w-(--jd-tree) shrink-0 border-r",
                   (single ? !treeShown || reading : pair && !treeShown) && "hidden",
                 )}
@@ -880,7 +880,7 @@ export function RepoWorkspace({
                 value={shown}
                 onValueChange={(next) => pick(next as Tab)}
                 className={cn(
-                  "relative flex min-h-0 min-w-0 flex-col",
+                  "relative flex min-h-0 min-w-0 flex-col transition-none",
                   single ? "flex-1" : "w-(--jd-work) shrink-0 border-r",
                   (single ? treeShown || reading : pair && treeShown) && "hidden",
                 )}
