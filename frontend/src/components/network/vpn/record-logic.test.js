@@ -11,6 +11,7 @@ import {
   parseBudget,
   peerEdit,
   quotaPercent,
+  quotaReset,
   resolversProblem,
   sharedOf,
   siteNetworks,
@@ -153,4 +154,12 @@ test("a key that expires later is a tip, until the backend warns or there is no 
   expect(keyExpiryTip({ self: { keyExpiry: now / 1000 + 86400 * 6 }, warnings: warned }, now)).toBe(
     false,
   )
+})
+
+test("peer budget resets use UTC calendar boundaries, including leap years", () => {
+  const start = (date) => Date.parse(date) / 1000
+  expect(quotaReset({ period: "day", periodStart: start("2024-02-28") })).toBe("2024-02-29")
+  expect(quotaReset({ period: "week", periodStart: start("2024-12-30") })).toBe("2025-01-06")
+  expect(quotaReset({ period: "month", periodStart: start("2024-02-01") })).toBe("2024-03-01")
+  expect(quotaReset({ period: "day", periodStart: 0 })).toBeUndefined()
 })

@@ -14,7 +14,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { IdentityHeader } from "@/components/identity-header"
-import { Modal } from "@/components/modal"
 import { Page, PageContext } from "@/components/page"
 import { ProductGlyph } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -423,17 +422,15 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
           />
         ))
       )}
-      {wireguard.installed && wireguard.interfaces.length > 0 && (
-        <Modal
-          open={creating || Boolean(initialReservationId)}
-          onOpenChange={(open) => (open ? setCreating(true) : closeCreation())}
-          title="Create WireGuard tunnel"
-          description="WireGuard validates and creates its native tunnel. Selected shared plans recheck current ownership and overlap."
-          size="lg"
-        >
-          <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
-        </Modal>
-      )}
+      {wireguard.installed &&
+        wireguard.interfaces.length > 0 &&
+        (creating || initialReservationId) && (
+          <WireGuardSetup
+            initialReservationId={initialReservationId}
+            onCreated={created}
+            onCancel={closeCreation}
+          />
+        )}
       {peers.sheets}
     </section>
   )

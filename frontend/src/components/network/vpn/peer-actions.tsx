@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Download } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { useDraftClose } from "../use-draft-close"
 import { ClientConfig } from "@/components/network/vpn/client-config"
 import {
   type PeerDraft,
@@ -70,6 +71,24 @@ export function EditPeer({
   const { confirm, dialog } = useConfirm()
   const base = `/network/vpn/wireguard/${encodeURIComponent(tunnel.name)}/peers/${peer.id}`
   const body = peerEdit(peer, draft, networks)
+  const { dismiss, dialog: discard } = useDraftClose({
+    dirty: Object.keys(body).length > 0 || draft.keepalive !== initial.keepalive,
+    name: peer.name || peer.address,
+    busy,
+    close: () => onOpenChange(false),
+  })
+  const close = () => {
+    if (!made) return dismiss()
+    confirm({
+      title: "Close the new configuration?",
+      description: (
+        <p>{made.peer.name || peer.name} keeps its old routes until you import the replacement.</p>
+      ),
+      confirmLabel: "Close configuration",
+      action: async () => "reported",
+      onDone: () => onOpenChange(false),
+    })
+  }
   const keepaliveProblem =
     /^\d{1,5}$/.test(draft.keepalive.trim()) && Number(draft.keepalive) <= 65535
       ? undefined
@@ -112,7 +131,7 @@ export function EditPeer({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !next && close()}
       size="lg"
       title={made ? `${peer.name}'s new configuration` : `Edit ${peer.name || peer.address}`}
       description={site ? "A site joined through this tunnel" : "A device that dials this tunnel"}
@@ -121,7 +140,7 @@ export function EditPeer({
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         ) : (
           <>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            <Button variant="outline" onClick={dismiss} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={submit} disabled={!ready || busy} pending={busy}>
@@ -247,6 +266,7 @@ export function EditPeer({
         </div>
       )}
       {dialog}
+      {discard}
     </Modal>
   )
 }

@@ -185,7 +185,7 @@ export function TailscaleOffers({
         <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <span className="flex items-center gap-1.5 text-sm font-medium">
             Offer as an exit node
-            <Explain label="What offering an exit node does">
+            <Explain layout="control" label="What offering an exit node does">
               Other devices on the tailnet can send their internet through this server.
             </Explain>
           </span>
@@ -230,54 +230,49 @@ export function TailscaleOffers({
               const withdrawn = draft.withdraw.includes(route)
               const state = routeState(route)
               return (
-                <li key={route} className="flex h-10 min-w-0 items-center gap-3">
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate font-mono text-body",
-                      withdrawn && "text-muted-foreground line-through",
+                <li
+                  key={route}
+                  className="flex min-h-10 min-w-0 items-center gap-3 pointer-coarse:min-h-12"
+                >
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">
+                    <span
+                      className={cn(
+                        "min-w-0 font-mono text-body wrap-anywhere",
+                        withdrawn && "text-muted-foreground line-through",
+                      )}
+                    >
+                      {route}
+                    </span>
+                    {withdrawn ? (
+                      <span className="text-xs text-warning">withdrawn on save</span>
+                    ) : (
+                      state && (
+                        <Status
+                          tone={state === "serving" ? "running" : "warning"}
+                          label={state === "serving" ? "served" : "not served"}
+                        />
+                      )
                     )}
-                  >
-                    {route}
                   </span>
-                  {withdrawn ? (
-                    <span className="text-xs text-warning">withdrawn on save</span>
-                  ) : (
-                    state && (
-                      <Status
-                        tone={state === "serving" ? "running" : "warning"}
-                        label={state === "serving" ? "served" : "not served"}
-                      />
-                    )
-                  )}
-                  {withdrawn ? (
-                    <Button
+                  {destructive && (
+                    <IconAction
                       type="button"
-                      size="xs"
+                      size={withdrawn ? "xs" : "icon-sm"}
                       variant="ghost"
+                      className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                       disabled={busy}
-                      aria-label={`Keep offering ${route}`}
+                      label={`${withdrawn ? "Keep" : "Stop"} offering ${route}`}
                       onClick={() =>
                         setDraft((held) => ({
                           ...held,
-                          withdraw: held.withdraw.filter((r) => r !== route),
+                          withdraw: withdrawn
+                            ? held.withdraw.filter((r) => r !== route)
+                            : [...held.withdraw, route],
                         }))
                       }
                     >
-                      Keep
-                    </Button>
-                  ) : (
-                    destructive && (
-                      <IconAction
-                        type="button"
-                        label={`Stop offering ${route}`}
-                        disabled={busy}
-                        onClick={() =>
-                          setDraft((held) => ({ ...held, withdraw: [...held.withdraw, route] }))
-                        }
-                      >
-                        <Cross />
-                      </IconAction>
-                    )
+                      {withdrawn ? "Keep" : <Cross aria-hidden />}
+                    </IconAction>
                   )}
                 </li>
               )

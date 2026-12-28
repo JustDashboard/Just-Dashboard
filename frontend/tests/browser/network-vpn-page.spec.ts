@@ -184,6 +184,34 @@ for (const width of [1280, 390]) {
 test.describe("VPN on a small phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 800 } })
 
+  test("only the tapped subnet is withdrawn and Keep restores the same draft", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await openMaturity(page, mutations)
+    await page.goto("/network/vpn?tab=tailscale")
+    const routes = page.getByRole("list", { name: "Offered subnet routes" })
+    const prefixes = ["10.0.4.0/24", "192.168.60.0/24"]
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 830 })
+      await routes.evaluate((list) => list.scrollIntoView({ block: "center" }))
+      for (const prefix of prefixes) {
+        const stop = routes.getByRole("button", { name: `Stop offering ${prefix}` })
+        const keep = routes.getByRole("button", { name: `Keep offering ${prefix}` })
+        await expectPressBox(stop)
+        const box = (await stop.boundingBox())!
+        const edge = prefix === prefixes[0] ? box.y + box.height - 2 : box.y + 2
+        await page.touchscreen.tap(box.x + box.width / 2, edge)
+        await expect(keep).toBeVisible()
+        await expect(routes.getByRole("button", { name: /^Keep offering/ })).toHaveCount(1)
+        await expect(keep.locator("..")).toContainText(prefix)
+        await expectPressBox(keep)
+        await keep.tap()
+        await expect(stop).toBeVisible()
+        await expect(page.getByRole("region", { name: "Save changes" })).toHaveCount(0)
+      }
+    }
+    expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
+  })
+
   test("a direct refresh reads VPN without opening the tunnel's menu", async ({ page }) => {
     const mutations: Mutation[] = []
     await mockNetwork(page, mutations)
@@ -390,12 +418,38 @@ test("a tunnel's menu takes it down, brings it up and removes it, each after its
 
   await menu.click()
   await page.getByRole("menuitem", { name: "Join a site" }).click()
-  await expect(page.getByRole("dialog", { name: "Join a site" })).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Join a site" })).toContainText("wg0 · 10.8.0.0/24")
   await page.keyboard.press("Escape")
 
   await menu.click()
   await page.getByRole("menuitem", { name: "Create another tunnel" }).click()
   await expect(page.getByRole("dialog", { name: "Create WireGuard tunnel" })).toBeVisible()
+})
+
+test("a device keeps its tunnel and draft when cancelling a nested discard", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNetwork(page, mutations)
+  await page.goto("/network/vpn")
+  const launcher = page.getByRole("button", { name: "Add a device", exact: true })
+  await launcher.click()
+  const form = page.getByRole("dialog", { name: "Add a device" })
+  await expect(form).toContainText("wg0 · 10.8.0.0/24")
+  const name = form.getByLabel("Name", { exact: true })
+  await name.fill("Courier")
+  await name.press("Escape")
+  const discard = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: "Discard changes?" }))
+  await expect(discard).toContainText("Courier on wg0")
+  await discard.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue("Courier")
+  await form.getByRole("button", { name: "Cancel", exact: true }).click()
+  await discard.getByRole("button", { name: "Discard", exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(launcher).toBeFocused()
+  expect(mutations).toEqual([])
 })
 
 test("a tunnel that is down offers to bring it up", async ({ page }) => {

@@ -240,6 +240,22 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
             const pending = n.routesKnown
               ? (n.availableRoutes ?? []).filter((r) => !(n.approvedRoutes ?? []).includes(r))
               : []
+            const approvedRoutes = approved.length ? (
+              <span>
+                Approved routes <span className="font-mono">{approved.join(", ")}</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">
+                {n.routesKnown ? "No approved routes" : "Routes unknown"}
+              </span>
+            )
+            const pendingRoutes = pending.length ? (
+              <span className="text-warning">
+                awaiting approval <span className="font-mono">{pending.join(", ")}</span>
+              </span>
+            ) : n.routesKnown ? (
+              <span className="text-muted-foreground">Nothing awaiting approval</span>
+            ) : null
             return (
               <MachineRow
                 key={n.id}
@@ -255,44 +271,19 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
                 readings={[
                   {
                     key: "routes",
-                    className: "w-48",
-                    node: approved.length ? (
-                      <span>
-                        routes <span className="font-mono">{approved.join(", ")}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">no routes</span>
-                    ),
+                    className: "w-48 whitespace-normal wrap-anywhere",
+                    node: approvedRoutes,
                   },
                   {
                     key: "pending",
-                    className: "w-56",
-                    node: pending.length ? (
-                      <span className="text-warning">
-                        awaiting approval <span className="font-mono">{pending.join(", ")}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">nothing awaiting approval</span>
-                    ),
+                    className: "w-56 whitespace-normal wrap-anywhere",
+                    node: pendingRoutes,
                   },
                 ]}
                 narrow={
-                  // What waits on somebody comes first, where the line may be cut.
-                  <span className="min-w-0 truncate">
-                    {pending.length > 0 && (
-                      <span className="text-warning">
-                        awaiting approval <span className="font-mono">{pending.join(", ")}</span>
-                      </span>
-                    )}
-                    {pending.length > 0 && approved.length > 0 && " · "}
-                    {approved.length > 0 && (
-                      <>
-                        routes <span className="font-mono">{approved.join(", ")}</span>
-                      </>
-                    )}
-                    {pending.length + approved.length === 0 && (
-                      <span className="text-muted-foreground">no routes</span>
-                    )}
+                  <span className="flex min-w-0 flex-col gap-1 text-xs wrap-anywhere">
+                    {pendingRoutes}
+                    {approvedRoutes}
                   </span>
                 }
                 state={
