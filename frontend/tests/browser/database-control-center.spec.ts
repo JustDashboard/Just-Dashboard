@@ -573,6 +573,90 @@ test.describe("the control center", () => {
     expect(server.asked.filter((request) => request === call)).toHaveLength(2)
   })
 
+  test("the fleet discards credentials for a previous address or opening", async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async () => {
+            document.documentElement.dataset.wrote = "yes"
+          },
+        },
+      }),
+    )
+    const server = await mockFleet(page)
+    const first = hold()
+    const second = hold()
+    const routes: string[] = []
+    server.answer("GET /databases/1/pooler", () => ({
+      body: {
+        enabled: true,
+        port: 6432,
+        linkedHost: "pool-1.jd.internal",
+        linkedPort: 6432,
+        exposure: "local",
+      },
+    }))
+    server.answer("GET /databases/1/access", () => ({
+      body: { exposure: "local", container: "shop-db", publicAddresses: [] },
+    }))
+    server.answer("GET /databases/1/url", async ({ url }) => {
+      routes.push(`${url.searchParams.get("target")}:${url.searchParams.get("pooled") || "0"}`)
+      if (routes.length === 1) await first.until
+      else if (routes.length === 2) await second.until
+      return { body: { url: "postgres://app:synthetic_pw@127.0.0.1:6432/shop_main" } }
+    })
+    await page.goto("/databases")
+    const open = async () => {
+      await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+      await page.getByRole("menuitem", { name: "Connect…" }).click()
+    }
+    await open()
+    const dialog = page.getByRole("dialog", { name: "Connect to shop" })
+    const preview = dialog.locator("[data-slot=connection-string]")
+    const pool = dialog.getByRole("radio", { name: "The pooler" })
+    const copy = dialog.getByRole("button", { name: "Copy", exact: true })
+    await expect(pool).toBeVisible()
+    expect(routes).toEqual([])
+    await copy.click()
+    await expect.poll(() => routes.length).toBe(1)
+    await pool.click()
+    await expect(preview).toContainText("6432")
+    const answer = () => page.waitForResponse((r) => r.url().includes("/databases/1/url"))
+    const a = answer()
+    first.release()
+    await a
+    await dialog.getByRole("radio", { name: "Inside Docker" }).click()
+    await expect(preview).toContainText("pool-1.jd.internal")
+    await dialog.getByRole("radio", { name: ".env", exact: true }).click()
+    await copy.click()
+    await expect.poll(() => routes.length).toBe(2)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await open()
+    await expect(pool).not.toBeChecked()
+    await expect(dialog.getByRole("radio", { name: "This server" })).toBeChecked()
+    await expect(dialog.getByRole("radio", { name: ".env", exact: true })).toBeChecked()
+    const b = answer()
+    second.release()
+    await b
+    await expect(preview).toContainText("••••••")
+    await pool.click()
+    await dialog.getByRole("button", { name: "Show the password" }).click()
+    await expect(preview).toContainText("synthetic_pw")
+    await dialog.getByRole("radio", { name: "The database" }).click()
+    await pool.click()
+    await expect(preview).toContainText("••••••")
+    expect(routes).toEqual(["host:0", "container:1", "host:1"])
+    expect(await page.evaluate(() => document.documentElement.dataset.wrote)).toBeUndefined()
+    expect(
+      await page.evaluate(() =>
+        [localStorage, sessionStorage].some((s) =>
+          Object.values(s).some((value) => String(value).includes("synthetic_pw")),
+        ),
+      ),
+    ).toBe(false)
+  })
+
   test("copying a URL without clipboard access leaves the stored password alone", async ({
     page,
   }) => {
@@ -587,6 +671,10 @@ test.describe("the control center", () => {
     await expect(
       page.getByText(/The browser would not give the page clipboard access/),
     ).toBeVisible()
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Copy", exact: true }).click()
+    await expect(page.getByText("Could not copy", { exact: true })).toBeVisible()
     expect(server.asked).not.toContain("GET /databases/1/url")
   })
 

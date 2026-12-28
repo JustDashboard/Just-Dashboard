@@ -411,6 +411,7 @@ test("a password asked for is not shown once the popover it was asked in has clo
   await expect.poll(reads).toBe(1)
   await page.keyboard.press("Escape")
   await expect(string).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeFocused()
   const answered = page.waitForResponse((response) => response.url().includes("/databases/1/url"))
   read.release()
   await answered
@@ -431,6 +432,49 @@ test("a password asked for is not shown once the popover it was asked in has clo
   await expect(string).toHaveText(
     "psql 'postgres://app:s3cret@127.0.0.1:5432/shop_main?sslmode=disable'",
   )
+})
+
+test.describe("a phone connection string", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+  test("touch dismissal forgets the target and any revealed password", async ({ page }) => {
+    const { asked } = await mockDatabases(page)
+    await page.goto("/databases/1/performance")
+    const button = page.getByRole("button", { name: "Connect", exact: true })
+    await button.tap()
+    const popover = page.locator("[data-slot=connect-popover]")
+    await popover.getByRole("radio", { name: "Inside Docker" }).tap()
+    await popover.getByRole("button", { name: "Show the password" }).tap()
+    await expect(popover).toContainText("s3cret")
+    expect(
+      await popover.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,
+      ),
+    ).toBe(true)
+    await button.tap()
+    await expect(popover).toHaveCount(0)
+    await button.tap()
+    await expect(popover.getByRole("radio", { name: "This server" })).toBeChecked()
+    await expect(popover).not.toContainText("s3cret")
+    expect(asked.filter((x) => x === "GET /databases/1/url")).toHaveLength(1)
+  })
+})
+
+test("a reader can copy a password-free path without reading a credential", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  const { asked } = await mockDatabases(page, { viewer: true })
+  await page.goto("/databases/7/access")
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  const popover = page.locator("[data-slot=connect-popover]")
+  await expect(popover.getByRole("button", { name: "Show the password" })).toHaveCount(0)
+  await popover.getByRole("button", { name: "Copy", exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("/srv/notes/notes.db")
+  expect(asked).not.toContain("GET /databases/7/url")
 })
 
 test("a role that may not read the password is not offered it", async ({ page }) => {

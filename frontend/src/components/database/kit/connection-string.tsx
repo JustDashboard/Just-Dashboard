@@ -2,6 +2,7 @@
 
 import { Check, Copy, Eye, EyeOff } from "@/components/icons"
 import { useCopy } from "@/hooks/use-copy"
+import { canCopy } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Well } from "@/components/panel"
@@ -55,7 +56,9 @@ export function ConnectionString({
 }) {
   const { copy: write, copied } = useCopy()
   const press = async () => {
-    const value = onCopy ? await onCopy() : text
+    // Without a clipboard, let the standard writer explain the refusal
+    // without first making an audited request for a password.
+    const value = onCopy && canCopy() ? await onCopy() : text
     if (value !== null) await write(value, "Connection string copied")
   }
   return (
@@ -65,6 +68,7 @@ export function ConnectionString({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Segments
           label="Shape"
+          scrollable
           value={formats.some((one) => one.id === shape) ? shape : ""}
           onChange={onShape}
           options={formats.map((one) => ({

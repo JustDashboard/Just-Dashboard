@@ -13,6 +13,12 @@ import { notify } from "@/lib/toast"
 const REFUSED =
   "The browser would not give the page clipboard access. Select the text and copy it by hand."
 
+/** Whether an ordinary text write can be attempted. Check this before
+ * asking the server for a secret solely to copy it. */
+export function canCopy(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.clipboard?.writeText === "function"
+}
+
 /**
  * Puts text on the clipboard and says what happened.
  *
@@ -29,7 +35,7 @@ const REFUSED =
  */
 export async function copyText(text: string, announce?: string): Promise<boolean> {
   try {
-    if (!navigator.clipboard) throw new Error("no clipboard")
+    if (!canCopy()) throw new Error("no clipboard")
     await navigator.clipboard.writeText(text)
   } catch {
     notify.error("Could not copy", undefined, { description: REFUSED })
@@ -42,7 +48,7 @@ export async function copyText(text: string, announce?: string): Promise<boolean
 /** The same, for the paths where a failure is not worth interrupting anybody. */
 export async function copyTextQuietly(text: string): Promise<boolean> {
   try {
-    if (!navigator.clipboard) return false
+    if (!canCopy()) return false
     await navigator.clipboard.writeText(text)
     return true
   } catch {
