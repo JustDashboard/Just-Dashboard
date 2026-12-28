@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 
 /**
  * A file's versions, against a mocked API: the details pane's line that leads
@@ -324,6 +325,29 @@ test("an unsaved draft is still there after a look at the history", async ({ pag
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("a download never reaches Restore in either comparison", async ({ page }) => {
+    const state = await mockVersions(page)
+    await page.goto(historyUrl("e3"))
+    const download = page.getByRole("link", { name: "Download this version" })
+    const restore = page.getByRole("button", { name: "Restore this version" })
+    for (const choice of ["Now", "Before it"]) {
+      const radio = page.getByRole("radio", { name: choice, exact: true })
+      await radio.tap()
+      await expect(radio).toHaveAttribute("aria-checked", "true")
+      for (const width of [320, 360, 390, 430]) {
+        await page.setViewportSize({ width, height: 844 })
+        // Both cross-sections include the invisible reach at the edge.
+        await expectPressBox(download)
+        await expectPressBox(restore)
+        await expect(download).toHaveAttribute("href", /version=e3/)
+        await expect(
+          page.getByRole("heading", { name: "Changed outside the dashboard" }),
+        ).toBeVisible()
+      }
+    }
+    expect(state.restores).toHaveLength(0)
+  })
 
   test("the history is one pane at a time, the list then the comparison", async ({ page }) => {
     await mockVersions(page)

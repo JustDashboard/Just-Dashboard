@@ -853,7 +853,8 @@ until there is room again. Pinch zoom keeps the existing layout.
 **History** in the strip opens the file's versions as a view of the same page
 (`?view=history&version=e12&against=previous`, `version-history.tsx`): the earlier contents as 48px
 rail rows (`RailRow`) beside Monaco's diff editor (`version-diff.tsx`), against the file as it is now
-or the version before it, with Restore and download on the version. A picture's versions are the two
+or the version before it. In a narrow comparison pane the version name gets its own line. Download
+and Restore reserve separate 44px touch targets in both comparisons. A picture's versions are the two
 pictures side by side; any other binary is download and restore only. A backup's copy on another
 machine is read only after a press that says it is fetching. The editor stays mounted, hidden, and is
 keyed without the history's keys (`editorKey` in `versions.ts`), so a draft outlives the history; the

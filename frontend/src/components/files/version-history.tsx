@@ -151,7 +151,7 @@ export function VersionHistory({
       <Pane
         flush
         aria-label="Compare"
-        className={cn("min-w-0 flex-1", paneShown(pane === "compare"))}
+        className={cn("@container/comparison min-w-0 flex-1", paneShown(pane === "compare"))}
       >
         {picked ? (
           <Compare
@@ -404,11 +404,17 @@ function Compare({
   const remote = !readsHere(version) && !fetched
   const where = version.backup?.destination
   const head = (
-    <PaneHeader className="gap-2">
-      <PaneBack label="Back to the versions" onClick={onBack} />
-      <h2 className="min-w-0 flex-1 truncate text-body font-medium" title={timestamp(version.at)}>
-        {versionName(version)}
-      </h2>
+    <PaneHeader className="flex-wrap gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2 @max-md/comparison:basis-full">
+        <PaneBack
+          label="Back to the versions"
+          onClick={onBack}
+          className="pointer-coarse:size-11"
+        />
+        <h2 className="min-w-0 truncate text-body font-medium" title={timestamp(version.at)}>
+          {versionName(version)}
+        </h2>
+      </div>
       {!picture && (
         <Segments
           size="inline"
@@ -422,7 +428,11 @@ function Compare({
         />
       )}
       {!sealed && (fetched || readsHere(version)) && (
-        <IconAction label="Download this version" className="size-8" asChild>
+        <IconAction
+          label="Download this version"
+          className="ml-auto size-8 pointer-coarse:size-11"
+          asChild
+        >
           <a href={versionUrl(path, version, "download")} download>
             <Download />
           </a>
@@ -431,12 +441,13 @@ function Compare({
       {canRestore && (
         <Button
           size="sm"
+          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onClick={() => void restore()}
           disabled={restoring || (remote && !sealed)}
           aria-label="Restore this version"
         >
           <ClockRewind />
-          <span className="max-sm:hidden">{restoring ? "Restoring…" : "Restore"}</span>
+          <span className="@max-2xs/comparison:hidden">{restoring ? "Restoring…" : "Restore"}</span>
         </Button>
       )}
     </PaneHeader>
