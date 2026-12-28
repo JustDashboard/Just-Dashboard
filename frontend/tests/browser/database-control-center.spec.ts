@@ -1840,6 +1840,7 @@ test.describe("adding a database", () => {
     await expect(connect).toBeDisabled()
     await panel.getByRole("button", { name: "Test", exact: true }).click()
     await expect(panel).toContainText("It refused the connection")
+    await expect(panel.getByRole("alert")).toBeFocused()
     await expect(connect).toBeDisabled()
 
     await panel.getByLabel("Password").fill("right")
@@ -2035,6 +2036,13 @@ test.describe("adding a database", () => {
     await expect(panel.getByLabel("Host")).toHaveCount(0)
     await expect(panel.getByRole("radio", { name: "URL" })).toHaveCount(0)
     await expect(panel).toContainText("inside /srv or /home")
+    await expect(panel.getByLabel("Database file")).toHaveAttribute(
+      "placeholder",
+      "/srv/myapp/data.db",
+    )
+    await expect(panel).toContainText("Test opens the file on this server")
+    await expect(panel).not.toContainText(/password|server that is not answering/i)
+    await expect(panel.getByRole("switch", { name: /without opening the file/ })).toBeVisible()
     await panel.getByLabel("Database file").fill("/srv/app/reports.db")
     await panel.getByRole("button", { name: "Test", exact: true }).click()
     await expect(panel.locator("[data-slot=test-result]")).toBeVisible()

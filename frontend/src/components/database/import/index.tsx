@@ -186,6 +186,7 @@ export function OnlineImport() {
   const dsn = sourceDsn(driver, draft)
   const inspect = async () => {
     setChecking(true)
+    setStartRefusal(undefined)
     setSourceRefusal(undefined)
     try {
       const answer = await post<DbImportInspection>(`/databases/${id}/imports/inspect`, {
@@ -397,12 +398,14 @@ export function OnlineImport() {
                   starting={starting}
                   checking={checking}
                   refusal={startRefusal}
+                  recheckRefusal={sourceRefusal}
                   onPlan={setPlan}
                   onStart={() => void start()}
                   onRecheck={() => void inspect()}
                   onChangeSource={() => {
                     setInspection(undefined)
                     setStartRefusal(undefined)
+                    setSourceRefusal(undefined)
                   }}
                 />
               ) : (
@@ -412,7 +415,10 @@ export function OnlineImport() {
                   draft={draft}
                   checking={checking}
                   refusal={sourceRefusal}
-                  onDraft={setDraft}
+                  onDraft={(next) => {
+                    setDraft(next)
+                    setSourceRefusal(undefined)
+                  }}
                   onCheck={() => void inspect()}
                 />
               )

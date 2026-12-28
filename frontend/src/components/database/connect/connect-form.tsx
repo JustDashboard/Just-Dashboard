@@ -6,30 +6,30 @@ import { Linked, Router } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
-import type { DbConnection, DbDriver, FilePlaces } from "@/lib/types"
+import type { DbConnection, FilePlaces } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceGrid } from "@/components/choice-card"
 import { EngineCard } from "@/components/database/engine-card"
 import { Segments } from "@/components/segments"
 import { FlowActions, FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
-import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
+import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Notice } from "@/components/state"
+import { ServerFields } from "@/components/database/connect/server-fields"
+import { ConnectionRefusal } from "@/components/database/connect/connection-refusal"
 import { LoadingRows } from "@/components/loading"
+import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { engineOf, sectionHref } from "@/components/database/engine"
 import {
   EMPTY_CONNECT_FIELDS,
-  TLS_WORD,
   addressOfPasted,
   composeDsn,
   driverOfUrl,
   maskPasted,
   maskedDsn,
   pastedDsn,
-  tlsModes,
   type ConnectFields,
 } from "@/components/database/connect/dsn"
 import {
@@ -37,7 +37,11 @@ import {
   environmentProblem,
 } from "@/components/database/connect/environment-field"
 import { reveal } from "@/components/database/connect/reveal"
-import { CONNECTION_NAME, suggestedName } from "@/components/database/connect/rules"
+import {
+  CONNECTION_NAME,
+  databaseFileExample,
+  suggestedName,
+} from "@/components/database/connect/rules"
 import type { DbCreateRequest, DbTestResponse } from "@/components/database/fleet/types"
 import { EngineMark } from "@/components/database/kit"
 import { useDatabases } from "@/components/database/shell/databases-context"
@@ -124,7 +128,6 @@ export function ConnectExisting({
     if (next === chosen) reveal(`${id}-settings`)
   }
 
-  const modes = driver ? tlsModes(driver) : []
   const dsn = !driver
     ? ""
     : fileBased
@@ -173,6 +176,7 @@ export function ConnectExisting({
   const test = async () => {
     if (!driver || !dsn) return
     setTesting(true)
+    setTested(undefined)
     setRefusal(undefined)
     try {
       const answer = await post<DbTestResponse>("/databases/test", { driver, dsn })
@@ -292,15 +296,12 @@ export function ConnectExisting({
             }
           />
           <FlowPanelBody className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-            {refusal && (
-              <Notice tone="danger" title="It was not saved">
-                <span className="break-words whitespace-pre-wrap">{refusal}</span>
-              </Notice>
-            )}
+            {refusal && <ConnectionRefusal title="It was not saved" reason={refusal} />}
             {failed && !refusal && (
-              <Notice tone="danger" title="It refused the connection">
-                <span className="break-words whitespace-pre-wrap">{failed}</span>
-              </Notice>
+              <ConnectionRefusal
+                title={fileBased ? "Could not open the file" : "It refused the connection"}
+                reason={failed}
+              />
             )}
 
             {fileBased ? (
@@ -308,7 +309,7 @@ export function ConnectExisting({
                 label={engine.databaseField}
                 htmlFor={`${id}-path`}
                 hint={
-                  places.data
+                  places.data?.roots.length
                     ? `A path on this server inside ${places.data.roots.join(" or ")}. It is created if it does not exist.`
                     : "A path on this server inside the dashboard's file roots. It is created if it does not exist."
                 }
@@ -317,7 +318,7 @@ export function ConnectExisting({
                   id={`${id}-path`}
                   value={fields.database}
                   onChange={(event) => set({ database: event.target.value })}
-                  placeholder={engine.dsnExample}
+                  placeholder={databaseFileExample(places.data?.roots)}
                   className="font-mono"
                   autoComplete="off"
                   spellCheck={false}
@@ -364,102 +365,12 @@ export function ConnectExisting({
                 />
               </Field>
             ) : (
-              <>
-                <FieldRow columns={3}>
-                  <Field label="Host" htmlFor={`${id}-host`} className="sm:col-span-2">
-                    <Input
-                      id={`${id}-host`}
-                      value={fields.host}
-                      onChange={(event) => set({ host: event.target.value })}
-                      placeholder="db.example.com"
-                      className="font-mono"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </Field>
-                  <Field label="Port" htmlFor={`${id}-port`}>
-                    <Input
-                      id={`${id}-port`}
-                      value={fields.port}
-                      onChange={(event) => set({ port: event.target.value.replace(/[^0-9]/g, "") })}
-                      placeholder={engine.defaultPort}
-                      className="font-mono"
-                      inputMode="numeric"
-                      autoComplete="off"
-                    />
-                  </Field>
-                </FieldRow>
-                <FieldRow>
-                  <Field label="User" htmlFor={`${id}-user`}>
-                    <Input
-                      id={`${id}-user`}
-                      value={fields.user}
-                      onChange={(event) => set({ user: event.target.value })}
-                      className="font-mono"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </Field>
-                  <Field label="Password" htmlFor={`${id}-password`}>
-                    <Input
-                      id={`${id}-password`}
-                      type="password"
-                      value={fields.password}
-                      onChange={(event) => set({ password: event.target.value })}
-                      className="font-mono"
-                      autoComplete="new-password"
-                    />
-                  </Field>
-                </FieldRow>
-                <FieldRow>
-                  <Field label={engine.databaseField} htmlFor={`${id}-database`}>
-                    <Input
-                      id={`${id}-database`}
-                      value={fields.database}
-                      onChange={(event) => set({ database: event.target.value })}
-                      className="font-mono"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </Field>
-                  {engine.kind === "document" && (
-                    <Field
-                      label="Account's database"
-                      htmlFor={`${id}-auth`}
-                      hint="Where the account was created, when it is not this one."
-                    >
-                      <Input
-                        id={`${id}-auth`}
-                        value={fields.authSource}
-                        onChange={(event) => set({ authSource: event.target.value })}
-                        placeholder="admin"
-                        className="font-mono"
-                        autoComplete="off"
-                        spellCheck={false}
-                      />
-                    </Field>
-                  )}
-                </FieldRow>
-                {modes.length > 1 && (
-                  <Field
-                    label="Encryption"
-                    hint="Required encrypts without checking who answers; verified also checks the server's certificate."
-                  >
-                    <Segments
-                      label="Encryption"
-                      scrollable
-                      value={modes.includes(fields.tls) ? fields.tls : modes[0]}
-                      onChange={(tls) => set({ tls })}
-                      options={modes.map((mode) => ({ value: mode, label: TLS_WORD[mode] }))}
-                    />
-                  </Field>
-                )}
-              </>
+              <ServerFields id={id} driver={driver} engine={engine} fields={fields} set={set} />
             )}
 
             {dsn && !fileBased && (
-              <FormNote className="truncate font-mono" data-slot="connection-preview">
-                {shape === "url" ? maskPasted(dsn) : maskedDsn(driver as DbDriver, fields)}
+              <FormNote className="font-mono wrap-anywhere" data-slot="connection-preview">
+                {shape === "url" ? maskPasted(dsn) : maskedDsn(driver, fields)}
               </FormNote>
             )}
 
@@ -489,7 +400,11 @@ export function ConnectExisting({
                 onCheckedChange={setReadOnly}
               />
               <OptionRow
-                title="Save it without testing, for a server that is not answering now"
+                title={
+                  fileBased
+                    ? "Save the path without opening the file"
+                    : "Save it without testing, for a server that is not answering now"
+                }
                 checked={untested}
                 onCheckedChange={setUntested}
               />
@@ -499,10 +414,19 @@ export function ConnectExisting({
             note={
               passed ? (
                 <span className="flex" data-slot="test-result">
-                  <Status tone="running" label={`Answered: ${passed.version}`} />
+                  <Status
+                    tone="running"
+                    label={
+                      fileBased
+                        ? ["File opened", passed.version].filter(Boolean).join(" · ")
+                        : `Answered: ${passed.version}`
+                    }
+                  />
                 </span>
+              ) : fileBased ? (
+                "Test opens the file on this server. SQLite can create a missing file."
               ) : (
-                "The password is sealed on the server and never sent back to a browser."
+                "The password is sealed on the server. Only an administrator can request it."
               )
             }
             secondary={
@@ -526,7 +450,7 @@ export function ConnectExisting({
               </>
             }
           >
-            <Button disabled={!ready} pending={saving} onClick={() => void save()}>
+            <Button disabled={!ready || testing} pending={saving} onClick={() => void save()}>
               <Linked />
               Connect
             </Button>
