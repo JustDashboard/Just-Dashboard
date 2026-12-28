@@ -389,6 +389,8 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `streamExport`, `settledExport`, `exportBlob`, `exportName`, `saveExport` | [Databases](../features/databases.md) | `lib/stream-export.ts` | The database exports' stream, record and save. | keep |
 | `exitWords`, `changeWords`, `crashed` | [Docker](../features/host.md) | `components/docker/words.ts` | What an exit code and a file change read as, and whether an exit was a crash. | keep |
 | `Definition`, `GLOSSARY` | [Docker](../features/host.md) | `components/docker/explain.tsx` | A Docker term as a dotted word or a `?` on the shared `Explain` toggletip, and the terms it knows. | keep |
+| `HostReadings` | [Readings](readings.md) | `components/metrics/host-readings.tsx` | Renders the five live host readings with Overview links or Metrics comparisons. | keep |
+| `hostResourceValues` | [Metrics](../features/host.md) | `components/metrics/host-resource-values.ts` | Aggregates one host frame and marks unreported measurements separately from zero. | keep |
 | `cpuModes` | [Metrics](../features/host.md) | `components/metrics/cpu-modes.ts` | Where the processor's time went, as the one line said under CPU: "12% user · 4% sys · 1% wait". | keep |
 | `ScaledPair` | [Readings](readings.md) | `components/metrics/hardware-panels.tsx` | Two sides of one quantity as one bar against the largest beside it, for a table cell: the shared `SplitBar` with `total`. | keep |
 | `RoleTag`, `ROLE_NAME` | [Workspace](../features/workspace.md) | `components/account/role.tsx` | An account's role as a tag, and the name each role is said by. | keep |

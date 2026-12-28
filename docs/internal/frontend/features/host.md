@@ -441,8 +441,10 @@ the details behind the processor control, marked with an information icon. The h
 Export and, for administrators, the alert count with a path to Alerts. **Resources** groups
 the window and live pause control. The selected preset gives the duration. A caption adds
 the span for Live and the endpoints while zoomed in. The range fills a separate phone row.
-The five reading lines use the Overview's words and hues (they were five `StatTile`s until 14 Dec
-2026, #724). CPU busy includes a bar per core. Memory shows free space, load gives the share per
+The five live lines on Overview and Metrics use `HostReadings`. Each page keeps its subscription.
+`hostResourceValues` reads one host frame. Missing capacity, a missing CPU reading, no interfaces
+or no local disks produce *Not reported* for the affected reading. An idle device still shows zero.
+Remote shares appear in filesystem capacity but contribute no I/O counters. CPU busy includes a bar per core. Memory shows free space, load gives the share per
 core, network shows the incoming rate and disk I/O includes how busy the disks are. Each figure
 glides to the next frame. `ReadingLevel` shows CPU, memory, load and disk utilisation, and GPU
 utilisation when measured. On a recorded range the detail includes a delta against the previous

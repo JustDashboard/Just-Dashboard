@@ -75,7 +75,7 @@ surfaces free of an extra page navigation column. See `lib/workspace-columns.ts`
 Use `useWorkbenchSize()` when the tool also needs to respond to a change in text size alone.
 Attach `rowRef` to the positioned row and render `ruler` inside it. The invisible, noninteractive
 ruler measures one rem. Compare `width` with a multiple of `rem` to decide when to move the panes.
-Keep saved column sizes in pixels. Until the row mounts, `width` is zero and `element` is null.
+Keep saved column sizes in pixels. Until the row mounts, `width` is zero and `element.current` is null.
 Use `useWorkspaceWidth` alone for a fixed pixel minimum. Terminal, Remote Desktop, the maps
 and Excalidraw use the additional measurement. Their browser specs check enlarged type and
 the reach of keyboard and touch controls.

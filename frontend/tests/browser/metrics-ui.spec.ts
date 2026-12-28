@@ -118,6 +118,44 @@ test("the metrics page is readings on the page, not boxes", async ({ page }) => 
   await expect(page.getByText("nvme_Composite")).toBeVisible()
 })
 
+test("live host readings keep zero distinct from a missing source across frames", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const idle = {
+    ...snapshot,
+    cpu: { ...snapshot.cpu, totalPercent: 0, perCore: [0, 0, 0, 0] },
+    net: snapshot.net.map((n) => ({ ...n, recvRate: 0, sendRate: 0 })),
+    mounts: snapshot.mounts.map((m) => ({ ...m, readRate: 0, writeRate: 0, busyPercent: 0 })),
+  }
+  let send: ((data: typeof snapshot) => void) | undefined
+  await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
+    send = (data) => socket.send(JSON.stringify({ type: "metrics", data }))
+    socket.send(JSON.stringify({ type: "host", data: host }))
+    send({ ...idle, net: [], mounts: [] })
+  })
+  await page.goto("/metrics")
+  const lines = page.getByTestId("metrics-readings")
+  const rows = lines.locator("[data-slot=reading-line]")
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(0)).toContainText("0.0% busy")
+  await expect(lines.getByText("Not reported", { exact: true })).toHaveCount(2)
+  await expect(lines.getByRole("meter", { name: "Disk busy" })).toHaveCount(0)
+  const top = await rows.first().boundingBox()
+  send!(idle)
+  await expect(rows.nth(3)).toContainText(/0\sB\/s in/)
+  await expect(rows.nth(4)).toContainText(/0\sB\/s · 0% busy/)
+  await expect(lines.getByRole("meter", { name: "Disk busy" })).toHaveAttribute(
+    "aria-valuenow",
+    "0",
+  )
+  send!(snapshot)
+  await expect(rows.nth(4)).toContainText(/5\.1\sMB\/s · 12% busy/)
+  await expect(rows.first()).toContainText("23.4% busy")
+  expect((await rows.first().boundingBox())!.height).toBe(top!.height)
+  await expect(lines.getByRole("link")).toHaveCount(0)
+})
+
 test("an empty history still shows current use on named meters", async ({ page }) => {
   // Disk I/O reports a rate, but its meter measures busy time.
   await page.route("**/api/v1/system/metrics/history**", (route) =>

@@ -63,8 +63,15 @@ a reason in `NoReading` (“No reading yet”, “Not running”).
 **Phone.** The meter hides below `sm`. Use `<ReadingLines reflow>` when enlarged type leaves
 less than `16rem` for the group and the operator needs the full value. The mark and name
 share one line. The reading, its detail and any separate action can each wrap across the
-full width below. Reserve at least `9rem` per reading from the first frame. Metrics, Traffic,
+full width below. Reserve at least `9rem` per reading from the first frame. Overview, Metrics, Traffic,
 DNS, database activity and site routes use this layout.
+
+**Host readings.** Inside `ReadingLines`, `HostReadings` renders CPU, memory, load, network and
+disk I/O from the caller's current `snapshot`. Pass `href` for the five independently named links
+on Overview or `comparisons` for the detail added by Metrics. An absent source says *Not reported*.
+Keep the history window, filesystem selection and graphics cards in their respective pages.
+Use the individual reading components for data with a different denominator, such as a container
+limit. The Overview and Metrics browser specs cover the first sample, later ticks and enlarged text.
 
 **Accessibility.** The mark is decorative. A meter has its own name. Use `label` to say
 where the link goes or what the button does. A named link is laid over the line as the button
