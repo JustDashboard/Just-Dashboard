@@ -1695,6 +1695,16 @@ are decided here, not by the page.
     inside a table rebuild. Oracle is late: go-ora sends a break and the server acts on it when it
     next looks, seconds into a block that is working and not while one sleeps. Audit
     `database.maintenance`.
+  - `GET /{id}/settings` keeps the running `value` separate from an optional `configured`
+    value for restart review. Only `system.admin` receives it, only on a pending setting and
+    never for a name that `sensitiveSetting` identifies. SQL Server supplies the configured
+    integer for startup settings in `sys.configurations`. On PostgreSQL, only the administrator's
+    full list (`?all=1`) looks in `pg_catalog.pg_file_settings`. It considers built-in
+    `postmaster` booleans, numbers and enums editable by the connected account whose running
+    source is a file or the default. Only the last entry by sequence number counts. An error
+    there, an unreadable file, an ambiguous source, or a value that fails the engine's type
+    and bounds checks leaves the value unknown. The internal `PendingValue` never serializes
+    on any route. Restart review adds no mutations or permissions.
   - `PUT /{id}/settings {name, value | reset}` (`system.admin`) persists one parameter where the
     engine can: `ALTER SYSTEM` + `pg_reload_conf()`; `SET PERSIST` (MariaDB: `SET GLOBAL`, said to
     be unpersisted); the four SQLite pragmas stored in the file; SQL Server `sp_configure` +

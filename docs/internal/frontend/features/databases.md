@@ -59,7 +59,10 @@ by ID. A return visit can reuse the last fleet reading for up to five minutes wh
 enough databases or repeated engines to warrant them (the table it could be laid across as, and
 its picture of what the databases feed, went in 0.8.6). The card menu offers work pages for
 answering databases and **Connect…** for saved connections that can be opened. The dialog
-(`fleet/connect-dialog.tsx`) starts masked. Only administrators can request a password.
+(`fleet/connect-dialog.tsx`) and the database header's popover share `connect/connect-details.tsx`.
+Each opening starts masked. Only the example format is remembered. Only an administrator can
+request a password. A late reply cannot reveal or copy a password after closing, changing the
+login or switching between the direct endpoint and a pooler.
 **Copy connection URL** reads the audited host string and applies `engine.url` just as Connect
 does, including conversion from MySQL driver syntax. A browser without clipboard support skips
 the secret read. SQLite offers its file path directly to every reader. Cards share the
@@ -67,7 +70,9 @@ backup-job poll with the protection block so a database with a manual dump and n
 says *last dump … · no schedule* in amber rather than contradicting the banner above. When no
 database is connected yet but discovery found servers on this machine, the empty state leads with
 connecting the ready ones. *Scan again* and *Connect N ready* live in *Found on this server*,
-which folds to three rows per shelf when the fleet above is populated.
+which folds to three rows per shelf when the fleet above is populated. The bulk command names
+the eligible servers. Both ways into `connect/found-connect.tsx` show the host, login, privileges
+and possible password reset before access is granted on the host.
 
 On a phone, the fleet's **Sort** and **Group** selectors share a 44px row below the search.
 They show the selected values and keep their accessible names. The same toolbar is disabled
@@ -95,7 +100,9 @@ engines listed with why — and for the deployments to read or deploy, every dep
 ticked (the deploy key dialog's `DeploymentChoice`) and whether it is offered every deployment route
 as a tool (on for a new key, off for one made before the generated tools), shown once with Claude
 Code's, Cursor's and VS Code's configuration, what a key reaches edited without a new secret, and
-revoking; `tests/browser/database-mcp-server.spec.ts`). Engine-specific inventory and Home readings,
+revoking; `tests/browser/database-mcp-server.spec.ts`). The MCP and metrics dialogs keep the key's
+scope and endpoint with its one-time `CredentialValue`. `useDiscardGuard` asks before abandoning
+the key and keeps manual copying available. Engine-specific inventory and Home readings,
 data/query/schema tools (Schema also writes, edits and drops functions, procedures and triggers on
 the engines that have them, with the exact statement shown and the destructive capability the Query
 tab asks for the same CREATE), generators, performance, logs, access, backups and settings.
@@ -111,12 +118,17 @@ table's Data. Add a database (`/databases/new`) gives the engine catalogue the f
 an engine is chosen. Its settings open beside the catalogue on a wide screen and come into
 focus on a phone (`connect/start.tsx`, `connect/connect-form.tsx`). The creation form, also
 used on `/deploy/new?source=database`, shows that access defaults to this server only.
+Connect and Import share the engine's server fields, TLS choices and focused refusal in
+`connect/server-fields.tsx` and `connect/connection-refusal.tsx`. SQLite's file instructions use
+the allowed root supplied by the server when it is known.
 
 Home shows what the database runs as and where it is reachable from. Its Backups line gives
 the dump count and total size, the newest dump's age and size, and *Back up now*. The directory
 and tool are on Backups. *Read by* lists each deployment, container or machine linked or seen
-connected, worst link first (`home/readers.tsx`). Activity shows the latest figures, followed by
-the live server log. Below 16rem on a phone each figure can wrap beneath its label.
+connected, worst link first (`home/readers.tsx`). Its association wraps below the name when space
+is tight. `HomeSections` in `home/layout.tsx` keeps the order of facts, readers, activity, live
+server log, rankings and inventory across SQL, key–value and document engines. Each engine
+supplies the sections it supports. An unavailable log has one way to open Logs. Below 16rem on a phone each figure can wrap beneath its label.
 Each reading opens Performance, which keeps the full charts even for a stopped server.
 It opens on who is connected
 right now (`ops/performance-now.tsx`: the four things a session can be doing, each counted and a
@@ -158,26 +170,41 @@ Settings (its attributes on one save bar, sending only what changed); a key–va
 rewrites it); a document user has just its roles. The name is one segment of the path,
 written once and read back from the path (`ops/account-address.ts`), and a MySQL host or a document
 user's database is `?host=`. The page asks before it is left over unsaved work, and a reader who
-may not change an account is shown its attributes as words rather than as switches. Backups opens
+may not change an account is shown its attributes as words rather than as switches. Grants counts
+each object with an explicit grant once, excluding ownership and defaults for future objects.
+Narrow matrices keep every level in a selector, with the full account and scope in SQL review.
+
+Backups opens
 on two lines (`ops/backups-lines.tsx`: the schedule with the way to change it, and the directory
-with what it holds and how recent the newest dump is) over the dumps table, then, for a PostgreSQL server the dashboard
-runs, its point-in-time recovery: the moments it can be recovered to, how archiving is going, its
+with what it holds and how recent the newest dump is) over the dumps table. Each matching job
+has **Edit schedule**, including paused jobs. **Schedule** waits for a successful read with no
+matching job. A failed read offers a retry. Restore first asks where the dump will go, then asks
+for confirmation with the destination named. For a PostgreSQL server the dashboard
+runs, point-in-time recovery shows the moments it can be recovered to, how archiving is going, its
 base backups and restore points, setup with the command line the server restarts with, a recovery
 into a new server planned before it starts, and the recovered copies kept beside the server or
-switched in for it. Import is a flow page (§16) for the engines that can restore under another name:
+switched in for it. Setup and recovery share `ops/use-pitr-plan.ts`. Only a preview for the
+current inputs can be submitted. Shortening retention warns when older backups may be removed.
+
+Import is a flow page (§16) for the engines that can restore under another name:
 it asks where the database is now (the source's address as fields or a pasted string, kept in the
 tab and never drawn back), says what stands in the way of a replication before its command, and then
 follows the import by the state the server keeps — each table's copy, how far behind the target is,
 the cutover behind a statement that the writes have stopped, or a streamed copy's progress — with
-the earlier imports as `ChoiceRow`s beside it. Backups' Copy dialog can send a copy to another saved
-connection of the same engine. Alerts opens on the rules
+the earlier imports as `ChoiceRow`s beside it. The heading, step, command and open review share
+the readiness check in `import/model.ts`. Cutover needs a fresh reading of a replicating import
+with every table ready, an enabled subscription applying changes and an active slot reporting
+zero bytes behind. The operator still confirms writes have stopped and the server rechecks.
+Backups' Copy dialog can send a copy to another saved connection of the same engine.
+
+Alerts opens on the rules
 as cards of one height, with when this server last read the database and the channels they tell on
 the head's line (`ops/alerts-rows.tsx`: the kind's tile, the rule's name over its condition, and
 where it stands in a column of its own with the reading against its line as a small mark; the status
 opens what the server read, the card opens the rule's form). *Recent alerts* shows each rule,
 whether it fired or resolved, when and how many channels were reached, are pending or failed.
-Long names and removed rules wrap beside the status. When a message exists, the details button
-opens it in full, including errors. An administrator adds a rule for
+Names and conditions wrap beside the status. Failed deliveries show the error inline.
+For other messages the details button opens the full text. An administrator adds a rule for
 this database or every database from a sheet of the
 kinds its engine can be watched for (server down, disk, connections, replication, a backup failed or
 missed), with its line, how long it must hold, a cooldown and whether its recovery is told, and
@@ -186,14 +213,20 @@ sends a test from the rule's menu. Settings is a group of pages in the rail, as 
 strip of what the server has stored and not yet read (a parameter or a library waiting for a
 restart, each named as the way to where it is changed, with Restart for the role that
 may interrupt the server; `ops/settings-pending.tsx`; unsaved edits join the strip while it is drawn
-and never make it arrive): General (the address as facts — the account it signs in as, the server that answers and whether it
-does, the database it opens — then its
-fields in place — host, port, account, password, database, or the whole string — the sealed string
-read only once a field changes, every option it carries kept, and Save dialling the new string
-before it writes it, `ops/settings-address.tsx` — plus labels and a single Protection switch.
+and never make it arrive). Each parameter row separates running and configured values. Restart
+review names every waiting parameter, shows its configured value when available and leaves
+unsaved drafts out. Configured values stay out of the remembered list.
+
+General shows the saved endpoint or SQLite file as a copyable fact, the account, whether the
+server answers and the database it opens. Editing the host, port, account, password, database
+or whole string produces a separate preview. The sealed string is read only once a field
+changes, every option it carries is kept and Save dials the new string before writing it
+(`ops/settings-address.tsx`). This page also has labels and a single Protection switch.
 Protection applies to every dashboard role and allows dumps. Enforcing read-only access in
-the engine requires a read-only account), Network (who can reach
-the port, as facts read down the way in — this machine's programs, the outside, everyone a list
+the engine requires a read-only account.
+
+Network shows who can reach the port, as facts read down the way in — this machine's programs,
+the outside, everyone a list
 refuses, what the firewall does, the container that publishes it, where the server listens — amber
 for a port only a password guards, and the four answers a container the dashboard owns takes — this
 server, one of this machine's tailnet, VPN or local-network addresses, a list of allowed addresses
@@ -203,8 +236,11 @@ the gateway's rules among it. Help for *Reachable from* explains when *One addre
 The page shows whether the server speaks TLS with a certificate from the dashboard's
 own authority, said in three facts (whether this dashboard checks the certificate, how long it has
 left, what the port accepts), plain text allowed or refused as a field of
-the same bar, with the CA download, a client connection string and the renewal;
-`tests/browser/database-reach.spec.ts`, `database-tls.spec.ts`), Resources (its container's memory
+the same bar, with the CA download, a client connection string and the renewal. The client
+heading reflects the returned address, including a loopback address on a published port
+(`tests/browser/database-reach.spec.ts`, `database-tls.spec.ts`).
+
+The other settings pages include Resources (its container's memory
 and processor limits beside their peaks, the machine and the engine's own buffer, changed in place
 or — to lift one — by replacing the container after asking), Pooling (PostgreSQL's PgBouncer: its
 settings, its figures as four facts — the pooler and where it listens, its clients and the work
@@ -215,15 +251,17 @@ Parameters (every one under the engine's headings, changed in its row — a yes/
 as their words, the rest a field — several at once by the one Save, one request each, with what ran
 shown afterwards; `ops/settings-parameters-edit.ts`), Extensions or Modules (each drawn as the
 product it belongs to, with Update as its button and Disable behind its menu,
-a SQL engine's extensions grouped by category with search and counts on the filters, and on
+a SQL engine's extensions grouped by category with search and category before the status counts, and on
 PostgreSQL enabled with a version, a schema and CASCADE, updated along a shipped path, disabled
 after listing what depends on it, and — for one whose library has to be loaded at start — load,
-restart and create in one dialog, `ops/extension-preload.tsx`), Version (an administrator's, for a
+restart and create in one dialog using `ops/setup-sequence.tsx`, `ops/extension-preload.tsx`), Version (an administrator's, for a
 PostgreSQL server Databases started, with the current version under *Runs now* alongside its
 image, container and volume, the target under *Newer release*, the four steps of an upgrade ticked
 once behind and marked while taken, a check of the newer one listed line by line, the upgrade
 followed as a job, and the old server kept until it is finished or reverted) and Danger zone.
 If the upgrade options cannot be read, Version still shows the current release when known.
+A new target or check clears the old readiness result. Only a completed check for that target
+with no blockers allows the upgrade. Revert opens with Cancel focused.
 Home's *Databases on this server* block lists what else the server holds. A page the
 engine lacks is not listed, and an address from the one-page Settings (`#danger`, `?q=`) is sent on
 to the page that holds it, `#databases` to Home. Every connection has an Assistant beside its Home

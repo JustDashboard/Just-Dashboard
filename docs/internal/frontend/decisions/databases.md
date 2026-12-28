@@ -204,8 +204,8 @@ it leaves and the page's own gutters. Three kinds of page keep a line of their o
 rule is where each is named: **a workbench that heads itself** (Data, Query, Schema, the Diagram)
 carries the database's line as its frame's head and the shell draws nothing over it; **the page of
 one item two levels down** (a statement, a table or a session under Performance, an account under
-Access) opens on that item's identity line and keeps the one-line strip above it (a smaller copy of
-the header with the state beside the name, Open, Connect and the menu). **Import** is a flow
+Access) opens on that item's identity line and keeps a compact strip above it. The strip reserves
+space for the database switcher and lets Open, Connect and the menu wrap together on a phone. **Import** is a flow
 and opens with its question and a way back to the database. Until 0.8.7 only Home had the header and every other page
 the strip. Where the line itself is under 42rem wide (a tablet beside the rail, a phone) the
 command, Connect and the menu stand in a row of their own under the facts (`HostIdentity foot`), so
@@ -257,7 +257,7 @@ identity line and no tiles (the Databases rule above); what changed, block by bl
   warning wash), held to the foot while the reader is there. Its head counts the errors and warnings it
   holds and carries the socket's `Status live`. A reconnect keeps what is drawn and takes only what is
   newer, through the console's own `resumeFrom`/`unseen` (`logs/resume.ts`). A server whose log is not
-  on this machine says why in the block's place.
+  on this machine says why in the block's place and has one link to Logs.
 - **The rankings** keep their rows and gain colour that names a kind: a statement's bar in its verb's
   `--tag-*` hue, a table's or a collection's in its name's hue, the one the picture draws it in.
 - **The reference blocks** — Runs as, Reachable from, Backups — and the file's facts are `FactRow`s
