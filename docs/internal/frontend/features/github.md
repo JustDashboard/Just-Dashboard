@@ -170,7 +170,11 @@ Two of GitHub's own flows, both from the page:
   (`GET /github/connections/device/{flow}`) no faster than GitHub's `interval`, one ask at a time;
   `complete` lands on the new account, `denied`/`expired`/`failed` say so with Try again. An App
   without "Enable Device Flow" (`github_device_flow_disabled`) says where to tick it, with a link
-  to the App's settings. The device code never reaches the page; it holds an opaque flow id.
+  to the App's settings. The device code stays on the server. The page holds an opaque flow id.
+  Both the App and the checkout owner's GitHub CLI sign-in use `DeviceCode` for the user code,
+  copy, verification link and expiry. Returning from GitHub checks the actual elapsed time.
+  Cancel drops that attempt, including any local token input. Polling and credentials stay
+  separate between the two sign-ins.
 
 ## `/github/callback`
 
@@ -195,6 +199,9 @@ unless `reachable` is false (an installation on selected repositories), when the
 says why.
 
 ## Clone to server
+
+GitHub and Local Git share `CloneDestination` for the configured root and folder. The App
+clone shows the selected GitHub account and repository, the branch and the clone depth.
 
 `CloneToServerDialog` (`components/github/clone-dialog.tsx`; its props are the contract the
 repository page opens it with): into one of Local Git's roots (`/git/roots`; only the roots, not a

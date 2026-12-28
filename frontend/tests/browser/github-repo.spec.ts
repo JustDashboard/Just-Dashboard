@@ -2086,6 +2086,7 @@ test.describe("access", () => {
     await page.goto(ACCESS)
     await page.getByRole("button", { name: "Invite" }).click()
     const dialog = page.getByRole("dialog", { name: "Invite to api" })
+    await expect(dialog).toContainText("northwind/api · Write access")
     await dialog.getByLabel("GitHub username").fill("@lee-new")
     await dialog.getByRole("button", { name: "Invite" }).click()
     await expect

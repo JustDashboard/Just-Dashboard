@@ -932,6 +932,10 @@ test("clone options are sent through the Add repository dialog", async ({ page }
   await page.goto("/git")
   await page.getByRole("button", { name: "Add repository", exact: true }).click()
   await page.getByLabel("Repository URL", { exact: true }).fill("https://github.com/acme/new.git")
+  const folder = page.getByLabel("Folder name", { exact: true })
+  await folder.fill(".hidden")
+  await expect(page.getByRole("button", { name: "Clone", exact: true })).toBeDisabled()
+  await folder.fill("")
   await page.getByText("Clone options", { exact: true }).click()
   await page.getByLabel("Branch or tag", { exact: true }).fill("feature")
   await page.getByLabel("History depth", { exact: true }).fill("10")
@@ -2343,3 +2347,93 @@ for (const origin of ["shelf", "checkout"]) {
     },
   )
 }
+
+test.describe("GitHub CLI sign-in on touch", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test("an expired code retries without exposing the old one and cancelling clears a token", async ({
+    page,
+  }) => {
+    const seen = await fixture(page)
+    let flow = 0
+    await page.route("**/api/v1/git/github/auth/device**", (route) => {
+      flow++
+      return route.fulfill({
+        json: {
+          id: String(flow),
+          userCode: flow === 1 ? "ABCD-EFGH" : "WXYZ-KLMN",
+          verificationUri: "https://github.com/login/device",
+          expiresIn: flow === 1 ? 2 : 900,
+          interval: 120,
+        },
+      })
+    })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/git")
+    const signIn = page.getByRole("button", { name: /^Sign in( to GitHub)?$/ })
+    await signIn.tap()
+    const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" })
+    await dialog.getByRole("button", { name: "Get a one-time code" }).tap()
+    const code = dialog.locator("[data-slot=device-code]")
+    await expect(code).toHaveText("ABCD-EFGH")
+    const again = dialog.getByRole("button", { name: "Try again" })
+    await expect(again).toBeVisible({ timeout: 10000 })
+    await expect(code).toHaveCount(0)
+    await again.tap()
+    await expect(code).toHaveText("WXYZ-KLMN")
+    const launch = dialog.getByRole("link", { name: "Open GitHub" })
+    await expect(launch).toHaveAttribute("href", "https://github.com/login/device")
+    await expectPressBox(launch)
+    await expectPressBox(dialog.getByRole("button", { name: "Copy code" }))
+    const cancel = dialog.getByRole("button", { name: "Cancel" })
+    await cancel.tap()
+    await signIn.tap()
+    const fallback = dialog.getByRole("button", { name: "Use a token instead" })
+    await fallback.tap()
+    const token = dialog.getByLabel("Personal access token")
+    await token.fill("discard-this-input")
+    await cancel.tap()
+    await signIn.tap()
+    await fallback.tap()
+    await expect(token).toHaveValue("")
+    await cancel.tap()
+    expect(flow).toBe(2)
+    expect(seen.some((r) => r.path === "/git/github/auth/token")).toBe(false)
+  })
+})
+
+test("sign-in keeps commit identity visible until Close and returns to the account", async ({
+  page,
+}) => {
+  await fixture(page)
+  let loggedIn = false
+  const account = { login: "ada", committerName: "Ada Byron", gitConfigured: true }
+  await page.route("**/api/v1/git/github/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith("/auth/device"))
+      return route.fulfill({
+        json: {
+          id: "first",
+          userCode: "TEST-CODE",
+          verificationUri: "https://github.com/login/device",
+          expiresIn: 900,
+          interval: 1,
+        },
+      })
+    if (path.endsWith("/auth/device/first")) {
+      loggedIn = true
+      return route.fulfill({ json: { status: "complete", account } })
+    }
+    if (path.endsWith("/git/github/"))
+      return route.fulfill({ json: { available: true, account: { ...account, loggedIn } } })
+    return route.fallback()
+  })
+  await page.goto("/git")
+  await page.getByRole("button", { name: /^Sign in( to GitHub)?$/ }).click()
+  const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" })
+  await dialog.getByRole("button", { name: "Get a one-time code" }).click()
+  await expect(dialog).toContainText("Signed in as ada", { timeout: 15000 })
+  await expect(dialog).toContainText("Ada Byron")
+  await dialog.getByRole("button", { name: "Close", exact: true }).last().click()
+  await expect(page.getByRole("button", { name: /^(GitHub account )?ada$/ })).toBeFocused()
+})

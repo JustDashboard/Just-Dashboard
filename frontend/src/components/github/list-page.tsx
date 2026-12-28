@@ -852,7 +852,7 @@ function ConnectHelp({
     <div data-slot="github-connect-help" className="space-y-3">
       <p className="text-body">
         GitHub only sends a sign-in back to the addresses registered on the App, and{" "}
-        <span className="font-mono">{origin}</span> is not one of them.
+        <span className="font-mono wrap-anywhere">{origin}</span> is not one of them.
       </p>
       {registeredUrls.length > 0 && (
         <ul
@@ -860,13 +860,13 @@ function ConnectHelp({
           className="space-y-0.5 font-mono text-xs text-muted-foreground"
         >
           {registeredUrls.map((url) => (
-            <li key={url} className="truncate">
+            <li key={url} className="wrap-anywhere">
               {url}
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
         <Button size="sm" onClick={onCode}>
           <GitHubMark className="size-4" />
           Sign in with a code

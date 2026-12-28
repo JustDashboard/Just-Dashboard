@@ -1,12 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { External, GitHubMark } from "@/components/icons"
+import { External } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { GitHubConnection, GitHubDeviceStart, GitHubDeviceState } from "@/lib/github-types"
 import { Modal } from "@/components/modal"
-import { CopyButton } from "@/components/copy"
+import { DeviceCode } from "./device-code"
 import { Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -48,7 +48,6 @@ function DeviceBody({
   onConnected: (connection: GitHubConnection) => void
 }) {
   const [stage, setStage] = useState<Stage>({ kind: "starting" })
-  const [remaining, setRemaining] = useState(0)
   const doneRef = useRef(onConnected)
   useEffect(() => {
     doneRef.current = onConnected
@@ -59,7 +58,6 @@ function DeviceBody({
     try {
       const res = await post<GitHubDeviceStart>("/github/connections/device")
       setStage({ kind: "code", start: res })
-      setRemaining(res.expiresIn)
     } catch (error) {
       setStage({
         kind: "failed",
@@ -121,12 +119,6 @@ function DeviceBody({
     }
   }, [stage])
 
-  useEffect(() => {
-    if (stage.kind !== "code") return
-    const timer = setInterval(() => setRemaining((left) => Math.max(0, left - 1)), 1000)
-    return () => clearInterval(timer)
-  }, [stage])
-
   return (
     <Modal
       open={open}
@@ -162,39 +154,15 @@ function DeviceBody({
           )}
         </Notice>
       ) : stage.kind === "starting" ? (
-        <div className="flex h-36 items-center justify-center" aria-busy>
-          <Spinner label="Asking GitHub for a code" />
+        <div
+          className="flex min-h-36 items-center justify-center gap-2 text-body text-muted-foreground"
+          role="status"
+        >
+          <Spinner />
+          Asking GitHub for a code…
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex h-20 items-center justify-center rounded-lg border border-hairline bg-surface-sunken">
-            <code
-              data-slot="device-code"
-              className="font-mono text-2xl tracking-[0.3em] text-foreground"
-            >
-              {stage.start.userCode}
-            </code>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <CopyButton text={stage.start.userCode} label="Copy code" size="sm" />
-            <Button size="sm" asChild>
-              <a href={stage.start.verificationUri} target="_blank" rel="noreferrer">
-                <GitHubMark className="size-3.5" />
-                Open GitHub
-              </a>
-            </Button>
-            <span
-              role="status"
-              className="ml-auto flex items-center gap-2 text-xs text-muted-foreground"
-            >
-              <Spinner className="size-3.5" />
-              Waiting
-              <span className="numeric font-mono">
-                {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
-              </span>
-            </span>
-          </div>
-        </div>
+        <DeviceCode key={stage.start.id} start={stage.start} onRetry={start} />
       )}
     </Modal>
   )

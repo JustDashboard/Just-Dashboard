@@ -1,15 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import {
-  Check,
-  ChevronDown,
-  Copy,
-  External,
-  GitHubMark,
-  Key,
-  ShieldCheck,
-} from "@/components/icons"
+import { ChevronDown, GitHubMark, Key, ShieldCheck } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -19,7 +11,7 @@ import { useGitHubAccount } from "@/hooks/use-github"
 import { useConfirm } from "@/components/confirm-dialog"
 import { MessageMark } from "@/components/message-mark"
 import { Notice } from "@/components/state"
-import { Spinner } from "@/components/loading"
+import { DeviceCode } from "@/components/github/device-code"
 import { Tag } from "@/components/tag"
 import { Status } from "@/components/status-dot"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -36,7 +28,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useCopy } from "@/hooks/use-copy"
 
 /**
  * Who this dashboard is, to GitHub, in the repository being worked on.
@@ -74,6 +65,7 @@ export function GitHubAccountControl({
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const [signingIn, setSigningIn] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [fixing, setFixing] = useState(false)
   // The hook is always called — a conditional one would break the rules of
   // hooks — and simply does not run when the caller supplied an answer.
@@ -122,7 +114,9 @@ export function GitHubAccountControl({
     )
   }
 
-  if (!account?.loggedIn) {
+  // A successful refresh can replace Sign in before the operator has read
+  // which remote account and commit identity the checkout now uses.
+  if (!account?.loggedIn || signingIn) {
     return (
       <>
         <Tooltip>
@@ -130,6 +124,7 @@ export function GitHubAccountControl({
             <Button
               size="sm"
               variant="outline"
+              ref={trigger}
               disabled={!canAdmin || !status.data}
               onClick={() => setSigningIn(true)}
             >
@@ -147,13 +142,17 @@ export function GitHubAccountControl({
               : "Signing in to GitHub needs the system.admin capability"}
           </TooltipContent>
         </Tooltip>
-        <SignInDialog
-          open={signingIn}
-          onOpenChange={setSigningIn}
-          repoPath={repoPath}
-          owner={account?.owner}
-          onDone={() => status.refresh()}
-        />
+        {signingIn && (
+          <SignInDialog
+            key={repoPath}
+            open
+            onOpenChange={setSigningIn}
+            returnTo={trigger}
+            repoPath={repoPath}
+            owner={account?.owner}
+            onDone={() => status.refresh()}
+          />
+        )}
       </>
     )
   }
@@ -174,6 +173,7 @@ export function GitHubAccountControl({
             <Button
               size="sm"
               variant="outline"
+              ref={trigger}
               aria-label={compact === "avatar" ? `GitHub account ${account.login}` : undefined}
               className={cn(
                 "gap-1.5 pr-2 pl-1.5",
@@ -369,6 +369,7 @@ type Stage =
  * Enterprise host, a fine-grained token, a machine account.
  */
 function SignInDialog({
+  returnTo,
   open,
   onOpenChange,
   repoPath,
@@ -376,6 +377,7 @@ function SignInDialog({
   onDone,
 }: {
   open: boolean
+  returnTo: React.RefObject<HTMLButtonElement | null>
   onOpenChange: (open: boolean) => void
   repoPath?: string
   owner?: string
@@ -387,8 +389,6 @@ function SignInDialog({
   const [host, setHost] = useState("github.com")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const { copy, copied } = useCopy()
-  const [remaining, setRemaining] = useState(0)
   // The callback is closed over by the poll below, which must not restart on
   // every render of the parent, so it is kept in a ref synced after render
   // rather than assigned during one.
@@ -397,19 +397,8 @@ function SignInDialog({
     doneRef.current = onDone
   })
 
-  // Closing resets the flow, so a dialog reopened after a failed attempt
-  // starts where it started the first time — a half-finished flow left on
-  // screen is how somebody ends up typing an expired code.
-  const change = (next: boolean) => {
-    if (!next) {
-      setStage({ kind: "intro" })
-      setError(undefined)
-      setToken("")
-    }
-    onOpenChange(next)
-  }
-
   const start = useCallback(async () => {
+    setStage({ kind: "intro" })
     setBusy(true)
     setError(undefined)
     try {
@@ -417,7 +406,6 @@ function SignInDialog({
         query: repoPath ? { path: repoPath } : undefined,
       })
       setStage({ kind: "code", start: res })
-      setRemaining(res.expiresIn)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -456,19 +444,13 @@ function SignInDialog({
         setStage({ kind: "intro" })
         return
       }
-      timer = setTimeout(tick, stage.start.interval * 1000)
+      timer = setTimeout(tick, Math.max(1, stage.start.interval) * 1000)
     }
-    timer = setTimeout(tick, stage.start.interval * 1000)
+    timer = setTimeout(tick, Math.max(1, stage.start.interval) * 1000)
     return () => {
       alive = false
       clearTimeout(timer)
     }
-  }, [stage])
-
-  useEffect(() => {
-    if (stage.kind !== "code") return
-    const timer = setInterval(() => setRemaining((r) => Math.max(0, r - 1)), 1000)
-    return () => clearInterval(timer)
   }, [stage])
 
   const signInWithToken = async () => {
@@ -480,6 +462,7 @@ function SignInDialog({
         { token: token.trim(), host: host.trim() },
         { query: repoPath ? { path: repoPath } : undefined },
       )
+      setToken("")
       setStage({ kind: "done", account: acc })
       onDone()
       notify.success(`Signed in to GitHub as ${acc.login ?? "your account"}`)
@@ -493,7 +476,13 @@ function SignInDialog({
   return (
     <Modal
       open={open}
-      onOpenChange={change}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={(event) => {
+        if (returnTo.current) {
+          event.preventDefault()
+          returnTo.current.focus({ preventScroll: true })
+        }
+      }}
       title="Sign in to GitHub"
       description={
         <>
@@ -506,7 +495,7 @@ function SignInDialog({
       }
       footer={
         <>
-          <Button variant="ghost" size="sm" onClick={() => change(false)}>
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             {stage.kind === "done" ? "Close" : "Cancel"}
           </Button>
         </>
@@ -526,40 +515,15 @@ function SignInDialog({
               Signed in as {stage.account?.login ?? "your account"}
             </p>
             <p className="text-xs text-muted-foreground">
-              git here now uses the account for pushes, and records commits as{" "}
+              Git pushes with this account and records commits as{" "}
               {stage.account?.committerName || stage.account?.login}.
             </p>
           </div>
         </div>
       ) : stage.kind === "code" ? (
         <div className="space-y-3">
-          <div className="space-y-2">
-            <p className="eyebrow">Your one-time code</p>
-            <div className="flex items-center justify-center rounded-lg border border-hairline bg-surface-sunken py-3">
-              <code className="font-mono text-2xl tracking-[0.35em]">{stage.start.userCode}</code>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => copy(stage.start.userCode)}>
-                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                {copied ? "Copied" : "Copy code"}
-              </Button>
-              <Button size="sm" asChild>
-                <a href={stage.start.verificationUri} target="_blank" rel="noreferrer">
-                  <External className="size-3.5" />
-                  Open github.com and enter it
-                </a>
-              </Button>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 rounded-lg border border-hairline bg-surface-header/60 px-3 py-2 text-xs text-muted-foreground">
-            <Spinner className="size-3.5" />
-            Waiting for you to authorise the GitHub CLI…
-            {remaining > 0 && (
-              <span className="numeric ml-auto font-mono">
-                {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
-              </span>
-            )}
-          </div>
+          <p className="text-body">Enter the code on GitHub to approve GitHub CLI.</p>
+          <DeviceCode key={stage.start.id} start={stage.start} onRetry={start} />
           <p className="text-hint text-muted-foreground">
             This is the same flow as <span className="font-mono">gh auth login</span>. The code
             expires if it is not entered, and nothing is stored until you approve it.
@@ -568,14 +532,20 @@ function SignInDialog({
       ) : mode === "code" ? (
         <div className="space-y-3">
           <p className="text-body text-muted-foreground">
-            Enter the code on github.com and approve GitHub CLI.
+            Enter the code on github.com and approve GitHub CLI{owner ? " for " + owner : ""}.
           </p>
           <Button className="w-full" onClick={start} pending={busy}>
             <GitHubMark className="size-4" />
             Get a one-time code
           </Button>
           <div className="text-center">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setMode("token")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setMode("token")}
+            >
               Use a token instead
             </Button>
             <p className="text-hint text-muted-foreground">
@@ -619,14 +589,22 @@ function SignInDialog({
           <div className="flex gap-2">
             <Button
               className="flex-1"
-              disabled={busy || !token.trim()}
+              disabled={busy || !token.trim() || !host.trim()}
               onClick={signInWithToken}
               pending={busy}
             >
               <Key className="size-4" />
               Sign in with token
             </Button>
-            <Button variant="ghost" onClick={() => setMode("code")}>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setToken("")
+                setError(undefined)
+                setMode("code")
+              }}
+            >
               Back
             </Button>
           </div>

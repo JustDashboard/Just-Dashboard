@@ -1041,6 +1041,8 @@ test.describe("clone to server", () => {
     const dialog = page.getByRole("dialog", { name: "Clone to server" })
     await expect(dialog.getByLabel("Folder")).toHaveValue("api")
     await expect(dialog.getByLabel("Branch")).toHaveValue("main")
+    await expect(dialog).toContainText("northwind/api · @mira-dev")
+    await expect(dialog).toContainText("Clone with the full history.")
     await expect(dialog).toContainText("one-time read-only token")
     await dialog.getByLabel("Folder").fill(".hidden")
     await expect(dialog.getByRole("button", { name: "Clone" })).toBeDisabled()

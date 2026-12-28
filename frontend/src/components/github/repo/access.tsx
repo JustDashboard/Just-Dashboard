@@ -36,6 +36,7 @@ import {
 } from "@/components/github/repo/shared"
 import { useHubSession } from "@/components/network/hub-session"
 import { usePoll } from "@/hooks/use-poll"
+import { useConnectedLogin } from "@/components/github/use-connected-login"
 import { del, errorMessage, get, put } from "@/lib/api"
 import { useNow } from "@/hooks/use-now"
 import { plural } from "@/lib/format"
@@ -45,7 +46,6 @@ import type {
   GitHubCollaboratorResult,
   GitHubCollaboratorRole,
   GitHubCollaborators,
-  GitHubConnection,
   GitHubInvitation,
 } from "@/lib/github-types"
 
@@ -137,21 +137,6 @@ function AccessYou() {
   )
 }
 
-/**
- * The GitHub account this page acts as, for the reader's own row among the
- * people. Asked once for the page (the list is the account's connections).
- */
-function useConnectedLogin(): string | undefined {
-  const { connection } = useRepo()
-  const connections = usePoll(
-    (signal) => get<GitHubConnection[]>("/github/connections", undefined, signal),
-    0,
-    [],
-    { key: "/github/connections" },
-  )
-  return connections.data?.find((c) => c.id === connection)?.login
-}
-
 const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
 /**
@@ -168,7 +153,7 @@ const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowe
  * before a role change or a removal takes your own access.
  */
 function AccessPeople() {
-  const { repo, path, confirm, round, refresh: rereadRepo } = useRepo()
+  const { repo, connection, path, confirm, round, refresh: rereadRepo } = useRepo()
   const read = usePoll(
     (signal) => get<GitHubCollaborators>(path("/collaborators"), undefined, signal),
     0,
@@ -177,7 +162,7 @@ function AccessPeople() {
   // The page's Refresh reads the people again, keeping the rows up meanwhile.
   useReadAgain(round, read.refresh)
   const [inviting, setInviting] = useState(false)
-  const me = useConnectedLogin()
+  const me = useConnectedLogin(connection)
   const personal = repo.owner.type === "User"
   const data = read.data
 
@@ -540,6 +525,10 @@ function InviteDialog({
           void invite()
         }}
       >
+        <p className="text-body wrap-anywhere">
+          <span className="font-medium">{repo.fullName}</span> ·{" "}
+          {personal ? "Write" : collaboratorRoleWord(role)} access
+        </p>
         <Field
           label="GitHub username"
           htmlFor="invite-login"
