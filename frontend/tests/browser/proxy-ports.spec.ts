@@ -388,7 +388,11 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
   await cell.getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-46505$/)
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(identity.getByText("10.0.0.1, fe80::b482:4dff:fe92:4281")).toBeVisible()
+  const binding = identity.getByText("10.0.0.1, fe80::b482:4dff:fe92:4281")
+  await expect(binding).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  await expectTextFits(binding)
   await expect(identity.getByText("ubuntu", { exact: true })).toBeVisible()
 })
 

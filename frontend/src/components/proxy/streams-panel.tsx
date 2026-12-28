@@ -17,6 +17,7 @@ import type {
 import {
   STREAM_FILTERS,
   byUrgency,
+  blocksReloads,
   disconnectChange,
   duplicateSpec,
   moduleLabel,
@@ -248,6 +249,9 @@ export function StreamsPage() {
       : []
 
   const verdict = data ? streamsVerdict(data, listed) : null
+  // "Not live" also includes quiet or shadowed streams that do not block
+  // reloads. Name only ports nginx has confirmed another listener holds.
+  const blockers = live ? (data?.streams.filter(blocksReloads) ?? []) : []
   const newStream = admin && !noNginx && data && !blocked && (
     // Staging a forward is still useful before nginx reads the directory,
     // but not while its test refuses every file there: the notice under the
@@ -438,6 +442,34 @@ export function StreamsPage() {
       )}
 
       <StreamSetup status={data} admin={admin} onChanged={refresh} />
+      {blockers.length > 0 && (
+        <Notice
+          tone="danger"
+          icon={Warning}
+          title="nginx cannot reload while these ports are in use"
+        >
+          <ul className="divide-y divide-hairline">
+            {blockers.map((stream) => (
+              <li
+                key={stream.name}
+                className="flex min-w-0 flex-wrap items-center gap-x-2 py-1 text-hint wrap-anywhere"
+              >
+                <Link
+                  href={streamHref(stream.name)}
+                  className="inline-flex min-h-8 items-center rounded-sm font-medium underline focus-ring pointer-coarse:min-h-11"
+                >
+                  {stream.name}
+                </Link>
+                <span>
+                  {protocolLabel(stream.protocol)} {stream.listen}
+                  {stream.listenEnd ? `–${stream.listenEnd}` : ""}
+                </span>
+                {stream.stateReason && <span>{stream.stateReason}</span>}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
 
       <Panel plain aria-label="Forwards">
         <PanelHeader
@@ -579,6 +611,7 @@ function StreamRow({
       verb={`Open ${stream.name}`}
       index={index}
       busy={tests === "running"}
+      wrapTitle
       className={cn(
         // Between the stacked layout and a full row, a long state like
         // “not listening” still needs to leave room for the access warning.
@@ -592,10 +625,15 @@ function StreamRow({
           <span title={stream.path}>{stream.error}</span>
         ) : (
           <>
-            <span className={cn("inline-block max-w-full whitespace-normal lg:hidden", scopeTone)}>
+            <span
+              className={cn(
+                "inline-block max-w-full whitespace-normal @3xl/choice:hidden",
+                scopeTone,
+              )}
+            >
               {scope}
             </span>
-            <span aria-hidden className="lg:hidden">
+            <span aria-hidden className="@3xl/choice:hidden">
               {" "}
               ·{" "}
             </span>
@@ -605,27 +643,30 @@ function StreamRow({
       }
       trailing={
         <>
-          <span className="w-16 text-hint text-muted-foreground max-lg:hidden">
+          <span className="w-16 text-hint text-muted-foreground @max-3xl/choice:hidden">
             {stream.error ? "" : protocolLabel(stream.protocol)}
           </span>
           <span
             title={who.label}
             className={cn(
-              "w-40 truncate text-hint max-lg:hidden",
+              "w-40 truncate text-hint @max-3xl/choice:hidden",
               who.mono && "font-mono",
               scopeTone,
             )}
           >
             {who.label}
           </span>
-          <span className="flex w-28 justify-end text-hint max-sm:hidden">
+          <span className="flex w-28 justify-end text-hint @max-2xl/choice:hidden">
             {Array.isArray(tests) ? (
               <TestResults name={stream.name} results={tests} />
             ) : (
               <span className="numeric text-muted-foreground">{hour ?? ""}</span>
             )}
           </span>
-          <span className="flex justify-end sm:w-28" title={stream.stateReason ?? stream.error}>
+          <span
+            className="flex max-w-full justify-end @max-md/choice:max-w-24 @max-md/choice:*:whitespace-normal @2xl/choice:w-28"
+            title={stream.stateReason ?? stream.error}
+          >
             <Status {...state} />
           </span>
         </>

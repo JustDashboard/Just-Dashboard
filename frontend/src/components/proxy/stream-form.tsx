@@ -200,7 +200,13 @@ export function useStreamDraft({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- body and timed follow from the listed fields; stream is the one the form opened on
   }, [open, readOnly, spec, access, idle, connect])
 
+  // Never silently remove encryption, an allow-list of trusted proxies
+  // or TLS routes to make an edited transport pass validation.
+  const tcpOnly =
+    spec.protocol !== "tcp" &&
+    (spec.tls || spec.upstreamTls || spec.acceptProxy || Boolean(spec.routes?.length))
   const incomplete =
+    tcpOnly ||
     !spec.name ||
     !spec.listen ||
     spec.listenEnd === 0 ||
@@ -232,6 +238,7 @@ export function useStreamDraft({
    * lands on that field. Resolves with what the server did, or undefined.
    */
   const save = async (): Promise<StreamResult | undefined> => {
+    if (busy || readOnly || incomplete) return
     setBusy(true)
     setRefused(null)
     try {
@@ -289,6 +296,7 @@ export function useStreamDraft({
     timed,
     preset,
     pickPreset,
+    tcpOnly,
     preview,
     previewError,
     refused,
@@ -479,6 +487,7 @@ function StreamFields({
           hint={STREAM_PRESETS.find((p) => p.id === draft.preset)?.hint}
         >
           <Select
+            autoFocus
             value={draft.preset}
             onValueChange={draft.pickPreset}
             className="w-full"
@@ -559,6 +568,20 @@ function StreamFields({
         </Field>
       </FieldRow>
 
+      {draft.tcpOnly && (
+        <Notice tone="warning" title="This draft uses TCP-only settings">
+          Switch back to TCP or turn off the following before saving:{" "}
+          {[
+            spec.tls && "serving TLS",
+            spec.upstreamTls && "TLS to the backend",
+            spec.acceptProxy && "accepting the PROXY header",
+            !!spec.routes?.length && "routing by TLS name",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          .
+        </Notice>
+      )}
       <StreamListen
         spec={spec}
         addresses={status.addresses ?? []}
@@ -882,6 +905,14 @@ export function StreamForm({
           <span className="mr-auto text-hint text-muted-foreground">{saveWords(draft)}</span>
           <Button
             size="sm"
+            variant="outline"
+            disabled={draft.busy}
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
             onClick={() => void save()}
             disabled={draft.readOnly || draft.busy || draft.incomplete}
             pending={draft.busy}
@@ -951,6 +982,24 @@ export function StreamSettings({
           // A file the form cannot keep says so above it, with the file to hand.
           note={draft.locked ? undefined : saveWords(draft)}
         >
+          {dirty && (
+            <p data-slot="stream-review" className="text-hint wrap-anywhere">
+              <span className="font-medium">
+                {protocolLabel(draft.spec.protocol)} {draft.spec.listen || "—"}
+                {draft.spec.listenEnd ? `–${draft.spec.listenEnd}` : ""}
+              </span>
+              {" · "}
+              {draft.access.defaultAllow
+                ? draft.access.rules.length
+                  ? "Open with exceptions"
+                  : "Open to anyone"
+                : draft.access.rules.some((rule) => rule.action === "allow")
+                  ? "Restricted"
+                  : "No clients allowed"}
+              {" · "}
+              <span className="font-mono">{draft.spec.upstream || "No destination yet"}</span>
+            </p>
+          )}
           <fieldset disabled={draft.readOnly} className="contents">
             <StreamFields
               draft={draft}
