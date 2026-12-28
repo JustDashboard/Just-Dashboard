@@ -124,8 +124,8 @@ export function VersionHistory({
         flush
         aria-label="Versions"
         className={cn(
-          "border-hairline max-lg:flex-1 lg:w-80 lg:shrink-0 lg:border-r",
-          paneShown(pane === "versions"),
+          "flex-1 border-hairline lg:@4xl/editor:w-80 lg:@4xl/editor:flex-none lg:@4xl/editor:border-r",
+          paneShown(pane === "versions", "editor"),
         )}
       >
         <PaneHeader className="justify-between">
@@ -151,7 +151,10 @@ export function VersionHistory({
       <Pane
         flush
         aria-label="Compare"
-        className={cn("@container/comparison min-w-0 flex-1", paneShown(pane === "compare"))}
+        className={cn(
+          "@container/comparison min-w-0 flex-1",
+          paneShown(pane === "compare", "editor"),
+        )}
       >
         {picked ? (
           <Compare
@@ -172,7 +175,11 @@ export function VersionHistory({
         ) : (
           <>
             <PaneHeader>
-              <PaneBack label="Back to the versions" onClick={() => onPane("versions")} />
+              <PaneBack
+                until="editor"
+                label="Back to the versions"
+                onClick={() => onPane("versions")}
+              />
               <h2 className="text-body font-medium">Compare</h2>
             </PaneHeader>
             <div className="flex min-h-0 flex-1 items-center justify-center p-6">
@@ -407,6 +414,7 @@ function Compare({
     <PaneHeader className="flex-wrap gap-x-2 gap-y-1">
       <div className="flex min-w-0 flex-1 items-center gap-2 @max-md/comparison:basis-full">
         <PaneBack
+          until="editor"
           label="Back to the versions"
           onClick={onBack}
           className="pointer-coarse:size-11"

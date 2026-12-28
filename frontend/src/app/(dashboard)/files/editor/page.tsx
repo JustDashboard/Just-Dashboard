@@ -268,7 +268,7 @@ export default function FileEditorPage() {
           state={
             unsaved &&
             shown !== "editor" && (
-              <span className={cn("text-hint text-warning", !history && "lg:hidden")}>
+              <span className={cn("text-hint text-warning", !history && "lg:@4xl/editor:hidden")}>
                 Unsaved changes
               </span>
             )
@@ -295,7 +295,7 @@ export default function FileEditorPage() {
               </Button>
               <IconAction
                 label={sidebar ? "Hide file tree" : "Show file tree"}
-                className="hidden size-8 lg:inline-flex"
+                className="hidden size-8 lg:@4xl/editor:inline-flex"
                 aria-pressed={sidebar}
                 onClick={() => setSidebar(!sidebar)}
               >
@@ -324,9 +324,9 @@ export default function FileEditorPage() {
             <aside
               aria-label="File explorer"
               className={cn(
-                "flex shrink-0 flex-col border-hairline max-lg:min-h-0 max-lg:min-w-0 max-lg:flex-1 lg:w-64 lg:border-r",
-                !sidebar && "lg:hidden",
-                paneShown(shown === "tree"),
+                "flex min-h-0 min-w-0 flex-1 flex-col border-hairline lg:@4xl/editor:w-64 lg:@4xl/editor:flex-none lg:@4xl/editor:border-r",
+                !sidebar && "lg:@4xl/editor:hidden",
+                paneShown(shown === "tree", "editor"),
               )}
             >
               <FileTree
@@ -361,7 +361,7 @@ export default function FileEditorPage() {
           <div
             className={cn(
               "flex min-h-0 min-w-0 flex-1",
-              paneShown(shown === "editor"),
+              paneShown(shown === "editor", "editor"),
               // Out of sight while the history is open, and still mounted:
               // the draft in it survives the look.
               history && "hidden",
@@ -414,6 +414,7 @@ export default function FileEditorPage() {
           )}
         </div>
         <PaneBar
+          until="editor"
           label="File editor"
           className="group-data-[typing]/editor:hidden"
           stops={history ? HISTORY_PANES : PANES}

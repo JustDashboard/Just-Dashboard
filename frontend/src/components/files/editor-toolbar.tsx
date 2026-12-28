@@ -1,6 +1,8 @@
 "use client"
 
 import { useRef } from "react"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { useBelow } from "@/lib/breakpoints"
 import {
   ArrowLeftRight,
   CodeWrap,
@@ -106,9 +108,14 @@ export function EditorToolbar({
   // focus to its button lands afterwards and shuts what was just opened.
   const afterClose = useRef<(() => void) | null>(null)
   const replace = () => commands?.run("editor.action.startFindReplaceAction")
+  // More commands opens in a portal. Measure the strip once so that it
+  // and the menu agree where Replace, formatting and review are available.
+  const [row, width] = useColumnWidth("rem")
+  const compact = useBelow("lg") || (!onOpenFull && width > 0 && width < 45)
 
   const toolbar = (
     <div
+      ref={row}
       data-slot="editor-toolbar"
       className="flex min-w-0 flex-1 items-center gap-2 lg:flex-wrap max-sm:pointer-coarse:gap-1"
     >
@@ -140,12 +147,12 @@ export function EditorToolbar({
           <MagnifyingGlass className="size-3.5 max-lg:hidden @max-xs/editor:inline!" />
           <span className="@max-xs/editor:hidden">Find</span>
         </Button>
-        {canEdit && (
+        {canEdit && !compact && (
           <Button
             size="sm"
             variant="ghost"
             disabled={!commands}
-            className="h-full rounded-none px-2.5 focus-ring-inset max-lg:hidden"
+            className="h-full rounded-none px-2.5 focus-ring-inset"
             onClick={replace}
           >
             Replace
@@ -175,27 +182,29 @@ export function EditorToolbar({
         </StripGroup>
       )}
 
-      <StripGroup aria-label="How the text is drawn" className="max-lg:hidden">
-        <IconAction
-          label="Wrap long lines"
-          aria-pressed={wrap}
-          className={STRIP_SEGMENT}
-          onClick={() => onWrap(!wrap)}
-        >
-          <CodeWrap />
-        </IconAction>
-        <IconAction
-          label="Minimap"
-          aria-pressed={minimap}
-          className={STRIP_SEGMENT}
-          onClick={() => onMinimap(!minimap)}
-        >
-          <Location />
-        </IconAction>
-      </StripGroup>
+      {!compact && (
+        <StripGroup aria-label="How the text is drawn">
+          <IconAction
+            label="Wrap long lines"
+            aria-pressed={wrap}
+            className={STRIP_SEGMENT}
+            onClick={() => onWrap(!wrap)}
+          >
+            <CodeWrap />
+          </IconAction>
+          <IconAction
+            label="Minimap"
+            aria-pressed={minimap}
+            className={STRIP_SEGMENT}
+            onClick={() => onMinimap(!minimap)}
+          >
+            <Location />
+          </IconAction>
+        </StripGroup>
+      )}
 
-      {canEdit && (
-        <StripGroup aria-label="Your changes" className="max-lg:hidden">
+      {canEdit && !compact && (
+        <StripGroup aria-label="Your changes">
           <IconAction
             label="Format this document"
             className={STRIP_SEGMENT}
@@ -249,44 +258,45 @@ export function EditorToolbar({
           run()
         }}
       >
-        {/* What the strip draws from `lg` and has no room for below it. */}
-        <div className="lg:hidden">
-          {canEdit && (
-            <DropdownMenuItem
-              disabled={!commands}
-              onSelect={() => {
-                afterClose.current = replace
-              }}
-            >
-              Replace
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuCheckboxItem checked={wrap} onCheckedChange={onWrap}>
-            Wrap long lines
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem checked={minimap} onCheckedChange={onMinimap}>
-            Minimap
-          </DropdownMenuCheckboxItem>
-          {canEdit && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!commands} onSelect={onFormat}>
-                Format this document
-              </DropdownMenuItem>
-              <DropdownMenuCheckboxItem
-                checked={reviewing}
-                disabled={!dirty}
-                onCheckedChange={onReview}
+        {compact && (
+          <>
+            {canEdit && (
+              <DropdownMenuItem
+                disabled={!commands}
+                onSelect={() => {
+                  afterClose.current = replace
+                }}
               >
-                Review the changes
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuItem disabled={!dirty} onSelect={onRevert}>
-                Discard changes
+                Replace
               </DropdownMenuItem>
-            </>
-          )}
-          <DropdownMenuSeparator />
-        </div>
+            )}
+            <DropdownMenuCheckboxItem checked={wrap} onCheckedChange={onWrap}>
+              Wrap long lines
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem checked={minimap} onCheckedChange={onMinimap}>
+              Minimap
+            </DropdownMenuCheckboxItem>
+            {canEdit && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!commands} onSelect={onFormat}>
+                  Format this document
+                </DropdownMenuItem>
+                <DropdownMenuCheckboxItem
+                  checked={reviewing}
+                  disabled={!dirty}
+                  onCheckedChange={onReview}
+                >
+                  Review the changes
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuItem disabled={!dirty} onSelect={onRevert}>
+                  Discard changes
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuSeparator />
+          </>
+        )}
         {/* The size is pressed more than once, so the menu stays for it. */}
         <DropdownMenuItem
           disabled={fontSize <= FONT.min}

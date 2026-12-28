@@ -91,7 +91,8 @@ is a page of its own with the bar out of the way and a back arrow in its head (t
 one pane, a bottom bar, details as pages).
 
 **Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
-(`md`, `lg` or `tool`). Above it, every pane is visible.
+(`md`, `lg`, `tool` or `editor`). Above it, every pane is visible. The editor asks for
+both `lg` and 56rem inside the frame so the tree, history and comparison switch together.
 `PaneBar({ label, stops, active, onPick, until })` normally gives each stop 56px of height.
 On short touch screens the [bar](tabs-chips-segments.md#panebar) puts the glyph beside its
 label from 512px of bar width to leave more room for the pane. A `count` sits on the glyph's

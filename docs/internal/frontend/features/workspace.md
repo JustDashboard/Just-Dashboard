@@ -830,7 +830,9 @@ and parent folder. Press the name to read or copy the full path. Focus starts on
 Tab reaches Copy and Escape returns to the name. The text editor keeps the caret
 position, selection, byte count and save state above the code at every width. Its commands are
 grouped (`editor-toolbar.tsx`), with text size, indentation and the command palette in a menu.
-Below `lg` a bar at the foot switches between the tree and editor. Both stay mounted. The header
+Below `lg` or with less than 56rem in the frame a bar at the foot switches between the tree and
+editor. Both stay mounted. The page moves Replace, formatting and review to **More editor commands**
+when the strip has less than 45rem, leaving Find, Undo and Save in reach. The header
 shows *Unsaved changes* while a draft is hidden by the tree or version history. Following a link
 or picking a dashboard Search result that leaves the file asks before discarding the draft.
 On touch screens the tree gives each entry and each adjacent action a separate 44px target.
