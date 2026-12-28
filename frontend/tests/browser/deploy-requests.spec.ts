@@ -613,12 +613,14 @@ test.describe("a deployment's traffic", () => {
     await expect(page.getByRole("button", { name: /^HTTP/ })).toBeVisible()
     await expect(page.getByRole("tab", { name: "Requests", exact: true })).toHaveCount(1)
 
-    // The other question a failure raises: what happened to the container then.
+    // Returning to Requests restores the failure and the action that left
+    // it. Inspect its events without having to find and open it again.
     await page
       .getByRole("tablist", { name: "Log view" })
       .getByRole("tab", { name: "Requests", exact: true })
       .click()
-    await page.getByText("/api/checkout").first().click()
+    await expect(page.locator("[data-slot=request-inspector]")).toContainText("/api/checkout")
+    await expect(page.getByRole("button", { name: "Open in Output", exact: true })).toBeFocused()
     await page.getByRole("button", { name: "Container events around this moment" }).click()
     await expect(page.getByRole("tab", { name: "Events", exact: true })).toHaveAttribute(
       "aria-selected",
@@ -1182,7 +1184,10 @@ test.describe("a deployment's traffic", () => {
       .getByRole("tablist", { name: "Log view" })
       .getByRole("tab", { name: "Requests", exact: true })
       .click()
-    await page.getByText("/api/checkout").first().click()
+    await expect(page.locator("[data-slot=request-inspector]")).toContainText("/api/checkout")
+    await expect(
+      page.getByRole("button", { name: "Container events around this moment" }),
+    ).toBeFocused()
     await page.getByRole("button", { name: "Open in Output", exact: true }).click()
     await expect(page.getByRole("button", { name: "History", exact: true })).toHaveAttribute(
       "aria-pressed",

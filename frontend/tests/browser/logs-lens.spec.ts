@@ -1020,7 +1020,9 @@ test.describe("log readings in the available space", () => {
       await expect(rail.locator("[aria-current=true]")).toContainText("postgresql")
       await bar.getByRole("button", { name: "Log", exact: true }).tap()
       await expect(filter).toHaveValue("checkpoint")
-      await zoom.evaluate((el) => el.remove())
+      await zoom.evaluate((el) => {
+        el.parentNode?.removeChild(el)
+      })
       await expect(rail).toBeVisible()
       await expect(filter).toHaveValue("checkpoint")
       expect(
