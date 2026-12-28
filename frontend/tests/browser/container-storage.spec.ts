@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE } from "./container-page-fixture"
 import { BIND, BIND_REAL, mockContainerStorage, OUTSIDE, VOLUME } from "./container-storage-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { rowHeights } from "./row-heights"
 
@@ -602,6 +603,29 @@ test("on a phone the tab is one pane at a time with the bar at its foot", async 
   await mounts(page).getByRole("button").filter({ hasText: "Not kept" }).click()
   await expect(bar.getByRole("button", { name: "Not kept" })).toBeVisible()
   await expect(page.getByRole("table", { name: "Paths not kept" })).toBeVisible()
+})
+
+test.describe("Mounted file details on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test("showing the source stays clear of Open in editor", async ({ page }) => {
+    await mockContainerStorage(page)
+    await page.goto(STORAGE)
+    await row(page, `${VOLUME}/notes.md`).getByRole("checkbox").tap()
+    const bar = page.getByRole("navigation", { name: "Storage" })
+    await bar.getByRole("button", { name: "Details" }).tap()
+    const inspector = page.locator("[data-files-inspector]")
+    const toggle = inspector.getByRole("button", { name: "Show the source" })
+    const edit = inspector.getByRole("button", { name: "Open in editor", exact: true })
+    await toggle.scrollIntoViewIfNeeded()
+    await expectPressBox(toggle)
+    await expectPressBox(edit)
+    await toggle.tap()
+    await expect(inspector.getByRole("button", { name: "Show it rendered" })).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await edit.tap()
+    await expect(page.getByRole("dialog")).toContainText("notes.md")
+  })
 })
 
 for (const [width, height] of [

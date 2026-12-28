@@ -282,7 +282,8 @@ configuration, and stack Compose, files and logs each have their own loading bou
 Both details use `DockerIdentityWaiting` in `docker/docker-identity.tsx` to reserve the 48px
 mark, state and command while the identity loads. Opening a single mounted file keeps the
 Mounts or Reads pane behind the editor or viewer, so closing it returns focus to the same row.
-Opening a directory switches to Folder on a phone.
+Opening a directory switches to Folder on a phone. In the shared Files `TextContents`
+preview, **Show the source** and **Open in editor** each have their own 44px touch target.
 
 Native inventory, container state/health/events, live usage, logs, inspect, shell and storage;
 images, volumes, networks and Compose projects with their existing ownership guards and confirmed
