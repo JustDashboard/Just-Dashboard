@@ -55,11 +55,17 @@ disconnects the web terminal; it recreates containers with current settings, whi
 ## API keys
 
 Under **Account → API keys**, search by name, prefix, role or owner and filter keys
-that have never been used, have been unused for 30 days, expire soon or have no expiry. **Replace key**
-creates a new credential for your account; copy it into your tool and check it works before choosing
-**Revoke previous key**. Revocation immediately stops access and keeps the record in the folded
-**Revoked or expired** history. An administrator can use **Delete record** there to remove inactive
-metadata; the audit trail is kept. A key's secret is shown only once.
+that have never been used, have been unused for 30 days, expire soon or have no expiry.
+
+The dashboard shows a new key only once. Copy it into your tool and choose **I have saved it**
+when you are ready to leave. If you try to dismiss the dialog, **Go back** keeps the key available
+to copy. **Close** clears it from the screen.
+
+**Replace key** creates a new credential for your account. The previous key keeps working until
+you revoke it or it expires. Check that your tool uses the new key before choosing **Revoke
+previous key** and confirming. This leaves the new key on screen. Revocation immediately stops
+access and keeps the old record in the folded **Revoked or expired** history. An administrator
+can use **Delete record** there to remove inactive metadata. The dashboard keeps the audit trail.
 
 ## Check whether an alert arrived
 

@@ -615,8 +615,10 @@ account ID retained in sessionStorage preserves owner isolation after an expiry/
 is unavailable, the in-memory owner covers the current document. A sign-in with unknown ownership
 clears shared working drafts conservatively. `api-auth-recovery.test.js` and `auth-recovery.spec.ts` cover this contract.
 
-API-key creation uses the same reset path for Done, dismissal and reopening, so one-time secrets do
-not become the next key's form. Session views use actual `authMethod` provenance rather than treating
+API-key creation keeps the one-time result in the dialog across list refreshes and accidental
+dismissal. `useDiscardGuard` asks in the footer and receives only the kind of credential.
+Acknowledgement and explicit **Close** reset the secret and its example command together.
+Confirming revocation updates only the previous key. Session views use actual `authMethod` provenance rather than treating
 an access-elevation bit as proof of a code; legacy provenance is unknown.
 
 The redesigned account identity, authenticator coverage band, user cards and account filters use the

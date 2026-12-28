@@ -81,7 +81,9 @@ test("replacement keeps the old key until the new secret is copied and revocatio
   await expect(secret).toContainText("previous key still works")
   expect(calls).toHaveLength(1)
   expect(calls[0].body).toEqual({ name: "github-actions", role: "limited", ttlDays: 90 })
-  await secret.getByRole("button", { name: "Copy", exact: true }).first().click()
+  const copy = secret.getByRole("button", { name: "Copy key", exact: true })
+  await expect(copy).toBeFocused()
+  await copy.click()
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("vpsd_synthetic_key_101")
@@ -89,6 +91,14 @@ test("replacement keeps the old key until the new secret is copied and revocatio
   const confirmation = page.getByRole("dialog", { name: "Revoke previous key", exact: true })
   await expect(confirmation).toContainText("vpsd_ab12cd34")
   await confirmation.getByRole("button", { name: "Cancel" }).click()
+  await expect(secret.getByRole("button", { name: "Revoke previous key" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  const back = secret.getByRole("button", { name: "Go back" })
+  await expect(back).toBeFocused()
+  await expect(secret).toContainText("Closing this dialog keeps both keys working")
+  await expect(secret.getByRole("button", { name: "Revoke previous key" })).toHaveCount(0)
+  await back.click()
+  await expect(copy).toBeFocused()
   expect(calls).toHaveLength(1)
   await secret.getByRole("button", { name: "Revoke previous key" }).click()
   await page
@@ -97,8 +107,14 @@ test("replacement keeps the old key until the new secret is copied and revocatio
     .click()
   await expect(secret).toContainText("Previous key is inactive")
   await expect(secret).toContainText("vpsd_synthetic_key_101")
+  await expect(copy).toBeFocused()
+  await expect(secret.getByRole("button", { name: "Revoke previous key" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(back).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(copy).toBeFocused()
   expect(calls.at(-1)?.path).toBe("/tokens/1")
-  await secret.getByRole("button", { name: "Done", exact: true }).click()
+  await secret.getByRole("button", { name: "I have saved it", exact: true }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.getByText("vpsd_synthetic_key_101", { exact: true })).toHaveCount(0)
 })
@@ -295,7 +311,7 @@ test("an administrator makes a deploy key for chosen deployments and is shown ho
       body: { name: "ci-shop", ttlDays: 30, deploymentIds: [3, 8] },
     },
   ])
-  await secret.getByRole("button", { name: "Done", exact: true }).click()
+  await secret.getByRole("button", { name: "I have saved it", exact: true }).click()
   const made = rows(page).filter({ hasText: "ci-shop" })
   await expect(made).toContainText("deploy only")
   await expect(made).toContainText("2 deployments")
@@ -316,7 +332,7 @@ test("a deploy key for every deployment is sent with no list", async ({ page }) 
     path: "/tokens/deploy",
     body: { name: "github-actions", ttlDays: 90, deploymentIds: [] },
   })
-  await page.getByRole("button", { name: "Done", exact: true }).click()
+  await page.getByRole("button", { name: "I have saved it", exact: true }).click()
   await expect(rows(page).filter({ hasText: "github-actions" })).toContainText("every deployment")
 })
 
@@ -365,7 +381,7 @@ test("replacing a deploy key makes another deploy key for the same deployments",
   await expect(page.getByRole("dialog", { name: "Your new key" })).toContainText("jd login")
 })
 
-test("the first key keeps its one-time secret through refresh, then discards it on Done", async ({
+test("the first key survives refresh and a dismissal attempt until the owner has saved it", async ({
   page,
 }) => {
   const { calls } = await mockKeys(page, "admin", [])
@@ -379,8 +395,22 @@ test("the first key keeps its one-time secret through refresh, then discards it 
     "vpsd_synthetic_key_101",
   )
   expect(calls[0].body).toEqual({ name: "first key", role: "readonly", ttlDays: 7 })
-  await page.getByRole("button", { name: "Done", exact: true }).click()
+  const result = page.getByRole("dialog", { name: "Your new key" })
+  const copy = result.getByRole("button", { name: "Copy key" })
+  await expect(copy).toBeFocused()
+  const mayLeave = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
+  expect(await mayLeave()).toBe(false)
+  await page.mouse.click(4, 4)
+  const stay = result.getByRole("button", { name: "Go back" })
+  await expect(stay).toBeFocused()
+  await expect(result.getByRole("alert")).toHaveText("Close? The API key is not shown again.")
+  await expect(result.getByText("vpsd_synthetic_key_101", { exact: true })).toBeVisible()
+  await stay.click()
+  await expect(copy).toBeFocused()
+  await page.getByRole("button", { name: "I have saved it", exact: true }).click()
   await expect(page.getByRole("button", { name: "New key" })).toBeFocused()
+  expect(await mayLeave()).toBe(true)
   await page.getByRole("button", { name: "New key" }).click()
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("")
   await expect(page.getByRole("dialog")).not.toContainText("vpsd_synthetic_key_101")
@@ -844,4 +874,54 @@ test("double text keeps every key and its own actions in the list, including aft
     await expectTextFits(rows(page).getByText("You", { exact: true }))
     await search.clear()
   }
+})
+
+test.describe("a replacement on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Back keeps the only copy and an explicit Close never revokes the old key", async ({
+    page,
+  }) => {
+    const { calls } = await mockKeys(page)
+    await page.goto("/account/keys")
+    await page.evaluate(() => window.history.pushState(null, "", "/account/keys#keys"))
+    await action(page, "github-actions", "Replace key")
+    await page.getByRole("button", { name: "Create replacement" }).tap()
+    const result = page.getByRole("dialog", { name: "Your new key" })
+    const key = "vpsd_synthetic_key_101"
+    const value = result.getByText(key, { exact: true })
+    await expect(value).toBeVisible()
+    await page.evaluate(() => window.history.back())
+    const footer = result.locator("[data-overlay-footer]")
+    const back = footer.getByRole("button", { name: "Go back" })
+    await expect(back).toBeFocused()
+    await expect(page).toHaveURL(/\/account\/keys#keys$/)
+    await expect(value).toBeVisible()
+    await expect(result.getByRole("button", { name: "Copy key" })).toBeEnabled()
+    await expect(result.getByRole("button", { name: "Copy command" })).toBeEnabled()
+    await expectPressBox(back)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPressBox(back)
+    await back.tap()
+    await expect(value).toBeVisible()
+    await expect(result.getByRole("button", { name: "Revoke previous key" })).toBeVisible()
+    await page.setViewportSize({ width: 320, height: 780 })
+    await result.locator("[data-slot=dialog-close]").tap()
+    await expect(back).toBeFocused()
+    const close = footer.getByRole("button", { name: "Close", exact: true })
+    await expectPressBox(close)
+    await close.tap()
+    await expect(result).toHaveCount(0)
+    await expect(page.locator("body")).not.toContainText(key)
+    expect(calls.map((call) => call.method)).toEqual(["POST"])
+    expect(
+      await page.evaluate(
+        (key) =>
+          JSON.stringify([location.href, history.state, sessionStorage, localStorage]).includes(
+            key,
+          ),
+        key,
+      ),
+    ).toBe(false)
+  })
 })

@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
-import { useRef, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ApiKey,
   Check,
@@ -24,6 +24,9 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useCopy } from "@/hooks/use-copy"
 import { useConfirm } from "@/components/confirm-dialog"
+import { CopyButton } from "@/components/copy"
+import { CredentialValue } from "@/components/credential-value"
+import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
 import { IdentityHeader } from "@/components/identity-header"
@@ -829,13 +832,15 @@ function KeyDialog({
       title: "Revoke previous key",
       confirmLabel: "Revoke previous key",
       description: (
-        <p>
+        <p className="wrap-anywhere">
           Revoke <b>{replacement.name}</b> ({replacement.prefix}…)? Tools still using the previous
           key stop working immediately. Check that they use your new key first.
         </p>
       ),
       action: async () => {
         await del(`/tokens/${replacement.id}`)
+      },
+      onDone: () => {
         setPreviousRevoked(true)
         onDone()
       },
@@ -903,13 +908,23 @@ function KeyDialog({
     reset()
   }
 
+  const guard = useDiscardGuard({
+    oneTime: secret ? "API key" : undefined,
+    busy,
+    onClose: close,
+  })
+  // Creation, a cancelled dismissal and a completed revocation can each
+  // remove the button that had focus. Keep the new value in reach.
+  const credential = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (secret && !guard.asking) credential.current?.querySelector("button")?.focus()
+  }, [secret, guard.asking, previousRevoked])
+
   return (
     <>
       <Modal
         open
-        onOpenChange={(o) => {
-          if (!o) close()
-        }}
+        onOpenChange={guard.dismiss}
         onCloseAutoFocus={(event) => {
           // The empty state's launcher moves to the header after the first
           // key. A revoked replacement can also lose its original menu.
@@ -923,12 +938,12 @@ function KeyDialog({
         footer={
           secret ? (
             <>
-              {previousActive && (
-                <Button variant="outline" onClick={revokePrevious}>
+              {previousActive && !guard.asking && (
+                <Button className={DIALOG_ACTION} variant="outline" onClick={revokePrevious}>
                   Revoke previous key
                 </Button>
               )}
-              <Button onClick={close}>Done</Button>
+              {guard.footer}
             </>
           ) : (
             <>
@@ -954,27 +969,16 @@ function KeyDialog({
                 }
               >
                 {previousActive
-                  ? "Copy the new key into your tool and check it works, then revoke the previous key below. Closing this dialog keeps both keys working."
+                  ? "Copy the new key into your tool and check it works before you revoke the previous key. Closing this dialog keeps both keys working."
                   : "Use this new key in your tool. The previous key cannot authenticate."}
               </Notice>
             )}
-            <Field
-              label="Key"
-              hint="Copy it now. It is stored hashed, so it cannot be shown again — only replaced."
-              trailing={
-                <Button
-                  autoFocus
-                  size="xs"
-                  variant="outline"
-                  onClick={() => copyText(secret, "Key copied")}
-                >
-                  <Copy />
-                  Copy
-                </Button>
-              }
-            >
-              <Well className="break-all select-all">{secret}</Well>
-            </Field>
+            <div ref={credential} className="min-w-0 space-y-1.5">
+              <CredentialValue label="Key" value={secret} />
+              <FormNote>
+                Copy it now. The dashboard stores only its hash, so the key cannot be shown again.
+              </FormNote>
+            </div>
             <Field
               label="Try it"
               hint={
@@ -987,14 +991,7 @@ function KeyDialog({
                       : "Send the key as a bearer token on any request. This one returns what the Overview shows."
               }
               trailing={
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => copyText(curlExample(origin, secret, scope), "Command copied")}
-                >
-                  <Copy />
-                  Copy
-                </Button>
+                <CopyButton label="Copy command" text={curlExample(origin, secret, scope)} />
               }
             >
               <Well className="break-all">{curlExample(origin, secret, scope)}</Well>

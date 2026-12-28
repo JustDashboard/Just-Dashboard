@@ -813,7 +813,7 @@ for (const width of [1280, 1720, 390]) {
   })
 }
 
-test("Done discards a one-time key and the next creation starts with a blank form", async ({
+test("acknowledging a one-time key clears it and the next creation starts with a blank form", async ({
   page,
 }) => {
   await mockAccount(page)
@@ -828,7 +828,7 @@ test("Done discards a one-time key and the next creation starts with a blank for
   await page.getByLabel("Name").fill("first key")
   await page.getByRole("button", { name: "Create key" }).click()
   await expect(page.getByRole("dialog")).toContainText("synthetic-key-1")
-  await page.getByRole("button", { name: "Done", exact: true }).click()
+  await page.getByRole("button", { name: "I have saved it", exact: true }).click()
   await page.getByRole("button", { name: "New key" }).click()
   await expect(page.getByLabel("Name")).toHaveValue("")
   await expect(page.getByRole("dialog")).not.toContainText("synthetic-key-1")
