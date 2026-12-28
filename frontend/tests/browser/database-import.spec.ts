@@ -531,6 +531,27 @@ test("cutover follows current lag, including a changed reading during review", a
   await expect(step).toHaveText("Copy")
   await expect(question(page, "How far has it got?")).toBeVisible()
   await expect(advance).toBeDisabled()
+  const reason = page.getByText(/The target is catching up/)
+  const lag = page.locator("[data-slot=replication-facts]").getByText(/2.4 MB behind/)
+  await expect(lag).toBeVisible()
+  for (const size of [16, 32]) {
+    await page.evaluate((px) => {
+      document.documentElement.style.fontSize = `${px}px`
+    }, size)
+    const stop = page.getByRole("button", { name: "Stop replicating" })
+    const note = (await reason.boundingBox())!
+    expect((await lag.boundingBox())!.y).toBeLessThan(note.y)
+    expect(note.y + note.height).toBeLessThanOrEqual((await stop.boundingBox())!.y + 1)
+    for (const command of [stop, advance]) {
+      const box = (await command.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(391)
+      expect(await command.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = ""
+  })
   state[7] = caughtUp()
   await expect(advance).toBeEnabled()
   await expect(question(page, "Ready to cut over?")).toBeVisible()

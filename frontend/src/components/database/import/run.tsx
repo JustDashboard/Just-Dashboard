@@ -21,6 +21,9 @@ import {
 import { ReplicationFacts } from "@/components/database/import/replication-facts"
 import type { DbImportLive } from "@/components/database/import/types"
 
+// An enlarged label or the destination name can outgrow even a row of its own.
+const action = "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
+
 /**
  * The third step, and the fourth: an import under way. What it shows is what
  * the two servers say, read again every couple of seconds — the target's
@@ -165,7 +168,12 @@ export function RunStep({
 
         {running && (
           <FlowActions note={stage.note}>
-            <Button variant="outline" disabled={!mayStop || !imp.job} onClick={onStopJob}>
+            <Button
+              className={action}
+              variant="outline"
+              disabled={!mayStop || !imp.job}
+              onClick={onStopJob}
+            >
               <Stop />
               Stop
             </Button>
@@ -180,7 +188,12 @@ export function RunStep({
             }
             secondary={
               mayAct && (
-                <Button variant="outline" disabled={busy || cutting} onClick={onStopReplication}>
+                <Button
+                  className={action}
+                  variant="outline"
+                  disabled={busy || cutting}
+                  onClick={onStopReplication}
+                >
                   <Cross />
                   Stop replicating
                 </Button>
@@ -188,6 +201,7 @@ export function RunStep({
             }
           >
             <Button
+              className={action}
               disabled={!mayAct || !stage.ready || busy}
               pending={cutting}
               onClick={onCutover}
@@ -201,11 +215,11 @@ export function RunStep({
             secondary={
               mayAct && (
                 <>
-                  <Button variant="ghost" disabled={busy} onClick={onForget}>
+                  <Button className={action} variant="ghost" disabled={busy} onClick={onForget}>
                     Forget this import
                   </Button>
                   {onOpen && (
-                    <Button variant="outline" onClick={onNew}>
+                    <Button className={action} variant="outline" onClick={onNew}>
                       Another import
                     </Button>
                   )}
@@ -214,12 +228,12 @@ export function RunStep({
             }
           >
             {onOpen ? (
-              <Button pending={busy} onClick={onOpen}>
+              <Button className={action} pending={busy} onClick={onOpen}>
                 <CloudDownload />
                 Open {imp.database}
               </Button>
             ) : (
-              <Button disabled={!mayAct} onClick={onNew}>
+              <Button className={action} disabled={!mayAct} onClick={onNew}>
                 Another import
               </Button>
             )}
@@ -229,13 +243,13 @@ export function RunStep({
           <FlowActions
             secondary={
               mayAct && (
-                <Button variant="ghost" disabled={busy} onClick={onForget}>
+                <Button className={action} variant="ghost" disabled={busy} onClick={onForget}>
                   Forget this import
                 </Button>
               )
             }
           >
-            <Button disabled={!mayAct} onClick={onNew}>
+            <Button className={action} disabled={!mayAct} onClick={onNew}>
               Start another
             </Button>
           </FlowActions>
