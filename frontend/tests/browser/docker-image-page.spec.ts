@@ -607,12 +607,19 @@ test("every verb the sheet had works from the page", async ({ page }) => {
   const field = tag.getByRole("textbox", { name: "New tag" })
   await expect(field).toHaveValue("nginx:1.27-alpine-previous")
   // Enter twice before the first answer names it once.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
   await page.route("**/api/v1/docker/images/*/tag", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    await held
     return route.fallback()
   })
-  await field.press("Enter")
-  await field.press("Enter")
+  try {
+    await field.press("Enter")
+    await expect(tag.getByRole("button", { name: "Tag", exact: true })).toBeDisabled()
+    await page.keyboard.press("Enter")
+  } finally {
+    release()
+  }
   await expect(tag).toHaveCount(0)
   expect(mocks.calls.filter((call) => call.includes("/tag "))).toEqual([
     `POST /docker/images/sha256%3A${NGINX}/tag {"tag":"nginx:1.27-alpine-previous"}`,
