@@ -473,6 +473,7 @@ describe("retired APIs", () => {
     expect(retiredName(`const testedLabel = (at) => at`)).toBe(1)
     // A copy control declared again is copy-control's, said once.
     expect(reported(`export function CopyButton() { return null }`)).toEqual(["copy-control"])
+    expect(reported(`function CopyIdentifier() { return null }`)).toEqual(["copy-control"])
     // The two label helpers have no home: from anywhere they are refused.
     expect(retiredName(`import { updatedLabel } from "@/components/proxy/freshness"`)).toBe(1)
     expect(retiredName(`import { testedLabel } from "@/components/proxy/config-test"`)).toBe(1)

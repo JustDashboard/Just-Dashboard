@@ -5,9 +5,9 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowUpRight, Copy, Servers } from "@/components/icons"
+import { ArrowUpRight, Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
+import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
@@ -24,7 +24,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
-import { rowReveal } from "@/components/icon-action"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -419,15 +418,13 @@ function ServiceIdentity({
       title={
         <span className={COPY_TITLE}>
           <span className="truncate">{unitShortName(unit.name)}</span>
-          <button
-            type="button"
-            onClick={() => void copyText(unit.name, "Unit name copied")}
-            aria-label={`Copy ${unit.name}`}
+          <CopyIdentifier
+            value={unit.name}
+            display={unit.name.slice(unitShortName(unit.name).length) || unit.name}
+            announce="Unit name copied"
+            reveal
             className={COPY_ID}
-          >
-            {unit.name.slice(unitShortName(unit.name).length) || unit.name}
-            <Copy aria-hidden className={cn("size-3", rowReveal())} />
-          </button>
+          />
         </span>
       }
       state={

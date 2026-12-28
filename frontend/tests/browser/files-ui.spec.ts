@@ -277,6 +277,29 @@ async function openFiles(page: Page) {
   await page.locator("tr[data-entry-path]").first().waitFor()
 }
 
+test("the checksum copies the full digest without its algorithm or a form submit", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await mockFiles(page)
+  const sum = "0123456789abcdef".repeat(4)
+  const path = `${home}/notes.md`
+  await page.route("**/api/v1/files/checksum**", (route) =>
+    json(route, { path, algo: "sha256", sum, size: 12 }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openFiles(page)
+  await page.locator(`tr[data-entry-path='${path}']`).click()
+  await page.getByRole("button", { name: "Checksum", exact: true }).click()
+  const checksum = page.getByRole("button", { name: `Copy sha256 ${sum}`, exact: true })
+  await expect(checksum).toHaveAttribute("type", "button")
+  await expect(checksum).toContainText(sum)
+  await checksum.click()
+  await expect(page.getByText("Checksum copied", { exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(sum)
+})
+
 test.describe("native Files interactions", () => {
   const item = (page: Page, name: string) => page.locator(`[data-entry-path='${home}/${name}']`)
   const folderPath = (page: Page) => new URL(page.url()).searchParams.get("path")

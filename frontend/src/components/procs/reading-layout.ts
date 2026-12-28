@@ -16,7 +16,7 @@ export const PROCESS_FACTS =
 export const COPY_TITLE =
   "inline-flex min-w-0 items-baseline gap-2 @max-3xs/identity:max-w-full @max-3xs/identity:flex-wrap @max-3xs/identity:gap-y-0 @max-3xs/identity:[--spacing:4px]"
 export const COPY_ID =
-  "group inline-flex shrink-0 items-center gap-1 rounded-sm font-mono text-body font-normal text-muted-foreground focus-ring hover:text-foreground @max-3xs/identity:min-h-[44px] @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal"
+  "text-body font-normal text-muted-foreground @max-3xs/identity:min-h-[44px] @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal"
 
 // At large type the old height cap left only the sticky heading in view.
 // Put the state and verbs under the job or timer in the same table row.

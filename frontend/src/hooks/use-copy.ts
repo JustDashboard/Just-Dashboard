@@ -25,9 +25,11 @@ export function useCopy(options?: {
   const hold = options?.hold ?? 1600
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const attempt = useRef(0)
 
   useEffect(
     () => () => {
+      attempt.current++
       if (timer.current) clearTimeout(timer.current)
     },
     [],
@@ -35,11 +37,15 @@ export function useCopy(options?: {
 
   const copy = useCallback(
     async (text: string, announce?: string) => {
-      if (!(await copyText(text, announce))) return false
-      setCopied(true)
+      const current = ++attempt.current
+      const accepted = await copyText(text, announce)
+      // Only the latest press owns the tick. In particular a refusal must
+      // clear a previous success even within the hold window.
+      if (current !== attempt.current) return accepted
       if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => setCopied(false), hold)
-      return true
+      setCopied(accepted)
+      if (accepted) timer.current = setTimeout(() => setCopied(false), hold)
+      return accepted
     },
     [hold],
   )

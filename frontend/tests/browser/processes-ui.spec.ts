@@ -1330,6 +1330,18 @@ test("a kernel thread and a zombie are not offered signals they cannot take", as
   await expect(page).toHaveURL(/\/processes\/1$/)
 })
 
+test("the process title copies the PID by keyboard", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await mockHost(page)
+  await page.goto("/processes/4021")
+  const pid = page.getByRole("button", { name: "Copy PID 4021", exact: true })
+  await expect(pid).toHaveText("4021")
+  await pid.press("Enter")
+  await expect(page.getByText("PID copied", { exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("4021")
+  await expect(page).toHaveURL(/\/processes\/4021$/)
+})
+
 test("a process keeps its own address and Files view until the reader leaves", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })

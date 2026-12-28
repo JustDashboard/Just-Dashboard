@@ -5,9 +5,9 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowUpRight, Copy, Cpu, Logs } from "@/components/icons"
+import { ArrowUpRight, Cpu, Logs } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
+import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
 import type { ProcessRow, ProcessTree } from "@/lib/types"
 import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
@@ -16,7 +16,6 @@ import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
-import { rowReveal } from "@/components/icon-action"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -366,15 +365,13 @@ function ProcessIdentity({
       title={
         <span className={COPY_TITLE}>
           <span className="truncate">{row.name}</span>
-          <button
-            type="button"
-            onClick={() => void copyText(String(row.pid), "PID copied")}
-            aria-label={`Copy PID ${row.pid}`}
+          <CopyIdentifier
+            value={String(row.pid)}
+            label={`Copy PID ${row.pid}`}
+            announce="PID copied"
+            reveal
             className={COPY_ID}
-          >
-            {row.pid}
-            <Copy aria-hidden className={cn("size-3", rowReveal())} />
-          </button>
+          />
         </span>
       }
       state={

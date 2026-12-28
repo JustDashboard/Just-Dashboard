@@ -30,7 +30,7 @@ const MORE_GLYPH =
   /^(?:More|MoreHorizontal|MoreVertical|Ellipsis|EllipsisHorizontal|EllipsisVertical|Dots|DotsHorizontal|DotsVertical)(?:Icon)?$/
 
 /** The local names a hand-drawn copy control goes by. */
-const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
+const COPY_CONTROL = /^Copy(?:Button|Identifier|Line|Path|List|Chip)$/
 
 /** The day counts were the last place that still showed a row of figure tiles. */
 const STAT_COMPONENT = /^(?:StatGrid|StatTile|StatButton|TileBand|Sparkline|TileTrend)$/
@@ -173,12 +173,12 @@ const RULES = {
   clipboard: {
     homes: [src("lib[\\\\/]clipboard\\.ts$"), src("components[\\\\/]copy\\.tsx$")],
     message:
-      "The clipboard is reached through lib/clipboard.ts (copyText, copyTextQuietly, copyPending, pasteText, canPaste), which checks that there is one and says the one sentence when there is not. A copy control is CopyButton, CopyAction or CopyValue from components/copy.tsx, and useCopy (hooks/use-copy) gives a tick of its own (components/values.md).",
+      "The clipboard is reached through lib/clipboard.ts (copyText, copyTextQuietly, copyPending, pasteText, canPaste), which checks that there is one and says the one sentence when there is not. A copy control is CopyButton, CopyIdentifier, CopyAction or CopyValue from components/copy.tsx, and useCopy (hooks/use-copy) gives a tick of its own (components/values.md).",
   },
   "copy-control": {
     homes: [src("components[\\\\/]copy\\.tsx$")],
     message:
-      "A copy control declared beside its caller. Use CopyButton, CopyAction or CopyValue from components/copy.tsx, and CodeLine or CodeBlock from components/code.tsx for a value with its copy (components/values.md).",
+      "A copy control declared beside its caller. Use CopyButton, CopyIdentifier, CopyAction or CopyValue from components/copy.tsx, and CodeLine or CodeBlock from components/code.tsx for a value with its copy (components/values.md).",
   },
   "list-skeleton": {
     homes: [src("components[\\\\/]choice-row\\.tsx$")],

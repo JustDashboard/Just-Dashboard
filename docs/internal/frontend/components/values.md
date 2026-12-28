@@ -9,7 +9,7 @@ to save, and route segments. One helper per value, so the same figure reads the 
 `asSentence`, `dateFormatter`), `Ago` (`components/ago.tsx`), `lib/certificates.ts`
 (`certificateWords`, `certificateTone`, `timeLeftWords`, `certState`), `InOut`, `RX`, `TX`,
 `formatRate`, `axisRate`, `inOutSeries` (`components/in-out.tsx`), `CopyButton`, `CopyAction`,
-`CopyValue` (`components/copy.tsx`), `useCopy`, `copyText`, `saveText`, `saveBlob`
+`CopyValue`, `CopyIdentifier` (`components/copy.tsx`), `useCopy`, `copyText`, `saveText`, `saveBlob`
 (`lib/download.ts`), `decodeSegment` (`lib/route-params.ts`), `useNow` (`hooks/use-now.ts`, the one
 clock: `useNow(intervalMs = 1000, enabled = true)`), `useElapsed`, `useDebounced`, `ProductLogo`,
 `ProductGlyph`, `DockerGlyph`, `Pm2Glyph`, `ProductGlyphs`, `ProductLogos`, `Logo`, `LogoGlyph`, `icons.tsx`.
@@ -200,7 +200,7 @@ The owning dialog clears it on deliberate dismissal. See
 
 Two kinds of feedback, because they answer different questions. A tick where the control stands
 says *that* it worked without moving the reader's eye: a value about to be pasted into a terminal,
-or a set of recovery codes a toast would sit on. That is `useCopy` and the three components below.
+or a set of recovery codes a toast would sit on. That is `useCopy` and the controls below.
 A toast says *what* was copied, after a bulk copy ("340 rows as SQL"): that is `copyText`
 (`lib/clipboard.ts`), called directly.
 
@@ -219,6 +219,14 @@ page also needs the result if the write fails, as when showing SQL for manual co
   the text. Each action has 44px of height on touch screens, including adjacent certificate
   fingerprints. `wrap="all"` breaks a hash anywhere. `"anywhere"` breaks a path or a URL at a
   break opportunity first.
+- `CopyIdentifier` makes the value itself the button. Give it the full `value` and an optional
+  shorter `display` such as the unit suffix. The full value stays in the accessible name.
+  A string gets a copy icon that turns into a tick. With `reveal` the icon waits for hover
+  or keyboard focus on a desktop and is always present on touch. A display function gets
+  `copied` for an existing mark such as the commit SHA. Use `framed` when the whole block
+  copies, as with the file checksum. `announce` keeps a toast naming what was copied.
+  The button stops the row click and leaves a dragged selection alone. A refusal clears
+  the tick and gives the same manual-copy instruction as other clipboard actions.
 
 A label is "Copy" and the thing, with no article: "Copy command", "Copy fingerprint".
 
@@ -245,6 +253,9 @@ column. Use `compactCount` for the trailing figure when a grouped count would be
 - `Ago` renders a `<time>` with `dateTime` and the exact time as its `title`.
 - `CopyButton` keeps its `aria-label` ("Copy command") while its visible word changes; `CopyAction`
   says "Copied" in its label once it has.
+- `CopyIdentifier` keeps the visible words and appends "copied" to its accessible name for
+  1.6 seconds. Enter and Space copy the full value, including from a shortened reading.
+  See `copy-identifier.spec.ts`, `files-ui.spec.ts` and `processes-ui.spec.ts`.
 - `InOut`'s arrows are text and come before their figures, so the colour is never the only sign of
   the direction.
 
