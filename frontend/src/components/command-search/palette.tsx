@@ -37,7 +37,7 @@ import { databaseIdFrom } from "@/components/database/shell/routes"
 import { askAboutHref, isAssistantPage } from "@/components/assistant/agent/about"
 import { useSearchInventory } from "@/components/command-search/use-inventory"
 import { COMMAND_ICONS, KINDS, PAGE_PRODUCTS, ResultMark } from "@/components/command-search/marks"
-import { KEYCAP, Keycaps } from "@/components/command-search/keycaps"
+import { KEYCAP, Keycaps } from "@/components/keycaps"
 import {
   Preview,
   visited,
@@ -709,7 +709,7 @@ export default function Palette(props: PaletteProps) {
                   ) : item.href === currentHref ? (
                     <span className="text-hint text-muted-foreground">Current</span>
                   ) : (
-                    item.keys && <Keycaps keys={item.keys} className="max-sm:hidden" />
+                    item.keys && <Keycaps keys={item.keys} touch="show" className="max-sm:hidden" />
                   )}
                   <kbd
                     aria-hidden="true"

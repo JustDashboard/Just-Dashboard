@@ -279,6 +279,7 @@ describe("retired APIs", () => {
   test("retired-name: each retired shim is refused, however it is reached", () => {
     for (const shim of [
       "stat-tile",
+      "command-search/keycaps",
       "deploy/fact-line",
       "network/install",
       "network/rate-pair",

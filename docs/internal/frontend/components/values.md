@@ -177,6 +177,19 @@ Use `formatRate` for the pointer and `axisRate` for the axis.
 
 Import `InOut`, `RX` and `TX` from `components/in-out`. Use the stacked rate layout for a device.
 
+## Keyboard shortcuts
+
+`Keycaps` in `components/keycaps.tsx` draws one cap per key. Write `Ctrl/⌘+F` once for
+both keyboards. Use ` · ` for alternatives and ` / ` for pairs of keys. Words such as
+“click” stay outside the caps. `useLauncherKeys` supplies Search's platform shortcut.
+Use `KEYCAP` for individual keys such as Enter and the remote session's keyboard legend.
+
+Hints hide on coarse pointers by default. Pass `touch="show"` for a shortcut the reader
+asked to see, including the command palette's results and preview on a tablet. Results
+still hide their caps below `sm`. Keep a launcher's shortcut beside its button and name
+it with `aria-keyshortcuts`. The key parser and palette behaviour are covered by
+`keycaps.test.js` and `command-search.spec.ts`.
+
 ## Copy
 
 `CredentialValue` puts a `CopyButton` beside the value's label and shows the complete,

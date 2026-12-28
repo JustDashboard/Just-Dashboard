@@ -18,6 +18,7 @@ folder, because that is when they existed.
 | `lib/docker-templates.ts` (removed), `create-container.tsx` (removed) | Docker's own create flow | 2026-09-12 and 2026-09-15; `/deploy/new` creates |
 | `AccountCard` (removed) | System users' account card | 0.8.2, when the list became a table again and an account a page |
 | `TopBar` (removed), `components/top-bar.tsx` (removed) | a top bar nothing rendered | 0.9.0, with the file moves |
+| `command-search/keycaps.tsx` (removed) | the palette's copy of the shortcut renderer and key class | The palette, its preview and Remote Desktop use `components/keycaps.tsx` so keyboard hints agree with the launcher and help. |
 | `StatLink` (removed) | a stat tile that was also a link | 0.9.0, when a `Link` around a `StatTile` took its place |
 | `StatTile` (removed in 0.10.4), `StatGrid` (removed in 0.10.4), `StatButton` (removed in 0.10.4), `TileBand` (removed in 0.10.4) | a figure, a grid of figures, a shortcut to the log and the space for a trend | 0.10.4, when SSH and fail2ban adopted counted filters |
 | `TileTrend` (removed in 0.10.4), `Sparkline` (removed in 0.10.4), `MinuteStrip` (removed in 0.10.4) | small plots embedded in readings and the unused deployment traffic strip | 0.10.4, when rows kept the figure and history stayed in full charts |

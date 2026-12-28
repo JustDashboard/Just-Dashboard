@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { ProductLogo } from "@/components/product-logo"
 import { ProjectMarkOf } from "@/components/project-mark"
 import { Status, type DotTone } from "@/components/status-dot"
-import { KEYCAP, Keycaps } from "./keycaps"
+import { KEYCAP, Keycaps } from "@/components/keycaps"
 import { KINDS, ResultMark } from "./marks"
 import type { Fact } from "./inventory"
 import type { SearchItem } from "./model"
@@ -121,7 +121,7 @@ export function Preview({
         {item.keys && (
           <div className="flex items-center justify-between gap-3 text-body text-muted-foreground">
             Shortcut
-            <Keycaps keys={item.keys} />
+            <Keycaps keys={item.keys} touch="show" />
           </div>
         )}
 

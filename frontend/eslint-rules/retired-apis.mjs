@@ -50,6 +50,8 @@ const RETIRED_MODULES = {
   // No prototype, so a name such as `toString` is not found in it.
   __proto__: null,
   "@/components/stat-tile": "Use ReadingLine from components/reading-line or a fact.",
+  "@/components/command-search/keycaps":
+    "Use Keycaps, KEYCAP and useLauncherKeys from components/keycaps.",
   "@/components/network/rate-pair": "Use InOut, RX and TX from components/in-out.",
   "@/components/network/read-warning": "Use StaleNotice from components/stale.",
   "@/components/files/prompt-dialog": "Use usePrompt from components/prompt-dialog.",
