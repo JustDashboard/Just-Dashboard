@@ -18,6 +18,7 @@ import {
 } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
+import { forgeRepository } from "@/lib/git-repos"
 import { relativeTime } from "@/lib/format"
 import {
   canTest,
@@ -63,6 +64,67 @@ import { VerbActions, type Verb } from "@/components/verbs"
 
 type PullState = "open" | "merged" | "closed"
 type Section = "pulls" | "issues" | "runs"
+
+function PullControls({
+  state,
+  setState,
+  count,
+  branch,
+  mine,
+  canControl,
+  onSelect,
+  onCreate,
+}: {
+  state: PullState
+  setState: (state: PullState) => void
+  count?: number
+  branch: string
+  mine?: PR
+  canControl: boolean
+  onSelect: (p: GitPreview) => void
+  onCreate: () => void
+}) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
+      {(["open", "merged", "closed"] as const).map((key) => (
+        <FilterChip key={key} selected={state === key} onClick={() => setState(key)}>
+          {key === "open" ? "Open" : key === "merged" ? "Merged" : "Closed"}
+          {key === state && <ChipCount className="min-w-[2ch]">{count}</ChipCount>}
+        </FilterChip>
+      ))}
+      <span className="flex-1" />
+      {canControl &&
+        (mine ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => onSelect({ kind: "pull", number: mine.number, title: mine.title })}
+          >
+            Yours is #{mine.number}
+          </Button>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="xs" variant="outline" onClick={onCreate}>
+                <Plus className="size-3" />
+                New
+                <span className="sr-only"> pull request</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {branch ? (
+                <>
+                  Propose <span className="font-mono">{branch}</span> for review and merging
+                </>
+              ) : (
+                "Check out a branch to propose a change"
+              )}
+            </TooltipContent>
+          </Tooltip>
+        ))}
+    </div>
+  )
+}
 
 /**
  * What GitHub knows about this repository: its pull requests, with their
@@ -207,7 +269,12 @@ export function GitHubPanel({
   }
 
   const list = pulls.data ?? []
-  const mine = state === "open" ? list.find((p) => p.head === branch) : undefined
+  // A fork can propose a branch with the same name as this checkout.
+  const source = forgeRepository(checkout.remote)?.slug.toLowerCase()
+  const fromCheckout = (p: PR) =>
+    p.head === branch &&
+    (source && p.headRepository ? source === p.headRepository.toLowerCase() : !p.fork)
+  const mine = state === "open" ? list.find(fromCheckout) : undefined
   const q = { path: repoPath }
   // The summary answers `[]` for a checkout gh cannot read, and one entry
   // otherwise; either way it is the one place a preview and a project meet.
@@ -357,7 +424,7 @@ export function GitHubPanel({
 
   const sections: TabView<Section>[] = [
     { key: "pulls", label: "Pull requests" },
-    { key: "issues", label: "Issues", count: issues.data?.length },
+    { key: "issues", label: "Issues", count: issues.data?.length, countRoom: 2 },
   ]
   if (branch) {
     sections.push({
@@ -365,9 +432,12 @@ export function GitHubPanel({
       label: (
         <>
           Actions
-          {runsFailing && (
-            <CrossCircle role="img" aria-label="failing" className="size-3.5 text-destructive" />
-          )}
+          <CrossCircle
+            role="img"
+            aria-hidden={!runsFailing}
+            aria-label="failing"
+            className={cn("size-3.5 text-destructive", !runsFailing && "invisible")}
+          />
         </>
       ),
     })
@@ -387,47 +457,28 @@ export function GitHubPanel({
       rootClassName="min-h-0 flex-1"
     >
       {section === "pulls" && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5">
-          {(["open", "merged", "closed"] as const).map((key) => (
-            <FilterChip key={key} selected={state === key} onClick={() => setState(key)}>
-              {key === "open" ? "Open" : key === "merged" ? "Merged" : "Closed"}
-              {key === state && pulls.data && <ChipCount>{pulls.data.length}</ChipCount>}
-            </FilterChip>
-          ))}
-          <span className="flex-1" />
-          {canControl &&
-            (mine ? (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => onSelect({ kind: "pull", number: mine.number, title: mine.title })}
-              >
-                Yours is #{mine.number}
-              </Button>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
-                    <Plus className="size-3" />
-                    New
-                    <span className="sr-only"> pull request</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  Propose <span className="font-mono">{branch}</span> for review and merging
-                </TooltipContent>
-              </Tooltip>
-            ))}
-        </div>
+        <PullControls
+          state={state}
+          setState={setState}
+          branch={branch}
+          canControl={canControl}
+          count={pulls.data?.length}
+          mine={mine}
+          onSelect={onSelect}
+          onCreate={() => setCreating(true)}
+        />
       )}
 
       {/* The projects built from this repository, as the way across to them:
           the Overview links back here the same way. */}
       {section === "pulls" && deployments.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-3 py-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-hairline px-3 py-1.5 pointer-coarse:py-0">
           {deployments.map((d) => (
             <Tag key={d.projectId} asChild>
-              <Link href={`/deploy/${d.projectId}`} className="hover:text-foreground">
+              <Link
+                href={`/deploy/${d.projectId}`}
+                className="inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              >
                 deployed as {d.name}
               </Link>
             </Tag>
@@ -475,9 +526,9 @@ export function GitHubPanel({
                         type="button"
                         aria-pressed={selected}
                         onClick={() => onSelect({ kind: "pull", number: p.number, title: p.title })}
-                        className="min-w-0 flex-1 text-left focus-ring-inset"
+                        className="min-w-0 flex-1 text-left focus-ring-inset pointer-coarse:min-h-11"
                       >
-                        <span className="line-clamp-2 text-body leading-snug font-medium">
+                        <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
                           {p.title}
                         </span>
                         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
@@ -491,7 +542,7 @@ export function GitHubPanel({
                           )}
                           <span aria-hidden>·</span>
                           <span className="numeric shrink-0">#{p.number}</span>
-                          {p.head === branch && <Tag>this branch</Tag>}
+                          {fromCheckout(p) && <Tag>this branch</Tag>}
                           {defaultBranch && p.base !== defaultBranch && (
                             <span
                               className="min-w-0 truncate font-mono text-micro"
@@ -548,7 +599,7 @@ export function GitHubPanel({
                   >
                     <IssueMark aria-hidden className="mt-px size-4 shrink-0 text-pull-open" />
                     <div className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-body leading-snug font-medium">
+                      <span className="line-clamp-2 text-body leading-snug font-medium wrap-anywhere">
                         {issue.title}
                       </span>
                       <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-hint text-muted-foreground">
@@ -627,7 +678,9 @@ export function GitHubPanel({
                         <span className="block truncate text-body leading-snug font-medium">
                           {r.workflow || r.name}
                         </span>
-                        <span className="mt-1 flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+                        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-hint text-muted-foreground">
+                          <span className="font-mono wrap-anywhere">{r.branch || branch}</span>
+                          <span aria-hidden>·</span>
                           {r.event && <span className="truncate">{r.event}</span>}
                           {r.event && <span aria-hidden>·</span>}
                           {r.createdAt && (
@@ -660,12 +713,14 @@ export function GitHubPanel({
           onChanged()
         }}
       />
-      {merging && (
+      {merging && canControl && (
         <MergePullDialog
           open
           onOpenChange={(o) => !o && setMerging(null)}
           repoPath={repoPath}
           pull={merging}
+          login={github?.account?.login}
+          repository={repo.data?.nameWithOwner}
           headSha={merging.headSha}
           onMerged={() => {
             refreshPulls()
@@ -682,13 +737,14 @@ export function GitHubPanel({
           onRefresh={refreshPulls}
         />
       )}
-      {commenting && (
+      {commenting && canControl && (
         <CommentDialog
           open
           onOpenChange={(o) => !o && setCommenting(undefined)}
           repoPath={repoPath}
           number={commenting.number}
           title={commenting.title}
+          login={github?.account?.login}
           onCommented={() => issues.refresh()}
         />
       )}

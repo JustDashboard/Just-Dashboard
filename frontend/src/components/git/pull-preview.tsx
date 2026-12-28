@@ -73,7 +73,7 @@ export function PullPreview({
     30_000,
     [ctx.repoPath, number],
   )
-  const [merging, setMerging] = useState(false)
+  const [merging, setMerging] = useState<GitPullRequest>()
   const p = pull.data
   const q = { path: ctx.repoPath }
   // Read against the head the detail reported, never a bare number: the
@@ -100,8 +100,14 @@ export function PullPreview({
       <PreviewHeader
         mono={false}
         wrap
-        leading={p ? <PullStateMark pull={p} className="mt-0.5" /> : undefined}
-        title={p?.title ?? title ?? `#${number}`}
+        leading={
+          p ? (
+            <PullStateMark pull={p} className="mt-0.5" />
+          ) : (
+            <span aria-hidden className="mt-0.5 size-4 shrink-0" />
+          )
+        }
+        title={p?.title ?? title ?? "Pull request"}
         subtitle={
           p ? (
             <>
@@ -149,12 +155,18 @@ export function PullPreview({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
+              {ctx.canControl && open && ctx.githubLogin && (
+                <span className="basis-full text-hint wrap-anywhere text-muted-foreground">
+                  Acting as @{ctx.githubLogin} on #{p.number} into{" "}
+                  <span className="font-mono">{p.base}</span>
+                </span>
+              )}
               {ctx.canControl && open && (
                 <Button
                   size="sm"
                   disabled={!!ctx.busy || mergeBlocked}
-                  onClick={() => setMerging(true)}
+                  onClick={() => setMerging(p)}
                   title={
                     p.draft
                       ? "A draft cannot be merged"
@@ -208,7 +220,11 @@ export function PullPreview({
           </div>
         )}
 
-        {p?.headSha && <ChecksSection checks={checks} />}
+        {p?.headSha ? (
+          <ChecksSection checks={checks} />
+        ) : p ? (
+          <EmptyNote dense>Checks unavailable without the head commit.</EmptyNote>
+        ) : null}
 
         {p && (
           <PullReview
@@ -220,13 +236,15 @@ export function PullPreview({
           />
         )}
       </div>
-      {p && (
+      {merging && ctx.canControl && (
         <MergePullDialog
-          open={merging}
-          onOpenChange={setMerging}
+          open
+          onOpenChange={(next) => !next && setMerging(undefined)}
           repoPath={ctx.repoPath}
-          pull={p}
-          headSha={p.headSha}
+          login={ctx.githubLogin}
+          repository={repoUrlOf(merging.url)?.split("/").slice(-2).join("/")}
+          pull={merging}
+          headSha={merging.headSha}
           onMerged={() => {
             pull.refresh()
             ctx.onChanged()
@@ -335,7 +353,7 @@ function ChecksSection({
         aria-expanded={open}
         disabled={rows.length === 0}
         onClick={() => setPressed(!open)}
-        className="flex h-9 w-full items-center gap-2 px-4 text-left focus-ring-inset enabled:hover:bg-row-hover"
+        className="flex min-h-9 w-full items-center gap-2 px-4 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
       >
         {rows.length > 0 && (
           <ChevronRight
@@ -363,7 +381,9 @@ function ChecksSection({
         </p>
       )}
       {checks.loading && !checks.data && <LoadingRows className="px-3 pb-2" rows={2} />}
-      {checks.data && rows.length === 0 && <EmptyNote dense>No checks on this commit.</EmptyNote>}
+      {!checks.error && checks.data && rows.length === 0 && (
+        <EmptyNote dense>No checks on this commit.</EmptyNote>
+      )}
       {open && rows.length > 0 && (
         <ul className="divide-y divide-hairline border-t border-hairline">
           {rows.map((check, i) => {

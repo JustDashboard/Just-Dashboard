@@ -950,6 +950,14 @@ repeats both with the preview environment and full head commit. Cancelling
 returns to the selected project when there was a choice. Fork approval belongs
 to that head alone, and production variables stay unavailable to a fork.
 
+A request's files and conversation keep separate page numbers. Switching between
+them or reloading the same revision keeps the selected file, review text and
+verdict. **Preview** shows an unpublished draft. A GitHub review stays pinned
+to the selected commit until an explicit reload. The confirmation for a merge
+names the account, source and destination, method and commit. On GitLab an
+approval carries no comment, so the draft stays with **Comment**. GitLab and
+Gitea account setup clears the token when the provider or server changes.
+
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
 Fetch, Pull and Push keep their accessible names even when only the icons fit.

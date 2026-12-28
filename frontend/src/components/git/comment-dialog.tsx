@@ -24,6 +24,7 @@ export function CommentDialog({
   repoPath,
   number,
   title,
+  login,
   onCommented,
 }: {
   open: boolean
@@ -32,6 +33,7 @@ export function CommentDialog({
   number: number
   /** What the comment is on, for the title strip. */
   title?: string
+  login?: string
   onCommented?: () => void
 }) {
   const [body, setBody] = useState("")
@@ -45,6 +47,7 @@ export function CommentDialog({
   }
 
   const send = async () => {
+    if (busy || !body.trim()) return
     setBusy(true)
     setError(undefined)
     try {
@@ -86,6 +89,12 @@ export function CommentDialog({
       }
     >
       <div className="space-y-3">
+        <p className="text-body wrap-anywhere">
+          <span className="font-medium">
+            #{number} {title}
+          </span>
+          {login && <span className="text-hint text-muted-foreground"> · as @{login}</span>}
+        </p>
         {error && (
           <Notice title="GitHub refused the comment" tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>

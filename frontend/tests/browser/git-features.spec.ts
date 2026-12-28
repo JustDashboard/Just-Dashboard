@@ -697,6 +697,15 @@ test("Actions jobs expose step logs and failure filtering", async ({ page }) => 
         ?.query.get("failed"),
     )
     .toBe("true")
+  const before = seen.filter((r) => r.path.endsWith("/11/log")).length
+  await page.getByRole("button", { name: "Reload log" }).click()
+  await expect
+    .poll(() => seen.filter((r) => r.path.endsWith("/11/log")).length)
+    .toBeGreaterThan(before)
+  const selected = seen.filter((r) => r.path.endsWith("/11/log")).at(-1)!.query
+  expect(selected.get("step")).toBe("Run tests")
+  expect(selected.get("failed")).toBe("true")
+  expect(selected.get("job")).toBeTruthy()
 })
 
 test("local rebase preserves the chosen order and edited message", async ({ page }) => {
@@ -793,9 +802,21 @@ for (const kind of ["gitlab", "gitea"] as const) {
     await expect(files).toHaveCount(2)
     await files.last().click()
     await expect(page.locator("pre").filter({ hasText: "+provider" })).toBeVisible()
-    await page.getByRole("textbox", { name: "Provider comment" }).fill("Provider review")
+    const draft = page.getByRole("textbox", { name: "Provider comment" })
+    await draft.fill("Provider review")
+    await page.getByRole("tab", { name: "Conversation" }).click()
+    await expect(
+      page.getByRole("article").filter({ hasText: "Provider discussion" }),
+    ).toContainText("Ada")
+    await page.getByRole("button", { name: "Reload", exact: true }).click()
+    await page.getByRole("tab", { name: "Changed files" }).click()
+    await expect(page.locator("pre").filter({ hasText: "+provider" })).toBeVisible()
+    await expect(draft).toHaveValue("Provider review")
     await page.getByRole("button", { name: "Publish review", exact: true }).click()
-    await page.getByRole("dialog").getByRole("button", { name: "Publish review" }).click()
+    const review = page.getByRole("dialog")
+    await expect(review).toContainText("acme/app #7 · as @ada")
+    await expect(review).toContainText(sha)
+    await review.getByRole("button", { name: "Publish review" }).click()
     await expect
       .poll(() => seen.find((r) => r.path === "/git/forge/requests/7/action")?.body)
       .toEqual({ action: "comment", method: "merge", body: "Provider review", sha })
@@ -808,6 +829,11 @@ test("provider setup submits the token once and reads the connected account", as
   await openAction(page, "GitLab and Gitea")
   await page.getByRole("button", { name: "Connect account", exact: true }).click()
   const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Provider access token").fill("will-be-discarded")
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  await page.getByRole("button", { name: "Connect account", exact: true }).click()
+  await expect(dialog.getByLabel("Provider access token")).toHaveValue("")
+  await expect(dialog).toContainText("/srv/app")
   await dialog
     .getByRole("textbox", { name: "Provider server URL" })
     .fill("https://gitlab.example.com")
@@ -1767,6 +1793,19 @@ test("a comment on a pull request goes to its conversation as the checkout's own
   // Preview draws the comment as it will be read.
   await box.getByRole("tab", { name: "Preview" }).click()
   await expect(box.getByText("Looks good to me")).toBeVisible()
+  await expect(box).toContainText("Draft preview · unpublished")
+  await expect(box).toContainText("as ada")
+  await page.getByRole("tab", { name: /Files changed/ }).click()
+  await page.getByRole("button", { name: /a.txt.*\+1/ }).click()
+  await page.getByRole("tab", { name: /Conversation/ }).click()
+  await page.getByRole("button", { name: "Reload", exact: true }).click()
+  await page.getByRole("tab", { name: /Files changed/ }).click()
+  await expect(page.locator("pre").filter({ hasText: "+reviewed" })).toBeVisible()
+  await box.getByRole("tab", { name: "Write" }).click()
+  await expect(box.getByRole("textbox", { name: "Comment", exact: true })).toHaveValue(
+    "Looks good to me",
+  )
+  expect(seen.some((r) => r.path.endsWith("/comment"))).toBe(false)
   await box.getByRole("button", { name: "Comment", exact: true }).click()
   await expect
     .poll(() => seen.find((r) => r.path === "/git/github/pulls/7/comment")?.body)
@@ -1784,6 +1823,8 @@ test("open issues are listed beside the pull requests and can be answered", asyn
   const row = page.locator("li").filter({ hasText: "Crash on start" })
   await expect(row.getByLabel("2 comments")).toBeVisible()
   await row.getByRole("button", { name: "Comment", exact: true }).click()
+  await expect(page.getByRole("dialog")).toContainText("#9 Crash on start · as @ada")
+  await expect(page.getByRole("dialog")).toContainText("Markdown works.")
   await page.getByRole("textbox", { name: "Comment", exact: true }).fill("On it")
   await page.getByRole("dialog").getByRole("button", { name: "Comment", exact: true }).click()
   await expect

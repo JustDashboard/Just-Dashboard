@@ -432,6 +432,7 @@ export function RepoCard({
           onOpenChange={(o) => !o && setMerging(undefined)}
           repoPath={repo.path}
           pull={merging}
+          repository={pulls?.repository ?? forge?.slug}
           headSha={merging.headSha}
           onMerged={changed}
         />

@@ -7,25 +7,62 @@ import { notify } from "@/lib/toast"
 import { SourceMerge } from "@/components/git/glyphs"
 import type { GitPullRequest } from "@/lib/types"
 import { Modal } from "@/components/modal"
-import { Field, FormFacts, FormFact, OptionList, OptionRow } from "@/components/form"
+import { Field, OptionList, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem } from "@/components/ui/select"
 
+export const MERGE_LABEL = { merge: "Merge commit", squash: "Squash", rebase: "Rebase" } as const
+
+/** Both GitHub connections show the exact same decision. Each caller still
+ * owns the allowed methods, identity, commit title and branch removal. */
+export function MergeTarget({
+  title,
+  head,
+  base,
+  sha,
+  repository,
+  login,
+}: {
+  title: string
+  head: string
+  base: string
+  sha?: string
+  repository?: string
+  login?: string
+}) {
+  return (
+    <div className="space-y-1 text-body wrap-anywhere">
+      <p className="font-medium">{title}</p>
+      <p className="text-hint text-muted-foreground">
+        {repository && <span>{repository} · </span>}
+        {login && <span>as @{login} · </span>}
+        <span className="font-mono text-foreground">{head}</span> into{" "}
+        <span className="font-mono text-foreground">{base}</span>
+      </p>
+      {sha && (
+        <p className="text-hint text-muted-foreground">
+          Commit <span className="font-mono text-foreground select-all">{sha}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
 const METHODS = [
   {
     value: "merge",
-    label: "Merge commit",
+    label: MERGE_LABEL.merge,
     hint: "Keeps every commit on the branch and adds one that joins them.",
   },
   {
     value: "squash",
-    label: "Squash and merge",
+    label: MERGE_LABEL.squash,
     hint: "Folds the branch into one commit on the base — a tidy history, no per-commit detail.",
   },
   {
     value: "rebase",
-    label: "Rebase and merge",
+    label: MERGE_LABEL.rebase,
     hint: "Replays the branch's commits onto the base one by one, with no merge commit.",
   },
 ]
@@ -54,6 +91,8 @@ export function MergePullDialog({
   open,
   onOpenChange,
   repoPath,
+  login,
+  repository,
   endpoint,
   headSha,
   pull,
@@ -63,6 +102,8 @@ export function MergePullDialog({
   onOpenChange: (open: boolean) => void
   /** The checkout whose owner merges; left out where the dashboard's own account does. */
   repoPath?: string
+  login?: string
+  repository?: string
   /** The route to post to, where it is not the Git page's. */
   endpoint?: string
   /** The commit the merge is pinned to. */
@@ -115,14 +156,16 @@ export function MergePullDialog({
       }
     >
       <div className="space-y-3">
-        <FormFacts>
-          <FormFact label="from" mono>
-            {pull.head}
-          </FormFact>
-          <FormFact label="into" mono>
-            {pull.base}
-          </FormFact>
-        </FormFacts>
+        <MergeTarget
+          title={pull.title}
+          head={
+            pull.fork && pull.headRepository ? pull.headRepository + ":" + pull.head : pull.head
+          }
+          base={pull.base}
+          sha={headSha}
+          login={login}
+          repository={repository}
+        />
         {error && (
           <Notice title="GitHub refused the merge" tone="danger">
             <span className="break-words whitespace-pre-wrap">{error}</span>
@@ -133,7 +176,7 @@ export function MergePullDialog({
             GitHub may refuse the merge, or the base may end up broken. Its page says which check.
           </Notice>
         )}
-        <Field label="How" hint={chosen.hint}>
+        <Field label="Method" hint={chosen.hint}>
           <Select value={method} onValueChange={setMethod} className="w-full">
             {METHODS.map((m) => (
               <SelectItem key={m.value} value={m.value}>

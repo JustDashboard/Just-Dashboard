@@ -1,6 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
+import { Tabs as TabsPrimitive } from "radix-ui"
+import { ViewTabs } from "@/components/tabs"
+import { CommentCard } from "@/components/git/github-review"
+import { MERGE_LABEL } from "@/components/git/merge-pull-dialog"
 import { get, post, errorMessage } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
 import type { PreviewContext } from "@/components/git/preview-panel"
@@ -59,7 +63,15 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
         signal,
       ),
     60000,
-    [ctx.repoPath, state, page, account.data?.kind],
+    [
+      ctx.repoPath,
+      state,
+      page,
+      account.data?.kind,
+      account.data?.url,
+      account.data?.project,
+      account.data?.login,
+    ],
     { enabled: !!account.data?.configured },
   )
   const a = account.data
@@ -80,7 +92,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
       <div className="min-h-0 flex-1 overflow-auto">
         {account.error && <ErrorState error={account.error} className="m-3" />}
         {account.loading && <LoadingRows className="p-3" rows={3} />}
-        <div className="flex flex-wrap gap-2 p-3">
+        <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
           {ctx.canAdmin && (
             <Button size="xs" variant="outline" onClick={() => setSetup(true)}>
               {a?.configured ? "Change account" : "Connect account"}
@@ -92,9 +104,9 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               variant="ghost"
               onClick={() =>
                 ctx.confirm({
-                  title: "Disconnect this provider account?",
+                  title: "Disconnect @" + a.login + "?",
                   description:
-                    "Remove its saved token from this repository's dashboard connection.",
+                    "Remove the saved token for " + a.project + " from " + ctx.repoPath + ".",
                   action: async () => {
                     await post("/git/forge/disconnect", {}, { query: { path: ctx.repoPath } })
                     setNumber(null)
@@ -122,7 +134,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
         {a?.configured &&
           (number ? (
             <ForgeRequest
-              key={`${a.kind}:${number}`}
+              key={`${a.kind}:${a.url}:${a.project}:${a.login}:${number}`}
               number={number}
               config={a}
               ctx={ctx}
@@ -130,7 +142,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             />
           ) : (
             <>
-              <div className="flex gap-1 border-y border-hairline px-3 py-1.5">
+              <div className="flex flex-wrap gap-1 border-y border-hairline px-3 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
                 {["open", "closed", "all"].map((v) => (
                   <FilterChip
                     key={v}
@@ -151,7 +163,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                   <li key={r.number}>
                     <button
                       type="button"
-                      className="w-full space-y-1 px-3 py-2 text-left focus-ring-inset hover:bg-row-hover"
+                      className="w-full space-y-1 px-3 py-2 text-left wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
                       onClick={() => setNumber(r.number)}
                     >
                       <span className="block text-xs">{r.title}</span>
@@ -220,23 +232,37 @@ function ForgeSetup({
   onClose: () => void
   onSaved: () => void
 }) {
+  const form = useId()
   const [kind, setKind] = useState(config?.kind || "gitlab")
   const [url, setURL] = useState(config?.url || "https://gitlab.com")
   const [project, setProject] = useState(config?.project || "")
   const [token, setToken] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<Error>()
+  const ready = !!(token.trim() && project.trim() && url.trim())
   return (
     <Modal
       open
       onOpenChange={(o) => !o && !busy && onClose()}
       title="Connect GitLab or Gitea"
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button form={form} type="submit" disabled={busy || !ready} pending={busy}>
+            Connect account
+          </Button>
+        </>
+      }
       description="The token is encrypted on this server and scoped to this checkout and its Linux owner."
     >
       <form
+        id={form}
         className="space-y-3"
         onSubmit={async (e) => {
           e.preventDefault()
+          if (busy || !ready) return
           setBusy(true)
           setError(undefined)
           try {
@@ -254,8 +280,19 @@ function ForgeSetup({
           }
         }}
       >
+        <p className="text-hint wrap-anywhere text-muted-foreground">
+          The encrypted token is scoped to{" "}
+          <span className="font-mono text-foreground">{ctx.repoPath}</span> and its Linux owner.
+        </p>
         <Field label="Provider">
-          <Select value={kind} onValueChange={setKind} aria-label="Git provider">
+          <Select
+            value={kind}
+            onValueChange={(next) => {
+              setToken("")
+              setKind(next)
+            }}
+            aria-label="Git provider"
+          >
             <SelectItem value="gitlab">GitLab</SelectItem>
             <SelectItem value="gitea">Gitea</SelectItem>
           </Select>
@@ -264,7 +301,10 @@ function ForgeSetup({
           <Input
             aria-label="Provider server URL"
             value={url}
-            onChange={(e) => setURL(e.target.value)}
+            onChange={(e) => {
+              setToken("")
+              setURL(e.target.value)
+            }}
             placeholder="https://git.example.com"
           />
         </Field>
@@ -292,13 +332,6 @@ function ForgeSetup({
           Git clone and push keep using the existing Git credentials.
         </p>
         {error && <ErrorState error={error} />}
-        <Button
-          disabled={busy || !token.trim() || !project.trim() || !url.trim()}
-          pending={busy}
-          size="sm"
-        >
-          Connect account
-        </Button>
       </form>
     </Modal>
   )
@@ -387,22 +420,39 @@ function ForgeRequest({
     0,
     [ctx.repoPath, number],
   )
-  const [tab, setTab] = useState("files")
-  const [page, setPage] = useState(1)
+  const [tab, setTab] = useState<"files" | "conversation">("files")
+  const [filePage, setFilePage] = useState(1)
+  const [conversationPage, setConversationPage] = useState(1)
   const [file, setFile] = useState<string | null>(null)
   const [action, setAction] = useState("comment")
-  const [method, setMethod] = useState("merge")
+  const [method, setMethod] = useState<keyof typeof MERGE_LABEL>("merge")
   const [body, setBody] = useState("")
   const r = request.data
+  // GitLab approvals and merges do not post a comment. Never submit a
+  // hidden draft with one of those actions or clear it on their success.
+  const sendsComment = action !== "merge" && !(action === "approve" && config.kind === "gitlab")
+  const provider = config.kind === "gitlab" ? "GitLab" : "Gitea"
+  const decision =
+    action === "merge"
+      ? MERGE_LABEL[method]
+      : action === "approve"
+        ? "Approve"
+        : action === "request_changes"
+          ? "Request changes"
+          : "Comment"
   const files = usePoll(
     (signal) =>
       get<{
         files: { path: string; previous?: string; diff: string; omitted: boolean }[]
         body?: string
         hasMore: boolean
-      }>(`/git/forge/requests/${number}/files`, { path: ctx.repoPath, head: r?.sha, page }, signal),
+      }>(
+        `/git/forge/requests/${number}/files`,
+        { path: ctx.repoPath, head: r?.sha, page: filePage },
+        signal,
+      ),
     0,
-    [ctx.repoPath, number, r?.sha, page],
+    [ctx.repoPath, number, r?.sha, filePage],
     { enabled: !!r && tab === "files" },
   )
   const conversation = usePoll(
@@ -410,15 +460,19 @@ function ForgeRequest({
       get<{
         comments: { id: number; body: string; author: string; at: string }[]
         hasMore: boolean
-      }>(`/git/forge/requests/${number}/conversation`, { path: ctx.repoPath, page }, signal),
+      }>(
+        `/git/forge/requests/${number}/conversation`,
+        { path: ctx.repoPath, page: conversationPage },
+        signal,
+      ),
     0,
-    [ctx.repoPath, number, page],
+    [ctx.repoPath, number, conversationPage],
     { enabled: tab === "conversation" },
   )
   const selected = files.data?.files.find((f) => f.path === file)
   return (
     <div className="border-t border-hairline">
-      <div className="flex gap-2 p-3">
+      <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
         <Button size="xs" variant="ghost" onClick={onBack}>
           Back to requests
         </Button>
@@ -436,7 +490,7 @@ function ForgeRequest({
         {r && (
           <Button size="xs" variant="ghost" asChild>
             <a href={r.url} target="_blank" rel="noreferrer">
-              Open on {config.kind === "gitlab" ? "GitLab" : "Gitea"}
+              Open on {provider}
             </a>
           </Button>
         )}
@@ -445,98 +499,123 @@ function ForgeRequest({
       {request.loading && <LoadingRows className="p-3" rows={3} />}
       {r && (
         <>
-          <div className="space-y-2 px-3 pb-3">
-            <p className="text-sm">{r.title}</p>
+          <div className="space-y-2 px-3 pb-3 wrap-anywhere">
+            <p className="text-sm font-medium">{r.title}</p>
             <p className="text-hint text-muted-foreground">
               #{number} · {r.head} → {r.base} · {r.state} · {r.sha.slice(0, 7)}
             </p>
-            <p className="text-xs break-words whitespace-pre-wrap">{r.body || "No description."}</p>
+            <CommentCard
+              provider={config.kind}
+              author={r.author}
+              action="opened this request"
+              body={r.body}
+              empty="No description."
+            />
           </div>
-          <div className="flex gap-1 border-y border-hairline px-3 py-1.5">
-            <FilterChip
-              selected={tab === "files"}
-              onClick={() => {
-                setTab("files")
-                setPage(1)
-              }}
-            >
-              Changed files
-            </FilterChip>
-            <FilterChip
-              selected={tab === "conversation"}
-              onClick={() => {
-                setTab("conversation")
-                setPage(1)
-              }}
-            >
-              Conversation
-            </FilterChip>
-          </div>
-          {tab === "files" ? (
-            <>
-              {files.error && <ErrorState error={files.error} className="m-3" />}
-              {files.loading && <LoadingRows className="p-3" rows={3} />}
-              {files.data?.body && <DiffView body={files.data.body} lineNumbers />}
-              <ul className="divide-y divide-hairline">
-                {files.data?.files.map((f) => (
-                  <li key={f.path}>
-                    <button
-                      type="button"
-                      className="w-full px-3 py-2 text-left font-mono text-hint focus-ring-inset hover:bg-row-hover"
-                      aria-pressed={file === f.path}
-                      onClick={() => setFile(file === f.path ? null : f.path)}
-                    >
-                      {f.path}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {selected &&
-                (selected.omitted ? (
-                  <p className="p-3 text-hint text-muted-foreground">
-                    The provider omitted this file&apos;s text diff. Open it on the provider to
-                    inspect it.
-                  </p>
-                ) : (
-                  <DiffView body={selected.diff} lineNumbers singleFile />
-                ))}
-              {files.data && config.kind === "gitlab" && (
-                <HistoryPaging
-                  start={(page - 1) * 50}
-                  count={files.data.files.length}
-                  hasMore={files.data.hasMore}
-                  busy={files.loading}
-                  onPrevious={() => setPage(page - 1)}
-                  onNext={() => setPage(page + 1)}
-                />
+          <ViewTabs
+            label={"Views of #" + number}
+            value={tab}
+            onValueChange={setTab}
+            size="sm"
+            className="px-1"
+            views={[
+              { key: "files", label: "Changed files" },
+              { key: "conversation", label: "Conversation" },
+            ]}
+          >
+            <TabsPrimitive.Content value={tab} className="outline-none pointer-coarse:pt-2">
+              {tab === "files" ? (
+                <>
+                  {files.error && <ErrorState error={files.error} className="m-3" />}
+                  {files.loading && <LoadingRows className="p-3" rows={3} />}
+                  {files.data &&
+                    !files.loading &&
+                    !files.error &&
+                    !files.data.body &&
+                    !files.data.files.length && (
+                      <p className="p-3 text-hint text-muted-foreground">
+                        No changed files on this page.
+                      </p>
+                    )}
+                  {files.data?.body && <DiffView body={files.data.body} lineNumbers />}
+                  <ul className="divide-y divide-hairline">
+                    {files.data?.files.map((f) => (
+                      <li key={f.path}>
+                        <button
+                          type="button"
+                          className="w-full px-3 py-2 text-left font-mono text-hint wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
+                          aria-pressed={file === f.path}
+                          onClick={() => setFile(file === f.path ? null : f.path)}
+                        >
+                          {f.path}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {selected &&
+                    (selected.omitted ? (
+                      <p className="p-3 text-hint text-muted-foreground">
+                        The provider omitted this file&apos;s text diff. Open it on the provider to
+                        inspect it.
+                      </p>
+                    ) : (
+                      <DiffView body={selected.diff} lineNumbers singleFile />
+                    ))}
+                  {files.data && config.kind === "gitlab" && (
+                    <HistoryPaging
+                      start={(filePage - 1) * 50}
+                      count={files.data.files.length}
+                      hasMore={files.data.hasMore}
+                      busy={files.loading}
+                      onPrevious={() => setFilePage(filePage - 1)}
+                      onNext={() => setFilePage(filePage + 1)}
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  {conversation.error && <ErrorState error={conversation.error} className="m-3" />}
+                  {conversation.loading && <LoadingRows className="p-3" rows={3} />}
+                  {conversation.data &&
+                    !conversation.error &&
+                    !conversation.loading &&
+                    !conversation.data.comments.length && (
+                      <p className="p-3 text-hint text-muted-foreground">
+                        No comments on this page.
+                      </p>
+                    )}
+                  <ul className="space-y-2 p-3">
+                    {conversation.data?.comments.map((c) => (
+                      <li key={c.id}>
+                        <CommentCard
+                          provider={config.kind}
+                          author={c.author}
+                          action="commented"
+                          at={c.at}
+                          body={c.body}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                  {conversation.data && (
+                    <HistoryPaging
+                      start={(conversationPage - 1) * 50}
+                      count={conversation.data.comments.length}
+                      hasMore={conversation.data.hasMore}
+                      busy={conversation.loading}
+                      onPrevious={() => setConversationPage(conversationPage - 1)}
+                      onNext={() => setConversationPage(conversationPage + 1)}
+                    />
+                  )}
+                </>
               )}
-            </>
-          ) : (
-            <>
-              {conversation.error && <ErrorState error={conversation.error} className="m-3" />}
-              {conversation.loading && <LoadingRows className="p-3" rows={3} />}
-              <ul className="divide-y divide-hairline">
-                {conversation.data?.comments.map((c) => (
-                  <li className="space-y-1 p-3" key={c.id}>
-                    <p className="text-hint text-muted-foreground">{c.author}</p>
-                    <p className="text-xs break-words whitespace-pre-wrap">{c.body}</p>
-                  </li>
-                ))}
-              </ul>
-              {conversation.data && (
-                <HistoryPaging
-                  start={(page - 1) * 50}
-                  count={conversation.data.comments.length}
-                  hasMore={conversation.data.hasMore}
-                  busy={conversation.loading}
-                  onPrevious={() => setPage(page - 1)}
-                  onNext={() => setPage(page + 1)}
-                />
-              )}
-            </>
-          )}
+            </TabsPrimitive.Content>
+          </ViewTabs>
           {ctx.canControl && ["open", "opened"].includes(r.state) && (
             <div className="space-y-3 border-t border-hairline p-3">
+              <p className="text-hint wrap-anywhere text-muted-foreground">
+                {provider} · {config.project} #{number} · as @{config.login}
+              </p>
               <Field label="Request action">
                 <Select
                   value={action}
@@ -555,14 +634,20 @@ function ForgeRequest({
                 <Field label="Merge method">
                   <Select
                     value={method}
-                    onValueChange={setMethod}
+                    onValueChange={(v) => setMethod(v as keyof typeof MERGE_LABEL)}
                     aria-label="Provider merge method"
                   >
-                    <SelectItem value="merge">Merge</SelectItem>
-                    <SelectItem value="squash">Squash</SelectItem>
-                    {config.kind === "gitea" && <SelectItem value="rebase">Rebase</SelectItem>}
+                    <SelectItem value="merge">{MERGE_LABEL.merge}</SelectItem>
+                    <SelectItem value="squash">{MERGE_LABEL.squash}</SelectItem>
+                    {config.kind === "gitea" && (
+                      <SelectItem value="rebase">{MERGE_LABEL.rebase}</SelectItem>
+                    )}
                   </Select>
                 </Field>
+              ) : !sendsComment ? (
+                <p className="text-hint text-muted-foreground">
+                  GitLab publishes approval on its own. Choose Comment to send a message.
+                </p>
               ) : (
                 <Field label="Comment">
                   <Textarea
@@ -578,23 +663,36 @@ function ForgeRequest({
                 variant="outline"
                 disabled={
                   !!ctx.busy ||
+                  request.loading ||
+                  !r.sha ||
                   (["comment", "request_changes"].includes(action) && !body.trim()) ||
                   (action === "merge" && r.draft)
                 }
                 onClick={() =>
                   ctx.confirm({
                     title: `${action === "merge" ? "Merge" : "Publish review on"} #${number}?`,
-                    description: `This updates ${config.project} on ${config.kind === "gitlab" ? "GitLab" : "Gitea"}, for commit ${r.sha.slice(0, 7)}.`,
+                    description: (
+                      <span className="block wrap-anywhere">
+                        <span className="block font-medium">
+                          {decision} · {r.title}
+                        </span>
+                        {provider} · {config.project} #{number} · as @{config.login}
+                        <span className="block font-mono">
+                          {r.head} into {r.base}
+                        </span>
+                        <span className="block font-mono select-all">{r.sha}</span>
+                      </span>
+                    ),
                     confirmLabel: action === "merge" ? "Merge request" : "Publish review",
                     action: async () => {
                       await ctx.run("Request updated", () =>
                         post(
                           `/git/forge/requests/${number}/action`,
-                          { action, method, body, sha: r.sha },
+                          { action, method, body: sendsComment ? body : "", sha: r.sha },
                           { query: { path: ctx.repoPath } },
                         ).then(() => ({ command: "Provider request", ok: true, output: "" })),
                       )
-                      setBody("")
+                      if (sendsComment) setBody("")
                       request.refresh()
                       conversation.refresh()
                     },

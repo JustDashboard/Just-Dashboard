@@ -40,7 +40,9 @@ import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
+import { MERGE_LABEL, MergeTarget } from "@/components/git/merge-pull-dialog"
 import { useNow } from "@/hooks/use-now"
+import { useConnectedLogin } from "@/components/github/use-connected-login"
 import { ago, plural, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
@@ -504,8 +506,6 @@ function CheckMark({ check }: { check: GitHubCheck }) {
   )
 }
 
-const METHOD_LABEL = { merge: "Merge commit", squash: "Squash", rebase: "Rebase" } as const
-
 /**
  * Merging, with the method the repository allows and the head the reader
  * saw: GitHub refuses the merge if the head moved since, which is the point
@@ -521,7 +521,8 @@ function MergeDialog({
   onClose: () => void
   onMerged: () => void
 }) {
-  const { path } = useRepo()
+  const { path, repo, connection } = useRepo()
+  const login = useConnectedLogin(connection)
   const [method, setMethod] = useState(pull.mergeMethods[0])
   const [title, setTitle] = useState("")
   const [busy, setBusy] = useState(false)
@@ -553,7 +554,7 @@ function MergeDialog({
       size="sm"
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={merge} pending={busy}>
@@ -563,16 +564,21 @@ function MergeDialog({
       }
     >
       <div className="space-y-4">
-        <p className="text-body wrap-anywhere">
-          <span className="font-mono">{pull.head.ref}</span> at{" "}
-          <span className="font-mono">{pull.head.sha.slice(0, 7)}</span> into{" "}
-          <span className="font-mono">{pull.base.ref}</span>.
-        </p>
-        {pull.mergeMethods.length > 1 && (
+        <MergeTarget
+          title={pull.title}
+          head={pull.fork && pull.head.repo ? pull.head.repo + ":" + pull.head.ref : pull.head.ref}
+          base={pull.base.ref}
+          sha={pull.head.sha}
+          repository={repo.fullName}
+          login={login}
+        />
+        {pull.mergeMethods.length === 1 ? (
+          <p className="text-hint text-muted-foreground">Method · {MERGE_LABEL[method]}</p>
+        ) : (
           <Field label="Method">
             <Segments
               value={method}
-              options={pull.mergeMethods.map((m) => ({ value: m, label: METHOD_LABEL[m] }))}
+              options={pull.mergeMethods.map((m) => ({ value: m, label: MERGE_LABEL[m] }))}
               onChange={setMethod}
               size="field"
             />
