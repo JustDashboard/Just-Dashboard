@@ -28,6 +28,52 @@ import { nexthopProblem, type NexthopDraft } from "./route-reading"
 
 const NONE = "__none"
 
+/** A plan is bound to the exact edit. A preview for a new route or rule is advisory unless it discards traffic. */
+function EffectActions({
+  ready,
+  busy,
+  reviewing,
+  submitDisabled,
+  review,
+  submit,
+  close,
+  commit,
+  edit,
+}: {
+  ready: boolean
+  busy: boolean
+  reviewing: boolean
+  submitDisabled?: boolean
+  review: () => void
+  submit: () => void
+  close: () => void
+  commit: string
+  edit?: boolean
+}) {
+  return (
+    <>
+      <Button variant="outline" onClick={close} disabled={busy}>
+        Cancel
+      </Button>
+      <Button
+        variant="outline"
+        onClick={review}
+        disabled={!ready || reviewing || busy}
+        pending={reviewing}
+      >
+        {edit ? "Review plan" : "Preview effect"}
+      </Button>
+      <Button
+        onClick={submit}
+        disabled={!ready || busy || reviewing || submitDisabled}
+        pending={busy}
+      >
+        {commit}
+      </Button>
+    </>
+  )
+}
+
 const blankLeg = (): NexthopDraft => ({ gateway: "", device: "", weight: "" })
 
 /**
@@ -208,7 +254,7 @@ function RouteForm({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={edit ? `Edit the route to ${edit.route.destination}` : "Add a route"}
       description={
         edit
@@ -217,26 +263,17 @@ function RouteForm({
       }
       size="lg"
       footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="outline"
-            onClick={check}
-            disabled={!ready || reviewing}
-            pending={reviewing}
-          >
-            {edit ? "Review plan" : "Check effect"}
-          </Button>
-          <Button
-            onClick={submit}
-            disabled={!ready || busy || (needsReview && !reviewed)}
-            pending={busy}
-          >
-            {edit ? "Apply plan" : "Add route"}
-          </Button>
-        </>
+        <EffectActions
+          ready={Boolean(ready)}
+          busy={busy}
+          reviewing={reviewing}
+          edit={Boolean(edit)}
+          submitDisabled={needsReview && !reviewed}
+          review={check}
+          submit={submit}
+          close={() => onOpenChange(false)}
+          commit={edit ? "Apply plan" : "Add route"}
+        />
       }
     >
       <div className="flex flex-col gap-5">
@@ -636,27 +673,21 @@ export function AddRule({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Add a policy rule"
       description="Send a kind of traffic to its own routing table"
       size="lg"
       footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="outline"
-            onClick={runPreview}
-            disabled={!ready || previewing}
-            pending={previewing}
-          >
-            Preview effect
-          </Button>
-          <Button onClick={submit} disabled={!ready || busy} pending={busy}>
-            Add rule
-          </Button>
-        </>
+        <EffectActions
+          ready={Boolean(ready)}
+          busy={busy}
+          reviewing={previewing}
+
+          review={runPreview}
+          submit={submit}
+          close={() => onOpenChange(false)}
+          commit="Add rule"
+        />
       }
     >
       <div className="flex flex-col gap-5">
