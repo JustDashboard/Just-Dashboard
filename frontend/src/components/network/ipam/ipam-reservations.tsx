@@ -20,7 +20,7 @@ import {
   type IPAMOwner,
   type IPAMReservation,
 } from "@/lib/network/ipam"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useNetworkColumns } from "@/components/network/use-network-columns"
 
 const OWNER_PRODUCT: Partial<Record<IPAMOwner, string>> = {
   docker_network: "docker",
@@ -64,7 +64,7 @@ export function IPAMReservations({
   const router = useRouter()
   // The owner and the hand-off each get the width of a phone card below
   // the prefix. Its explanation and menu keep separate control targets.
-  const wide = useBreakpoint("sm")
+  const { ref, wide } = useNetworkColumns("sm")
   const held = reservations.filter((row) => row.state !== "released").length
   return (
     <Panel plain aria-label="Reservations">
@@ -85,7 +85,7 @@ export function IPAMReservations({
         ) : reservations.length === 0 ? (
           <EmptyNote>No planning reservations.</EmptyNote>
         ) : (
-          <ChoiceList aria-label="Planning reservations">
+          <ChoiceList ref={ref} aria-label="Planning reservations">
             {reservations.map((row) => {
               const link = reservationLink(row)
               const creates = row.owner === "docker_network" ? "Docker" : "WireGuard"
@@ -93,6 +93,16 @@ export function IPAMReservations({
                 <span className="wrap-anywhere">
                   <span className="font-mono">{row.resource}</span> · {ownerLabel[row.owner]}
                 </span>
+              )
+              const help = (
+                <Explain layout="control" label={`About the plan for ${row.resource}`}>
+                  {row.detail || "No native configuration has been applied by this reservation."}
+                  {row.nativeId && (
+                    <span className="mt-1 block font-mono break-all">
+                      Observed owner ID: {row.nativeId}
+                    </span>
+                  )}
+                </Explain>
               )
               const verbs: Verb[] = []
               if (link)
@@ -128,27 +138,23 @@ export function IPAMReservations({
                       className="size-9 rounded-lg max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
                     />
                   }
-                  title={<span className="font-mono max-sm:text-hint">{row.prefix}</span>}
+                  title={
+                    <span className="font-mono wrap-anywhere @max-xl/choice:text-hint">
+                      {row.prefix}
+                    </span>
+                  }
                   wrapTitle
                   verb={link ? `Open ${creates} creation for ${row.resource}` : row.prefix}
                   href={link}
                   disabled={!link}
                   description={wide ? owner : undefined}
                   trailing={
-                    <span className="flex items-center gap-2">
-                      {wide && (
+                    wide && (
+                      <span className="flex items-center gap-2">
                         <Status tone={STATE_TONE[row.state]} label={reservationState[row.state]} />
-                      )}
-                      <Explain layout="control" label={`About the plan for ${row.resource}`}>
-                        {row.detail ||
-                          "No native configuration has been applied by this reservation."}
-                        {row.nativeId && (
-                          <span className="mt-1 block font-mono break-all">
-                            Observed owner ID: {row.nativeId}
-                          </span>
-                        )}
-                      </Explain>
-                    </span>
+                        {help}
+                      </span>
+                    )
                   }
                   actions={
                     verbs.length > 0 && (
@@ -159,11 +165,14 @@ export function IPAMReservations({
                   {!wide && (
                     <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
                       {owner}
-                      <Status
-                        tone={STATE_TONE[row.state]}
-                        label={reservationState[row.state]}
-                        className="min-w-0 whitespace-normal"
-                      />
+                      <span className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <Status
+                          tone={STATE_TONE[row.state]}
+                          label={reservationState[row.state]}
+                          className="min-w-0 whitespace-normal"
+                        />
+                        {help}
+                      </span>
                     </div>
                   )}
                 </ChoiceRow>
@@ -236,15 +245,15 @@ export function IPAMCoverageTable({
         ) : coverage.length === 0 ? (
           <EmptyNote>No sources reported.</EmptyNote>
         ) : (
-          <ul aria-label="Sources" className="divide-y divide-hairline">
+          <ul aria-label="Sources" className="@container/sources divide-y divide-hairline">
             {coverage.map((row, i) => (
               <li
                 key={i}
-                className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body sm:min-h-10 sm:grid-cols-[8rem_7rem_minmax(0,1fr)]"
+                className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
               >
                 <span className="font-mono wrap-anywhere">{row.source}</span>
                 <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
-                <span className="min-w-0 wrap-anywhere text-muted-foreground max-sm:col-span-full max-sm:text-hint">
+                <span className="min-w-0 wrap-anywhere text-muted-foreground @max-xl/sources:col-span-full @max-xl/sources:text-hint">
                   {row.detail}
                 </span>
               </li>
