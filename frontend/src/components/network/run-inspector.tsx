@@ -114,7 +114,7 @@ export function RunStages({ run }: { run: DiagnosticRun }) {
         const when = stage.endedAt ?? stage.startedAt
         const done = stage.status === "completed"
         return (
-          <li key={stage.id} className="flex min-w-0 items-center gap-2">
+          <li key={stage.id} className="flex min-w-0 flex-wrap items-center gap-2">
             {index > 0 && (
               <span
                 aria-hidden
@@ -132,6 +132,11 @@ export function RunStages({ run }: { run: DiagnosticRun }) {
               <span className="font-medium capitalize">{stage.id}</span>
               <span className={done ? "sr-only" : "text-muted-foreground"}>{stage.status}</span>
             </span>
+            {stage.status === "failed" && (stage.outcome || run.error) && (
+              <span className="min-w-0 wrap-anywhere text-destructive">
+                {stage.outcome?.replaceAll("_", " ") || run.error}
+              </span>
+            )}
           </li>
         )
       })}
