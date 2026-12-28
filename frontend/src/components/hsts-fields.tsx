@@ -46,11 +46,16 @@ export function HSTSFields({
       title: "Ask browsers to preload HSTS",
       description: (
         <>
-          The header will carry <code className="font-mono">preload</code>, which lets{" "}
-          <span className="wrap-anywhere">{domain || "the domain"}</span> be submitted to the list
-          browsers ship with. Once it is in, every subdomain must serve HTTPS, and leaving the list
-          takes months of browser releases. The policy is raised to at least a year and covers
-          subdomains, as the list requires.
+          <p>
+            Once a domain is on the browser preload list, every subdomain must serve HTTPS. Removal
+            takes months of browser releases.
+          </p>
+          <p>
+            The policy will cover all subdomains for at least a year. Adding{" "}
+            <code className="font-mono">preload</code> to the header lets{" "}
+            <span className="wrap-anywhere">{domain || "the domain"}</span> be submitted to the
+            list.
+          </p>
         </>
       ),
       confirmLabel: "Turn on preload",
@@ -87,7 +92,9 @@ export function HSTSFields({
           ))}
         </Select>
       </Field>
-      <OptionList>
+      {/* In a nested flow at large type, give the consequences the whole
+          line before the switch would split even “Preload” into two. */}
+      <OptionList className="[&_[role=switch]]:ml-auto [&_label]:flex-wrap [&_label>span]:grow [&_label>span]:basis-32">
         <OptionRow
           title="Include subdomains"
           hint="Every subdomain must serve HTTPS too, including those on other servers."
@@ -102,7 +109,7 @@ export function HSTSFields({
         />
         <OptionRow
           title="Preload"
-          hint="Lets the domain be built into browsers. Requires a year and all subdomains. Removal can take months."
+          hint="Lets browsers ship with the domain. Requires a year and all subdomains. Removal can take months."
           checked={Boolean(value.preload)}
           disabled={disabled}
           onCheckedChange={(on) => (on ? askPreload() : onChange({ preload: undefined }))}

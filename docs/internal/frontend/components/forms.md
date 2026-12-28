@@ -134,7 +134,8 @@ access gets the disabled controls. The lifetime tip stays inline in the new-site
 and moves behind the info button in site Settings.
 
 *Remember for* keeps an existing custom duration and omits the six-month default when
-chosen. Turning on *Preload* first opens a confirmation with Cancel focused. The domain
+chosen. At large type the switches can move below their text. Turning on *Preload* first
+opens a confirmation with Cancel focused. The consequences come first and a long domain
 wraps inside the warning on a phone. Accepting includes subdomains and raises the lifetime
 to at least a year, preserving a longer one. Shorter options stay disabled until preload
 is cleared. Turning subdomains off clears preload too. The page still has to save the
