@@ -191,7 +191,7 @@ test.describe("VPN on a small phone", () => {
     await page.goto("/network/vpn?tab=tailscale")
     const routes = page.getByRole("list", { name: "Offered subnet routes" })
     const prefixes = ["10.0.4.0/24", "192.168.60.0/24"]
-    for (const width of [320, 360, 390, 430]) {
+    for (const width of [320, 360, 390, 430, 820]) {
       await page.setViewportSize({ width, height: 830 })
       await routes.evaluate((list) => list.scrollIntoView({ block: "center" }))
       for (const prefix of prefixes) {
@@ -199,7 +199,7 @@ test.describe("VPN on a small phone", () => {
         const keep = routes.getByRole("button", { name: `Keep offering ${prefix}` })
         await expectPressBox(stop)
         const box = (await stop.boundingBox())!
-        const edge = prefix === prefixes[0] ? box.y + box.height - 2 : box.y + 2
+        const edge = box.y + box.height / 2 + (prefix === prefixes[0] ? 21 : -21)
         await page.touchscreen.tap(box.x + box.width / 2, edge)
         await expect(keep).toBeVisible()
         await expect(routes.getByRole("button", { name: /^Keep offering/ })).toHaveCount(1)

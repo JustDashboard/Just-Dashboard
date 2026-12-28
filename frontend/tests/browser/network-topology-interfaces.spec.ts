@@ -118,6 +118,13 @@ test("Paths in use counts flows and the phone topology keeps both rates", async 
   expect(
     await rates.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
   ).toBe(true)
+  await doubleNetworkText(page)
+  for (const count of ["4 of 7 online", "2 of 4 peers online"]) {
+    const row = topology.getByRole("link").filter({ hasText: count })
+    await expectTextFits(row.getByText(count, { exact: true }))
+    await expectTextFits(row.getByText(/↓ .*B\/s ↑ .*B\/s/))
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
 })
 
 test("an IPv6 uplink keeps both rates while a down tunnel reports its state", async ({ page }) => {
