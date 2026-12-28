@@ -102,7 +102,7 @@
       "SitesPage": 1115
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 760
+      "RemoteSession": 740
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1399,

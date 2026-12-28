@@ -138,8 +138,9 @@ the port until it answers, then saves the sign-in.
 
 A session uses the terminal's workspace with the live screen between the computers and the
 session tools. The top bar toggles the computers and shows the computer, mode and round trip,
-key combinations, fullscreen, keyboard and Disconnect. Below 18rem of screen pane width the
-commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
+key combinations, fullscreen, keyboard and Disconnect. The session tools show latency only
+once the session is live and a measurement is available. Below 28rem of screen pane width the
+name and state stack. Below 18rem the commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
 enlarged text. In the session tools, **How the screen
 is drawn** offers Control through guacd (labelled *Remote Desktop*, *Screen Sharing* or *VNC*)
 and **Stream** through Sunshine (`?mode=stream`). The mode, RDP picture density and Stream
@@ -147,6 +148,10 @@ quality use single-choice `ChoiceGrid`s with arrow-key navigation. Each mode des
 server's path to the computer in words. Control offers the clipboard both ways and key
 combinations. RDP also offers transfers through the Just Dashboard drive. Stream offers pointer
 controls and pairing. Both have the keyboard.
+
+The screen shows a wait message until the bridge displays a picture. After 30 seconds the
+reader can switch to Control there. A failed initial stream read offers **Try again**. Setup
+also offers Control above the instructions.
 
 Stream installs its bridge as a job, says how Sunshine is turned on
 for that system while it watches port 47989, pairs and shows the PIN (held over the Control screen
@@ -160,8 +165,9 @@ session is one pane at a time over the shared bar (Screen, Tools, Computers). Wh
 Screen names the computer and Tools holds the route details. Both Control and Stream show the
 session readings in a single `DetailList` with the values aligned at the end of each row. Long
 values wrap within the pane. The screen keeps its connection and
-size while another pane is up. From `lg` to `xl` the computers are a rail and the tools a sheet.
-From `xl` all three stand side by side. On touch screens the return link and each computer in
+size while another pane is up. From `lg` the computers can occupy a rail when the workspace
+has 40rem. From `xl` the tools can also dock when the workspace has 60rem. Otherwise a
+sheet keeps the computer name and Disconnect alongside the session tools. On touch screens the return link and each computer in
 the rail have a 44px target. The shell keeps sessions connected while another page is open.
 The session dock groups the computer's name, connection and round trip into one return link.
 Disconnect has a separate target. Below `xl` on a short touch screen or while a floating bar

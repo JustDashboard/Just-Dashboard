@@ -460,6 +460,38 @@ test("Enter address follows typing until renamed and returns to the computer lis
   await expect(name).toHaveValue("Home office")
 })
 
+test("a manual address without peers can revisit sign-in before saving or connecting", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { calls } = await mockRemoteDesktop(page, {
+    overview: overview({
+      tailnet: { ...overview().tailnet, peers: [] },
+    }),
+  })
+  let connected = false
+  await page.routeWebSocket(/\/api\/v1\/remote-desktop\/computers\/[^/]+\/session/, () => {
+    connected = true
+  })
+  await page.goto("/remote-desktop/new")
+  await page.getByRole("button", { name: "Enter address" }).click()
+  await page.getByRole("textbox", { name: "Address" }).fill("desk.local")
+  const next = page.getByRole("button", { name: "Continue" })
+  await next.click()
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("desk.local")
+  await next.click()
+  await page.getByLabel("Username").fill("operator")
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Turn on Remote Desktop on desk.local",
+  )
+  await next.click()
+  await expect(page.getByLabel("Username")).toHaveValue("operator")
+  await expect(page.getByRole("button", { name: "Save and connect" })).toBeEnabled()
+  expect(calls.added).toEqual([])
+  expect(connected).toBe(false)
+})
+
 test("adding a tailnet PC says where Remote Desktop is, waits for the port and saves the sign-in", async ({
   page,
 }) => {
@@ -1029,6 +1061,7 @@ test("Stream installs its bridge as a job on a server that has none", async ({ p
 test("Stream says where Sunshine is turned on, in the computer's own system's words", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await mockRemoteDesktop(page, {
     stream: streamView({ sunshine: { state: "closed", error: "refused", checkedAt: 0 } }),
   })
@@ -1036,7 +1069,9 @@ test("Stream says where Sunshine is turned on, in the computer's own system's wo
   await expect(page.getByText("Turn on Sunshine on studio-mac")).toBeVisible()
   await expect(page.getByText("100.101.12.40:47989 (refused)", { exact: false })).toBeVisible()
   await expect(page.getByText("brew install lizardbyte/homebrew/sunshine")).toBeVisible()
-  await page.getByRole("button", { name: "Do it through Control" }).click()
+  const control = page.getByRole("button", { name: "Do it through Control" })
+  await expect(control).toBeInViewport({ ratio: 1 })
+  await control.click()
   await expect(page).not.toHaveURL(/mode=stream/)
 })
 
@@ -1058,6 +1093,7 @@ test("a session stays connected while another page is up, and only Disconnect en
   page,
 }) => {
   await mockRemoteDesktop(page)
+  const keys: string[] = []
   let opened = 0
   let closed = 0
   await page.routeWebSocket(
@@ -1065,6 +1101,9 @@ test("a session stays connected while another page is up, and only Disconnect en
     (socket) => {
       opened += 1
       socket.onClose(() => (closed += 1))
+      socket.onMessage((message) => {
+        if (typeof message === "string" && message.startsWith("3.key,")) keys.push(message)
+      })
       socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
       socket.send(
         instruction("size", "0", "1280", "720") +
@@ -1095,7 +1134,9 @@ test("a session stays connected while another page is up, and only Disconnect en
   )
   expect(closed).toBe(0)
 
-  await dock.getByRole("link", { name: "Open office-pc" }).click()
+  const resume = dock.getByRole("link", { name: "Open office-pc" })
+  await resume.press("a")
+  await resume.click()
   await expect(screen).toBeVisible()
   await expect(dock).toBeHidden()
   expect(opened).toBe(1)
@@ -1104,6 +1145,7 @@ test("a session stays connected while another page is up, and only Disconnect en
   await page.getByRole("link", { name: "Disconnect" }).click()
   await expect(page).toHaveURL(/\/remote-desktop$/)
   await expect.poll(() => closed).toBe(1)
+  expect(keys).toEqual([])
   await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
 })
 
@@ -1279,6 +1321,8 @@ test("a stream takes the whole content area in the computer's own shape, its pad
     return box ? Math.round((box.width / box.height) * 100) / 100 : 0
   }
   await expect.poll(frameShape, { timeout: 10_000 }).toBe(1.6)
+  await expect(page.getByText("Waiting for a picture…")).toHaveCount(0)
+  await expect(page.getByText("streaming", { exact: true })).toHaveCount(0)
   const [frameBox, groundBox] = [await frame.boundingBox(), await ground.boundingBox()]
   expect(
     Math.min(
@@ -1522,6 +1566,54 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   expect(await strip.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
 })
 
+test("large type keeps the session and tools controls separate before and after connection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockRemoteDesktop(page)
+  let connect: () => void
+  await page.routeWebSocket(/\/api\/v1\/remote-desktop\/computers\/[^/]+\/session/, (socket) => {
+    connect = () => {
+      socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+      socket.send(instruction("size", "0", "1280", "720") + instruction("sync", "1"))
+    }
+  })
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  await expect(page.getByText("Connecting to office-pc…")).toBeVisible()
+  await expect(page.getByRole("complementary", { name: "Session" })).not.toContainText("idle")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
+  const toggle = strip.getByRole("button", { name: "Show the session tools" })
+  const disconnect = strip.getByRole("link", { name: "Disconnect" })
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByRole("navigation", { name: "Computers" })).toBeHidden()
+    await expect(strip.getByText("office-pc", { exact: true })).toBeVisible()
+    for (const control of [
+      toggle,
+      strip.getByRole("button", { name: /^Fullscreen/ }),
+      disconnect,
+    ]) {
+      await expectPressBox(control, 24)
+      await control.focus()
+      await expect(control).toBeFocused()
+    }
+    await toggle.click()
+    const sheet = page.getByRole("dialog", { name: "Session tools" })
+    await expect(sheet.getByText("office-pc", { exact: true })).toBeInViewport()
+    await expectPressBox(sheet.getByRole("link", { name: "Disconnect" }), 24)
+    await page.keyboard.press("Escape")
+    await expect(toggle).toBeFocused()
+    if (width === 1440) {
+      await expect.poll(() => typeof connect).toBe("function")
+      connect!()
+      await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+    }
+  }
+  await disconnect.click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+})
+
 test("the session's strip stays one row with both columns open at 1280px", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await mockRemoteDesktop(page)
@@ -1618,6 +1710,44 @@ test("a paired Sunshine without applications is ready but has no live session", 
   await expect(page.getByText("streaming", { exact: true })).toHaveCount(0)
 })
 
+test("a failed stream read offers one retry on the phone and still names the computer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockRemoteDesktop(page, { stream: streamView(PAIRED) })
+  let fail = true
+  await page.route(`**/api/v1/remote-desktop/computers/${MAC}/stream`, (route) =>
+    fail
+      ? route.fulfill({
+          status: 503,
+          json: { error: { code: "unavailable", message: "Stream unavailable", retryable: false } },
+        })
+      : route.fallback(),
+  )
+  await page.goto(`/remote-desktop/${MAC}?mode=stream`)
+  await expect(page.getByText("Stream unavailable", { exact: true })).toBeVisible()
+  await expect(page.getByText("studio-mac", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Disconnect" })).toBeInViewport()
+  const retry = page.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeInViewport()
+  fail = false
+  await retry.click()
+  await expect(page.getByText("Waiting for a picture…")).toBeVisible()
+  await expect(retry).toHaveCount(0)
+})
+
+test("a prepared stream without a picture offers Control after the wait", async ({ page }) => {
+  await page.clock.install()
+  await mockRemoteDesktop(page, { stream: streamView(PAIRED) })
+  await page.goto(`/remote-desktop/${MAC}?mode=stream`)
+  await expect(page.getByText("Waiting for a picture…")).toBeVisible()
+  await page.clock.fastForward(31_000)
+  await expect(page.getByText("No picture yet")).toBeVisible()
+  await page.getByRole("button", { name: "Use Control" }).click()
+  await expect(page).not.toHaveURL(/mode=stream/)
+  await expect(page.getByRole("link", { name: "Disconnect" })).toBeVisible()
+})
+
 test("streaming status requires playback and returns to ready when video stalls", async ({
   page,
 }) => {
@@ -1626,6 +1756,8 @@ test("streaming status requires playback and returns to ready when video stalls"
   const frame = page.frameLocator('iframe[data-slot="remote-stream"]')
   await expect(frame.getByText("The bridge's stream page")).toBeVisible()
   await expect(page.getByText("ready to stream", { exact: true })).toBeVisible()
+  const waiting = page.getByText("Waiting for a picture…")
+  await expect(waiting).toBeVisible()
   await frame.locator("body").evaluate((body) => {
     const video = body.ownerDocument.createElement("video")
     Object.defineProperties(video, {
@@ -1638,7 +1770,9 @@ test("streaming status requires playback and returns to ready when video stalls"
     video.dispatchEvent(new Event("playing"))
   })
   await expect(page.getByText("streaming", { exact: true })).toBeVisible()
+  await expect(waiting).toHaveCount(0)
   await frame.locator("video").evaluate((video) => video.dispatchEvent(new Event("waiting")))
+  await expect(waiting).toBeVisible()
   await expect(page.getByText("ready to stream", { exact: true })).toBeVisible()
   await frame.locator("video").evaluate((video) => video.dispatchEvent(new Event("timeupdate")))
   await expect(page.getByText("ready to stream", { exact: true })).toBeVisible()

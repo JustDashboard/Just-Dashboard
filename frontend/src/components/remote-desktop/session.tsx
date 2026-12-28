@@ -70,6 +70,7 @@ import {
   type Transfer,
 } from "@/components/remote-desktop/session-panel"
 import type { HeldState } from "@/components/remote-desktop/held-sessions"
+import { useWorkbenchSize } from "@/hooks/use-workbench-size"
 import { useBelow } from "@/lib/breakpoints"
 
 type Phase =
@@ -173,7 +174,7 @@ export function RemoteSession({
   const { data, error, refresh } = useRemoteDesktop(visible ? 15_000 : 0)
   const computer = data?.computers.find((candidate) => candidate.id === id)
   useOwnMode(computer, mode, modeChosen, onMode)
-  const workspace = useRef<HTMLDivElement>(null)
+  const { rowRef, width, rem, element: workspace, ruler } = useWorkbenchSize()
   const viewport = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const client = useRef<Guac.Client | null>(null)
@@ -181,17 +182,18 @@ export function RemoteSession({
   const [phase, setPhase] = useState<Phase>({ kind: "connecting" })
   const [attempt, setAttempt] = useState(0)
   const [immersive, setImmersive] = useState(false)
-  // Three widths: a phone shows one pane and a bar; up to `xl` the computers
-  // are a rail and the tools a sheet, since both beside the screen would
-  // leave it a strip; from `xl` all three stand side by side.
+  // Keep 25rem for the screen after the computers (15rem) and tools (20rem).
+  // A larger font or a wider shell can take as much room as a smaller window.
   const phone = useBelow("lg")
-  const narrow = useBelow("xl")
+  const narrow = useBelow("xl") || (width > 0 && width < 60 * rem)
+  const railFits = !width || width >= 40 * rem
   const [pane, setPane] = useState<SessionPane>("screen")
   const [mobileTools, setMobileTools] = useState(false)
   const toolsTrigger = useRef<HTMLButtonElement>(null)
   const [playing, setPlaying] = useState(false)
   const [tools, setTools] = useViewState("remote-desktop.tools", true)
   const [rail, setRail] = useViewState("remote-desktop.rail", true)
+  const showRail = rail && railFits
   const [remoteClip, setRemoteClip] = useState("")
   const [localClip, setLocalClip] = useState("")
   const [drive, setDrive] = useState(false)
@@ -325,7 +327,9 @@ export function RemoteSession({
           connected = true
           followFrame()
           setPhase({ kind: "connected" })
-          frame.focus()
+          // A connection can finish after the reader moved to a different pane.
+          if (frame.clientWidth && frame.clientHeight && !document.querySelector('[role="dialog"]'))
+            frame.focus()
           fit()
         }
         if (state === DISCONNECTED) {
@@ -449,8 +453,8 @@ export function RemoteSession({
     // The other way of drawing the screen is picked to be looked at.
     setMobileTools(false)
     setPane("screen")
-    setPlaying(false)
     if (next === mode) return
+    setPlaying(false)
     // The Control session is closed in Stream and opened afresh on the way back.
     if (next === "control") setPhase({ kind: "connecting" })
     onMode(next)
@@ -564,11 +568,13 @@ export function RemoteSession({
     )
   }
 
-  const reach = computer ? reachability(computer) : undefined
-  const problem =
-    phase.kind === "failed" && computer
-      ? sessionProblem(phase.code, phase.message, computer)
-      : undefined
+  const disconnect = (
+    <Button size="sm" variant="outline" asChild>
+      <Link href={REMOTE_DESKTOP_HREF} onClick={onDisconnect}>
+        Disconnect
+      </Link>
+    </Button>
+  )
 
   // Fullscreen is the screen and nothing else, whichever pane asked for it.
   const shown: SessionPane = immersive ? "screen" : pane
@@ -581,8 +587,8 @@ export function RemoteSession({
     <SessionPanel
       computer={computer}
       mode={mode}
-      live={live}
-      latencyMs={latencyMs}
+      docked={!narrow}
+      latencyMs={live ? latencyMs : undefined}
       onMode={switchMode}
     >
       {control ? (
@@ -624,19 +630,20 @@ export function RemoteSession({
         {computer ? `Remote Desktop: ${computer.name}` : "Remote Desktop"}
       </h1>
       <div
-        ref={workspace}
+        ref={rowRef}
         data-slot="remote-workspace"
         className={cn(
           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
           immersive && "fixed inset-0 z-immersive bg-background",
         )}
       >
+        {ruler}
         <div className="flex min-h-0 min-w-0 flex-1">
-          {!immersive && data && (rail || phone) && (
+          {!immersive && data && (showRail || phone) && (
             <Rail
               computers={data.computers}
               current={id}
-              className={cn(paneShown(shown === "computers"), !rail && "lg:hidden")}
+              className={cn(paneShown(shown === "computers"), !showRail && "lg:hidden")}
             />
           )}
 
@@ -646,7 +653,7 @@ export function RemoteSession({
           >
             {/* Only enlarged type in a narrow pane moves the commands under the name. */}
             <PaneHeader className="@container min-h-10 shrink-0 gap-1 py-0.5 @max-2xs/remote:compact-toolbar @max-2xs/remote:flex-wrap">
-              {!immersive && (
+              {!immersive && railFits && (
                 <IconAction
                   label={rail ? "Hide the computers" : "Show the computers"}
                   onClick={() => setRail((held) => !held)}
@@ -658,20 +665,25 @@ export function RemoteSession({
               <IconAction
                 asChild
                 label="Back to the computers"
-                className={cn("text-muted-foreground hover:text-foreground", rail && "lg:hidden")}
+                className={cn(
+                  "text-muted-foreground hover:text-foreground",
+                  showRail && "lg:hidden",
+                )}
               >
                 <Link href={REMOTE_DESKTOP_HREF}>
                   <ArrowLeft className="size-4" />
                 </Link>
               </IconAction>
-              {/* On a phone the name stands over the state, and the system's
-                  mark is left to the other panes: beside each other they
-                  left the name a letter wide. From `lg` the group is not a
-                  box at all, and its two parts sit in the strip's row. */}
-              <span className="flex min-w-0 flex-1 flex-col justify-center lg:contents @max-2xs:basis-3/4">
+              {/* On a phone or in a narrow pane, stack the name and state so
+                  they can share the room left by the commands. */}
+              <span className="flex min-w-0 flex-1 flex-col justify-center @max-2xs:basis-3/4 lg:@md/remote:contents">
                 {computer && (
-                  <span className="flex min-w-0 items-center gap-2.5 px-1 lg:flex-1">
-                    <ComputerMark os={computer.os} size="sm" className="scale-75 max-lg:hidden" />
+                  <span className="flex min-w-0 items-center gap-2.5 px-1 lg:@md/remote:flex-1">
+                    <ComputerMark
+                      os={computer.os}
+                      size="sm"
+                      className="scale-75 max-lg:hidden @max-md/remote:hidden"
+                    />
                     <span className="flex min-w-0 items-baseline gap-2">
                       <span className="truncate text-body font-semibold">{computer.name}</span>
                       <span className="hidden shrink-0 items-center gap-1 self-center text-hint text-muted-foreground @2xl:flex">
@@ -682,10 +694,11 @@ export function RemoteSession({
                   </span>
                 )}
                 {!computer && <span className="flex-1" />}
-                <span className="flex min-w-0 items-center gap-1 max-lg:-ml-1 max-lg:[&>*]:truncate">
+                <span className="flex min-w-0 items-center gap-1 max-lg:-ml-1 @max-md/remote:-ml-1 max-lg:[&>*]:truncate @max-md/remote:[&>*]:truncate">
                   {!control ? (
                     <StreamStatus
                       stream={stream}
+                      failed={!!streamPoll.error}
                       playing={playing}
                       stats={streamStats}
                       path={path}
@@ -726,7 +739,11 @@ export function RemoteSession({
                   trigger={
                     // On a phone the keys are in the Tools pane, and the strip
                     // keeps its room for the computer's name.
-                    <Button size="sm" variant="ghost" className="max-lg:hidden">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="max-lg:hidden @max-md/remote:hidden"
+                    >
                       Keys
                     </Button>
                   }
@@ -767,11 +784,7 @@ export function RemoteSession({
               >
                 {immersive ? <FullscreenClose /> : <Fullscreen />}
               </IconAction>
-              <Button size="sm" variant="outline" asChild>
-                <Link href={REMOTE_DESKTOP_HREF} onClick={onDisconnect}>
-                  Disconnect
-                </Link>
-              </Button>
+              {disconnect}
             </PaneHeader>
 
             {!control && computer ? (
@@ -828,50 +841,16 @@ export function RemoteSession({
                   <PinCard computer={computer} pin={pin} onStream={() => switchMode("stream")} />
                 )}
                 {computer && phase.kind !== "connected" && (
-                  <div className="absolute inset-0 flex items-center justify-center p-6">
-                    <div className="flex max-w-md min-w-0 flex-col items-center gap-4 text-center">
-                      <ComputerMark os={computer.os} size="lg" reach={reach} />
-                      {phase.kind === "sign-in" ? (
-                        <SignIn computer={computer} fields={phase.fields} onSubmit={signIn} />
-                      ) : phase.kind === "connecting" ? (
-                        <>
-                          <TextShimmer className="text-title font-semibold">{`Connecting to ${computer.name}…`}</TextShimmer>
-                          <p className="text-hint text-muted-foreground max-lg:hidden">
-                            Through guacd on this server, to {computer.host}:{computer.port}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <div className="space-y-1.5">
-                            <p className="text-title font-semibold">
-                              {problem ? problem.title : "The session ended"}
-                            </p>
-                            <p className="text-body text-muted-foreground">
-                              {problem
-                                ? problem.detail
-                                : `${computer.name} is still there; connect again whenever you need it.`}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center justify-center gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                setPhase({ kind: "connecting" })
-                                setAttempt((held) => held + 1)
-                                refresh()
-                              }}
-                            >
-                              <RefreshClockwise className="size-3.5" />
-                              Connect again
-                            </Button>
-                            <Button size="sm" variant="outline" asChild>
-                              <Link href={REMOTE_DESKTOP_HREF}>Back to the computers</Link>
-                            </Button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
+                  <ControlStatus
+                    computer={computer}
+                    phase={phase}
+                    onSignIn={signIn}
+                    onRetry={() => {
+                      setPhase({ kind: "connecting" })
+                      setAttempt((held) => held + 1)
+                      refresh()
+                    }}
+                  />
                 )}
               </div>
             )}
@@ -894,6 +873,8 @@ export function RemoteSession({
                   toolsTrigger.current?.focus({ preventScroll: true })
                 }}
                 title="Session tools"
+                actions={disconnect}
+                initialFocus="body"
                 size="sm"
                 bodyClassName="p-0"
               >
@@ -908,6 +889,60 @@ export function RemoteSession({
         )}
       </div>
     </Page>
+  )
+}
+
+function ControlStatus({
+  computer,
+  phase,
+  onSignIn,
+  onRetry,
+}: {
+  computer: RdComputerView
+  phase: Exclude<Phase, { kind: "connected" }>
+  onSignIn: (values: Record<string, string>, remember: boolean) => void
+  onRetry: () => void
+}) {
+  const problem =
+    phase.kind === "failed" ? sessionProblem(phase.code, phase.message, computer) : undefined
+  return (
+    <div className="absolute inset-0 overflow-y-auto">
+      <div className="mx-auto flex min-h-full max-w-md min-w-0 flex-col items-center justify-center gap-4 p-4 text-center wrap-anywhere">
+        <ComputerMark os={computer.os} size="lg" reach={reachability(computer)} />
+        {phase.kind === "sign-in" ? (
+          <SignIn computer={computer} fields={phase.fields} onSubmit={onSignIn} />
+        ) : phase.kind === "connecting" ? (
+          <>
+            <TextShimmer className="text-title font-semibold">{`Connecting to ${computer.name}…`}</TextShimmer>
+            <p className="text-hint text-muted-foreground max-lg:hidden">
+              Through guacd on this server, to {computer.host}:{computer.port}
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <p className="text-title font-semibold">
+                {problem ? problem.title : "The session ended"}
+              </p>
+              <p className="text-body text-muted-foreground">
+                {problem
+                  ? problem.detail
+                  : `${computer.name} is still there; connect again whenever you need it.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" onClick={onRetry}>
+                <RefreshClockwise className="size-3.5" />
+                Connect again
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <Link href={REMOTE_DESKTOP_HREF}>Back to the computers</Link>
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -995,11 +1030,13 @@ function SessionFigures({ fps, path }: { fps: number | undefined; path: string |
 
 function StreamStatus({
   stream,
+  failed,
   playing,
   stats,
   path,
 }: {
   stream: RdStream | undefined
+  failed: boolean
   playing: boolean
   stats: StreamStats | undefined
   path: string | undefined
@@ -1011,6 +1048,7 @@ function StreamStatus({
         <SessionFigures fps={stats?.fps || undefined} path={path} />
       </>
     )
+  if (!stream && failed) return <Status tone="warning" label="unavailable" className="px-2" />
   if (!stream) return <TextShimmer className="px-2 text-xs font-medium">reading…</TextShimmer>
   const stage = streamStage(stream)
   if (stage === "ready") return <Status tone="notice" label="ready to stream" className="px-2" />
