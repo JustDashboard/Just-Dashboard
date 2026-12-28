@@ -87,6 +87,8 @@ site. Each gets a separate 44px line. With a mouse the two links have separate 2
 targets within the 168px card. The address stays centred beside the state
 (`deploy-projects.spec.ts`, `design-system.spec.ts`). The loading card reserves the same
 space as the project card, including when a phone is rotated (`deploy-touch.spec.ts`).
+Overview and Deployments use the same project card. Its [press and live edge](../components/card-row.md#fleet-cards)
+are shared with Databases. Project actions, traffic and build progress stay in `deploy/fleet-card.tsx`.
 
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for

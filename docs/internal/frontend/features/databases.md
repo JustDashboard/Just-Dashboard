@@ -14,6 +14,8 @@ Routes: `/databases`, `/databases/map`, `/databases/new`, `/databases/[id]` (+ `
 
 On the connections list, enlarged text can put each selector on its own line. The card gives
 the name, status and actions separate space and lets the warning and its action wrap.
+It shares the [card press and live edge](../components/card-row.md#fleet-cards) with projects.
+Protection, backup and recovery actions stay in `fleet/fleet-card.tsx`.
 
 On a direct visit the section reads the saved connections and driver catalogue while
 `shell/database-context.tsx` requests the summary for the exact positive numeric ID. A summary

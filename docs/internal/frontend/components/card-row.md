@@ -75,8 +75,8 @@ A trailing reading sits below the action on the right, as on a deployment's cloc
 ## The press
 
 `useChoicePress({ href, onSelect, disabled })` is the one press of a card's surface, used by
-`ChoiceRow`, `ChoiceCard` and `OpenCard`. It returns `onClick` for the surface and `go` for the title
-control. A row with an existing callback, including `TableRow`, a setting switch and the phone
+`ChoiceRow`, `ChoiceCard`, `OpenCard` and `FleetCardSurface`. It returns `onClick` for the surface and
+`go` for the title control. A row with an existing callback, including `TableRow`, a setting switch and the phone
 lists, calls `surfacePress(event, onOpen, { disabled })` from `lib/choice-press.ts`.
 Both paths use the same rule. Ignore a press
 
@@ -166,7 +166,7 @@ pressing them never opens the card. A `ChoiceList` takes an `aria-label` when th
       key={rule.id}
       verb={`Edit ${label}, ${sentence}`}
       onSelect={() => edit(rule)}
-      leading={<KindTile kind={rule.kind} />}
+      leading={<KindTile kinds={kinds} kind={rule.kind} />}
       title={label}
       description={sentence}
       trailing={status}

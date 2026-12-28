@@ -1095,6 +1095,7 @@ security, the role test, and function and column grants), `database-redis.spec.t
 `database-pitr.spec.ts`, `database-pooling.spec.ts`, `database-provisioning-catalogue.spec.ts`,
 `database-reach.spec.ts`, `database-resources.spec.ts`, `database-seed.spec.ts`,
 `database-statements-setup.spec.ts`, `database-tls.spec.ts` and `database-upgrade.spec.ts`.
+`fleet-card-surface.spec.ts` checks the shared card interactions on Databases, Deployments and Overview.
 `scripts/test-changed.sh` picks the ones a change can reach: it follows a
 changed file through its imports to the pages that use it and runs the specs
 that name those pages' addresses. A generator's file reaches the Generate page
