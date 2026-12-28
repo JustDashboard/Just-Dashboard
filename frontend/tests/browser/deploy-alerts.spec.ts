@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { mockProject } from "./deploy-fixture"
+import { json, mockProject, user } from "./deploy-fixture"
 
 /**
  * Traffic alerts on Automation settings: rules read as sentences with their
@@ -200,5 +200,33 @@ test.describe("traffic alerts", () => {
     await expect(
       page.getByTitle(/1 of 1 alert watching — more than 2% of requests fail over 5 min/),
     ).toBeVisible()
+  })
+
+  test("a viewer can read traffic rules but cannot edit one or start the first", async ({
+    page,
+  }) => {
+    await mockProject(page, { showcase: true })
+    await page.route("**/api/v1/auth/session", (route) =>
+      json(route, { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }),
+    )
+    await page.goto("/deploy/7/settings/automation")
+    const section = page.locator("#alerts")
+    await expect(section.getByText("more than 1% of requests fail over 5 min")).toBeVisible()
+    await expect(
+      section.getByRole("button", { name: /^(Add alert|Edit |Actions for )/ }),
+    ).toHaveCount(0)
+    await section.getByText("Failing requests", { exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "Edit alert" })).toHaveCount(0)
+
+    await page.route("**/api/v1/deploy/7/alerts", (route) =>
+      json(route, { alerts: [], kinds: ["error_rate", "latency", "silence"] }),
+    )
+    await page.reload()
+    await expect(section).toContainText("Nobody is told when this deployment fails")
+    await expect(
+      section.getByRole("button", {
+        name: /^(Add alert|No traffic|Failing requests|Slow responses)/,
+      }),
+    ).toHaveCount(0)
   })
 })
