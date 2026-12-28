@@ -329,6 +329,81 @@ func (postgresDialect) AllSettings(ctx context.Context, db *sql.DB) ([]Setting, 
 	return out, rows.Err()
 }
 
+// A startup option on the command line outranks a configuration file.
+// Restrict file reads to built-in scalar settings and a superuser's view.
+// A reset with no remaining file entry has no value we can safely report.
+func (s Setting) mayReadPending(driver Driver) bool {
+	if !s.PendingRestart || s.Redacted {
+		return false
+	}
+	switch driver {
+	case DriverMSSQL:
+		return s.Type == "integer" && s.Context == "startup"
+	case DriverPostgres:
+		if !s.Editable || s.Context != "postmaster" || strings.Contains(s.Name, ".") ||
+			(s.Source != "configuration file" && s.Source != "default") {
+			return false
+		}
+		switch s.Type {
+		case "integer", "real", "bool", "enum":
+			return true
+		}
+	}
+	return false
+}
+
+// RestartValue checks even a value read from disk against the engine's type,
+// units and bounds. A missing or ambiguous value stays unknown in the UI.
+func (s Setting) RestartValue(driver Driver) string {
+	if s.PendingValue == "" || !s.mayReadPending(driver) {
+		return ""
+	}
+	checked, err := checkSettingValue(s, s.PendingValue, driver == DriverPostgres)
+	if err != nil {
+		return ""
+	}
+	return checked
+}
+
+// ReadPostgresPending asks for the last entry of each permitted setting in
+// one pass. An unreadable file or a bad last entry must never make the live
+// catalogue unavailable or fall back to an earlier, superseded value.
+func ReadPostgresPending(ctx context.Context, db *sql.DB, settings []Setting, allowed func(string) bool) {
+	var names []string
+	byName := make(map[string]*Setting)
+	for i := range settings {
+		s := &settings[i]
+		if s.mayReadPending(DriverPostgres) && allowed(s.Name) {
+			name := strings.ToLower(s.Name)
+			names = append(names, name)
+			byName[name] = s
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	rows, err := db.QueryContext(ctx, `
+	  SELECT name, setting FROM (
+	    SELECT DISTINCT ON (lower(name)) lower(name) AS name, setting, error
+	    FROM pg_catalog.pg_file_settings
+	    WHERE lower(name) = ANY($1)
+	    ORDER BY lower(name), seqno DESC
+	  ) AS last_setting WHERE error IS NULL AND setting IS NOT NULL`, names)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, value string
+		if err := rows.Scan(&name, &value); err != nil {
+			return
+		}
+		if s := byName[name]; s != nil {
+			s.PendingValue = value
+		}
+	}
+}
+
 // pgListSettings are the parameters whose value is a list the server quotes
 // item by item. Given one quoted string they store one item — a single
 // library called "a, b" — so their items are sent as separate literals.
@@ -935,6 +1010,9 @@ func (mssqlDialect) AllSettings(ctx context.Context, db *sql.DB) ([]Setting, err
 		}
 		s.RestartRequired = !dynamic
 		s.PendingRestart = configured != s.Value
+		if s.PendingRestart {
+			s.PendingValue = configured
+		}
 		s.Editable = mayAlter.Int64 == 1
 		out = append(out, s)
 	}

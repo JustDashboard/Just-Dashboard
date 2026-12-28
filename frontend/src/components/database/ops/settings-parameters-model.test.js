@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   boolWords,
   changeWords,
+  configuredReading,
   filterParameters,
   fromRedisConfig,
   fromSettings,
@@ -38,6 +39,25 @@ describe("one list from either route", () => {
       editable: true,
       redacted: false,
     })
+  })
+
+  test("the configured value belongs to the pending read, separate from the running value", () => {
+    const pending = setting("shared_buffers", {
+      pendingRestart: true,
+      value: "32768",
+      unit: "8kB",
+      configured: "512MB",
+    })
+    expect(fromSettings([pending], true)[0]).toMatchObject({
+      value: "32768",
+      configured: "512MB",
+      pending: true,
+    })
+    expect(configuredReading({ ...pending, configured: "65536" }, true)).toBe("512.0 MB")
+    expect(configuredReading(pending, false)).toBeUndefined()
+    expect(configuredReading({ ...pending, redacted: true }, true)).toBeUndefined()
+    expect(configuredReading({ ...pending, pendingRestart: false }, true)).toBeUndefined()
+    expect(configuredReading({ ...pending, configured: undefined }, true)).toBeUndefined()
   })
 
   test("a parameter with no category is listed under Other, which comes last", () => {

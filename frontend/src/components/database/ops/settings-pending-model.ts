@@ -13,6 +13,8 @@ export type PendingWord = {
   /** `added`, `changed` and `removed` take git's colours; any other word is a plain tag. */
   state: string
   href?: string
+  /** Only from the current authorized read, never the previous page. */
+  configured?: string
 }
 
 /** What one section puts on the strip. */
@@ -70,7 +72,10 @@ export function pendingHeadline(waiting: number, edits: number): string {
 const remembered = new Map<number, PendingWord[]>()
 
 export function rememberWaiting(id: number, waiting: readonly PendingWord[]) {
-  remembered.set(id, [...waiting])
+  remembered.set(
+    id,
+    waiting.map(({ name, mono, state, href }) => ({ name, mono, state, href })),
+  )
 }
 
 export function rememberedWaiting(id: number): PendingWord[] | undefined {

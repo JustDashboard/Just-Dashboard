@@ -169,6 +169,7 @@ const SETTINGS = {
       context: "postmaster",
       restartRequired: true,
       pendingRestart: true,
+      configured: "512MB",
       changed: true,
     }),
     setting("bgwriter_delay", {
@@ -2151,6 +2152,9 @@ test("what waits for a restart is restarted from the head of the page, after bei
   await expect(section(page, "parameters").locator("[data-parameter]")).toHaveCount(1)
   const before = reads()
   await page.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(dialog(page).getByRole("list", { name: "Waiting for this restart" })).toContainText(
+    "shared_buffers · After restart · 512MB",
+  )
   await expect(dialog(page)).toContainText("Restart shop")
   await expect(dialog(page)).toContainText("Every session on it is disconnected")
   expect(server.sent).toEqual([])
@@ -2245,6 +2249,7 @@ test("a parameter says what it is: waiting for a restart, withheld, or not the r
   const parameters = section(page, "parameters")
   const buffers = parameters.locator("[data-parameter=shared_buffers]")
   await expect(buffers).toContainText("waiting for a restart")
+  await expect(buffers).toContainText("After restart · 512MB")
   await expect(buffers).toContainText("256.0 MB")
   await expect(parameters.locator("[data-parameter]")).toHaveCount(1)
 
@@ -2256,6 +2261,18 @@ test("a parameter says what it is: waiting for a restart, withheld, or not the r
   await parameters.getByLabel("Filter the parameters").fill("server_version")
   await expect(parameters.locator("[data-parameter=server_version]")).toBeVisible()
   await expect(parameters.getByLabel("Change server_version")).toHaveCount(0)
+})
+
+test("a viewer sees the pending name without the administrator's configured value", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await mockOperate(page, { viewer: true })
+  await visit(page, "/databases/1/settings/parameters?only=pending")
+  const buffers = section(page, "parameters").locator("[data-parameter=shared_buffers]")
+  await expect(buffers).toContainText("Value unavailable")
+  await expect(buffers).not.toContainText("512MB")
+  await expect(page.getByRole("button", { name: "Restart", exact: true })).toHaveCount(0)
 })
 
 test("a parameter's row is one height, whatever it has to say", async ({ page }) => {

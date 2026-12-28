@@ -28,6 +28,8 @@ export type DbSetting = {
   context?: string
   /** The configured value differs from the running one. */
   pendingRestart?: boolean
+  /** A safe, checked startup value if the engine can report one to an administrator. */
+  configured?: string
   /** Not the default. */
   changed?: boolean
   /** `PUT /settings` would be accepted for this name. */
@@ -101,6 +103,7 @@ export type Parameter = {
   restart: boolean
   /** A stored value is waiting for a restart now. */
   pending: boolean
+  configured?: string
   /** Not the default. */
   changed: boolean
   editable: boolean
@@ -112,8 +115,16 @@ export type Parameter = {
 
 const OTHER = "Other"
 
+/** The file can spell out its own unit. A bare number is in the engine's units. */
+export function configuredReading(setting: DbSetting, admin: boolean): string | undefined {
+  if (!admin || !setting.pendingRestart || setting.redacted || !setting.configured) return undefined
+  const value = setting.configured
+  if (!setting.unit || !/^[+-]?\d+(?:\.\d+)?$/.test(value)) return value
+  return readableValue({ value, unit: setting.unit }) ?? `${value} ${setting.unit}`
+}
+
 /** A SQL engine's rows. Its category "A / B" is a heading and what is under it. */
-export function fromSettings(settings: readonly DbSetting[]): Parameter[] {
+export function fromSettings(settings: readonly DbSetting[], admin = false): Parameter[] {
   return settings.map((setting) => {
     const [group, ...rest] = (setting.category ?? "").split(" / ")
     return {
@@ -132,6 +143,7 @@ export function fromSettings(settings: readonly DbSetting[]): Parameter[] {
       source: setting.source,
       restart: Boolean(setting.restartRequired),
       pending: Boolean(setting.pendingRestart),
+      configured: configuredReading(setting, admin),
       changed: Boolean(setting.changed),
       editable: setting.editable,
       redacted: Boolean(setting.redacted),

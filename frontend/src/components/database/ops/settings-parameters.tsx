@@ -139,6 +139,7 @@ export function ParametersSection() {
   const [saving, setSaving] = useState(false)
   const [undoing, setUndoing] = useState<string>()
 
+  const admin = can("system.admin")
   const list = usePoll<Listed>(
     async (signal) => {
       if (keyvalue) {
@@ -168,12 +169,12 @@ export function ParametersSection() {
         source: "settings",
         supported: settings.supported,
         reason: settings.reason,
-        parameters: fromSettings(settings.settings),
+        parameters: fromSettings(settings.settings, admin),
         writable: Boolean(settings.writable),
       }
     },
     120_000,
-    [id, keyvalue],
+    [id, keyvalue, admin],
     { enabled: !down },
   )
 
@@ -216,7 +217,7 @@ export function ParametersSection() {
   )
 
   const mayEdit =
-    can("system.admin") &&
+    admin &&
     !readOnly &&
     Boolean(data?.writable) &&
     (data?.source === "settings" || engine.can("settingsWrite"))
@@ -364,7 +365,12 @@ export function ParametersSection() {
   }
 
   usePendingReport("parameters", {
-    waiting: pending.map((one) => ({ name: one.name, mono: true, state: "restart" })),
+    waiting: pending.map((one) => ({
+      name: one.name,
+      mono: true,
+      state: "restart",
+      configured: one.configured,
+    })),
     edits: changes.map((change) => ({
       name: change.parameter.name,
       mono: true,
@@ -691,7 +697,9 @@ function ParameterRow({
             </Tag>
           )}
           {parameter.changed && !parameter.pending && <Tag className="shrink-0">changed</Tag>}
-          {parameter.restart && <Tag className="shrink-0">restart to apply</Tag>}
+          {parameter.restart && !parameter.pending && (
+            <Tag className="shrink-0">restart to apply</Tag>
+          )}
           {unsaved && (
             <Tag tone="warning" className="shrink-0">
               {resetting ? "resets" : "unsaved"}
@@ -709,6 +717,11 @@ function ParameterRow({
                 {range && ` · ${range}${parameter.unit ? ` ${parameter.unit}` : ""}`}
                 {parameter.context && ` · set by ${parameter.context}`}
               </span>
+              {parameter.pending && (
+                <span className="block wrap-anywhere">
+                  After restart · {parameter.configured ?? "Value unavailable"}
+                </span>
+              )}
               {parameter.restart && (
                 <span className="block">
                   A change is stored at once and takes effect when the server is restarted.
@@ -722,9 +735,16 @@ function ParameterRow({
         </p>
         <p
           className="truncate text-xs leading-relaxed text-muted-foreground @max-3xs/parameter:whitespace-normal"
-          title={parameter.description}
+          title={parameter.pending ? undefined : parameter.description}
         >
-          {parameter.description || " "}
+          {parameter.pending ? (
+            <>
+              After restart ·{" "}
+              <span className="font-mono">{parameter.configured ?? "Value unavailable"}</span>
+            </>
+          ) : (
+            parameter.description || " "
+          )}
         </p>
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 sm:items-end">

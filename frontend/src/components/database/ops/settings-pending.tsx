@@ -22,7 +22,10 @@ import {
   type PendingReport,
   type PendingWord,
 } from "@/components/database/ops/settings-pending-model"
-import type { DbSettings } from "@/components/database/ops/settings-parameters-model"
+import {
+  configuredReading,
+  type DbSettings,
+} from "@/components/database/ops/settings-parameters-model"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { settingsPageHref, type SettingsPageKey } from "@/components/database/shell/settings-pages"
 
@@ -130,6 +133,7 @@ export function SettingsPending({
     engine.can("settings") &&
     !engine.can("fileBased") &&
     !isDown(status.state)
+  const admin = can("system.admin")
   const list = usePoll(
     (signal) =>
       read<DbSettings>(
@@ -139,7 +143,7 @@ export function SettingsPending({
         signal,
       ),
     0,
-    [id],
+    [id, admin],
     { enabled: asks },
   )
   const parameters = settingsPageHref(href("settings"), { path: "parameters" })
@@ -153,9 +157,10 @@ export function SettingsPending({
               name: setting.name,
               mono: true,
               state: "restart",
+              configured: configuredReading(setting, admin),
               href: `${parameters}?q=${encodeURIComponent(setting.name)}`,
             })),
-    [page, list.data, parameters],
+    [page, list.data, parameters, admin],
   )
 
   // Once a restart has ended, what waited is in force: every reading of it is old.
@@ -199,9 +204,29 @@ export function SettingsPending({
   const drawn = waiting.length > 0
   const mayRestart = power.can.restart && Boolean(summary)
   const restart = () => {
-    if (!summary) return
+    if (!summary || !settled) return
+    const review = powerConfirmation("restart", engine, summary)
     confirm({
-      ...powerConfirmation("restart", engine, summary),
+      ...review,
+      description: (
+        <>
+          {review.description}
+          <ul aria-label="Waiting for this restart" className="space-y-1">
+            {waiting.map((item) => (
+              <li key={item.name} className="wrap-anywhere">
+                <span className="font-mono">{item.name}</span>
+                {" · "}
+                {item.state === "restart"
+                  ? admin && item.configured
+                    ? `After restart · ${item.configured}`
+                    : "Value unavailable"
+                  : item.state}
+              </li>
+            ))}
+          </ul>
+          {edits.length > 0 && <p>Unsaved changes are not applied by this restart.</p>}
+        </>
+      ),
       action: async () => {
         // The restart can take minutes: the dialog begins it and the strip says it is under way.
         void power.run("restart").then(reread)
@@ -242,7 +267,12 @@ export function SettingsPending({
             items={items}
           />
           {mayRestart && (
-            <Button size="sm" variant="outline" disabled={Boolean(flight)} onClick={restart}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={Boolean(flight) || !settled}
+              onClick={restart}
+            >
               <RotateClockwise />
               Restart
             </Button>

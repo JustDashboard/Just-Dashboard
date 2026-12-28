@@ -1049,3 +1049,61 @@ func TestStatementShapeDropsLiteralsAndNothingElse(t *testing.T) {
 		t.Errorf("%v is not an option refusal", err)
 	}
 }
+
+func TestRestartValueUsesOnlyValidatedStartupSettings(t *testing.T) {
+	base := Setting{
+		Name: "shared_buffers", Type: "integer", Context: "postmaster", Source: "configuration file",
+		Unit: "8kB", Min: "16", Max: "1073741823", Editable: true, PendingRestart: true,
+		Value: "32768", PendingValue: "512MB",
+	}
+	if got := base.RestartValue(DriverPostgres); got != "512MB" {
+		t.Fatalf("configured file value = %q", got)
+	}
+	for why, change := range map[string]func(*Setting){
+		"no restart":       func(s *Setting) { s.PendingRestart = false },
+		"file unavailable": func(s *Setting) { s.PendingValue = "" },
+		"bad units":        func(s *Setting) { s.PendingValue = "512ms" },
+		"bad range":        func(s *Setting) { s.PendingValue = "2" },
+		"bad syntax":       func(s *Setting) { s.PendingValue = "512MB unexpected" },
+		"no superuser":     func(s *Setting) { s.Editable = false },
+		"unknown source":   func(s *Setting) { s.Source = "" },
+		"command line":     func(s *Setting) { s.Source = "command line" },
+		"another context":  func(s *Setting) { s.Context = "internal" },
+		"redacted":         func(s *Setting) { s.Redacted = true },
+		"extension":        func(s *Setting) { s.Name = "extension.size" },
+		"text":             func(s *Setting) { s.Type = "string" },
+		"unknown enum":     func(s *Setting) { s.Type, s.Enum = "enum", []string{"one", "two"} },
+	} {
+		s := base
+		change(&s)
+		if got := s.RestartValue(DriverPostgres); got != "" {
+			t.Errorf("%s released %q", why, got)
+		}
+	}
+	for _, test := range []struct {
+		driver            Driver
+		kind, value, want string
+	}{
+		{DriverPostgres, "bool", "true", "on"},
+		{DriverPostgres, "enum", "logical", "logical"},
+		{DriverPostgres, "real", "1.25", "1.25"},
+		{DriverMSSQL, "integer", "32", "32"},
+		{DriverMSSQL, "integer", "32MB", ""},
+		{DriverMSSQL, "string", "32", ""},
+		{DriverMySQL, "integer", "32", ""},
+	} {
+		s := Setting{Name: "example", Context: "postmaster", Source: "default", Editable: true,
+			PendingRestart: true, Type: test.kind, Enum: []string{"logical", "replica"}, PendingValue: test.value}
+		if test.driver == DriverMSSQL {
+			s.Context = "startup"
+		}
+		if got := s.RestartValue(test.driver); got != test.want {
+			t.Errorf("%s %s %s: got %q, want %q", test.driver, test.kind, test.value, got, test.want)
+		}
+	}
+
+	// Nothing eligible means no trip to the database, even for a superuser.
+	ReadPostgresPending(t.Context(), nil, []Setting{base}, func(string) bool { return false })
+	base.Editable = false
+	ReadPostgresPending(t.Context(), nil, []Setting{base}, func(string) bool { return true })
+}

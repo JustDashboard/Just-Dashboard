@@ -52,7 +52,8 @@ describe("what the strip at the head of a database's settings names", () => {
 
   test("what one page learnt is what the next one draws first, by database", () => {
     expect(rememberedWaiting(1)).toBeUndefined()
-    rememberWaiting(1, [waits("shared_buffers")])
+    rememberWaiting(1, [{ ...waits("shared_buffers"), configured: "512MB" }])
+    expect(rememberedWaiting(1)[0]).not.toHaveProperty("configured")
     expect(rememberedWaiting(1)).toEqual([waits("shared_buffers")])
     expect(rememberedWaiting(2)).toBeUndefined()
     // Nothing waiting is remembered too: the strip does not come back from an older answer.
