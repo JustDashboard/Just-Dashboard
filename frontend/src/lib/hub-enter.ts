@@ -235,21 +235,21 @@ const STYLE = `
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--background);color:var(--foreground)}
 body{font-family:"Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
-font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100svh;display:flex;
+font-size:0.9375rem;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100svh;display:flex;
 background-image:radial-gradient(55% 42% at 50% -6%,color-mix(in oklab,var(--signal) 20%,transparent),transparent 72%),
 radial-gradient(46% 52% at 0% 100%,color-mix(in oklab,var(--chart-2) 18%,transparent),transparent 72%)}
-main{margin:auto;width:100%;max-width:36rem;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+main{margin:auto;width:100%;min-width:0;overflow-wrap:anywhere;max-width:36rem;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
 .mark{display:flex;align-items:center;gap:8px;color:var(--brand)}
-.mark svg{height:32px;width:auto}
+.mark svg{flex:none;height:32px;width:auto}
 .mark span{font-weight:600;letter-spacing:-0.01em;color:var(--foreground)}
-.eyebrow{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted)}
-h1{margin:0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-0.02em}
+.eyebrow{margin:0 0 6px;font-size:0.75rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font-size:1.5rem;line-height:1.2;font-weight:600;letter-spacing:-0.02em}
 p{margin:0;color:var(--muted)}
 p strong{color:var(--foreground);font-weight:600}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
-button,a.button{font:inherit;font-size:14px;font-weight:500;height:36px;padding:0 14px;border-radius:var(--radius);
+button,a.button{font:inherit;font-size:0.875rem;font-weight:500;min-height:44px;max-width:100%;padding:0.5rem 14px;border-radius:var(--radius);
 border:1px solid var(--border);background:var(--card);color:var(--foreground);cursor:pointer;
-display:inline-flex;align-items:center;text-decoration:none}
+display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;overflow-wrap:anywhere}
 button.primary{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
 button:focus-visible,a.button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 section{display:flex;flex-direction:column;gap:16px}

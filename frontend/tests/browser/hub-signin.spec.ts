@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test"
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 /**
  * Hub sign-in against a mocked API (hub-link-protocol.md §9): `/hub/enter`, where Just Hub opens
@@ -234,13 +236,49 @@ test.describe("/hub/enter", () => {
     expect(world.requests.map((r) => new URL(r.url()).pathname)).toEqual(["/hub/enter"])
   })
 
-  test("it fits a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 800 })
-    await mockEnter(page, signedIn(user(2, "a-rather-long-account-name")), ok)
+  test("handoff choices and recovery keep their full press areas at large text", async ({
+    page,
+  }) => {
+    const name = "operator".repeat(8)
+    const world = await mockEnter(page, signedIn(user(2, name)), ok)
     await page.goto(`/hub/enter#ticket=${ticketFor(1)}`)
-    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible()
-    const width = await page.evaluate(() => document.documentElement.scrollWidth)
-    expect(width).toBeLessThanOrEqual(390)
+    await expect(page.getByRole("heading", { name: "Continue through Just Hub?" })).toBeVisible()
+    for (const [width, size] of [
+      [390, 100],
+      [320, 200],
+    ]) {
+      await page.setViewportSize({ width, height: 780 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, size)
+      for (const label of ["Continue", "Stay"]) {
+        const button = page.getByRole("button", { name: label })
+        await button.scrollIntoViewIfNeeded()
+        await expectPressBox(button)
+        await expectTextFits(button)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      )
+    }
+    await page.reload()
+    const recover = page.getByRole("link", { name: "Sign in on this server" })
+    await expect(recover).toHaveAttribute("href", "/login")
+    for (const size of [100, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, size)
+      await recover.scrollIntoViewIfNeeded()
+      await expectPressBox(recover)
+      await expectTextFits(recover)
+      expect(await recover.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBe(
+        (14 * size) / 100,
+      )
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      )
+    }
+    expect(world.redeems).toEqual([])
   })
 })
 
@@ -405,7 +443,9 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     await page.keyboard.press("Enter")
     await expect(page).toHaveURL(/\/dashboard\/hub$/)
     await expect(page.getByRole("tab")).toHaveText(["Activity", "My sign-in"])
-    await expect(page.getByRole("button", { name: /Sync now|Disconnect/ })).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: /Sync now|Disconnect|More actions for hub\./ }),
+    ).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await choosePageView(page, "My sign-in")
     await expect(page.getByText("Accounts that let Just Hub sign them in")).toHaveCount(0)
