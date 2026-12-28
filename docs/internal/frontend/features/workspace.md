@@ -15,6 +15,8 @@ account, and the same without a name when it cannot tell who is (the session rea
 in* with a sentence of its own for the refusal's code (`HUB_ENTER_REFUSALS`, naming **Sign in on
 this server** rather than the API's "sign in here") and **Sign in on this server** (`/login`); it
 never retries. The script accepts a local destination with one leading slash and no backslashes.
+The standalone document scales with the reader’s type size, wraps long identities and gives
+each action at least 44px of height, including the direct route back to sign-in.
 
 **Implementation:** `app/hub/enter/route.ts`, `lib/hub-enter.ts` (unit-tested); checked by
 `tests/browser/hub-signin.spec.ts`
@@ -27,7 +29,9 @@ signs straight back in, and partial-session states) beside the product orbit fro
 `.auth-art`'s one soft pool of signal). On a phone the orbit is a strip. It disappears
 below 16rem of available width or at heights up to 32rem, leaving room for **Continue**.
 On a touch screen up to 32rem tall, Username and Password share a line when the form
-has at least 28rem of space.
+has at least 28rem of space. When a touch keyboard reduces the visual viewport alone,
+`fitSignIn` makes room to scroll the focused field and, where they fit together, the submit
+action into view. It follows the active password or second-factor step and leaves pinch zoom alone.
 The top and bottom insets stay clear of the phone controls. The spine names only
 the steps the account has. *Forgot it?* gives the host's reset command. It sits beside the
 password label. Below 16rem it moves under the field and the command wraps above **Copy command**.
@@ -199,9 +203,9 @@ Version page describe this as image preparation until the restart.
 The sidebar entry is "Settings" — inside a product called
 Dashboard, an entry called Dashboard said nothing — and this page is its "Version". It is also where
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
-what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same
-dialog, which asks and does not explain: the installed and the latest version in words, *Not now*, and a
-brand-faced *Update*. When there is less than 16rem for a release note, the kind goes
+what went wrong* all open this page. *Update to …* here and *Update now* on other pages open
+the same dialog. It shows both versions, the restart, any manual steps for each release and
+whether a fork installs an untagged branch head. *Not now* and the brand-faced *Update* follow. When there is less than 16rem for a release note, the kind goes
 above its text so the change can use the full line.
 
 **Implementation:** `components/update/` (`release-timeline.tsx`, `update-progress.tsx`,
@@ -213,7 +217,9 @@ above its text so the change can use the full line.
 
 Dashboard settings → Operations collects the jobs this account can read, active and recent deployment runs,
 the last local run of each backup job and the dashboard's last update. Administrators also see the
-last configuration run. Opening a job reads its bounded transcript by id and follows it while active.
+last configuration run. On a phone the header keeps Refresh as an icon, as on Recovery.
+Opening a job focuses its output, reads the bounded transcript by id and follows it while active.
+The transcript wraps long lines inside its own scroll area. Closing returns to the operation.
 Deployment and backup links name the specific run. Maintenance links open Version or Configuration.
 
 The page reads the existing APIs independently and keeps their retention limits. A failed read marks
@@ -284,8 +290,8 @@ Complex database keys open Found without a key in the URL. The operator picks th
 `components/migration/plan.ts` joins the filtered inventory to port bindings, Compose availability,
 database actions and saved connection IDs, and site ownership. It checks listener addresses for
 explicit binds and loopback upstreams. An incomplete database scan warns across the inventory but
-blocks only instances that rely on that collector. If an incomplete scan finds no services, one
-notice names the missing sources and offers **Try again**. Only a complete scan can report
+blocks only instances that rely on that collector. **Scan incomplete** names the unread sources
+and the header offers one **Try again**, even if no services could be read. Only a complete scan can report
 *No existing services found*. Recheck and retry mount fresh reads
 and clear manual confirmation. Verification requires the selected resource, the relevant readings
 and the operator's check. A finished review clears the selection and does not record a server
@@ -298,7 +304,8 @@ address the dashboard answers at and the installation's details. Its menu offers
 and Rebuild with the Compose command and the impact of each action. The settings use a
 single column up to 48rem wide. A manual installation explains how to change `.env` over SSH.
 Pending work and the latest restart outcome come before the settings. A dated line records a
-successful restart and offers Dismiss. Timing, stages and transcript open together. Caveats
+successful restart and offers Dismiss. When settings are pending the headline identifies the
+last successful apply, rebuild or restart. Timing, stages and transcript open together. Caveats
 and a changed address remain in view. A running or failed restart keeps stages and output
 open. **Open current address** leads to the running endpoint while the draft previews the new one.
 On a touch screen the link and the preview keep the same 44px row, clear of the Address field’s help.
@@ -323,7 +330,7 @@ edits are in and whose command is *Apply and restart*: it opens the same confirm
 change old to new, and sends the same request. Then the [usage count](../../backend/usage-ping.md) as a
 section of its own that says it applies at once, with no Apply or restart: its switch, the report as
 exact bytes, any failure, a link to the totals and the pointer to Dashboard settings → Connect. Last, a Danger
-zone in the danger rule with Uninstall, whose dialog asks whether the deployments and data are kept
+zone in the danger rule with Uninstall. Its dialog starts on Cancel and asks whether the deployments and data are kept
 for a reinstall or wiped — what each removes and leaves is read off the server, a wipe asks for the
 host name and whether the backups go too — and whose run takes the top of the page, hiding the stack
 and settings, until the dashboard stops and the record says what is left to do. Apply takes a
@@ -344,14 +351,15 @@ rather than the site's domain, under the `Link` glyph (it wore Version's cloud).
 first, laid out as the Hub's — the site's J on a 40px tile, the site as its name and a link to it,
 the link's state beside the name (said once, not again among the facts), who the server is linked
 to, at which scope and when and by whom (or its own key fingerprint while it is not), and once
-linked Sync now and Unlink at its far end. The two Activity sections share their marks
+linked **Sync now** at its far end with **Unlink** in the identity’s action menu.
+The two Activity sections share their marks
 (`account-link/marks.tsx`: `commandMark`, `COMMAND_STATUS`, `ACTIVITY_ROW`); the keys, the policy
 and the shared fields are `DetailList`s. What this server reads is said in words under *What this
 server shares* (or *will send*); a picture of it wired to the site stood under the line until
 14 Dec 2026 (issue #721). Then one section at a time with 64px between heads,
 the deploy settings rhythm. Not linked: **Choose what the site can do**, three `ChoiceCard` scopes
-each with a mark of what it touches (an eye in its lane hue, Docker, the J) and the one line of what
-the site may then do, Observe chosen, then **Link this server** at `size="lg"` with `sudo
+each with a mark of what it touches (an eye in its lane hue, Docker, the J) and a wrapping
+description of what the site may then do, Observe chosen, then **Link this server** at `size="lg"` with `sudo
 ./scripts/manage.sh link` beside it; then **What this server will send** at the chosen scope, one
 thing to a line with its mark (the names Operate adds arrive as a line of their own), and **Never
 sent** as a list. A request waiting for approval shows the code large and copyable inside a
@@ -394,7 +402,15 @@ asks every three seconds until it is held; a failed automatic claim is the backe
 notice over the claim form, filled in with the offered handle. While app domains are on, the link
 card before linking (choosing and waiting) ends with one line: when you approve the link on the
 site, you can give this server an address for its apps there.
-Configuration carries one line pointing here
+Configuration carries one line pointing here.
+
+The account and Hub pages share `LinkTile` (the regular J on a sunken 40px square) and
+`MarkTile` (small for activity, medium for scope choices, with product logos at the matching size).
+`approval.tsx` lays out the code, expiry and actions for a pending request. Each page supplies the
+peer facts, approval address, copy and cancel actions, and its own guidance. It owns polling
+and the link’s lifetime. The disabled notice names the corresponding configuration key and
+explains what happens to an existing link. On a connected server **Now** and **Proposed** keep
+the saved scope distinct from an edit until it is applied.
 
 **Implementation:** `app/(dashboard)/dashboard/link/page.tsx`, `components/account-link/`
 (`link-panel.tsx`,
@@ -415,7 +431,7 @@ as a link, as text while the link is idle, its name said as the hub's, *Just Hub
 scope, how many servers it holds once the hub has answered a report, when and by whom it was
 connected — or this server's fingerprint while it is not — the link's state beside the name, said
 there and nowhere else on the line, and at its far end, once connected, **Sync now** and
-**Disconnect**). Connected, the identity shows administrators how many of the available permissions
+**Disconnect** in the identity’s action menu). Connected, the identity shows administrators how many of the available permissions
 are on. The views below it use `?tab=`.
 
 Before connection, **Connect this server to Just Hub at <host>** fills the address from `?connect=`
@@ -458,7 +474,7 @@ headed *Just Hub (<name>) says*, its link naming its host). For administrators,
 **Permissions** (`?tab=permissions`) holds the scope, individual permissions and local script
 approvals where allowed. Changing views preserves the draft scope and pending permission updates
 for the current link. The script panel opens only on the authorized Permissions view.
-**Shared data** (`?tab=shared`) shows the last report. Sign-in grants name the Dashboard user ID,
+**Shared data** (`?tab=shared`) shows the last report and lets the reader copy an endpoint. Sign-in grants name the Dashboard user ID,
 username and chosen Hub user. SSH entries show Linux usernames and public key fingerprints, with
 wrapping so touch readers can inspect them. The view also shows the automatic-update policy beside
 this server's key and the pinned hub keys, with the line to compare
@@ -553,8 +569,8 @@ Security: an identity line as its siblings open on (a shield, the second
 factor as its state, then *required on this install* while it is off and required, the passkeys and
 the sessions as facts), then one centred
 column of four sections (a picture of what a sign-in passes stood over them until 14 Dec 2026;
-what it said is the two-factor section's facts), each a title, one line of facts and its verbs — two-factor (*on · asked at
-every sign-in · optional on this install*; enrol with the grouped secret, copy and
+what it said is the two-factor section's facts), each a title, one line of facts and its verbs — two-factor (*on · code after
+password or passkey · optional on this install*; enrol with the grouped secret, copy and
 open-in-authenticator, recovery codes shown once with copy-all, regenerate after the current
 password, turn off, why behind the ⓘ beside the verbs), then passkeys (`passkeys.tsx`: each a row
 with when it was added and last signed in, whether it is synced, and the name it signs in at when
@@ -567,11 +583,19 @@ what is still missing; the current password alone does not raise it), then where
 signed in, each session a row drawn as its client with its network and what let it in, with the
 way to Sessions on its title line. Sessions: this device as an identity line; every other session as a row drawn as its
 browser with its system in the tile's corner, the network its address is on (`lib/clients.ts`),
-the sign-in method from `md` and when it was last seen. Below `lg` the address and activity use a full
+the sign-in method and when it was last seen. A pending second factor stays visible beside the
+method on every screen. Below 48rem of panel width the network and activity take a full
 line under the session name and action. **Other sessions** shows a count and **Sign out
 other sessions** only when there are others. Each can also be signed out individually.
 With enlarged type, the controls for signing out and replacing recovery codes can move below
 their descriptions.
+
+While enrolment is required, the two-factor section explains how to finish signing in. A password
+alone is described as enough only where enrolment is optional and no code is set up.
+Turning off two-factor or replacing recovery codes opens a separate current-password prompt
+with the consequence attached to the field. Cancel clears that password and returns focus to
+the command. A new set of codes receives focus for copying. Adding a passkey starts at its name,
+and renaming it opens a prompt with the sign-in site and a 64-character limit.
 
 The profile picture, recovery code and API key help controls reserve their own touch targets
 beside Upload, Turn off and Copy.
@@ -586,9 +610,9 @@ The header says **Unavailable** until the next read. Usable keys share the accou
 card layout. The key's commands live under **⋯**.
 Each filter shows a count and stays visible while selected or while it has matches.
 Revoked and expired keys use the same cards in a collapsed history. The name leads
-and can wrap below `lg`. The prefix stays visible. From `sm`, the creation date follows
+and can wrap in the compact layout. The prefix stays visible. From 36rem of card width, the creation date follows
 the prefix and deploy keys show which deployments they reach. The next two columns
-pair the owner with last use and the key's scope with expiry. Below `lg` these pairs move
+pair the owner with last use and the key's scope with expiry. Below 48rem of panel width these pairs move
 to full-width lines. Below 16rem of card width the prefix, owner, scope and expiry each have
 their own line so larger type fits. **You** marks the signed-in owner. The example request is formatted as a command.
 The create dialog groups its role options and shows the key's mark beside its name. The list has search over name, prefix, role and owner, an
@@ -608,7 +632,9 @@ generating a client, opened in a new tab so the secret stays on screen).
 dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
 The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
 The secret dialog stays mounted through the first-key refresh and
-cannot close while creation is pending. With no keys the empty state says what one is for.
+cannot close while creation is pending. Focus moves to Copy when the key arrives, then to
+New key if the original command has gone away. Key and user forms keep refusals in the dialog
+alongside the draft and offer Cancel. With no keys the empty state says what one is for.
 
 **Dashboard users** puts **New user** on the title line. The first fact flags missing enrollment
 or password-only access according to policy. The warning highlights administrators if any
@@ -616,7 +642,7 @@ lack an authenticator. Press it to see all enabled accounts without one.
 With enlarged text, the warning keeps the count, role and two-factor status on one line.
 The button's accessible name also states the full warning. Counts and
 the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
-name and menu. Below `xl`, two-factor status and recent sign-in share a line. The role picker and
+name and menu. Below 56rem of panel width, two-factor status and recent sign-in share a line. The role picker and
 labelled sign-in switch have their own row below. When large text leaves less than 16rem for a
 card, put the name below the face and menu and the sign-in switch below the role.
 On a desktop these readings and controls align
