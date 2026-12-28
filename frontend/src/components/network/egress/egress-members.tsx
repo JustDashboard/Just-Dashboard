@@ -63,7 +63,7 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
         </div>
         <Panel framed>
           <PanelBody flush>
-            <div className="max-md:hidden">
+            <div className="@max-3xl/members:hidden">
               <Table aria-label={`Members of ${group.name}`}>
                 <TableHeader>
                   <TableRow>
@@ -84,7 +84,7 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
             </div>
             <ul
               aria-label={`Members of ${group.name}`}
-              className="divide-y divide-hairline md:hidden"
+              className="divide-y divide-hairline @3xl/members:hidden"
             >
               {group.members.map((m) => (
                 <MemberItem key={m.id} group={group} member={m} samples={samples} />
@@ -111,7 +111,7 @@ function LastProbe({ member, children }: { member: EgressMemberView; children?: 
       .join("; ")
   return (
     <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/members:flex-wrap">
-      <span className="shrink-0 md:hidden">Last probe</span>
+      <span className="shrink-0 @3xl/members:hidden">Last probe</span>
       <span className={cn("shrink-0 font-medium", last && !last.good && "text-destructive")}>
         {last ? (last.good ? "Passed" : "Failed") : "No sample"}
       </span>
@@ -300,6 +300,7 @@ function FailoverHelp({ group }: { group: EgressGroup }) {
     <Explain
       glyph="question"
       label="How failover works"
+      layout="control"
       side="bottom"
       entry={{
         title: "How failover works",

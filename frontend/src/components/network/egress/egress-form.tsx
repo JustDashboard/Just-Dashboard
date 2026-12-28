@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import {
@@ -8,39 +8,26 @@ import {
   egressRequestFromDraft,
   type EgressDraft,
   type EgressGroup,
-  type EgressThresholds,
+  type EgressStep,
 } from "@/lib/network/egress"
 import type { NetworkLink } from "@/lib/types"
-import { IconAction } from "@/components/icon-action"
+import { FlowActions, FlowPanelHeader, FlowSteps } from "@/components/flow"
 import { Modal } from "@/components/modal"
-import { Field, FieldRow, FormNote } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
-import { Select, SelectItem } from "@/components/ui/select"
-import { Plus, Trash } from "@/components/icons"
+import { useDraftClose } from "../use-draft-close"
+import { EgressFields } from "./egress-fields"
+import { EgressReview } from "./egress-review"
 
-const THRESHOLDS: { key: keyof EgressThresholds; label: string; hint: string }[] = [
-  { key: "intervalSeconds", label: "Probe every (s)", hint: "2 to 300" },
-  { key: "timeoutMillis", label: "Probe timeout (ms)", hint: "Shorter than the interval" },
-  {
-    key: "latencyMillis",
-    label: "Latency threshold (ms)",
-    hint: "Median round trip; below the timeout",
-  },
-  { key: "lossPercent", label: "Loss threshold (%)", hint: "Over the window" },
-  { key: "window", label: "Loss window (samples)", hint: "1 to 60" },
-  { key: "failAfter", label: "Down after (bad samples)", hint: "Consecutive" },
-  { key: "recoverAfter", label: "Up after (good samples)", hint: "Consecutive" },
-  { key: "holdSeconds", label: "Hold between switches (s)", hint: "Not applied to a failover" },
-  { key: "stableSeconds", label: "Stable before failback (s)", hint: "Up this long first" },
-]
+const STEPS = [
+  { key: "members", label: "Members", question: "Which paths can carry traffic?" },
+  { key: "traffic", label: "Traffic", question: "Which traffic uses these paths?" },
+  { key: "probes", label: "Probes", question: "How should each path be measured?" },
+  { key: "recovery", label: "Recovery", question: "When should traffic switch paths?" },
+  { key: "review", label: "Review", question: "Review the group" },
+] as const
 
-/**
- * Create or edit an egress group. The draft survives a refused save: the
- * server's sentence is shown above the form and nothing typed is lost.
- */
+/** Back, changes made from review and refused requests all keep one draft. */
 export function EgressGroupForm({
   open,
   onOpenChange,
@@ -54,26 +41,44 @@ export function EgressGroupForm({
   initial: EgressDraft
   editing?: EgressGroup
   links: NetworkLink[]
-  /** Called with the name the group was saved under, so a page addressed by it can follow a rename. */
+  /** A page addressed by name follows a rename. */
   onSaved: (name: string) => void
 }) {
   const [draft, setDraft] = useState<EgressDraft>(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [step, setStep] = useState<EgressStep | "review">("members")
+  const [reviewed, setReviewed] = useState(Boolean(editing))
   const [tried, setTried] = useState(false)
+  const top = useRef<HTMLDivElement>(null)
+  const index = STEPS.findIndex((s) => s.key === step)
   const problems = egressDraftProblems(draft)
-  const set = (patch: Partial<EgressDraft>) => setDraft((d) => ({ ...d, ...patch }))
-  const setMember = (i: number, patch: Partial<EgressDraft["members"][number]>) =>
-    setDraft((d) => ({
-      ...d,
-      members: d.members.map((m, j) => (j === i ? { ...m, ...patch } : m)),
-    }))
-  const setProbe = (i: number, patch: Partial<EgressDraft["probes"][number]>) =>
-    setDraft((d) => ({ ...d, probes: d.probes.map((p, j) => (j === i ? { ...p, ...patch } : p)) }))
+  const { dismiss, dialog } = useDraftClose({
+    name: draft.name.trim() || "this egress group",
+    dirty: JSON.stringify(initial) !== JSON.stringify(draft),
+    busy,
+    close: () => onOpenChange(false),
+  })
 
+  const move = (next: EgressStep | "review", field?: string) => {
+    setStep(next)
+    setTried(Boolean(field))
+    setError(undefined)
+    if (next === "review") setReviewed(true)
+    requestAnimationFrame(() => {
+      if (!top.current) return
+      const target = field ? document.getElementById(field) : top.current
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: field ? "center" : "start" })
+    })
+  }
   const submit = async () => {
-    setTried(true)
-    if (problems.length || busy) return
+    if (busy) return
+    const issue =
+      problems.find((p) => p.step === step) ??
+      (reviewed || step === "recovery" ? problems[0] : undefined)
+    if (issue) return move(issue.step, issue.field)
+    if (step !== "review") return move(reviewed ? "review" : STEPS[index + 1].key)
     setBusy(true)
     setError(undefined)
     try {
@@ -89,6 +94,8 @@ export function EgressGroupForm({
       onSaved(draft.name.trim())
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
+      top.current?.focus()
+      top.current?.scrollIntoView({ block: "start" })
     } finally {
       setBusy(false)
     }
@@ -97,22 +104,53 @@ export function EgressGroupForm({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !next && dismiss()}
       title={editing ? `Edit ${editing.name}` : "New egress group"}
       description="Candidate next hops for selected traffic, measured through their own paths"
-      size="xl"
+      size="lg"
       footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
+        <FlowActions
+          className="w-full border-0 p-0"
+          secondary={
+            <>
+              <Button variant="ghost" onClick={dismiss} disabled={busy}>
+                Cancel
+              </Button>
+              {index > 0 && (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => move(STEPS[index - 1].key)}
+                >
+                  Back
+                </Button>
+              )}
+            </>
+          }
+        >
           <Button onClick={() => void submit()} disabled={busy} pending={busy}>
-            {editing ? "Save" : "Create group"}
+            {step === "review"
+              ? editing
+                ? "Save"
+                : "Create group"
+              : reviewed || step === "recovery"
+                ? "Review"
+                : "Continue"}
           </Button>
-        </>
+        </FlowActions>
       }
     >
-      <div className="flex flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-4">
+        <div
+          tabIndex={-1}
+          ref={top}
+          role="group"
+          aria-label={`Step ${index + 1} of ${STEPS.length}, ${STEPS[index].label}`}
+          className="min-w-0 space-y-3 outline-none"
+        >
+          <FlowSteps steps={[...STEPS]} current={index} />
+          <FlowPanelHeader title={STEPS[index].question} className="p-0" />
+        </div>
         {error && (
           <div role="alert">
             <Notice tone="danger" title="Not saved">
@@ -120,353 +158,27 @@ export function EgressGroupForm({
             </Notice>
           </div>
         )}
-        {tried && problems.length > 0 && (
-          <Notice tone="warning" title="Check these first">
-            <ul className="list-disc space-y-1 pl-4">
-              {problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </Notice>
+        {step === "review" ? (
+          <EgressReview
+            draft={draft}
+            editing={Boolean(editing)}
+            change={(next) => !busy && move(next)}
+          />
+        ) : (
+          <EgressFields
+            step={step}
+            draft={draft}
+            set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+            problems={tried ? problems : []}
+          />
         )}
-        <FieldRow>
-          <Field label="Name" htmlFor="egress-name">
-            <Input
-              id="egress-name"
-              value={draft.name}
-              onChange={(e) => set({ name: e.target.value })}
-            />
-          </Field>
-          <Field label="Family" htmlFor="egress-family">
-            <Select
-              value={draft.family}
-              onValueChange={(v) => set({ family: v as EgressDraft["family"] })}
-              id="egress-family"
-              className="w-full"
-            >
-              <SelectItem value="inet">IPv4</SelectItem>
-              <SelectItem value="inet6">IPv6</SelectItem>
-            </Select>
-          </Field>
-        </FieldRow>
-
-        <FieldRow>
-          <Field label="Traffic it carries" htmlFor="egress-policy">
-            <Select
-              value={draft.policy.kind}
-              onValueChange={(v) =>
-                set({ policy: { ...draft.policy, kind: v as EgressDraft["policy"]["kind"] } })
-              }
-              id="egress-policy"
-              className="w-full"
-            >
-              <SelectItem value="all">All of this server&rsquo;s default-route traffic</SelectItem>
-              <SelectItem value="selector">By source or destination network</SelectItem>
-              <SelectItem value="rule">By packet mark or incoming interface</SelectItem>
-            </Select>
-          </Field>
-          {draft.policy.kind === "selector" && (
-            <>
-              <Field label="From" htmlFor="egress-from">
-                <Input
-                  id="egress-from"
-                  className="font-mono"
-                  placeholder="10.8.0.0/24"
-                  value={draft.policy.from}
-                  onChange={(e) => set({ policy: { ...draft.policy, from: e.target.value } })}
-                />
-              </Field>
-              <Field label="To" htmlFor="egress-to">
-                <Input
-                  id="egress-to"
-                  className="font-mono"
-                  value={draft.policy.to}
-                  onChange={(e) => set({ policy: { ...draft.policy, to: e.target.value } })}
-                />
-              </Field>
-            </>
-          )}
-          {draft.policy.kind === "rule" && (
-            <>
-              <Field label="Packet mark" htmlFor="egress-mark" hint="Outside 0x7f00">
-                <Input
-                  id="egress-mark"
-                  className="font-mono"
-                  placeholder="0x10000/0xff0000"
-                  value={draft.policy.fwmark}
-                  onChange={(e) => set({ policy: { ...draft.policy, fwmark: e.target.value } })}
-                />
-              </Field>
-              <Field label="Arriving on" htmlFor="egress-iif">
-                <Input
-                  id="egress-iif"
-                  className="font-mono"
-                  list="egress-devices"
-                  value={draft.policy.iif}
-                  onChange={(e) => set({ policy: { ...draft.policy, iif: e.target.value } })}
-                />
-              </Field>
-            </>
-          )}
-        </FieldRow>
-
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 text-body font-medium">Members</legend>
-          {draft.members.map((m, i) => (
-            <div
-              key={i}
-              className="grid gap-3 border-t border-hairline pt-3 sm:grid-cols-[1fr_8rem_1fr_1fr_5rem_5rem_auto] sm:items-end"
-            >
-              <Field label="Name" htmlFor={`egress-m${i}-name`}>
-                <Input
-                  id={`egress-m${i}-name`}
-                  value={m.name}
-                  onChange={(e) => setMember(i, { name: e.target.value })}
-                />
-              </Field>
-              <Field label="Kind" htmlFor={`egress-m${i}-kind`}>
-                <Select
-                  value={m.kind}
-                  onValueChange={(v) => setMember(i, { kind: v as "gateway" | "tunnel" })}
-                  id={`egress-m${i}-kind`}
-                  className="w-full"
-                >
-                  <SelectItem value="gateway">Gateway</SelectItem>
-                  <SelectItem value="tunnel">Owned tunnel</SelectItem>
-                </Select>
-              </Field>
-              <Field label="Gateway" htmlFor={`egress-m${i}-gw`}>
-                <Input
-                  id={`egress-m${i}-gw`}
-                  className="font-mono"
-                  disabled={m.kind === "tunnel"}
-                  value={m.kind === "tunnel" ? "" : m.gateway}
-                  onChange={(e) => setMember(i, { gateway: e.target.value })}
-                />
-              </Field>
-              <Field label="Device" htmlFor={`egress-m${i}-dev`}>
-                <Input
-                  id={`egress-m${i}-dev`}
-                  className="font-mono"
-                  list="egress-devices"
-                  value={m.device}
-                  onChange={(e) => setMember(i, { device: e.target.value })}
-                />
-              </Field>
-              <Field label="Tier" htmlFor={`egress-m${i}-tier`}>
-                <Input
-                  id={`egress-m${i}-tier`}
-                  inputMode="numeric"
-                  value={m.priority}
-                  onChange={(e) => setMember(i, { priority: e.target.value })}
-                />
-              </Field>
-              <Field label="Weight" htmlFor={`egress-m${i}-weight`}>
-                <Input
-                  id={`egress-m${i}-weight`}
-                  inputMode="numeric"
-                  value={m.weight}
-                  onChange={(e) => setMember(i, { weight: e.target.value })}
-                />
-              </Field>
-              <IconAction
-                size="icon-sm"
-                variant="ghost"
-                label={`Remove member ${m.name || i + 1}`}
-                disabled={draft.members.length <= 2}
-                onClick={() => set({ members: draft.members.filter((_, j) => j !== i) })}
-              >
-                <Trash aria-hidden />
-              </IconAction>
-              <div className="sm:col-span-7">
-                <Field
-                  label="Probe source"
-                  htmlFor={`egress-m${i}-src`}
-                  hint="Optional; the device's own address otherwise"
-                >
-                  <Input
-                    id={`egress-m${i}-src`}
-                    className="font-mono"
-                    value={m.source}
-                    onChange={(e) => setMember(i, { source: e.target.value })}
-                  />
-                </Field>
-              </div>
-            </div>
-          ))}
-          <Button
-            size="xs"
-            variant="outline"
-            className="self-start"
-            disabled={draft.members.length >= 8}
-            onClick={() =>
-              set({
-                members: [
-                  ...draft.members,
-                  {
-                    name: "",
-                    kind: "gateway",
-                    gateway: "",
-                    device: "",
-                    source: "",
-                    priority: String(draft.members.length + 1),
-                    weight: "1",
-                  },
-                ],
-              })
-            }
-          >
-            <Plus aria-hidden />
-            Add member
-          </Button>
-          <FormNote>
-            The lowest tier with a proven member carries traffic; members of one tier share it by
-            weight. A second device is not necessarily an independent upstream.
-          </FormNote>
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 text-body font-medium">Probes</legend>
-          {draft.probes.map((p, i) => (
-            <div key={i} className="grid gap-3 sm:grid-cols-[8rem_1fr_6rem_1fr_auto] sm:items-end">
-              <Field label="Kind" htmlFor={`egress-p${i}-kind`}>
-                <Select
-                  value={p.kind}
-                  onValueChange={(v) => setProbe(i, { kind: v as "icmp" | "tcp" | "dns" })}
-                  id={`egress-p${i}-kind`}
-                  className="w-full"
-                >
-                  <SelectItem value="icmp">ICMP echo</SelectItem>
-                  <SelectItem value="tcp">TCP connect</SelectItem>
-                  <SelectItem value="dns">DNS answer</SelectItem>
-                </Select>
-              </Field>
-              <Field label="Target" htmlFor={`egress-p${i}-target`}>
-                <Input
-                  id={`egress-p${i}-target`}
-                  className="font-mono"
-                  placeholder={draft.family === "inet6" ? "2606:4700:4700::1111" : "1.1.1.1"}
-                  value={p.target}
-                  onChange={(e) => setProbe(i, { target: e.target.value })}
-                />
-              </Field>
-              <Field label="Port" htmlFor={`egress-p${i}-port`}>
-                <Input
-                  id={`egress-p${i}-port`}
-                  inputMode="numeric"
-                  disabled={p.kind === "icmp"}
-                  placeholder={p.kind === "dns" ? "53" : p.kind === "tcp" ? "443" : ""}
-                  value={p.kind === "icmp" ? "" : p.port}
-                  onChange={(e) => setProbe(i, { port: e.target.value })}
-                />
-              </Field>
-              <Field label="Question" htmlFor={`egress-p${i}-name`}>
-                <Input
-                  id={`egress-p${i}-name`}
-                  className="font-mono"
-                  disabled={p.kind !== "dns"}
-                  placeholder={p.kind === "dns" ? "the root" : ""}
-                  value={p.kind === "dns" ? p.name : ""}
-                  onChange={(e) => setProbe(i, { name: e.target.value })}
-                />
-              </Field>
-              <IconAction
-                size="icon-sm"
-                variant="ghost"
-                label={`Remove probe ${i + 1}`}
-                disabled={draft.probes.length <= 1}
-                onClick={() => set({ probes: draft.probes.filter((_, j) => j !== i) })}
-              >
-                <Trash aria-hidden />
-              </IconAction>
-            </div>
-          ))}
-          <Button
-            size="xs"
-            variant="outline"
-            className="self-start"
-            disabled={draft.probes.length >= 4}
-            onClick={() =>
-              set({ probes: [...draft.probes, { kind: "icmp", target: "", port: "", name: "" }] })
-            }
-          >
-            <Plus aria-hidden />
-            Add probe
-          </Button>
-          <FormNote>
-            Literal addresses only. Every member is measured against every target through its own
-            mark, source address and device, whether or not it carries traffic.
-          </FormNote>
-        </fieldset>
-
-        <fieldset className="grid gap-3 sm:grid-cols-3">
-          <legend className="mb-2 text-body font-medium">Measurement and hysteresis</legend>
-          {THRESHOLDS.map((t) => (
-            <Field key={t.key} label={t.label} htmlFor={`egress-t-${t.key}`} hint={t.hint}>
-              <Input
-                id={`egress-t-${t.key}`}
-                inputMode="numeric"
-                value={draft.thresholds[t.key]}
-                onChange={(e) =>
-                  set({ thresholds: { ...draft.thresholds, [t.key]: e.target.value } })
-                }
-              />
-            </Field>
-          ))}
-        </fieldset>
-
-        <FieldRow>
-          <Field label="Failback" htmlFor="egress-failback">
-            <Select
-              value={draft.failback}
-              onValueChange={(v) => set({ failback: v as EgressDraft["failback"] })}
-              id="egress-failback"
-              className="w-full"
-            >
-              <SelectItem value="automatic">Automatic, after a stable recovery</SelectItem>
-              <SelectItem value="manual">By hand</SelectItem>
-            </Select>
-          </Field>
-          <Field label="Connections of a failed member" htmlFor="egress-connections">
-            <Select
-              value={draft.connections}
-              onValueChange={(v) => set({ connections: v as EgressDraft["connections"] })}
-              id="egress-connections"
-              className="w-full"
-            >
-              <SelectItem value="flush">Flush, so clients reconnect at once</SelectItem>
-              <SelectItem value="keep">Keep until they recover or time out</SelectItem>
-            </Select>
-          </Field>
-        </FieldRow>
-        <label className="flex items-center gap-3 text-body">
-          <Switch
-            checked={draft.sticky}
-            onCheckedChange={(sticky) =>
-              set({ sticky, connections: sticky ? "flush" : draft.connections })
-            }
-            aria-label="Sticky connections"
-          />
-          Keep each connection on the member it started on while that member is up
-        </label>
-        <Field
-          label="Protected operator addresses"
-          htmlFor="egress-protected"
-          hint="Kept on the main table while the group carries traffic; up to four, comma separated. Enabling adds yours when the group would carry it."
-        >
-          <Input
-            id="egress-protected"
-            className="font-mono"
-            value={draft.protected}
-            onChange={(e) => set({ protected: e.target.value })}
-          />
-        </Field>
         <datalist id="egress-devices">
           {devices.map((l) => (
             <option key={l.name} value={l.name} />
           ))}
         </datalist>
       </div>
+      {dialog}
     </Modal>
   )
 }

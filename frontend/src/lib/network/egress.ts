@@ -1,3 +1,4 @@
+import { parseAddress, sourceError } from "@/lib/cidr"
 import type { Tone } from "@/components/tone"
 
 /** A policy selecting the traffic an egress group carries. */
@@ -531,54 +532,134 @@ export function egressDraftFromGroup(group: EgressGroup): EgressDraft {
   }
 }
 
-const LITERAL = /^[0-9a-fA-F:.]+$/
+export type EgressStep = "members" | "traffic" | "probes" | "recovery"
 
-function looksLikeAddress(value: string, family: "inet" | "inet6") {
-  const v = value.trim()
-  if (!LITERAL.test(v)) return false
-  return family === "inet6" ? v.includes(":") : /^\d{1,3}(\.\d{1,3}){3}$/.test(v)
+export type EgressProblem = { step: EgressStep; field: string; message: string }
+
+/** Mirror the server's bounds for immediate feedback. The server rechecks every value and the live routes. */
+export const EGRESS_THRESHOLDS: {
+  key: keyof EgressThresholds
+  label: string
+  min: number
+  max: number
+  step: "probes" | "recovery"
+}[] = [
+  { key: "intervalSeconds", label: "Probe every (s)", min: 2, max: 300, step: "probes" },
+  { key: "timeoutMillis", label: "Probe timeout (ms)", min: 100, max: 5000, step: "probes" },
+  { key: "latencyMillis", label: "Latency threshold (ms)", min: 1, max: 5000, step: "probes" },
+  { key: "lossPercent", label: "Loss threshold (%)", min: 0, max: 99, step: "probes" },
+  { key: "window", label: "Loss window (samples)", min: 1, max: 60, step: "probes" },
+  { key: "failAfter", label: "Down after (bad samples)", min: 1, max: 30, step: "recovery" },
+  { key: "recoverAfter", label: "Up after (good samples)", min: 1, max: 60, step: "recovery" },
+  { key: "holdSeconds", label: "Hold between switches (s)", min: 0, max: 3600, step: "recovery" },
+  {
+    key: "stableSeconds",
+    label: "Stable before failback (s)",
+    min: 0,
+    max: 3600,
+    step: "recovery",
+  },
+]
+
+function inBounds(raw: string, min: number, max: number) {
+  return /^\d+$/.test(raw.trim()) && Number(raw) >= min && Number(raw) <= max
 }
 
-/** The problems the server would refuse, said before a request is sent. */
-export function egressDraftProblems(draft: EgressDraft): string[] {
-  const out: string[] = []
-  if (!draft.name.trim()) out.push("Name the group.")
-  if (draft.members.length < 2) out.push("A group needs at least two members to fail over between.")
-  if (draft.members.length > 8) out.push("A group has at most eight members.")
+/** Each error identifies its control so a step can focus it, including after changing family. */
+export function egressDraftProblems(draft: EgressDraft): EgressProblem[] {
+  const out: EgressProblem[] = []
+  const problem = (step: EgressStep, field: string, message: string) =>
+    out.push({ step, field: `egress-${field}`, message })
+  const address = (value: string) =>
+    parseAddress(value.trim())?.length === (draft.family === "inet6" ? 16 : 4)
+  const prefix = (value: string) =>
+    !sourceError(value) && address(value.split("/")[0]) && !/\/0+$/.test(value)
+  if (!draft.name.trim()) problem("members", "name", "Name the group.")
+  if (draft.members.length < 2)
+    problem("members", "name", "A group needs at least two members to fail over between.")
+  if (draft.members.length > 8) problem("members", "name", "A group has at most eight members.")
+  const hops = new Set<string>()
+  const names = new Set<string>()
   draft.members.forEach((m, i) => {
-    const label = m.name.trim() || `Member ${i + 1}`
-    if (!m.device.trim()) out.push(`${label} needs a device.`)
-    if (m.kind === "gateway" && !looksLikeAddress(m.gateway, draft.family))
-      out.push(`${label} needs a gateway address of the group's family.`)
-    if (m.source.trim() && !looksLikeAddress(m.source, draft.family))
-      out.push(`${label}'s source is not an address of the group's family.`)
+    const label = m.name.trim() || m.device.trim() || `Member ${i + 1}`
+    const issue = (field: string, message: string) => problem("members", `m${i}-${field}`, message)
+    if (!m.device.trim()) issue("dev", `${label} needs a device.`)
+    if (m.kind === "gateway" && !address(m.gateway))
+      issue("gw", `${label} needs a gateway address of the group's family.`)
+    if (m.source.trim() && !address(m.source))
+      issue("src", `${label}'s source is not an address of the group's family.`)
+    if (!inBounds(m.priority, 1, 8)) issue("tier", `Use a tier from 1 to 8 for ${label}.`)
+    if (!inBounds(m.weight, 1, 16)) issue("weight", `Use a weight from 1 to 16 for ${label}.`)
+    const hop = `${m.device.trim()}|${m.kind === "gateway" ? m.gateway.trim() : ""}`
+    if (m.device.trim() && hops.has(hop)) issue("dev", "Two members are the same next hop.")
+    hops.add(hop)
+    if (names.has(label)) issue("name", `Two members are named ${label}.`)
+    names.add(label)
   })
-  const hops = draft.members.map(
-    (m) => `${m.device.trim()}|${m.kind === "gateway" ? m.gateway.trim() : ""}`,
-  )
-  if (new Set(hops).size !== hops.length) out.push("Two members are the same next hop.")
-  if (draft.probes.length < 1 || draft.probes.length > 4) out.push("Measure 1 to 4 probe targets.")
-  draft.probes.forEach((p, i) => {
-    if (!looksLikeAddress(p.target, draft.family))
-      out.push(`Probe ${i + 1} needs a literal target address of the group's family.`)
-  })
-  if (draft.policy.kind === "selector" && !draft.policy.from.trim() && !draft.policy.to.trim())
-    out.push("An address policy needs a source or a destination network.")
-  if (draft.policy.kind === "rule" && !draft.policy.iif.trim() && !draft.policy.fwmark.trim())
-    out.push("A rule policy needs a packet mark or an incoming interface.")
-  const t = Object.fromEntries(
-    Object.entries(draft.thresholds).map(([k, v]) => [k, Number(v)]),
-  ) as unknown as EgressThresholds
-  if (Object.values(t).some((v) => !Number.isFinite(v) || !Number.isInteger(v)))
-    out.push("Every threshold is a whole number.")
-  else {
-    if (t.timeoutMillis >= t.intervalSeconds * 1000)
-      out.push("The probe timeout must be shorter than the interval.")
-    if (t.latencyMillis >= t.timeoutMillis)
-      out.push("The latency threshold must be below the probe timeout.")
+  const policy = draft.policy
+  if (policy.kind === "selector") {
+    if (!policy.from.trim() && !policy.to.trim())
+      problem("traffic", "from", "An address policy needs a source or a destination network.")
+    for (const field of ["from", "to"] as const) {
+      const value = policy[field].trim()
+      if (value && !prefix(value))
+        problem(
+          "traffic",
+          field,
+          "Use a network in the group's family. Choose all traffic for a default route.",
+        )
+    }
   }
+  if (policy.kind === "rule" && !policy.iif.trim() && !policy.fwmark.trim())
+    problem("traffic", "mark", "A rule policy needs a packet mark or an incoming interface.")
+  const exceptions = draft.protected.split(/[\s,]+/).filter(Boolean)
+  if (new Set(exceptions).size > 4 || !exceptions.every(prefix))
+    problem(
+      "traffic",
+      "protected",
+      "Use up to four addresses or networks in the group's family, excluding default routes.",
+    )
+  if (draft.probes.length < 1 || draft.probes.length > 4)
+    problem("probes", "p0-target", "Measure 1 to 4 probe targets.")
+  draft.probes.forEach((p, i) => {
+    if (!address(p.target))
+      problem(
+        "probes",
+        `p${i}-target`,
+        `Probe ${i + 1} needs a literal target address of the group's family.`,
+      )
+    if (p.kind !== "icmp" && p.port.trim() && !inBounds(p.port, 1, 65535))
+      problem(
+        "probes",
+        `p${i}-port`,
+        "Use a port from 1 to 65535 or leave it empty for the default.",
+      )
+  })
+  const t = draft.thresholds
+  for (const { key, label, min, max, step } of EGRESS_THRESHOLDS) {
+    if (!inBounds(t[key], min, max))
+      problem(step, `t-${key}`, `${label} must be a whole number from ${min} to ${max}.`)
+  }
+  if (Number(t.timeoutMillis) >= Number(t.intervalSeconds) * 1000)
+    problem("probes", "t-timeoutMillis", "The probe timeout must be shorter than the interval.")
+  if (Number(t.latencyMillis) >= Number(t.timeoutMillis))
+    problem("probes", "t-latencyMillis", "The latency threshold must be below the probe timeout.")
   if (draft.sticky && draft.connections !== "flush")
-    out.push("A sticky group flushes the connections of a member that goes down.")
+    problem(
+      "recovery",
+      "connections",
+      "A sticky group flushes the connections of a member that goes down.",
+    )
+  if (
+    draft.sticky &&
+    policy.kind === "rule" &&
+    (policy.fwmark.trim() || policy.iif.trim() === "lo")
+  )
+    problem(
+      "recovery",
+      "sticky",
+      "Turn off sticky connections or change Traffic. Sticky connections cannot use a packet mark or the loopback interface.",
+    )
   return out
 }
 

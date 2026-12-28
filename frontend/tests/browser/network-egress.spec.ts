@@ -544,11 +544,23 @@ test.describe("the list", () => {
     await dialog.locator("#egress-m1-name").fill("b")
     await dialog.locator("#egress-m1-gw").fill("198.51.100.1")
     await dialog.locator("#egress-m1-dev").fill("eth1")
+    const next = dialog.getByRole("button", { name: "Continue" })
+    await next.click()
+    await expect(dialog.locator("#egress-policy")).toContainText("All default-route traffic")
+    await next.click()
     await dialog.locator("#egress-p0-target").fill("1.1.1.1")
+    await next.click()
     await dialog.getByLabel("Stable before failback (s)").fill("180")
+    await dialog.getByRole("button", { name: "Review", exact: true }).click()
+    await expect(dialog).toContainText("Traffic stays on its current route until you enable")
+    expect(mutations.filter((m) => m.path === "/network/egress")).toHaveLength(0)
     await dialog.getByRole("button", { name: "Create group" }).click()
     await expect(dialog.getByRole("alert")).toContainText("not a tunnel this dashboard owns")
+    await expect(dialog).toContainText("via 198.51.100.1 on eth1")
+    await dialog.getByRole("button", { name: "Edit members" }).click()
     await expect(dialog.locator("#egress-m1-gw")).toHaveValue("198.51.100.1")
+    await dialog.getByRole("button", { name: "Review", exact: true }).click()
+    await dialog.getByRole("button", { name: "Edit recovery" }).click()
     await expect(dialog.getByLabel("Stable before failback (s)")).toHaveValue("180")
     expect(mutations.find((m) => m.path === "/network/egress")?.body).toEqual({
       name: "uplinks",
@@ -580,6 +592,7 @@ test.describe("the list", () => {
       protected: [],
     })
     status = 201
+    await dialog.getByRole("button", { name: "Review", exact: true }).click()
     await dialog.getByRole("button", { name: "Create group" }).click()
     await expect(dialog).toHaveCount(0)
   })
@@ -589,7 +602,8 @@ test.describe("the list", () => {
     await openList(page, mutations)
     await page.getByRole("button", { name: "New group" }).click()
     const dialog = page.getByRole("dialog")
-    await dialog.getByRole("button", { name: "Create group" }).click()
+    await dialog.getByRole("button", { name: "Continue" }).click()
+    await expect(dialog.locator("#egress-name")).toBeFocused()
     await expect(dialog.getByText("Name the group.")).toBeVisible()
     await expect(dialog.getByText(/needs a gateway address/).first()).toBeVisible()
     expect(mutations.filter((m) => m.path === "/network/egress")).toHaveLength(0)
@@ -656,6 +670,17 @@ test.describe("a group's page", () => {
     await expect(page.getByRole("list", { name: "Decisions of providers" })).toBeVisible()
     await page.getByRole("tab", { name: /Members/ }).click()
     await expect(page).toHaveURL(/\/network\/egress\/providers$/)
+  })
+
+  test("empty decisions explain routing and automation without another simulation command", async ({
+    page,
+  }) => {
+    await openGroup(page, "vpn clients", [], { tab: "decisions" })
+    const empty = page.locator('[data-slot="empty-state"]')
+    await expect(empty).toContainText("No decisions yet")
+    await expect(empty).toContainText("Enable the group to carry traffic")
+    await expect(empty).toContainText("passing simulation")
+    await expect(page.getByRole("button", { name: "Run simulation" })).toHaveCount(1)
   })
 
   test("the decision record opens on its evidence: routes, measurements and connections", async ({
@@ -889,6 +914,9 @@ test.describe("a group's page", () => {
     await expect(dialog).toContainText("Edit vpn clients")
     await expect(dialog.locator("#egress-name")).toHaveValue("vpn clients")
     await dialog.locator("#egress-name").fill("vpn")
+    await dialog.getByRole("button", { name: "Review", exact: true }).click()
+    await expect(dialog).toContainText("Traffic from 10.8.0.0/24")
+    await expect(dialog).toContainText("new passing simulation")
     await dialog.getByRole("button", { name: "Save" }).click()
     await expect
       .poll(() => mutations.find((m) => m.method === "PUT" && m.path === "/network/egress/4"))
@@ -1053,6 +1081,66 @@ test.describe("a group's page", () => {
 
 test.describe("the group on a touch screen", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  for (const [width, height] of [
+    [320, 690],
+    [390, 844],
+    [844, 390],
+  ]) {
+    test(`the egress review keeps all five sections and draft values at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      const mutations: Mutation[] = []
+      await openList(page, mutations)
+      await page.getByRole("button", { name: "New group" }).click()
+      const form = page.getByRole("dialog", { name: "New egress group" })
+      const next = form.getByRole("button", { name: "Continue" })
+      await expect(next).toBeInViewport({ ratio: 1 })
+      await form.locator("#egress-name").fill("uplinks")
+      for (const i of [0, 1]) {
+        await form.locator(`#egress-m${i}-dev`).fill(`eth${i}`)
+        await form.locator(`#egress-m${i}-gw`).fill(`192.0.2.${i + 1}`)
+      }
+      await next.click()
+      await form.locator("#egress-policy").click()
+      await page.getByRole("option", { name: "Source or destination" }).click()
+      await form.locator("#egress-from").fill("10.4.0.0/16")
+      await form.locator("#egress-protected").fill("192.0.2.22")
+      await next.click()
+      await form.locator("#egress-p0-target").fill("9.9.9.9")
+      await form.locator("#egress-t-timeoutMillis").fill("99")
+      await next.click()
+      await expect(form.locator("#egress-t-timeoutMillis")).toBeFocused()
+      await expect(form.locator("#egress-t-timeoutMillis")).toBeInViewport({ ratio: 1 })
+      await form.locator("#egress-t-timeoutMillis").fill("700")
+      await next.click()
+      await form.getByRole("button", { name: "Back", exact: true }).click()
+      await expect(form.locator("#egress-p0-target")).toHaveValue("9.9.9.9")
+      await next.click()
+      await form.getByRole("button", { name: "Review", exact: true }).click()
+      for (const value of [
+        "via 192.0.2.1 on eth0",
+        "via 192.0.2.2 on eth1",
+        "Traffic from 10.4.0.0/16",
+        "192.0.2.22",
+        "9.9.9.9",
+        "timeout 700 ms",
+        "Automatic failback",
+      ]) {
+        await expect(form).toContainText(value)
+      }
+      for (const label of ["members", "traffic", "probes", "recovery"]) {
+        await form.getByRole("button", { name: "Edit " + label }).click()
+        await expect(form.getByRole("button", { name: "Create group" })).toHaveCount(0)
+        await form.getByRole("button", { name: "Review", exact: true }).click()
+      }
+      const create = form.getByRole("button", { name: "Create group" })
+      await expect(create).toBeInViewport({ ratio: 1 })
+      expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      expect(mutations.filter((m) => m.path === "/network/egress")).toEqual([])
+    })
+  }
 
   test("a down member leaves the group name readable at twice the text size", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 770 })

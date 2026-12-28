@@ -209,7 +209,7 @@ test("a run is summarised phase by phase with its switches", () => {
 
 test("a draft is checked before it is sent and becomes exactly the request", () => {
   const draft = emptyEgressDraft()
-  expect(egressDraftProblems(draft)).toContain("Name the group.")
+  expect(egressDraftProblems(draft).map((p) => p.message)).toContain("Name the group.")
   draft.name = "uplinks"
   draft.members[0] = { ...draft.members[0], name: "a", gateway: "192.0.2.1", device: "eth0" }
   draft.members[1] = { ...draft.members[1], name: "b", kind: "tunnel", gateway: "", device: "wg0" }
@@ -218,7 +218,7 @@ test("a draft is checked before it is sent and becomes exactly the request", () 
     { kind: "dns", target: "9.9.9.9", port: "", name: "example.com" },
   ]
   draft.protected = "203.0.113.9/32, 198.51.100.0/24"
-  expect(egressDraftProblems(draft)).toEqual([])
+  expect(egressDraftProblems(draft).map((p) => p.message)).toEqual([])
   expect(egressRequestFromDraft(draft)).toEqual({
     name: "uplinks",
     family: "inet",
@@ -248,14 +248,20 @@ test("a draft is checked before it is sent and becomes exactly the request", () 
     protected: ["203.0.113.9/32", "198.51.100.0/24"],
   })
   draft.thresholds.latencyMillis = "1500"
-  expect(egressDraftProblems(draft)).toContain(
+  expect(egressDraftProblems(draft).map((p) => p.message)).toContain(
     "The latency threshold must be below the probe timeout.",
   )
   draft.thresholds.latencyMillis = "300"
   draft.members[1] = { ...draft.members[0] }
-  expect(egressDraftProblems(draft)).toContain("Two members are the same next hop.")
+  expect(egressDraftProblems(draft).map((p) => p.message)).toContain(
+    "Two members are the same next hop.",
+  )
   draft.family = "inet6"
-  expect(egressDraftProblems(draft).some((p) => p.includes("family"))).toBe(true)
+  expect(
+    egressDraftProblems(draft)
+      .map((p) => p.message)
+      .some((p) => p.includes("family")),
+  ).toBe(true)
 })
 
 test("an edit keeps member ids and the configured source", () => {
@@ -278,4 +284,29 @@ test("durations read in the unit that fits", () => {
   expect(egressDuration(45)).toBe("45 s")
   expect(egressDuration(120)).toBe("2 min")
   expect(egressDuration(90)).toBe("1 min 30 s")
+})
+
+test("egress problems identify the exact control, including edits after review", () => {
+  const draft = emptyEgressDraft()
+  Object.assign(draft, { name: "uplinks", family: "inet6", protected: "192.0.2.4" })
+  draft.members[0] = { ...draft.members[0], gateway: "2001:db8::1", device: "eth0", priority: "9" }
+  draft.members[1] = { ...draft.members[1], kind: "tunnel", device: "wg0", weight: "0" }
+  draft.policy = { ...draft.policy, kind: "selector", from: "2001:db8::/129" }
+  draft.probes[0] = { kind: "tcp", target: "2606:4700:4700::1111", port: "65536", name: "" }
+  draft.thresholds.holdSeconds = "-1"
+  draft.thresholds.stableSeconds = "0"
+  expect(egressDraftProblems(draft).map(({ step, field }) => [step, field])).toEqual([
+    ["members", "egress-m0-tier"],
+    ["members", "egress-m1-weight"],
+    ["traffic", "egress-from"],
+    ["traffic", "egress-protected"],
+    ["probes", "egress-p0-port"],
+    ["recovery", "egress-t-holdSeconds"],
+  ])
+  draft.policy = { ...draft.policy, kind: "rule", fwmark: "0x10000/0xff0000" }
+  draft.sticky = true
+  expect(egressDraftProblems(draft).at(-1)).toMatchObject({
+    step: "recovery",
+    field: "egress-sticky",
+  })
 })
