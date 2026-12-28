@@ -370,9 +370,11 @@ The frontend is `components/deploy/new-project/source-stack.tsx` (the tab) and
   storage or `blueprintInputs`). A typed one is held to the dashboard's own rule (`passwordChecks`)
   and handed to Configure as an environment row named by the input's variable
   (`MEDIA_LOGIN_PASSWORD`), so it is sent with the draft's other typed variables and nowhere else.
-- **The Stack page** (`/deploy/[id]/stack`) is a launcher. It opens with the lead and the five facts,
-  then any failed checks with their errors and attempt counts, the next steps, apps and login.
-  **Repair** runs setup again without reinstalling the apps.
+- **The Stack page** (`/deploy/[id]/stack`) is a launcher. A ready stack with all five checks passed
+  shows its state, the age of the last pass and a **5 checks passed** button. It opens the server's
+  summary and all five results. If any check is unmet, the summary and results stay in view, including
+  when a smaller preset is ready but cannot fetch new titles. Failed checks, errors, attempt counts
+  and next steps precede apps and login. **Repair** runs setup again without reinstalling the apps.
   - Next steps come in this order: a blocking action, then the apps the template gained
     ("New in the stack: FlareSolverr", `stack-upgrade.tsx`: names them, confirms, posts
     `POST …/stack/upgrade` and links the run; with `saved`, **Deploy again**, or the run under way),

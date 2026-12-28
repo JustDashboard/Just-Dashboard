@@ -38,6 +38,11 @@ test("a ready stack reads as a launcher: every app, what it is for, its address 
   await expect(page.locator("[data-slot='page']")).toHaveAttribute("data-register", "reading")
   await expect(page.getByRole("heading", { name: "Media server", exact: true })).toBeVisible()
   await expect(lead(page)).toContainText("Complete · v1.1.0")
+  const checks = lead(page).getByRole("button", { name: "5 checks passed" })
+  await expect(checks).toHaveAttribute("aria-expanded", "false")
+  await expect(facts(page)).toBeHidden()
+  await checks.click()
+  await expect(checks).toHaveAttribute("aria-expanded", "true")
   await expect(lead(page).locator("[data-slot='stack-summary']")).toHaveText(
     "Everything is set up and connected: a request in Seerr is searched for, downloaded and lands in Jellyfin.",
   )

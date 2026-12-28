@@ -101,6 +101,11 @@ export function reportSections(scan: ImageScan) {
     const findings = listed.filter((finding) => originOf(finding) === origin)
     const counts = scan.origins?.[origin]
     const atFloor = counts && countAtLeast(counts, scan.floor)
+    const total = counts && countsLine(counts)
+    const count =
+      counts && countAtLeast(counts, "LOW") > findings.length
+        ? `${findings.length} listed · ${total} in total`
+        : total
     const severity = scan.floor === "HIGH" ? "high or critical" : floorWords(scan.floor)
     const scope = {
       app: "app",
@@ -112,6 +117,7 @@ export function reportSections(scan: ImageScan) {
       origin,
       findings,
       counts,
+      count,
       empty: atFloor
         ? "The scan counted these findings but did not list them."
         : `No ${severity} ${scope} findings`,

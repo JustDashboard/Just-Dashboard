@@ -210,9 +210,8 @@ function StackSkeleton() {
 }
 
 /**
- * The reading the page opens on: the stack's mark with its state in the
- * corner, the server's sentence, and the five facts under it. The one verb,
- * a pass asked for now, is on the title line (D6).
+ * Keep every unmet check in view. When all pass, let the apps follow the
+ * verdict straight away. The server's explanation and all checks stay together.
  */
 function Lead({
   state,
@@ -233,6 +232,9 @@ function Lead({
   const [refusal, setRefusal] = useState<{ words: string; at: string }>()
   const tone = STACK_STATUS[state.status]
   const lines = readinessLines(state.readiness)
+  const allPassed = state.status === "ready" && lines.every((line) => line.met)
+  const [showChecks, setShowChecks] = useState(false)
+  const checks = useId()
 
   const configure = async () => {
     setBusy(true)
@@ -274,40 +276,66 @@ function Lead({
         }
       />
       <PanelBody className="space-y-4 pt-4">
-        <WireNode
-          mark={
-            <span className="relative flex">
-              <WireMark tone="logo" size="md">
-                <Monorepo aria-hidden />
-              </WireMark>
-              <StatusDot tone={tone.tone} corner="md" />
-            </span>
-          }
-          title={<span data-slot="stack-summary">{state.summary}</span>}
-          hint={
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              {state.status === "configuring" ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                  <StatusDot tone={tone.tone} />
-                  <TextShimmer>{tone.label}</TextShimmer>
-                  <span className="sr-only" aria-live="polite" aria-atomic="true">
-                    Stack state: {tone.label}
+        {allPassed ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Status tone={tone.tone} label={tone.label} announce="Stack state" />
+            <PassAge state={state} />
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-expanded={showChecks}
+              aria-controls={checks}
+              onClick={() => setShowChecks(!showChecks)}
+            >
+              {plural(lines.length, "check")} passed
+            </Button>
+          </div>
+        ) : (
+          <WireNode
+            mark={
+              <span className="relative flex">
+                <WireMark tone="logo" size="md">
+                  <Monorepo aria-hidden />
+                </WireMark>
+                <StatusDot tone={tone.tone} corner="md" />
+              </span>
+            }
+            title={<span data-slot="stack-summary">{state.summary}</span>}
+            hint={
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {state.status === "configuring" ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <StatusDot tone={tone.tone} />
+                    <TextShimmer>{tone.label}</TextShimmer>
+                    <span className="sr-only" aria-live="polite" aria-atomic="true">
+                      Stack state: {tone.label}
+                    </span>
                   </span>
-                </span>
-              ) : (
-                <Status tone={tone.tone} label={tone.label} announce="Stack state" />
-              )}
-              <PassAge state={state} />
-            </span>
-          }
-        />
-        <ul aria-label="What the stack can do" className="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5">
-          {lines.map((line) => (
-            <li key={line.key} data-met={line.met} className="flex">
-              <Status tone={line.met ? "running" : "unknown"} label={line.label} />
-            </li>
-          ))}
-        </ul>
+                ) : (
+                  <Status tone={tone.tone} label={tone.label} announce="Stack state" />
+                )}
+                <PassAge state={state} />
+              </span>
+            }
+          />
+        )}
+        <div id={checks} hidden={allPassed && !showChecks} className="space-y-2">
+          {allPassed && (
+            <p data-slot="stack-summary" className="text-body leading-relaxed">
+              {state.summary}
+            </p>
+          )}
+          <ul
+            aria-label="What the stack can do"
+            className="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5"
+          >
+            {lines.map((line) => (
+              <li key={line.key} data-met={line.met} className="flex">
+                <Status tone={line.met ? "running" : "unknown"} label={line.label} />
+              </li>
+            ))}
+          </ul>
+        </div>
         {refused && (
           <p role="status" className="text-body leading-relaxed text-muted-foreground">
             {refused}
