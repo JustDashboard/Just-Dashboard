@@ -68,8 +68,8 @@ const facts = (name: string) => ({
   emails: [],
   uris: [],
   serial: "04:1A:2B",
-  sha256: "3A:9F:12:C4",
-  sha1: "AA:BB",
+  sha256: Array(8).fill("3A:9F:12:C4").join(":"),
+  sha1: Array(10).fill("AA:BB").join(":"),
   notBefore: yesterday,
   notAfter: certs[0].notAfter,
   keyType: "ECDSA",
@@ -271,6 +271,11 @@ test.describe("copying a certificate on a phone", () => {
       await copy.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expectPressBox(copy)
     }
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    await page.getByRole("button", { name: "Copy SHA-256 fingerprint" }).click()
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(facts(busy.name).sha256)
   })
 })
 
@@ -306,7 +311,16 @@ test("a row opens the certificate's page, with the sheet's contents as views", a
   await expect(page.getByText("The key belongs to this certificate")).toBeVisible()
   await views.getByRole("tab", { name: "Files" }).click()
   await expect(page.getByRole("link", { name: "Full chain" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Export key…" })).toBeVisible()
+  await expect(
+    page.getByRole("group", { name: "Public certificate downloads" }).getByRole("link"),
+  ).toHaveCount(3)
+  await identity.getByRole("button", { name: "More actions for wide.example.com" }).click()
+  await page.getByRole("menuitem", { name: "Export key…" }).click()
+  const exportKey = page.getByRole("dialog", { name: "Export the key of wide.example.com" })
+  await expect(exportKey).toContainText(busy.path)
+  await expect(exportKey.getByRole("button", { name: "Export", exact: true })).toBeDisabled()
+  await exportKey.getByRole("button", { name: "Cancel" }).click()
+  await expect(exportKey).toBeHidden()
 
   await expect(page.getByRole("navigation", { name: "Certificates", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^(Previous|Next) certificate$/ })).toHaveCount(0)
@@ -428,7 +442,7 @@ test("a read-only account is offered nothing it cannot use, here or on a certifi
   await page.getByRole("button", { name: "More actions for app.example.com" }).click()
   const menu = page.getByRole("menu")
   await expect(menu.getByRole("menuitem", { name: "Copy path" })).toBeVisible()
-  for (const name of ["Delete", "Revoke and delete", "Change names", "Dry run"]) {
+  for (const name of ["Delete", "Revoke and delete", "Change names", "Dry run", "Export key…"]) {
     await expect(menu.getByRole("menuitem", { name })).toHaveCount(0)
   }
   await page.keyboard.press("Escape")

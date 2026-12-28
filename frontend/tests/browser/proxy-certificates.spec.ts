@@ -114,6 +114,76 @@ test("a test run is certbot's dry run, and the real issuance follows it with the
   expect(issued[1]).toMatchObject({ staging: false, domains: ["app.example.com"] })
 })
 
+test("ACME contact, credential replacement and DNS test can each be cancelled before a write", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  const account = {
+    id: "example-account",
+    authority: "Example CA",
+    server: "https://ca.example.com/directory",
+    email: "ops@example.com",
+  }
+  await page.route("**/api/v1/certificates/accounts", (route) =>
+    json(route, { accounts: [account] }),
+  )
+  await page.route("**/api/v1/certificates/dns-providers", (route) =>
+    json(route, [
+      {
+        key: "cloudflare",
+        name: "Cloudflare",
+        plugin: "dns-cloudflare",
+        installed: true,
+        hasCredentials: true,
+        defaultWait: 30,
+      },
+    ]),
+  )
+  const changes: string[] = []
+  page.on("request", (request) => {
+    if (
+      request.method() !== "GET" &&
+      /\/certificates\/(accounts|dns-credentials)/.test(request.url())
+    )
+      changes.push(request.url())
+  })
+  await page.goto("/proxy/certificates?tab=accounts")
+  await page.getByRole("button", { name: "Update email" }).click()
+  const dialog = page.getByRole("dialog")
+  const email = dialog.getByLabel("Contact email")
+  await expect(email).toBeFocused()
+  await expect(email).toHaveValue(account.email)
+  await expect(dialog).toContainText(account.id)
+  const update = dialog.getByRole("button", { name: "Update", exact: true })
+  await expect(update).toBeDisabled()
+  await email.fill("new@example.com")
+  await expect(update).toBeEnabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toBeHidden()
+
+  await page.goto("/proxy/certificates?tab=dns")
+  const replace = async () => {
+    await page.getByRole("button", { name: "Actions for Cloudflare" }).click()
+    await page.getByRole("menuitem", { name: "Replace credentials" }).click()
+    await expect(dialog).toHaveAccessibleName("Replace Cloudflare credentials")
+    await expect(dialog.getByLabel("Credentials")).toHaveValue("")
+  }
+  await replace()
+  await dialog.getByLabel("Credentials").fill("invalid-fixture")
+  await expect(dialog.getByRole("button", { name: "Replace", exact: true })).toBeEnabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await replace()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await page.getByRole("button", { name: "Test credentials" }).click()
+  await expect(dialog.getByRole("button", { name: "Run the test" })).toBeDisabled()
+  await expect(dialog).toContainText("the record is removed")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toBeHidden()
+  expect(changes).toEqual([])
+})
+
 test("the certificate picker stays named when the new name field disappears", async ({ page }) => {
   await mockProxy(page, { included: true })
   await page.goto("/proxy/certificates")

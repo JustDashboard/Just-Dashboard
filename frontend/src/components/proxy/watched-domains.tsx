@@ -255,18 +255,16 @@ export function WatchedDomains({
               event.preventDefault()
               if (domain.trim() && !adding) void addDomain()
             }}
-            className="min-w-0"
+            className="@container/watch min-w-0"
           >
-            {/* The button sits in the field's row so an error line under the
-                input does not pull it down with it. */}
-            <Field
-              label="Domain to watch"
-              htmlFor="watch-domain"
-              hint="A name, host:port or URL, and optionally the IP address to reach it at"
-              info="With an address, the handshake goes to that server and still asks for the name, so an origin behind a CDN or one server of several behind one name is checked on its own."
-              error={fieldError && <span className="wrap-anywhere">{fieldError}</span>}
-            >
-              <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+            <div className="grid min-w-0 items-start gap-3 @2xl/watch:grid-cols-[minmax(0,1fr)_14rem_auto]">
+              <Field
+                label="Domain to watch"
+                htmlFor="watch-domain"
+                hint="A name, host:port or URL, and optionally the IP address to reach it at"
+                info="With an address, the handshake goes to that server and still asks for the name, so an origin behind a CDN or one server of several behind one name is checked on its own."
+                error={fieldError && <span className="wrap-anywhere">{fieldError}</span>}
+              >
                 <Input
                   id="watch-domain"
                   value={domain}
@@ -282,27 +280,30 @@ export function WatchedDomains({
                   inputMode="url"
                   className="min-w-0 flex-1"
                 />
+              </Field>
+              <Field label="IP address (optional)" htmlFor="watch-ip">
                 <Input
                   id="watch-ip"
                   aria-label="Reach it at this IP address (optional)"
                   value={ip}
                   onChange={(event) => setIp(event.target.value)}
-                  placeholder="IP address (optional)"
+                  placeholder="192.0.2.1"
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="min-w-0 font-mono sm:w-44"
+                  className="min-w-0 font-mono"
                 />
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!domain.trim() || adding}
-                  pending={adding}
-                >
-                  Watch
-                </Button>
-              </div>
-            </Field>
+              </Field>
+              <Button
+                className="justify-self-start @2xl/watch:mt-6"
+                type="submit"
+                size="sm"
+                disabled={!domain.trim() || adding}
+                pending={adding}
+              >
+                Watch
+              </Button>
+            </div>
             {interval !== undefined && (
               <Field label="Check" htmlFor="watch-interval" className="pt-3">
                 <Select

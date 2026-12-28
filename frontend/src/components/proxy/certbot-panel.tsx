@@ -396,10 +396,14 @@ export function RenewalNotice({
   state,
   admin,
   onChanged,
+  lastFailure,
+  onShowLog,
 }: {
   state: CertbotState
   admin: boolean
   onChanged: () => void
+  lastFailure?: string
+  onShowLog: () => void
 }) {
   const [busy, setBusy] = useState(false)
   if (state.autoRenew || state.certs.length === 0) return null
@@ -423,8 +427,20 @@ export function RenewalNotice({
   return (
     <Notice tone="warning" icon={Clock} title="Nothing is scheduled to renew these">
       <div className="space-y-2">
+        {lastFailure && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-destructive">
+              Last recorded run failed {relativeTime(lastFailure)}.
+            </span>
+            <Button size="xs" variant="outline" onClick={onShowLog}>
+              Show log
+            </Button>
+          </div>
+        )}
         <p>
-          No active renewal schedule was found. Enable the timer before these certificates expire.
+          {admin
+            ? "Renew all due runs once. Enable a schedule for automatic renewal."
+            : "Ask an administrator to enable automatic renewal."}
         </p>
         {unit ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -801,7 +817,9 @@ function AccountEmailModal({
 }) {
   const [email, setEmail] = useState(account.email ?? "")
   const [busy, setBusy] = useState(false)
+  const disabled = busy || certbotBusy || !email.trim() || email.trim() === account.email
   const save = async () => {
+    if (disabled) return
     setBusy(true)
     try {
       onStarted(
@@ -821,28 +839,48 @@ function AccountEmailModal({
   return (
     <Modal
       open
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
+      size="sm"
       title={`Update the ${account.authority} account's email`}
       description="certbot sends the new contact to the authority, which writes to it about expiring certificates and changes to its terms."
       footer={
-        <Button
-          onClick={save}
-          disabled={busy || certbotBusy || !email.trim() || email.trim() === account.email}
-          pending={busy}
-        >
-          Update
-        </Button>
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form="acme-email" disabled={disabled} pending={busy}>
+            Update
+          </Button>
+        </>
       }
     >
-      <Field label="Contact email" htmlFor="acme-account-email" hint={account.server}>
-        <Input
-          id="acme-account-email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-        />
-      </Field>
+      <form
+        id="acme-email"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void save()
+        }}
+      >
+        <Field
+          label="Contact email"
+          htmlFor="acme-account-email"
+          hint={
+            <span className="wrap-anywhere">
+              {account.server} · {account.id}
+            </span>
+          }
+        >
+          <Input
+            id="acme-account-email"
+            type="email"
+            autoFocus
+            readOnly={busy}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+          />
+        </Field>
+      </form>
     </Modal>
   )
 }
@@ -879,13 +917,18 @@ function DnsCredentialsModal({
   return (
     <Modal
       open
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={`${provider.hasCredentials ? "Replace" : "Save"} ${provider.name} credentials`}
       description="Saved to a file only root can read, and never shown again."
       footer={
-        <Button onClick={save} disabled={busy || !credentials.trim()} pending={busy}>
-          Save
-        </Button>
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy || !credentials.trim()} pending={busy}>
+            {provider.hasCredentials ? "Replace" : "Save"}
+          </Button>
+        </>
       }
     >
       <Field
@@ -945,7 +988,7 @@ function DnsTestModal({
   return (
     <Modal
       open
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={`Test ${provider.name} credentials`}
       description="A dry run of a DNS challenge through the saved credentials. Nothing is saved."
       footer={
@@ -955,6 +998,9 @@ function DnsTestModal({
               certbot is running. Wait for it to finish.
             </span>
           )}
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
           <Button onClick={start} disabled={busy || certbotBusy || !domain.trim()} pending={busy}>
             Run the test
           </Button>

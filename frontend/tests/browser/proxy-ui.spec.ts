@@ -551,6 +551,9 @@ test("the certificates page offers to turn the renewal timer on", async ({ page 
   await page.goto("/proxy/certificates?tab=renewal")
 
   await expect(page.getByText("Nothing is scheduled to renew these")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Renewal schedule" })).toContainText(
+    "Last recorded run failed",
+  )
   await expect(page.getByRole("button", { name: "Turn it on" })).toBeVisible()
   await choosePageView(page, "Certificates")
   // The installed list says which site uses a certificate, and draws each
@@ -1279,7 +1282,7 @@ test("/proxy/certificates reads every renewal certbot ran", async ({ page }) => 
   const logs = await mockLogs(page)
   await page.goto("/proxy/certificates?tab=renewal")
 
-  await expect(page.getByRole("heading", { name: "Renewals" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Renewal diagnostics" })).toBeVisible()
   await expect(
     page.getByText("a line from file:/var/log/letsencrypt/letsencrypt.log"),
   ).toBeVisible()
