@@ -55,6 +55,11 @@ size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text 
 Use `wrapTitle` on a narrow account or key row so the name has a second line. Give the title
 and menu the first line of the card. Put status, owner and last activity below at full width.
 Place any inline role or sign-in control in a separate row inside the same card.
+When the trailing group would crowd out the name, it moves as a unit to the next line.
+At 16rem of card width the name reserves 4rem, at 24rem it reserves 6rem and at 32rem it
+reserves 8rem (14rem for two columns). Groups with their own fixed-width children still
+need a compact arrangement for those children. The action slot remains independent of
+the title press when it wraps.
 Every card narrower than 16rem gives the name and description the full width below
 the mark and actions. There the name wraps onto as many lines as it needs.
 A trailing reading sits below the action on the right, as on a deployment's clock below Cancel.

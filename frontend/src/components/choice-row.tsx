@@ -160,16 +160,19 @@ export function ChoiceRow({
       ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none"
       : "truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
   )
+  // A role picker or several readings can grow even while the viewport
+  // stays put. Reserve a name before packing the trailing group. If the
+  // group needs its own line the name takes the rest of the first line.
   const lineClass =
-    "items-center gap-3 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end @max-3xs/choice:gap-y-1"
+    "flex-wrap items-center gap-x-3 gap-y-1 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end"
   const line = (
     <>
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span
         className={cn(
-          "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full",
+          "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full @3xs/choice:min-w-16 @sm/choice:min-w-24 @lg/choice:min-w-32",
           columns &&
-            "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3 @max-3xs/choice:block",
+            "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3 @max-3xs/choice:block @lg/choice:min-w-56",
         )}
       >
         {disabled ? (
@@ -225,7 +228,7 @@ export function ChoiceRow({
           </span>
         )}
       </span>
-      <span className="flex shrink-0 items-center gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
+      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
         {actions && (
           // The row around these is a click target, so a press that lands
@@ -234,7 +237,7 @@ export function ChoiceRow({
           <span
             role="presentation"
             onClick={(event) => event.stopPropagation()}
-            className="flex shrink-0 items-center"
+            className="flex max-w-full shrink-0 flex-wrap items-center justify-end"
           >
             {actions}
           </span>
