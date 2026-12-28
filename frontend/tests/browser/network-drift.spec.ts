@@ -26,15 +26,23 @@ const report: DriftReport = {
   spec: {
     ...observation,
     id: "spec",
+    domain: "spec",
     resource: "spec.json",
     status: "matching",
+    reason: "Saved configuration matches its canonical generation.",
+    expected: { generation: "canonical" },
+    observed: { generation: "canonical" },
     repairable: false,
   },
   journal: {
     ...observation,
     id: "journal",
+    domain: "journal",
     resource: "change.json",
     status: "not_required",
+    reason: "No configuration change is pending.",
+    expected: undefined,
+    observed: undefined,
     repairable: false,
   },
   files: [observation],
@@ -314,6 +322,12 @@ test("the managed host's verdict and scope picker narrow the comparisons", async
   // Each thing compared is drawn as what reads it.
   const table = page.getByRole("region", { name: "Comparisons" })
   const count = table.locator("[data-slot=panel-count]")
+  const comparisons = table.locator("tbody tr, ul[aria-label=Comparisons] li")
+  const spec = comparisons.filter({ hasText: "spec.json" })
+  const journal = comparisons.filter({ hasText: "change.json" })
+  await expect(spec).toContainText("Saved configuration matches its canonical generation.")
+  await expect(journal).toContainText("No configuration change is pending.")
+  for (const row of [spec, journal]) await expect(row).not.toContainText("changed-render")
   await expect(table.getByRole("button", { name: /^All\s*9$/ })).toBeVisible()
   await expect(count).toHaveCount(0)
   for (const logo of ["netfilter.webp", "linux.svg", "spamhaus.svg", "systemd.svg"]) {
@@ -356,7 +370,15 @@ test("a second inspection lists what moved since the page opened", async ({ page
     json(route, {
       ...host,
       checkedAt: "2026-10-08T12:00:30Z",
-      files: [{ ...observation, status: "matching", reason: undefined }],
+      files: [
+        {
+          ...observation,
+          status: "matching",
+          repairable: false,
+          reason: undefined,
+          observed: observation.expected,
+        },
+      ],
     }),
   )
   await page.getByRole("button", { name: "Inspect again" }).click()
