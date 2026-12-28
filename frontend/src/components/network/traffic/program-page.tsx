@@ -7,6 +7,7 @@ import { ApiError, get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { EBPFProgramDetail } from "@/lib/network/traffic"
 import { usePoll, type PollState } from "@/hooks/use-poll"
+import { CopyValue } from "@/components/copy"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -263,12 +264,15 @@ function ProgramBody({
               ))}
               {d.cgroups.map((c) => (
                 <Row
-                  className={NETWORK_ROW}
+                  className="@max-md/rows:grid @max-md/rows:grid-cols-1 @max-md/rows:gap-1"
                   key={`cg-${c.cgroup}-${c.attachType}`}
                   title={
-                    <span className="font-mono break-all @max-3xs/rows:whitespace-normal">
-                      {c.cgroup}
-                    </span>
+                    <CopyValue
+                      value={c.cgroup}
+                      wrap="anywhere"
+                      label={`Copy cgroup path ${c.cgroup}`}
+                      className="whitespace-normal select-text"
+                    />
                   }
                   subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}
                   trailing={<Tag>{c.attachType}</Tag>}

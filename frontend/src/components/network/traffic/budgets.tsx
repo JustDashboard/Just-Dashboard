@@ -271,7 +271,8 @@ function BudgetSheet({
   const chosen = device || devices.find((l) => l.role === "uplink")?.name || devices[0]?.name || ""
   const parsed = parseBudget(limit)
   const problem = limit.trim() && !parsed ? "Use a figure in MB, GB or TB, at least 1 MB." : ""
-  const replaces = !budget && budgets.some((b) => b.iface === chosen)
+  const current = budgets.find((b) => b.iface === chosen) ?? budget
+  const replaces = !budget && current
   const save = async () => {
     if (!parsed || !chosen || busy) return
     setBusy(true)
@@ -294,7 +295,7 @@ function BudgetSheet({
   return (
     <SidePanel
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       size="sm"
       title={budget ? <span className="font-mono">{budget.iface}</span> : "Transfer budget"}
       description={budget ? `The transfer budget on ${budget.iface}` : "Set a transfer budget"}
@@ -355,6 +356,11 @@ function BudgetSheet({
             </Select>
           </Field>
         )}
+        {current && (
+          <FormNote className="wrap-anywhere">
+            {current.iface} · {budgetWords(current).reading} · {budgetWords(current).hint}
+          </FormNote>
+        )}
         <Field
           label="Per"
           info="Periods are UTC days, weeks and months. The figure starts again when one ends."
@@ -379,6 +385,7 @@ function BudgetSheet({
         <Field
           label="Budget"
           htmlFor="budget-limit"
+          hint="Enter at least 1 MB. Use MB, GB or TB."
           error={problem || error}
           info="A figure in MB, GB or TB, at least 1 MB. Passing it raises an alert; the device is never limited."
         >
