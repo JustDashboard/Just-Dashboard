@@ -654,8 +654,8 @@ export function MapCanvas({
     if (!e.currentTarget.contains(target)) return
     if (isTypingTarget(target) || target.closest(OWNER_SELECTOR)) return
     if (arrowKey(e)) return
-    // A button or a link answers Enter and Space itself; letters still reach the canvas.
-    if ((e.key === "Enter" || e.key === " ") && target.closest("button, a")) return
+    // A disclosure owns Enter and Space even with a box selected behind it.
+    if ((e.key === "Enter" || e.key === " ") && target.closest("button, a, .nokey")) return
     const keyedBox = target.closest<HTMLElement>(".react-flow__node")?.dataset.id
     if (e.key === "f") {
       if (focus) flyTo(focus)

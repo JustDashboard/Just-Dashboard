@@ -549,7 +549,8 @@ export function UnreadNotices({
               {notice.sentence}
             </span>
           </MissingLine>
-          {notice.raw && <ServerEvidence raw={notice.raw} className="text-hint" />}
+          {/* React Flow takes Space for panning, even outside the canvas. */}
+          {notice.raw && <ServerEvidence raw={notice.raw} className="nokey text-hint" />}
         </li>
       ))}
     </ul>

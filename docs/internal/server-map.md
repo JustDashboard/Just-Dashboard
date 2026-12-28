@@ -338,7 +338,8 @@ and the fragment.
   said in the inspector, above whatever is being read, one line per cause (`map/unread.ts`):
   everything a Docker that did not answer would have listed is "Docker is not answering:
   containers, stacks and volumes not drawn" with **Open Docker**, the client's own sentence folded
-  behind *What the server said*; another failure is "Domains and certificates not read" with its
+  behind *What the server said*. Enter and Space open or close each report independently
+  and leave the chosen box in place. Another failure is "Domains and certificates not read" with its
   reason folded; a kind still being read for the first time is "Still reading …". With the
   inspector put away, and on a phone, the same lines float at the top left of the canvas without
   the fold. The databases map (`MapBoard.unread` unset) keeps a line per kind over its canvas.
