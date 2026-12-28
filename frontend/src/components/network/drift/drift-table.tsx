@@ -29,7 +29,7 @@ import {
 import { cn } from "@/lib/utils"
 import { DriftMark, ShortDigest } from "@/components/network/drift/marks"
 import { MonoValue } from "@/components/wire/mono-value"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useNetworkColumns } from "@/components/network/use-network-columns"
 
 export type DriftScope = "all" | "differ" | "incomplete" | "matching"
 
@@ -68,7 +68,7 @@ export function DriftTable({
   query: string
   onQuery: (query: string) => void
 }) {
-  const wide = useBreakpoint("xl")
+  const { ref, wide } = useNetworkColumns("md")
   const counts = driftCounts(rows)
   // A fresh inspection can lose a scope while it is selected. Keep its
   // name in the picker until the reader clears it.
@@ -153,7 +153,7 @@ export function DriftTable({
           ))}
         </Select>
       </PanelToolbar>
-      <PanelBody flush className="@container/comparison">
+      <PanelBody ref={ref} flush className="@container/comparison">
         {visible.length === 0 ? (
           <EmptyNote
             action={{
@@ -209,11 +209,11 @@ export function DriftTable({
                   arrived.has(`${row.id}:${row.status}`) && "animate-rise",
                 )}
               >
-                <div className="flex min-w-0 items-start justify-between gap-3 @max-3xs/comparison:flex-col @max-3xs/comparison:gap-1">
+                <div className="flex min-w-0 items-start justify-between gap-3 @max-sm/comparison:flex-col @max-sm/comparison:gap-1">
                   <Compared row={row} />
                   <Status
                     {...driftReading(row.status)}
-                    className="shrink-0 @max-3xs/comparison:whitespace-normal"
+                    className="shrink-0 @max-sm/comparison:whitespace-normal"
                   />
                 </div>
                 <div className="space-y-1 pl-11 @max-3xs/comparison:pl-0">

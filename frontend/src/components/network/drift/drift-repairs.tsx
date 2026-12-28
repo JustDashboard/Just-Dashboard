@@ -244,7 +244,7 @@ export function DriftReview({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Review selected owned repairs"
       description="Inspect the selected exact changes and their preconditions before applying."
       size="lg"

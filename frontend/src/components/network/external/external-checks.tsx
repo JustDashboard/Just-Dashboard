@@ -74,7 +74,7 @@ export function ExternalChecks({
   const sourceOf = (check: ExternalCheck) => vantages.find((v) => v.id === check.vantageId)
   const retained = checks.filter((check) => check.result).length
   return (
-    <Panel framed aria-label="Checks">
+    <Panel framed aria-label="Checks" className="@container/results">
       <PanelHeader
         title="Checks"
         count={checks.length > 0 ? checks.length : undefined}
@@ -94,15 +94,18 @@ export function ExternalChecks({
         <>
           {/* Capped, so the chosen check's reading under it stays near the row
               that was pressed however many checks seven days hold. */}
-          <Table className="table-fixed" containerClassName="max-h-[21.5rem] max-md:hidden">
+          <Table
+            className="table-fixed"
+            containerClassName="max-h-[21.5rem] @max-4xl/results:hidden"
+          >
             <TableHeader className={stickyTableHeader}>
               <TableRow>
-                <TableHead className="w-[19%]">Source</TableHead>
+                <TableHead className="w-[17%]">Source</TableHead>
                 <TableHead>Service</TableHead>
                 <TableHead className="w-32">State</TableHead>
-                <TableHead className="w-[5.25rem]">DNS</TableHead>
-                <TableHead className="w-[5.25rem]">TCP</TableHead>
-                <TableHead className="w-[5.25rem]">TLS</TableHead>
+                <TableHead className="w-28">DNS</TableHead>
+                <TableHead className="w-28">TCP</TableHead>
+                <TableHead className="w-28">TLS</TableHead>
                 <TableHead className="w-24">When</TableHead>
                 <TableHead className="w-14">
                   <span className="sr-only">Actions</span>
@@ -121,17 +124,17 @@ export function ExternalChecks({
                     onActivate={() => onSelect(check.id)}
                     className="h-12"
                   >
-                    <TableCell className="truncate">
+                    <TableCell className="whitespace-normal">
                       <button
                         type="button"
                         aria-pressed={selected?.id === check.id}
                         onClick={() => onSelect(check.id)}
-                        className="truncate rounded-sm text-body font-medium focus-ring hover:text-primary"
+                        className="max-w-full rounded-sm text-left text-body font-medium wrap-anywhere focus-ring hover:text-primary"
                       >
                         {name}
                       </button>
                     </TableCell>
-                    <TableCell className="truncate font-mono text-hint">
+                    <TableCell className="font-mono text-hint wrap-anywhere whitespace-normal">
                       {checkTarget(check, vantages) ?? "Unknown target"}{" "}
                       <span className="text-muted-foreground">
                         {familyWord(check.request.family)} · {check.request.port}
@@ -141,7 +144,7 @@ export function ExternalChecks({
                       <CheckState check={check} />
                     </TableCell>
                     {STAGES.map((stage) => (
-                      <TableCell key={stage} className="truncate">
+                      <TableCell key={stage} className="whitespace-normal">
                         <StageWord check={check} stage={stage} />
                       </TableCell>
                     ))}
@@ -166,15 +169,15 @@ export function ExternalChecks({
             </TableBody>
           </Table>
           {/* The service has its own line so checks from the same source
-              keep their family and port. The time sits beside the stages. */}
+              keep their family and port. Every stage has its own reading. */}
           <ul
             aria-label="Checks"
             data-slot="external-checks"
-            className="@container/checks divide-y divide-hairline md:hidden"
+            className="@container/checks divide-y divide-hairline @4xl/results:hidden"
           >
             {loading &&
               [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-18 items-center px-4">
+                <li key={i} aria-hidden className="flex h-28 items-center px-4">
                   <Skeleton className="h-3.5 w-2/3" />
                 </li>
               ))}
@@ -184,13 +187,13 @@ export function ExternalChecks({
                 <li
                   key={check.id}
                   data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex h-18 items-center gap-3 px-4 data-[state=selected]:bg-accent @max-3xs/checks:h-auto @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
+                  className="flex min-h-28 items-center gap-3 px-4 py-2 data-[state=selected]:bg-accent @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
                 >
                   <button
                     type="button"
                     aria-pressed={selected?.id === check.id}
                     onClick={() => onSelect(check.id)}
-                    className="h-full min-w-0 flex-1 space-y-1 rounded-sm text-left focus-ring-inset"
+                    className="min-w-0 flex-1 space-y-1 self-stretch rounded-sm text-left focus-ring-inset"
                   >
                     <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
                       <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
@@ -214,19 +217,19 @@ export function ExternalChecks({
                       >
                         {relativeTime(checkTime(check))}
                       </time>
-                      {/* The three stages by name, in the colour of what each
-                          measured. The full words are on the selected result. */}
-                      <span className="flex shrink-0 gap-2 font-mono">
-                        {STAGES.map((stage) => (
-                          <span
-                            key={stage}
-                            className={stageTone(check, stage)}
-                            aria-label={`${stage.toUpperCase()} ${stageReading(check, stage).label}`}
-                          >
+                    </span>
+                    <span className="grid grid-cols-3 gap-x-1 gap-y-1 text-hint @max-3xs/checks:grid-cols-1">
+                      {STAGES.map((stage) => (
+                        <span
+                          key={stage}
+                          className="flex min-w-0 flex-col wrap-anywhere @max-3xs/checks:flex-row @max-3xs/checks:flex-wrap @max-3xs/checks:gap-x-1"
+                        >
+                          <span className="font-mono text-micro text-muted-foreground">
                             {stage.toUpperCase()}
                           </span>
-                        ))}
-                      </span>
+                          <StageWord check={check} stage={stage} />
+                        </span>
+                      ))}
                     </span>
                   </button>
                   {/* A slot of one width whether the row has verbs or not, so

@@ -1,3 +1,4 @@
+import { doubleNetworkText } from "./network-reflow"
 import { expect, test } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import type { DriftReport } from "../../src/lib/network/drift"
@@ -418,4 +419,19 @@ test.describe("mobile evidence", () => {
       await page.screenshot({ path: `${process.env.JD_NETWORK_SHOTS}/drift-review-390.png` })
     }
   })
+})
+
+test("comparison subjects keep their evidence at twice the text size", async ({ page }) => {
+  await mockNetwork(page, [], { overrides: { "/network/drift": host } })
+  await page.goto("/network/drift")
+  await loaded(page)
+  await doubleNetworkText(page)
+  const list = page.getByRole("list", { name: "Comparisons" })
+  const comparison = list.getByRole("listitem").filter({ hasText: "DOCKER-USER" })
+  await expect(comparison).toHaveCount(1)
+  await expect(comparison).toContainText("iptables")
+  const subject = comparison.getByText(/DOCKER-USER/).first()
+  await expect
+    .poll(() => subject.evaluate((node) => node.getBoundingClientRect().width))
+    .toBeGreaterThan(96)
 })
