@@ -129,8 +129,10 @@ own tags and the [compatibility checks below](#if-an-update-fails). Keep the com
 `update` so you can pass it to `rollback` if the host has no update record at the default path.
 
 The dashboard is not at 1.0 yet because the API is still moving. Every release is in
-[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** fetches the release, pulls or builds both images and
-restarts from a container that outlives the restart. A version is offered only once it has a release
+[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself. Choose **Update to …** on the
+Version page or **Update now** in the sidebar elsewhere. Review any manual steps and the restart
+before confirming. The updater fetches the release, pulls or builds both images and restarts
+from a container that outlives the restart. A version is offered only once it has a release
 tag (`v0.8.6`) on the project's repository, which is made after that version's checks have passed, and
 the update installs exactly the tagged commit. The Version page says so beside the offer, and names a
 version that is on `main` but not released yet. The update check is one unauthenticated GET of one file

@@ -431,21 +431,18 @@ function Configuration() {
             )
           }
         >
-          {run && (
-            <RestartProgress
-              key={run.id}
-              run={run}
-              log={report.log}
-              restarting={restarting}
-              onDismiss={
-                admin
-                  ? () => {
-                      dismiss().catch((err) => notify.error("Could not dismiss", errorMessage(err)))
-                    }
-                  : undefined
-              }
-            />
-          )}
+          <RestartProgress
+            key={run?.id}
+            report={report}
+            restarting={restarting}
+            onDismiss={
+              admin
+                ? () => {
+                    dismiss().catch((err) => notify.error("Could not dismiss", errorMessage(err)))
+                  }
+                : undefined
+            }
+          />
           <SettingSection
             title="Certificate"
             state={<CertificateState report={report} />}

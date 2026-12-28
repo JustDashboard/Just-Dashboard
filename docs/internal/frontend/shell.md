@@ -429,8 +429,9 @@ command palette's inventory (`command-search/inventory.ts`).
 
 The notice uses [RailNotice](components/overlays-confirm.md#rail-notices). An available update shows
 the dashboard's J, the installed and offered versions in words ("0.9.21 to 0.9.22"), the title and a
-band of changes by kind. An admin on an install that updates in place gets *Update now*, which opens
-the update dialog (`update-dialog.tsx`, *Installed* and *Latest*, *Not now* and *Update*). While the
+band of changes by kind. On installs that update in place, admins get *Update now* except on
+Version, where the page has its own install command. Both open `update-dialog.tsx`, with the
+installed and latest versions, restart impact, manual steps, *Not now* and *Update*. While the
 update runs, the card shows the border beam, current stage and *View progress*.
 
 Success leaves a green check beside *Updated to* and the installed version, with *See what's new*
