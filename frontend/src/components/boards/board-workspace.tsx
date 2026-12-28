@@ -69,6 +69,7 @@ import type { DbFleet, DeployProject } from "@/lib/types"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { useWorkbenchSize } from "@/hooks/use-workbench-size"
 import { BoardMenus } from "@/components/boards/board-menus"
 import { listOf } from "@/components/boards/drawing-list"
 import { LiveCard, LiveCardProvider } from "@/components/boards/live-card"
@@ -344,6 +345,7 @@ function nudgeSelection(
 }
 
 function LoadedBoard({ board }: { board: Board }) {
+  const { rowRef, width, rem, ruler } = useWorkbenchSize()
   const router = useRouter()
   const { can } = useAuth()
   const canWrite = can("service.control")
@@ -741,21 +743,31 @@ function LoadedBoard({ board }: { board: Board }) {
       ? [{ key: "delete", label: "Delete drawing", icon: Trash, danger: true, run: remove }]
       : []),
   ]
-  const said = SAVE_WORDS[saveState]
+  // At a narrow measure, even a short save message needs the space under
+  // both Back and Add. Keep the same status region while its text changes.
+  const ownLine = width > 0 && width < 32 * rem
+  const status = (
+    <DrawingStatus
+      saveState={saveState}
+      canWrite={canWrite}
+      onRetry={() => void flush()}
+      peers={live.peers.map((p) => p.name || p.user)}
+    />
+  )
 
   return (
     <Page fill="workspace">
       <div
+        ref={rowRef}
         data-slot="drawing-workspace"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
-        {/* Two rows on a phone, on purpose: back, the name and the verbs, then
-            the save state under the name. Wrapped wherever the next control
-            ran out of room, the status landed between the buttons. */}
+        {ruler}
         <WorkbenchHeader
+          className={ownLine ? "compact-toolbar" : undefined}
           back={{ label: "Back to Excalidraw", onClick: () => void go("/excalidraw") }}
           heading={`Drawing: ${name.trim() || board.name}`}
-          mark={<ProductLogo id="excalidraw" size="sm" className="max-sm:hidden" />}
+          mark={<ProductLogo id="excalidraw" size="sm" className="@max-lg:hidden" />}
           name={
             <Input
               aria-label="Drawing name"
@@ -771,34 +783,14 @@ function LoadedBoard({ board }: { board: Board }) {
               // Keep the name beside its save state. Without the mark on
               // phones, the field needs the full gap after Back.
               className={cn(
-                "[field-sizing:content] h-8 w-auto max-w-full min-w-24 border-transparent bg-transparent px-2 text-body font-semibold shadow-none max-sm:pl-0 sm:-ml-2 sm:max-w-80",
+                "[field-sizing:content] h-8 w-auto max-w-full min-w-0 border-transparent bg-transparent px-2 text-body font-semibold shadow-none @max-lg:pl-0 @lg:-ml-2 @lg:max-w-80",
                 // A name that cannot be edited is a name, not a field.
                 canWrite ? "hover:border-input" : "dark:bg-transparent",
               )}
             />
           }
-          // As tall as the button a failed save puts in it, so the strip is
-          // one height whatever the state says.
-          state={
-            <span className="flex h-6 min-w-0 items-center gap-x-3">
-              <span role="status" className="flex min-w-0">
-                <Status tone={said.tone} label={said.label} className="min-w-0 font-normal" />
-              </span>
-              {saveState === "error" && canWrite && (
-                <Button variant="outline" size="xs" onClick={() => void flush()}>
-                  Try again
-                </Button>
-              )}
-              {live.peers.length > 0 && (
-                <Status
-                  tone="running"
-                  live
-                  label={`Live with ${listOf(live.peers.map((p) => p.name || p.user))}`}
-                  className="min-w-0 font-normal text-muted-foreground"
-                />
-              )}
-            </span>
-          }
+          state={!ownLine && status}
+          tools={ownLine && status}
           command={
             // Nothing added to a drawing another tab changed could be saved,
             // so until it is read again the one verb is to read it again.
@@ -816,8 +808,8 @@ function LoadedBoard({ board }: { board: Board }) {
                   onClick={toggleInsert}
                 >
                   <Plus />
-                  <span className="max-sm:hidden">Add server item</span>
-                  <span className="sm:hidden">Add</span>
+                  <span className="@max-lg:hidden">Add server item</span>
+                  <span className="@lg:hidden">Add</span>
                 </Button>
               )
             )
@@ -926,6 +918,44 @@ function LoadedBoard({ board }: { board: Board }) {
         Your latest changes to this drawing are not on the server. Leaving discards them.
       </DiscardDialog>
     </Page>
+  )
+}
+
+function DrawingStatus({
+  saveState,
+  canWrite,
+  onRetry,
+  peers,
+}: {
+  saveState: SaveState
+  canWrite: boolean
+  onRetry: () => void
+  peers: string[]
+}) {
+  const said = SAVE_WORDS[saveState]
+  return (
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 pointer-coarse:min-h-11">
+      <span role="status" className="flex min-w-0">
+        <Status
+          tone={said.tone}
+          label={said.label}
+          className="min-w-0 font-normal wrap-anywhere whitespace-normal"
+        />
+      </span>
+      {saveState === "error" && canWrite && (
+        <Button variant="outline" size="xs" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+      {peers.length > 0 && (
+        <Status
+          tone="running"
+          live
+          label={`Live with ${listOf(peers)}`}
+          className="min-w-0 font-normal wrap-anywhere whitespace-normal text-muted-foreground"
+        />
+      )}
+    </span>
   )
 }
 

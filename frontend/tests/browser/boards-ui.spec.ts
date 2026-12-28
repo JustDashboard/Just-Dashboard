@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { deployment } from "./deploy-fixture"
 import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 const now = new Date().toISOString()
 const pixel =
@@ -374,6 +375,77 @@ test.describe("drawing tools on a phone", () => {
     await expect(page.getByText("Save to this server", { exact: true })).toBeInViewport()
   })
 })
+
+for (const touch of [false, true]) {
+  test.describe(`drawing actions at double text on ${touch ? "a phone" : "a desk"}`, () => {
+    test.use({ hasTouch: touch, isMobile: touch })
+
+    test("the welcome menu clears both toolbars and the save state clears Add", async ({
+      page,
+    }) => {
+      const sizes = touch
+        ? [
+            { width: 390, height: 844 },
+            { width: 844, height: 390 },
+          ]
+        : [{ width: 1440, height: 900 }]
+      await page.setViewportSize(sizes[0])
+      await mockBoards(page)
+      await openBoard(page)
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+
+      const head = page.locator("[data-slot=drawing-workspace] [data-slot=pane-header]").first()
+      const add = head.getByRole("button", { name: "Add server item" })
+      const status = head.getByRole("status")
+      const more = page.getByRole("button", { name: "More tools", exact: true })
+      const menu = page.locator(".welcome-screen-menu")
+      const actions = menu.getByRole("button")
+      await expect(actions).toHaveCount(4)
+      await expect(status).toHaveText("Saved on this server")
+
+      for (const size of sizes) {
+        await page.setViewportSize(size)
+        await expect(head.locator("[data-slot=workbench-tools]")).toBeVisible()
+        await expectTextFits(status)
+        await expect
+          .poll(async () => {
+            const button = (await add.boundingBox())!
+            return (await status.boundingBox())!.y >= button.y + button.height
+          })
+          .toBe(true)
+        await expectPressBox(add, touch ? 44 : 24)
+        await expectPressBox(more, touch ? 44 : 24)
+        for (const button of await actions.all()) {
+          await button.scrollIntoViewIfNeeded()
+          await expectPressBox(button)
+          await button.click({ trial: true })
+        }
+        expect(await menu.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+      }
+
+      // Excalidraw's default blank dark canvas is #121212. Check each
+      // actual label, since the native theme colours its descendants too.
+      const ratios = await menu.locator(".welcome-screen-menu-item__text").evaluateAll((labels) => {
+        const linear = (v: number) => {
+          const n = v / 255
+          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+        }
+        return labels.map((label) => {
+          const [r, g, b] = getComputedStyle(label).color.match(/\d+/g)!.map(Number).map(linear)
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) / (linear(18) + 0.05)
+        })
+      })
+      expect(ratios).toHaveLength(4)
+      expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
+
+      await page.setViewportSize(sizes[0])
+      await more.click()
+      await expect(page.getByText("Mermaid to Excalidraw", { exact: true })).toBeInViewport()
+      await page.keyboard.press("Escape")
+      await expectPressBox(add, touch ? 44 : 24)
+    })
+  })
+}
 
 test.describe("drawing controls on a touch tablet", () => {
   test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
@@ -876,6 +948,30 @@ test("the list draws each drawing, names what it links to, and the old address l
 
 test.describe("drawing on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("a populated preview and a long drawing name share the width with the card menu", async ({
+    page,
+  }) => {
+    const board = await mockBoards(page)
+    board.name = "Production map for " + "east-".repeat(16)
+    board.preview = {
+      background: "#ffffff",
+      count: 1,
+      resources: [],
+      elements: [{ type: "text", x: 0, y: 0, w: 240, h: 34, text: "Gateway", fontSize: 22 }],
+    }
+    await page.goto("/excalidraw")
+    const card = page.getByRole("list", { name: "Drawings" }).locator("[data-slot=open-card]")
+    const open = card.getByRole("button", { name: board.name, exact: true })
+    const menu = card.getByRole("button", { name: `More for ${board.name}`, exact: true })
+    await expect(card.locator("svg text", { hasText: "Gateway" })).toBeInViewport()
+    await expect(open).toHaveText(board.name)
+    await expectPressBox(menu)
+    await expect(card).toContainText("edited")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await open.tap()
+    await expect(page.getByLabel("Drawing name")).toHaveValue(board.name)
+  })
 
   test("New shares the title row and the first insertion clears only the prompt", async ({
     page,

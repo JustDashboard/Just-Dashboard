@@ -238,7 +238,10 @@ The main menu is the dashboard's (`board-menus.tsx`): Save to this server first,
 open, export, image, command palette, find, help, reset and background items, without its links to
 GitHub, X and Discord; a reader sees no save, open or reset. An empty drawing shows Excalidraw's
 welcome screen in this dashboard's terms, with Add a project, database or this server, Describe a
-diagram, Open and Help.
+diagram, Open and Help. The labels use the editor’s lighter grey in dark mode. The menu can
+scroll between the toolbars while the rest of the canvas still accepts drawing gestures.
+`board-touch.css` measures the drawing pane, including when text grows. More tools remains
+at the end of the sliding tool strip and opens outside that strip.
 
 ## Tests
 

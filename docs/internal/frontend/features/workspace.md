@@ -73,11 +73,14 @@ Workspace Excalidraw drawings (`/boards` redirects here). The header shows total
 this server*. Editors have one **New** command beside the title, a plus labelled *New drawing* on a
 phone, even for an empty list. Each card shows the drawing's name, edit time and a preview of its
 scene with the linked server items. An empty canvas invites editors to *Draw this server*.
-The editor fills the window. On phones, the header hides the Excalidraw mark and keeps
-Back clear of the editable name. The header holds Back, the mark when it fits, the name and
+The editor fills the window. Below 32rem of usable width the header hides the Excalidraw mark,
+shortens the command to **Add** and gives the save state the full line below the name and actions.
+Back stays clear of the editable name. The header holds Back, the mark when it fits, the name and
 the save state as a dot and its words, then Add server item as the one command (Reload while another tab's
 change stops saving) and a menu holding Save now, Reload and Delete drawing; a failed save offers
-Try again beside its words. The page names Excalidraw's menu trigger and takes the footer role off
+Try again beside its words. The native welcome menu can scroll between the toolbars on a short
+canvas. More tools stays at the end of a scrollable strip when the tools outgrow the drawing
+(`board-touch.css`). The page names Excalidraw's menu trigger and takes the footer role off
 its zoom strip (`board-menus.tsx`). The library offers no prop for either. When the drawing footer
 is visible on a touch screen, zoom and undo controls reserve 44px. While something is
 selected and the drawing can be edited, four Move buttons in Excalidraw's foot carry it a step a press,
