@@ -28,6 +28,23 @@ test.describe("traffic alerts", () => {
     await expect(recipients).toContainText("Status hook")
   })
 
+  test("a new rule keeps its threshold and enabled recipients beside Save on a phone", async ({
+    page,
+  }) => {
+    await mockProject(page, { showcase: true })
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.goto("/deploy/7/settings/automation")
+    await page.locator("#alerts").getByRole("button", { name: "Add alert" }).click()
+    const sheet = page.getByRole("dialog", { name: "Add alert" })
+    const summary = sheet.locator("[data-overlay-footer]")
+    await expect(summary).toContainText("1%")
+    await expect(summary).toContainText("2 enabled channels")
+    await sheet.getByRole("switch", { name: /Team alerts/ }).click()
+    await expect(summary).toContainText("1 enabled channel")
+    await expect(summary).toBeInViewport()
+    await sheet.getByRole("button", { name: "Cancel" }).click()
+  })
+
   test("a rule with its own recipients opens that selection without counting paused channels", async ({
     page,
   }) => {

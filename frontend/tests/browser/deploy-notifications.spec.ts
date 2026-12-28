@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { checkCredentialResult } from "./credential-result"
 
 /**
  * Notification channel editing. The shared fixture only wires up creation,
@@ -248,6 +249,7 @@ test("each channel says how its last message went, and its sheet reads every att
 
   await page.getByRole("button", { name: "Open Status hook" }).click()
   const sheet = page.getByRole("dialog", { name: "Status hook · history" })
+  await expect(sheet.getByRole("heading", { name: "Status hook · history" })).toBeFocused()
   // One given up on; the one with a retry ahead is counted as retrying.
   await expect(sheet.getByText("1 failed", { exact: false })).toBeVisible()
   await expect(sheet.getByText("1 retrying", { exact: false })).toBeVisible()
@@ -387,4 +389,59 @@ test("a Teams channel names a retired connector, and a Pushover edit keeps its k
   expect(body.name).toBe("Phone renamed")
   expect(body.config.token).toBeUndefined()
   expect(body.config.userKey).toBeUndefined()
+})
+
+async function createSignedChannel(page: Page) {
+  const launch = page.getByRole("button", { name: "Add channel", exact: true })
+  await launch.click()
+  const sheet = page.getByRole("dialog")
+  await sheet.getByRole("radio", { name: /^Signed webhook/ }).click()
+  await sheet.getByLabel("Name", { exact: true }).fill("Release monitor")
+  await sheet.getByLabel("Endpoint URL").fill("https://receiver.example.test/releases")
+  await sheet.getByRole("button", { name: "Add channel", exact: true }).click()
+  await expect(sheet).toHaveAccessibleName("Release monitor is ready")
+  await expect(sheet.getByText("one-time-notification-secret", { exact: true })).toBeVisible()
+  return { launch, sheet }
+}
+
+test("a signed channel keeps its only secret through failed copy, Escape and a backdrop press", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await page.goto("/deploy/notifications")
+  const { launch, sheet } = await createSignedChannel(page)
+  await checkCredentialResult(sheet, "signing secret", "one-time-notification-secret")
+  await expect(sheet.getByRole("button", { name: "Copy verify command" })).toBeVisible()
+  await sheet.getByRole("button", { name: "Done", exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText("one-time-notification-secret")).toHaveCount(0)
+  await expect(launch).toBeFocused()
+})
+
+test.describe("a signed channel on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 680 } })
+
+  test("Back asks before discarding a new signing secret", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy")
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.getByRole("link", { name: "Notifications", exact: true }).tap()
+    await expect(page).toHaveURL(/\/deploy\/notifications$/)
+    const { sheet } = await createSignedChannel(page)
+    await page.evaluate(() => history.back())
+    const keep = sheet.getByRole("button", { name: "Go back" })
+    await expect(keep).toBeFocused()
+    await expect(sheet.getByText("one-time-notification-secret")).toBeVisible()
+    await page.setViewportSize({ width: 680, height: 320 })
+    await keep.tap()
+    await expect(sheet.getByRole("button", { name: "Copy signing secret" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(sheet.getByRole("alert")).toContainText("The signing secret is not shown again.")
+    await sheet
+      .locator("[data-overlay-footer]")
+      .getByRole("button", { name: "Close", exact: true })
+      .tap()
+    await expect(sheet).toHaveCount(0)
+    await expect(page).toHaveURL(/\/deploy\/notifications$/)
+  })
 })

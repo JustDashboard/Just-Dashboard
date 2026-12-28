@@ -349,7 +349,7 @@ function AlertRules({
   onEdit?: (rule: TrafficAlert) => void
 }) {
   const arrived = useArrivals(rules.map((rule) => String(rule.id)))
-  const [column, width] = useColumnWidth()
+  const [column, width] = useColumnWidth("rem")
   return (
     <div ref={column}>
       <ChoiceList aria-label="Alert rules" className="animate-rise">
@@ -357,7 +357,7 @@ function AlertRules({
           <AlertRow
             key={rule.id}
             rule={rule}
-            wide={width >= 640}
+            wide={width >= 40}
             channels={rule.channels.length ? channels : undefined}
             verbs={verbsFor?.(rule)}
             onEdit={onEdit && (() => onEdit(rule))}
@@ -550,6 +550,7 @@ export function AlertForm({
   const [error, setError] = useState<string>()
   const words = ALERT_KINDS[kind]
   const limit = Number(threshold) || 0
+  const recipients = toldBy(selected, channels).filter((channel) => channel.enabled).length
   const formId = useId()
 
   const choose = (next: TrafficAlertKind) => {
@@ -597,7 +598,7 @@ export function AlertForm({
           mode="single"
           label="Alert kind"
           columns={3}
-          className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3"
+          className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 @max-md/overlay:grid-cols-1!"
         >
           {(Object.keys(ALERT_KINDS) as TrafficAlertKind[]).map((option) => {
             const Glyph = KIND_GLYPH[option]
@@ -616,7 +617,7 @@ export function AlertForm({
                       kind === option ? "text-brand" : "text-muted-foreground",
                     )}
                   />
-                  <ChoiceCardTitle className="truncate">
+                  <ChoiceCardTitle className="min-w-0 wrap-anywhere">
                     {ALERT_KINDS[option].label}
                   </ChoiceCardTitle>
                 </span>
@@ -732,7 +733,10 @@ export function AlertForm({
       <SidePanelFooter>
         <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
           {words.label}:{" "}
-          {words.describe(kind === "silence" ? 0 : limit, Number(windowMinutes) || 0)}.
+          {words.describe(kind === "silence" ? 0 : limit, Number(windowMinutes) || 0)}.{" "}
+          <span className={cn("numeric", !recipients && "text-warning")}>
+            {recipients ? plural(recipients, "enabled channel") : "No enabled channels"}
+          </span>
         </p>
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
           Cancel

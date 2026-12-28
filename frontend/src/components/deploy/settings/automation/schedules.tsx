@@ -27,7 +27,7 @@ import type {
   DeploymentScheduleTest,
 } from "@/lib/types"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Field,
   FieldRow,
@@ -39,6 +39,7 @@ import {
 } from "@/components/form"
 import { OUTCOME_FILL, OutcomeStrip, type OutcomeTone } from "@/components/outcome-strip"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
+import { HistoryGroup, HistoryResults, HistorySheet } from "@/components/deploy/history-sheet"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -63,7 +64,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { VerbActions, type Verb } from "@/components/verbs"
 import {
   ScheduleBuilder,
   scheduleExpression,
@@ -270,8 +271,8 @@ export function Schedules({
   const opened = list.find((schedule) => schedule.id === openId)
   // A card's facts and readings share one line where the list's own column
   // has room for both, and the readings take a second line where it has not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 560
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 35
   const jobs = useBackupJobs(
     list.some((schedule) => schedule.steps.some((step) => step.action === "backup")),
   )
@@ -937,21 +938,11 @@ function ScheduleRunsSheet({
     schedule?.enabled && overdue(schedule.nextRunAt, now) ? schedule.nextRunAt : undefined
 
   return (
-    <SidePanel
-      open={schedule !== undefined}
-      onOpenChange={(next) => !next && onClose()}
-      title={`${schedule?.name ?? "Schedule"} · history`}
+    <HistorySheet
+      name={schedule?.name}
       description="The runs this schedule has produced, and when it fires next."
-      size="md"
-      actions={
-        schedule &&
-        verbs && (
-          <VerbBar
-            verbs={verbs(runs.data?.runs.length)}
-            menuLabel={`Actions for ${schedule.name} in its sheet`}
-          />
-        )
-      }
+      verbs={verbs?.(runs.data?.runs.length)}
+      onClose={onClose}
     >
       {schedule && (
         <div className="space-y-6">
@@ -993,23 +984,28 @@ function ScheduleRunsSheet({
 
           <ScheduleTimeline schedule={schedule} firings={firings} />
 
-          {runs.error && !runs.data ? (
-            <ErrorState error={runs.error} onRetry={runs.refresh} />
-          ) : runs.loading && !runs.data ? (
-            <ChoiceListSkeleton rows={4} />
-          ) : firings.length === 0 ? (
-            <EmptyNote className="px-0 text-left">
-              {nextAt
-                ? `It has not fired yet — first run ${untilLabel(nextAt)}.`
-                : "It has not fired yet, and it is paused."}
-            </EmptyNote>
-          ) : (
+          <HistoryResults
+            source={runs}
+            subject="schedule history"
+            empty={
+              firings.length === 0 && (
+                <EmptyNote className="px-0 text-left">
+                  {nextAt
+                    ? `It has not fired yet — first run ${untilLabel(nextAt)}.`
+                    : "It has not fired yet, and it is paused."}
+                </EmptyNote>
+              )
+            }
+          >
             <div className="space-y-4">
               {firings.map((firing) => {
                 const when = zonedMoment(firing.dueAt ?? "", schedule.timezone)
                 return (
-                  <section key={firing.key} className="space-y-2">
-                    <GroupRule label={`${when.day} ${when.time}`} count={firing.runs.length} />
+                  <HistoryGroup
+                    key={firing.key}
+                    label={`${when.day} ${when.time}`}
+                    count={firing.runs.length}
+                  >
                     <ChoiceList aria-label={`Runs of ${when.day} ${when.time}`}>
                       {firing.runs.map((run) => (
                         <ChoiceRow
@@ -1037,14 +1033,14 @@ function ScheduleRunsSheet({
                         />
                       ))}
                     </ChoiceList>
-                  </section>
+                  </HistoryGroup>
                 )
               })}
             </div>
-          )}
+          </HistoryResults>
         </div>
       )}
-    </SidePanel>
+    </HistorySheet>
   )
 }
 

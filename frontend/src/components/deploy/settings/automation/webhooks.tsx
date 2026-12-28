@@ -41,7 +41,7 @@ import type {
   DeploymentTriggerOutcome,
 } from "@/lib/types"
 import { ChoiceGrid, ProductCard } from "@/components/choice-card"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Disclosure,
   Field,
@@ -54,9 +54,9 @@ import {
 } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip } from "@/components/outcome-strip"
-import { Panel } from "@/components/panel"
 import { ProductGlyph, ProductGlyphs, ProductLogo, hostProduct } from "@/components/product-logo"
-import { Row, RowList, RowsSkeleton } from "@/components/row-list"
+import { Row } from "@/components/row-list"
+import { DeliveryDays, HistoryResults, HistorySheet } from "@/components/deploy/history-sheet"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -72,7 +72,7 @@ import {
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { humanize, isActiveRun } from "@/components/deploy/vocabulary"
@@ -233,8 +233,8 @@ export function Webhooks({
   })
   // A card's facts and readings share one line where the list's own column
   // has room for both, and the readings take a second line where it has not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 560
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 35
   const list = triggers.data ?? []
   const opened = list.find((trigger) => trigger.id === openId)
 
@@ -723,14 +723,6 @@ function shortRef(ref: string | undefined) {
   return ref.replace(/^refs\/(heads|tags)\//, "")
 }
 
-/** The day a delivery arrived, spelled as the schedule sheet spells its firings. */
-function dayOf(iso: string) {
-  const day = (date: Date) =>
-    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
-  const days = Math.round((day(new Date()) - day(new Date(iso))) / 86_400_000)
-  return days === 0 ? "Today" : days === 1 ? "Yesterday" : zonedMoment(iso, browserZone()).day
-}
-
 type DecisionFilter = "all" | "accepted" | "suppressed" | "rejected"
 
 const FILTERS: { key: DecisionFilter; label: string }[] = [
@@ -791,15 +783,11 @@ function DeliveriesSheet({
   const log = deliveries.data ?? []
 
   return (
-    <SidePanel
-      open={Boolean(trigger)}
-      onOpenChange={(open) => !open && onClose()}
-      title={trigger ? `${trigger.name} · history` : "History"}
+    <HistorySheet
+      name={trigger?.name}
       description="Recent events this webhook received and what happened to each."
-      size="md"
-      actions={
-        trigger && <VerbBar verbs={verbs} menuLabel={`Actions for ${trigger.name} in its sheet`} />
-      }
+      verbs={verbs}
+      onClose={onClose}
     >
       {trigger && (
         <div className="space-y-6">
@@ -819,24 +807,25 @@ function DeliveriesSheet({
             />
           )}
 
-          {deliveries.error && !deliveries.data ? (
-            <ErrorState error={deliveries.error} onRetry={deliveries.refresh} />
-          ) : deliveries.loading && !deliveries.data ? (
-            <RowsSkeleton rows={4} />
-          ) : log.length === 0 ? (
-            <EmptyState
-              icon={Inbox}
-              title="No deliveries yet"
-              description={redeliverStep(trigger)}
-            />
-          ) : (
-            // One per webhook: the filter chosen on one is not carried to the
-            // next, and a log that has just been read has not "arrived".
+          <HistoryResults
+            source={deliveries}
+            subject="delivery history"
+            empty={
+              log.length === 0 && (
+                <EmptyState
+                  icon={Inbox}
+                  title="No deliveries yet"
+                  description={redeliverStep(trigger)}
+                />
+              )
+            }
+          >
+            {/* Each webhook keeps its own decision filter. */}
             <DeliveryLog key={trigger.id} projectId={projectId} log={log} />
-          )}
+          </HistoryResults>
         </div>
       )}
-    </SidePanel>
+    </HistorySheet>
   )
 }
 
@@ -851,13 +840,6 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
   const arrived = useArrivals(log.map((delivery) => delivery.deliveryId))
   const zone = browserZone()
   const shown = filter === "all" ? log : log.filter((delivery) => delivery.decision === filter)
-  const days: { label: string; rows: DeploymentTriggerDelivery[] }[] = []
-  for (const delivery of shown) {
-    const label = dayOf(delivery.receivedAt)
-    const day = days.at(-1)
-    if (day?.label === label) day.rows.push(delivery)
-    else days.push({ label, rows: [delivery] })
-  }
   const count = (decision: DecisionFilter) =>
     decision === "all" ? log.length : log.filter((one) => one.decision === decision).length
 
@@ -881,57 +863,51 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
       {shown.length === 0 ? (
         <EmptyNote className="px-0 text-left">None of the last {log.length}.</EmptyNote>
       ) : (
-        <Panel plain className="space-y-4">
-          {days.map((day) => (
-            <section key={day.label} className="space-y-1">
-              <GroupRule label={day.label} count={day.rows.length} />
-              <RowList aria-label={`Deliveries, ${day.label}`}>
-                {day.rows.map((delivery) => {
-                  const event = eventOf(delivery.event)
-                  const decision = deliveryDecision(delivery.decision)
-                  const run = project.runs.find((one) => one.id === delivery.runId)
-                  const ref = shortRef(delivery.ref)
-                  return (
-                    <Row
-                      key={delivery.deliveryId}
-                      className={cn(
-                        "flex-wrap",
-                        arrived.has(delivery.deliveryId) && "animate-rise",
-                      )}
-                      leading={<ProductLogo size="sm" fallback={event.glyph} />}
-                      title={ref ? `${event.word} · ${ref}` : event.word}
-                      subtitle={[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      trailing={
-                        <>
-                          {/* On a phone the decision is the row's last word,
+        <DeliveryDays rows={shown} timestamp={(delivery) => delivery.receivedAt} label="Deliveries">
+          {(delivery) => {
+            const event = eventOf(delivery.event)
+            const decision = deliveryDecision(delivery.decision)
+            const run = project.runs.find((one) => one.id === delivery.runId)
+            const ref = shortRef(delivery.ref)
+            return (
+              <Row
+                key={delivery.deliveryId}
+                className={cn("flex-wrap", arrived.has(delivery.deliveryId) && "animate-rise")}
+                leading={<ProductLogo size="sm" fallback={event.glyph} />}
+                title={ref ? `${event.word} · ${ref}` : event.word}
+                subtitle={
+                  <span className="block wrap-anywhere whitespace-normal">
+                    {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                }
+                trailing={
+                  <>
+                    {/* On a phone the decision is the row's last word,
                               so every one ends at the same edge. */}
-                          <Status
-                            tone={decision.tone}
-                            label={decision.label}
-                            className="max-sm:order-last"
-                          />
-                          {/* From sm, a slot of its own whether or not there is a
-                              run, so the decisions stand in one column. */}
-                          <span className="flex w-28 justify-end max-sm:w-auto">
-                            {delivery.runId !== undefined && (
-                              <Button size="xs" variant="outline" asChild>
-                                <Link href={`/deploy/${projectId}/runs/${delivery.runId}`}>
-                                  {run ? `View run #${run.runNumber}` : "View run"}
-                                </Link>
-                              </Button>
-                            )}
-                          </span>
-                        </>
-                      }
+                    <Status
+                      tone={decision.tone}
+                      label={decision.label}
+                      className="max-sm:order-last"
                     />
-                  )
-                })}
-              </RowList>
-            </section>
-          ))}
-        </Panel>
+                    {/* From sm, a slot of its own whether or not there is a
+                              run, so the decisions stand in one column. */}
+                    <span className="flex w-28 justify-end max-sm:w-auto">
+                      {delivery.runId !== undefined && (
+                        <Button size="xs" variant="outline" asChild>
+                          <Link href={`/deploy/${projectId}/runs/${delivery.runId}`}>
+                            {run ? `View run #${run.runNumber}` : "View run"}
+                          </Link>
+                        </Button>
+                      )}
+                    </span>
+                  </>
+                }
+              />
+            )
+          }}
+        </DeliveryDays>
       )}
     </div>
   )

@@ -676,6 +676,12 @@ test.describe("Maintenance and error pages", () => {
     await gateway.click()
     await expect(lines).toContainText("Gateway-draft")
     await editor.getByRole("button", { name: "Reset draft" }).click()
+    const discard = page.getByRole("dialog", { name: "Discard changes?" })
+    await expect(discard).toContainText("502 Bad gateway")
+    await discard.getByRole("button", { name: "Keep editing" }).click()
+    await expect(lines).toContainText("Gateway-draft")
+    await editor.getByRole("button", { name: "Reset draft" }).click()
+    await discard.getByRole("button", { name: "Discard", exact: true }).click()
     await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
       "srcdoc",
       /Shipped 502 page/,
@@ -1784,6 +1790,7 @@ test.describe("Automation", () => {
     await page.getByRole("button", { name: "Runs", exact: true }).click()
     const runsSheet = page.getByRole("dialog", { name: "Nightly backup · history" })
     await expect(runsSheet).toBeVisible()
+    await expect(runsSheet.getByRole("heading", { name: "Nightly backup · history" })).toBeFocused()
     await expect(runsSheet.getByText("#4 Deploy", { exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
 
@@ -2054,7 +2061,7 @@ test.describe("Automation", () => {
     await page.getByRole("button", { name: "Actions for Deploy hook" }).click()
     await page.getByRole("menuitem", { name: "Deliveries" }).click()
 
-    await expect(page.getByRole("heading", { name: "Deploy hook · history" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Deploy hook · history" })).toBeFocused()
     const sheet = page.getByRole("dialog")
     await expect(sheet.getByText("Accepted", { exact: true })).toBeVisible()
     await expect(sheet.getByText("Ignored", { exact: true })).toBeVisible()
