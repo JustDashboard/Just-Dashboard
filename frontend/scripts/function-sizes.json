@@ -66,13 +66,13 @@
       "ImageEditor": 720
     },
     "src/components/git/branches-panel.tsx": {
-      "BranchesPanel": 544
+      "BranchesPanel": 526
     },
     "src/components/git/github-panel.tsx": {
       "GitHubPanel": 638
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 1018
+      "RepoWorkspace": 1001
     },
     "src/components/github/list-page.tsx": {
       "GitHubListPage": 578

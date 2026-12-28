@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { risen } from "./risen"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 
 const now = "2026-09-22T12:00:00Z"
 const sha = "a".repeat(40)
@@ -959,7 +960,11 @@ test("file blame opens the commit responsible for a line", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")
   await page.getByRole("button", { name: "a.txt", exact: true }).click()
-  await page.getByRole("button", { name: "Blame", exact: true }).click()
+  await page
+    .locator("[data-slot=git-preview]")
+    .getByRole("button", { name: "Actions for a.txt" })
+    .click()
+  await page.getByRole("menuitem", { name: "Blame", exact: true }).click()
   await page.getByRole("button", { name: /aaaaaaa · Ada/ }).click()
   await expect
     .poll(() => seen.some((r) => r.path === "/git/commit" && r.query.get("ref") === sha))
@@ -1458,6 +1463,9 @@ test("a branch made, renamed or deleted, or a create let go of, leaves the keybo
   // The row the menu was opened from goes with its old name.
   await row("feature").getByRole("button", { name: "More actions", exact: true }).click()
   await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Rename", exact: true }),
+  ).toBeDisabled()
   await page.getByRole("dialog").getByRole("textbox").fill("feature-two")
   await page.keyboard.press("Enter")
   await expect(row("feature-two")).toBeFocused()
@@ -1517,7 +1525,10 @@ test("branches can change and unset their upstream", async ({ page }) => {
   const main = page.locator("li").filter({ has: page.getByText("main", { exact: true }) })
   await main.getByRole("button", { name: "More actions", exact: true }).click()
   await page.getByRole("menuitem", { name: /^Set upstream/ }).click()
-  await page.getByLabel("Upstream branch", { exact: true }).fill("origin/release")
+  const upstream = page.getByLabel("Upstream branch", { exact: true })
+  await upstream.fill(" origin/main ")
+  await expect(page.getByRole("button", { name: "Set upstream", exact: true })).toBeDisabled()
+  await upstream.fill("origin/release")
   await page.getByRole("button", { name: "Set upstream", exact: true }).click()
   await expect
     .poll(() =>
@@ -1796,7 +1807,11 @@ test("inline file drafts survive another preview and retain their opened revisio
   await page.locator(".monaco-editor").click()
   await page.keyboard.press("Control+End")
   await page.keyboard.insertText("UNSAVED DRAFT")
-  await page.getByRole("button", { name: "Blame", exact: true }).click()
+  await page
+    .locator("[data-slot=git-preview]")
+    .getByRole("button", { name: "Actions for a.txt" })
+    .click()
+  await page.getByRole("menuitem", { name: "Blame", exact: true }).click()
   revision = "external"
   content = "native edit\n"
   await page.getByRole("button", { name: "a.txt", exact: true }).first().click()
@@ -1848,4 +1863,143 @@ test("progress: cloning a repository keeps the task and elapsed time visible", a
     },
   )
   expect(held.calls()).toBe(1)
+})
+
+test("a split editor keeps its cursor and undo stack across review and saves the current draft from the keyboard", async ({
+  page,
+}) => {
+  await fixture(page)
+  const content = Array.from({ length: 180 }, (_, i) => `line ${i}`).join("\n")
+  const saved: unknown[] = []
+  await page.route("**/api/v1/files/read**", (route) =>
+    route.fulfill({
+      json: {
+        path: "/srv/app/a.txt",
+        content,
+        revision: "first",
+        binary: false,
+        language: "plaintext",
+      },
+    }),
+  )
+  await page.route("**/api/v1/files/write", (route) => {
+    saved.push(route.request().postDataJSON())
+    return route.fulfill({ json: { revision: "second" } })
+  })
+  await page.setViewportSize({ width: 1150, height: 680 })
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await page.getByRole("button", { name: "a.txt", exact: true }).click()
+  const pane = page.locator("[data-slot=git-preview]")
+  const editor = pane.locator(".monaco-editor")
+  await editor.click()
+  await page.keyboard.press("Control+End")
+  await page.keyboard.insertText(" revised")
+  const input = editor.locator("textarea")
+  const title = pane.locator("[title='a.txt']")
+  await expect(title).toBeVisible()
+  expect((await title.boundingBox())!.width).toBeGreaterThan(100)
+  await expect(pane.getByText("Unsaved", { exact: true })).toBeVisible()
+  await pane.getByRole("button", { name: "Review changes" }).click()
+  await expect(pane.locator("pre")).toContainText("line 179 revised")
+  await expect(editor).not.toBeVisible()
+  await pane.getByRole("button", { name: "Edit draft" }).click()
+  await expect(editor).toContainText("line 179")
+  await input.focus()
+  await page.keyboard.press("Control+z")
+  await expect(pane.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await page.keyboard.insertText(" checked")
+  await page.keyboard.press("Control+s")
+  await expect
+    .poll(() => saved)
+    .toEqual([{ path: "/srv/app/a.txt", content: content + " checked", expectedRevision: "first" }])
+  await expect(pane.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+})
+
+test.describe("Git preview on touch", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test("a draft stays reachable with the keyboard up and Back returns through blame to Files", async ({
+    page,
+  }) => {
+    await fixture(page)
+    const file = "production-rules-for-a-very-long-module.config.ts"
+    const path = `/srv/app/${file}`
+    await page.route("**/api/v1/files/list**", (route) =>
+      route.fulfill({
+        json: {
+          path: "/srv/app",
+          entries: [{ path, name: file, size: 4, isDir: false, mode: "0644", modified: now }],
+        },
+      }),
+    )
+    await page.route("**/api/v1/files/write", (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { code: "write_failed", message: "Disk full" } },
+      }),
+    )
+    await page.setViewportSize({ width: 390, height: 840 })
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await page
+      .getByRole("navigation", { name: "Repository", exact: true })
+      .getByRole("button", { name: "Files" })
+      .tap()
+    const open = page.getByRole("button", { name: file, exact: true })
+    await open.tap()
+    const pane = page.locator("[data-slot=git-preview]")
+    const editor = pane.locator(".monaco-editor")
+    await editor.tap()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("keep me")
+    const back = pane.getByRole("button", { name: "Back to the list" })
+    const save = pane.getByRole("button", { name: "Save", exact: true })
+    const review = pane.getByRole("button", { name: "Review changes" })
+    const menu = pane.getByRole("button", { name: `Actions for ${file}` })
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 344 })
+      for (const control of [back, save, review, menu]) await expectPressBox(control)
+      expect((await pane.locator(`[title="${file}"]`).boundingBox())!.width).toBeGreaterThan(100)
+      await expect(pane.getByText("Unsaved", { exact: true })).toBeVisible()
+    }
+    await review.tap()
+    await expect(pane.locator("pre")).toContainText("keep me")
+    await save.tap()
+    await expect(page.getByText("Could not save")).toBeVisible()
+    await expect(pane.locator("pre")).toContainText("keep me")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await menu.tap()
+    await page.getByRole("menuitem", { name: "Blame", exact: true }).tap()
+    const line = pane.getByRole("button", { name: /aaaaaaa · Ada/ })
+    await expectPressBox(line)
+    await line.tap()
+    await expectPressBox(pane.getByRole("button", { name: "All files", exact: true }))
+    await expectPressBox(pane.getByRole("button", { name: "History of a.txt" }))
+    await back.tap()
+    await expect(line).toBeFocused()
+    await back.tap()
+    await expect(pane.locator("pre")).toContainText("keep me")
+    await back.tap()
+    await expect(open).toBeVisible()
+    await expect(page.getByRole("button", { name: "1 unsaved file" })).toBeVisible()
+    await open.tap()
+    await expect(pane.locator("pre")).toContainText("keep me")
+    await menu.tap()
+    await page.getByRole("menuitem", { name: "Discard draft" }).tap()
+    await expect(page.getByRole("dialog")).toContainText(path)
+    await page.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await expect(pane.locator("pre")).toContainText("keep me")
+  })
+
+  test("each graph commit owns its entire touch row", async ({ page }) => {
+    await fixture(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await openAction(page, "Branch graph")
+    const commits = page.getByRole("button", { name: /Initial version/ })
+    await expect(commits).toHaveCount(2)
+    await expectPressBoxes(commits)
+    await commits.nth(1).tap()
+    await page.getByRole("button", { name: "Back to the list" }).tap()
+    await expect(commits.nth(1)).toBeFocused()
+  })
 })

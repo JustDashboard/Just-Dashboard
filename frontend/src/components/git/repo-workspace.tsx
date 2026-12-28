@@ -50,7 +50,7 @@ import { AheadBehind } from "@/components/git/ahead-behind"
 import { ChangesPanel } from "@/components/git/changes-panel"
 import { HistoryPanel } from "@/components/git/history-panel"
 import { BranchesPanel } from "@/components/git/branches-panel"
-import { GraphPanel } from "@/components/git/graph-panel"
+import { usePreview } from "@/components/git/use-preview"
 import { GitHubAccountControl } from "@/components/git/github-account"
 import { GitHubPanel } from "@/components/git/github-panel"
 import { RepoMark } from "@/components/git/languages"
@@ -155,10 +155,8 @@ export function RepoWorkspace({
   // The tab the reader pressed on this visit, which outranks the address.
   const [pressed, setPressed] = useState<Tab>()
   const shown = pressed ?? askedTab ?? tab
-  const [graphOpen, setGraphOpen] = useState(false)
-  const [preview, setPreviewState] = useState<GitPreview | null>(() =>
-    activePull ? { kind: "pull", number: activePull } : null,
-  )
+  const { entries, preview, open: setPreview, inspect, back } = usePreview(activePull)
+  const graphOpen = preview?.kind === "graph"
   // The file tree and the list share one column until all three fit.
   const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
   const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
@@ -171,12 +169,9 @@ export function RepoWorkspace({
       setTab(next)
       setTreeShown(false)
       // Asking for a list on a phone means seeing it, and a preview covers it.
-      if (single) {
-        setPreviewState(null)
-        setGraphOpen(false)
-      }
+      if (single) setPreview(null)
     },
-    [setTab, single],
+    [setTab, single, setPreview],
   )
   const [fileDrafts, setFileDrafts] = useMemoryState<Record<string, GitFileDraft>>(
     `git.repo.${repo.path}.drafts`,
@@ -189,11 +184,6 @@ export function RepoWorkspace({
   const [remotesOpen, setRemotesOpen] = useState(false)
   const [identityOpen, setIdentityOpen] = useState(false)
   const [worktreesOpen, setWorktreesOpen] = useState(false)
-  // Opening a diff or a file takes the right column, so the graph steps aside.
-  const setPreview = useCallback((p: GitPreview | null) => {
-    setPreviewState(p)
-    if (p) setGraphOpen(false)
-  }, [])
 
   const forge = forgeRepository(repo.remote)
   const forgeMark = forge ? (hostProduct(forge.host) ?? "git") : undefined
@@ -301,7 +291,7 @@ export function RepoWorkspace({
     run,
     confirm,
     onChanged,
-    onSelect: setPreview,
+    onSelect: inspect,
     onFileHistory: (path) => {
       setHistoryFile(path)
       pick("history")
@@ -461,15 +451,12 @@ export function RepoWorkspace({
     label: "Branch graph",
     icon: SourceFork,
     group: "Repository",
-    run: () => {
-      setPreviewState(null)
-      setGraphOpen(true)
-    },
+    run: () => setPreview({ kind: "graph" }),
   })
 
   const operation = status.data?.operation
   // On a phone the one pane shown: a page opened from a list covers the rest.
-  const reading = Boolean(preview || graphOpen)
+  const reading = Boolean(preview)
 
   return (
     <Workspace
@@ -477,15 +464,7 @@ export function RepoWorkspace({
       search={shown === "history" || shown === "branches"}
       stateKey={`git.${repo.path}.${shown}`}
       refresh={onChanged}
-      escape={() => {
-        if (!preview) return false
-        const item = document.querySelector<HTMLElement>(
-          "[data-native-workspace='Git'] [data-workspace-item][aria-pressed='true']",
-        )
-        setPreview(null)
-        requestAnimationFrame(() => item?.focus())
-        return true
-      }}
+      escape={back}
       commands={[
         {
           id: "previous",
@@ -739,7 +718,7 @@ export function RepoWorkspace({
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:text-foreground",
                     )}
-                    onClick={() => setGraphOpen((v) => !v)}
+                    onClick={() => (graphOpen ? back() : setPreview({ kind: "graph" }))}
                   >
                     <SourceFork className="size-3.5" />
                   </IconAction>
@@ -1048,19 +1027,23 @@ export function RepoWorkspace({
               <div
                 data-slot="git-preview"
                 className={cn(
-                  "flex min-h-0 min-w-0 flex-1 flex-col",
+                  "relative flex min-h-0 min-w-0 flex-1 flex-col",
                   single && !reading && "hidden",
                 )}
               >
-                {graphOpen ? (
-                  <GraphPanel
-                    repoPath={repo.path}
-                    onClose={() => setGraphOpen(false)}
-                    onSelect={setPreview}
-                  />
-                ) : (
-                  <PreviewPanel preview={preview} ctx={ctx} onClose={() => setPreview(null)} />
-                )}
+                {entries.length === 0 && <PreviewPanel preview={null} ctx={ctx} onClose={back} />}
+                {entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    inert={entry.preview !== preview}
+                    className={cn(
+                      "flex min-h-0 min-w-0 flex-1 flex-col",
+                      entry.preview !== preview && "invisible absolute inset-0",
+                    )}
+                  >
+                    <PreviewPanel preview={entry.preview} ctx={ctx} onClose={back} />
+                  </div>
+                ))}
               </div>
             </div>
 

@@ -94,8 +94,7 @@ export function BranchesPanel({
   onChanged,
 }: BranchesPanelProps) {
   const [creating, setCreating] = useState<"branch" | "tag" | null>(null)
-  const [renaming, setRenaming] = useState<GitBranch | null>(null)
-  const [tracking, setTracking] = useState<GitBranch | null>(null)
+  const [editing, setEditing] = useState<{ branch: GitBranch; upstream: boolean }>()
   const [matching, setMatching] = useState(false)
   const current = (!head.detached && head.branch) || "HEAD"
   const [search, setSearch] = useSessionState(`git.${repoPath}.branches.search`, "")
@@ -284,14 +283,14 @@ export function BranchesPanel({
         label: "Rename",
         icon: Pencil,
         disabled: !!busy || !!b.worktree,
-        run: () => setRenaming(b),
+        run: () => setEditing({ branch: b, upstream: false }),
       })
       verbs.push({
         key: "upstream",
         label: "Set upstream",
         icon: ArrowLeftRight,
         disabled: !!busy,
-        run: () => setTracking(b),
+        run: () => setEditing({ branch: b, upstream: true }),
       })
       if (b.upstream)
         verbs.push({
@@ -585,45 +584,64 @@ export function BranchesPanel({
         )}
       </div>
 
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={tracking !== null}
-        onOpenChange={(open) => !open && setTracking(null)}
-        title={`Set upstream for ${tracking?.name ?? "branch"}`}
-        label="Upstream branch"
-        initial={tracking?.upstream ?? ""}
-        placeholder="origin/main"
-        hint="Fetch first if the remote branch is new."
-        verb="Set upstream"
-        onSubmit={async (ref) => {
-          if (!tracking) return
-          await run("Upstream updated", () =>
-            post<GitResult>("/git/upstream", { name: tracking.name, ref }, { query: q }),
-          )
-          refresh()
-        }}
-      />
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={renaming !== null}
-        onOpenChange={(o) => !o && setRenaming(null)}
-        title={`Rename ${renaming?.name ?? "branch"}`}
-        label="New name"
-        initial={renaming?.name ?? ""}
-        verb="Rename"
-        onSubmit={async (name) => {
-          if (!renaming) return
-          land("branches", name)
-          await run(`Renamed to ${name}`, () =>
-            post<GitResult>("/git/branch/rename", { ref: renaming.name, name }, { query: q }),
-          )
-          reveal(name)
-          refresh()
-        }}
-      />
+      {editing && (
+        <BranchPrompt
+          {...editing}
+          onClose={() => setEditing(undefined)}
+          onSubmit={async (name) => {
+            const ref = editing.branch.name
+            if (editing.upstream) {
+              await run("Upstream updated", () =>
+                post<GitResult>("/git/upstream", { name: ref, ref: name }, { query: q }),
+              )
+            } else {
+              land("branches", name)
+              await run(`Renamed to ${name}`, () =>
+                post<GitResult>("/git/branch/rename", { ref, name }, { query: q }),
+              )
+              reveal(name)
+            }
+            refresh()
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function BranchPrompt({
+  branch,
+  upstream,
+  onClose,
+  onSubmit,
+}: {
+  branch: GitBranch
+  upstream: boolean
+  onClose: () => void
+  onSubmit: (value: string) => Promise<void>
+}) {
+  const initial = upstream ? (branch.upstream ?? "") : branch.name
+  return (
+    <PromptDialog
+      open
+      mono
+      refusal="git refused"
+      onOpenChange={(open) => !open && onClose()}
+      title={`${upstream ? "Set upstream for" : "Rename"} ${branch.name}`}
+      label={upstream ? "Upstream branch" : "New name"}
+      initial={initial}
+      placeholder={upstream ? "origin/main" : undefined}
+      hint={upstream ? "Fetch first if the remote branch is new." : undefined}
+      validate={(value) =>
+        initial && value.trim() === initial
+          ? upstream
+            ? "Already tracking this branch."
+            : "Choose a different name."
+          : undefined
+      }
+      verb={upstream ? "Set upstream" : "Rename"}
+      onSubmit={onSubmit}
+    />
   )
 }
 

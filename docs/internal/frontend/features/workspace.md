@@ -904,6 +904,15 @@ preview the whole row. The work list defaults to 424px so Changes, History, Bran
 fit with their counts. The branch graph opens from the header or its menu. Alt+↑ and Alt+↓ walk
 the changed files.
 
+A file keeps its name, saved state and **Save** beside the way back. The next row
+shows the folder, **Review** for a draft and the file menu with **History**, **Blame**,
+**Copy path** and **Discard draft**. Review leaves Monaco mounted, so **Edit draft**
+returns to the same selection, scroll and undo stack. Ctrl+S or Cmd+S saves against
+the revision that was opened. A failed write keeps the draft, and discarding names
+the file before reading it again. Drafts and their review state stay in memory.
+Back or Escape from an inspected revision returns to the line, graph or comparison
+that opened it. On a phone, leaving the file returns to the same tree.
+
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
 Fetch, Pull and Push keep their accessible names even when only the icons fit.
@@ -935,6 +944,8 @@ out, made, renamed or merged; the tag made, once the tags are read), else the se
 delete or a Match, or where the search hides the row). It lands only on a keyboard left on nothing,
 never while a dialog or menu is still up (its own hand-back goes first), and the reader's next key
 or press ends the wait. Cancel on a create row goes back to **New branch** or **New tag**.
+**Rename** and **Set upstream** require a changed name. History and the open commit use
+the same branch and tag prompts, each bound to the selected commit.
 
 **Implementation:** `app/(dashboard)/git/page.tsx`, `components/git/`, `lib/git-repos.ts`; checked
 by `tests/browser/git-ui.spec.ts`, `git-panel.spec.ts` and `git-features.spec.ts`; backend contract

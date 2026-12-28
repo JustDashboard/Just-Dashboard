@@ -1,6 +1,6 @@
 "use client"
 
-import { PromptDialog } from "@/components/prompt-dialog"
+import { CommitPrompt } from "@/components/git/commit-prompt"
 import { useEffect, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
 import {
@@ -392,47 +392,16 @@ export function HistoryPanel({
         )}
       </div>
 
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={naming?.kind === "branch"}
-        onOpenChange={(o) => !o && setNaming(null)}
-        title="Branch from this commit"
-        label="Branch name"
-        hint="Letters, digits, dots, dashes and slashes. You switch to it straight away."
-        placeholder="fix/the-thing"
-        facts={naming ? [{ label: "from", value: naming.commit.short, mono: true }] : undefined}
-        verb="Create and switch"
-        onSubmit={async (name) => {
-          if (!naming) return
-          await run(`Created ${name}`, () =>
-            post<GitResult>("/git/branch", { ref: name, from: naming.commit.sha }, { query: q }),
-          )
-        }}
-      />
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={naming?.kind === "tag"}
-        onOpenChange={(o) => !o && setNaming(null)}
-        title="Tag this commit"
-        label="Tag name"
-        hint="v1.2.0 is the usual shape. Tags are local until they are pushed."
-        placeholder="v1.0.0"
-        facts={naming ? [{ label: "at", value: naming.commit.short, mono: true }] : undefined}
-        message={{
-          label: "Message",
-          hint: "With a message the tag records who made it and when — what a release wants. Leave it empty for a plain marker.",
-          placeholder: "Release notes, or what this point is",
-        }}
-        verb="Create tag"
-        onSubmit={async (name, message) => {
-          if (!naming) return
-          await run(`Tagged ${name}`, () =>
-            post<GitResult>("/git/tag", { name, ref: naming.commit.sha, message }, { query: q }),
-          )
-        }}
-      />
+      {naming && (
+        <CommitPrompt
+          kind={naming.kind}
+          repoPath={repoPath}
+          sha={naming.commit.sha}
+          short={naming.commit.short}
+          run={run}
+          onClose={() => setNaming(null)}
+        />
+      )}
     </div>
   )
 }
