@@ -73,14 +73,9 @@ export function ChangePassword({
         title="Password changed"
         description={`${label} has a new password; it is shown once`}
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
-        cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
-        onRun={onClose}
+        oneTime="password"
         onClose={onClose}
       >
         <SecretShown

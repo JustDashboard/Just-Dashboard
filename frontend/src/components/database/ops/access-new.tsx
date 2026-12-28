@@ -191,14 +191,9 @@ export function NewAccount({
         title="Account created"
         description={`${typed} was created; its password is shown once`}
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
-        cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
-        onRun={onClose}
+        oneTime="password"
         onClose={onClose}
       >
         <SecretShown

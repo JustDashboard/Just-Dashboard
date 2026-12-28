@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useDiscardGuard } from "@/components/discard-guard"
 import { ApiError, errorMessage } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -119,45 +120,6 @@ function ReadingLine({ reading }: { reading: Reading }) {
 }
 
 /**
- * Asks before typed work is thrown away. The dialog's close — the corner,
- * Escape, a press outside — is the one way out of it, and with changes in
- * the editor that way leads here first.
- */
-function useDiscardGuard(dirty: boolean, busy: boolean, onOpenChange: (open: boolean) => void) {
-  const [asking, setAsking] = useState(false)
-  const request = (open: boolean) => {
-    if (open || busy) return
-    if (dirty) setAsking(true)
-    else onOpenChange(false)
-  }
-  return {
-    asking,
-    request,
-    stay: () => setAsking(false),
-    leave: () => {
-      setAsking(false)
-      onOpenChange(false)
-    },
-  }
-}
-
-function DiscardFooter({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
-  return (
-    <>
-      <p role="alert" className="mr-auto text-body">
-        Close without saving what you typed?
-      </p>
-      <Button variant="outline" autoFocus onClick={onStay}>
-        Keep editing
-      </Button>
-      <Button variant="destructive" onClick={onLeave}>
-        Discard
-      </Button>
-    </>
-  )
-}
-
-/**
  * One document in an editor: its Extended JSON, as stored.
  *
  * The text is the document's own — every type spelled out, the fields in
@@ -237,7 +199,12 @@ function EditDocument({
   const original = read ? editorText(read.canonical) : ""
   const dirty = read !== undefined && text !== original
   const reading = readingOf(text, "document")
-  const guard = useDiscardGuard(dirty && canWrite, busy, onOpenChange)
+  const guard = useDiscardGuard({
+    dirty: dirty && canWrite,
+    busy,
+    onClose: () => onOpenChange(false),
+    question: "Close without saving what you typed?",
+  })
 
   const save = async (guarded: boolean) => {
     if (!read) return
@@ -266,7 +233,7 @@ function EditDocument({
   return (
     <Modal
       open
-      onOpenChange={guard.request}
+      onOpenChange={guard.dismiss}
       size="xl"
       title={canWrite ? "Edit document" : "Document"}
       description={`The document ${idLabel(listed.id)} of ${target.collection} as Extended JSON`}
@@ -283,9 +250,8 @@ function EditDocument({
         )
       }
       footer={
-        guard.asking ? (
-          <DiscardFooter onStay={guard.stay} onLeave={guard.leave} />
-        ) : !canWrite ? (
+        guard.footer ??
+        (!canWrite ? (
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
@@ -294,7 +260,7 @@ function EditDocument({
             <p className="mr-auto min-w-0 text-hint text-muted-foreground">
               Replaces the stored document, if it is still the one read here.
             </p>
-            <Button variant="outline" disabled={busy} onClick={() => guard.request(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => guard.dismiss(false)}>
               Cancel
             </Button>
             <Button
@@ -305,7 +271,7 @@ function EditDocument({
               Save document
             </Button>
           </>
-        )
+        ))
       }
     >
       <DialogSubject
@@ -447,7 +413,12 @@ function InsertDocument({
 
   const reading = readingOf(text, "document or list")
   const dirty = text !== initial && text.trim() !== ""
-  const guard = useDiscardGuard(dirty && !partial, busy, onOpenChange)
+  const guard = useDiscardGuard({
+    dirty: dirty && !partial,
+    busy,
+    onClose: () => onOpenChange(false),
+    question: "Close without saving what you typed?",
+  })
   const list = text.trimStart().startsWith("[")
 
   const insert = async () => {
@@ -477,7 +448,7 @@ function InsertDocument({
   return (
     <Modal
       open
-      onOpenChange={guard.request}
+      onOpenChange={guard.dismiss}
       size="xl"
       title="Insert documents"
       description={`Insert one document or a list of documents into ${target.collection}`}
@@ -491,14 +462,12 @@ function InsertDocument({
         )
       }
       footer={
-        guard.asking ? (
-          <DiscardFooter onStay={guard.stay} onLeave={guard.leave} />
-        ) : (
+        guard.footer ?? (
           <>
             <p className="mr-auto min-w-0 text-hint text-muted-foreground">
               A document without an _id is given an ObjectId.
             </p>
-            <Button variant="outline" disabled={busy} onClick={() => guard.request(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => guard.dismiss(false)}>
               {partial ? "Close" : "Cancel"}
             </Button>
             <Button

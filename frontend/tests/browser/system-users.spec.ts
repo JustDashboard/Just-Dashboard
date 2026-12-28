@@ -1,4 +1,5 @@
 import { expectSettingsColumn } from "./detail-frame"
+import { checkCredentialResult } from "./credential-result"
 import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { expectPressBox } from "./press-box"
@@ -518,8 +519,33 @@ test.describe("an account", () => {
     const shown = page.locator("[data-slot='private-key-shown']")
     await expect(shown).toContainText("only time it is shown")
     await expect(shown.getByRole("textbox")).toHaveValue(/BEGIN OPENSSH PRIVATE KEY/)
+    await checkCredentialResult(dialog, "private key", "b3BlbnNzaC1rZXk")
+    const download = page.waitForEvent("download")
+    await shown.getByRole("button", { name: "Download" }).click()
+    expect((await download).suggestedFilename()).toBe("ion_ed25519")
     await page.getByRole("button", { name: "I have saved it" }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Add key" })).toBeFocused()
+  })
+
+  test("Back and rotation keep the only copy of a key available on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/system-users/user/ion")
+    await page.evaluate(() => history.pushState(null, "", location.href))
+    await page.getByRole("button", { name: "Add key" }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByRole("radio", { name: "Generate" }).click()
+    await dialog.getByRole("button", { name: "Generate" }).click()
+    const result = dialog.getByRole("textbox", { name: "Private key" })
+    await expect(result).toBeVisible()
+    await page.evaluate(() => history.back())
+    const stay = dialog.getByRole("button", { name: "Go back" })
+    await expect(stay).toBeFocused()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await stay.click()
+    await expect(result).toHaveValue(/BEGIN OPENSSH PRIVATE KEY/)
+    await dialog.getByRole("button", { name: "I have saved it" }).click()
+    await expect(result).toHaveCount(0)
   })
 
   test("github import asks only for a username, under GitHub's mark", async ({ page }) => {

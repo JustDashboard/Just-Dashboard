@@ -179,6 +179,12 @@ Import `InOut`, `RX` and `TX` from `components/in-out`. Use the stacked rate lay
 
 ## Copy
 
+`CredentialValue` puts a `CopyButton` beside the value's label and shows the complete,
+selectable text below. It uses a read-only text area for a multiline key. A feature may
+supply a local download action. The value stays available after a failed or successful copy.
+The owning dialog clears it on deliberate dismissal. See
+[protecting one-time results](overlays-confirm.md#protecting-one-time-results).
+
 Two kinds of feedback, because they answer different questions. A tick where the control stands
 says *that* it worked without moving the reader's eye: a value about to be pasted into a terminal,
 or a set of recovery codes a toast would sit on. That is `useCopy` and the three components below.

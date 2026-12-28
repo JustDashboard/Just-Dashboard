@@ -37,6 +37,8 @@ import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { CredentialValue } from "@/components/credential-value"
+import { useDiscardGuard } from "@/components/discard-guard"
 import { Textarea } from "@/components/ui/textarea"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
@@ -485,6 +487,7 @@ function AddKeyDialog({
   const [restrictions, setRestrictions] = useState<KeyRestrictions>(() => readRestrictions(""))
   const [busy, setBusy] = useState(false)
   const [privateKey, setPrivateKey] = useState("")
+  const guard = useDiscardGuard({ oneTime: privateKey ? "private key" : undefined, busy, onClose })
 
   const add = async () => {
     setBusy(true)
@@ -535,25 +538,16 @@ function AddKeyDialog({
     return (
       <Modal
         open
-        onOpenChange={(open) => !open && onClose()}
+        onOpenChange={guard.dismiss}
         title="Save the private key now"
-        footer={<Button onClick={onClose}>I have saved it</Button>}
+        footer={guard.footer}
       >
         <div className="grid gap-3" data-slot="private-key-shown">
           <Notice tone="warning" title="This is the only time it is shown">
             The server kept the public half and never stored this. Whoever holds it can sign in as{" "}
             {user.username}.
           </Notice>
-          <Textarea readOnly value={privateKey} rows={8} className="font-mono text-xs" />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void copyText(privateKey, "Private key copied")}
-            >
-              <Copy className="size-4" />
-              Copy
-            </Button>
+          <CredentialValue label="Private key" value={privateKey} multiline>
             <Button
               size="sm"
               variant="outline"
@@ -562,7 +556,7 @@ function AddKeyDialog({
               <Download className="size-4" />
               Download
             </Button>
-          </div>
+          </CredentialValue>
         </div>
       </Modal>
     )
@@ -573,7 +567,7 @@ function AddKeyDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={guard.dismiss}
       title={`Add a key to ${user.username}`}
       footer={
         <Button onClick={() => void add()} disabled={!ready} pending={busy}>

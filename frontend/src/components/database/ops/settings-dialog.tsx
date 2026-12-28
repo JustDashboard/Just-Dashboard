@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef } from "react"
+import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { FormNote } from "@/components/form"
 import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
@@ -14,84 +15,6 @@ export type TaskSubject = {
   name: React.ReactNode
   /** What tells it from its neighbours, as `FormFact`s. */
   facts?: React.ReactNode
-}
-
-/**
- * What a surface asks before a slip closes it over unsaved work.
- *
- * Escape, the close button and a press outside all arrive as one call
- * (`dismiss`): it does nothing while a request is in flight, asks when
- * something would be lost, and closes otherwise. While it is asking, a second
- * slip means "no". The question is drawn in the surface's own footer
- * (`DiscardQuestion`) and takes the keyboard; the answer "keep editing" hands
- * it back to the field it was taken from.
- */
-export function useDiscardGuard({
-  dirty,
-  busy,
-  onClose,
-}: {
-  dirty: boolean
-  busy: boolean
-  onClose: () => void
-}) {
-  const [asking, setAsking] = useState(false)
-  // The surface under the question stays live: what would have been lost can
-  // be saved or discarded there, and then there is nothing left to ask about.
-  if (asking && !dirty) setAsking(false)
-  const keep = useRef<HTMLButtonElement>(null)
-  const typing = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    if (!asking) return
-    typing.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    keep.current?.focus()
-    return () => {
-      if (typing.current?.isConnected) typing.current.focus()
-    }
-  }, [asking])
-  const dismiss = (open: boolean) => {
-    if (open || busy) return
-    if (asking) setAsking(false)
-    else if (dirty) setAsking(true)
-    else onClose()
-  }
-  return { asking, dismiss, keep, stay: () => setAsking(false) }
-}
-
-// The question or warning has a full line. Keep both choices together
-// below it and let long commands use a complete row on a narrow dialog.
-const taskAction =
-  "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
-
-/** The footer of a surface that is asking whether to lose what it holds. */
-export function DiscardQuestion({
-  question,
-  stayLabel = "Keep editing",
-  discardLabel = "Discard",
-  keep,
-  onStay,
-  onDiscard,
-}: {
-  question: string
-  stayLabel?: string
-  discardLabel?: string
-  keep: React.RefObject<HTMLButtonElement | null>
-  onStay: () => void
-  onDiscard: () => void
-}) {
-  return (
-    <>
-      <p role="alert" className="min-w-0 basis-full text-body wrap-anywhere">
-        {question}
-      </p>
-      <Button className={taskAction} ref={keep} variant="outline" onClick={onStay}>
-        {stayLabel}
-      </Button>
-      <Button className={taskAction} variant="destructive" onClick={onDiscard}>
-        {discardLabel}
-      </Button>
-    </>
-  )
 }
 
 /**
@@ -124,9 +47,7 @@ export function TaskDialog({
   destructive,
   disabled,
   cancelLabel = "Cancel",
-  discardQuestion = "Close and lose what you entered?",
-  stayLabel,
-  discardLabel,
+  oneTime,
   onRun,
   onClose,
   children,
@@ -157,11 +78,7 @@ export function TaskDialog({
    * way out, and every other way of closing it asks first.
    */
   cancelLabel?: string | null
-  /** What the footer asks before a slip closes a dialog that holds something. */
-  discardQuestion?: string
-  /** The two answers to it, where "Keep editing" and "Discard" are not the words. */
-  stayLabel?: string
-  discardLabel?: string
+  oneTime?: "password"
   onRun?: () => void
   onClose: () => void
   children: React.ReactNode
@@ -173,7 +90,7 @@ export function TaskDialog({
   useEffect(() => {
     if (refused) problem.current?.focus()
   }, [refused])
-  const { asking, dismiss, keep, stay } = useDiscardGuard({ dirty, busy, onClose })
+  const { asking, dismiss, footer } = useDiscardGuard({ dirty, busy, onClose, oneTime })
 
   return (
     <Modal
@@ -184,23 +101,14 @@ export function TaskDialog({
       size={size}
       initialFocus={initialFocus === "cancel" ? cancel : initialFocus}
       footer={
-        asking ? (
-          <DiscardQuestion
-            question={discardQuestion}
-            stayLabel={stayLabel}
-            discardLabel={discardLabel}
-            keep={keep}
-            onStay={stay}
-            onDiscard={onClose}
-          />
-        ) : (
+        footer ?? (
           <>
             {note && <FormNote className="min-w-0 basis-full wrap-anywhere">{note}</FormNote>}
             {cancelLabel !== null && (
               <Button
                 ref={cancel}
                 variant="outline"
-                className={taskAction}
+                className={DIALOG_ACTION}
                 onClick={onClose}
                 disabled={busy}
               >
@@ -211,7 +119,7 @@ export function TaskDialog({
             {command && (
               <Button
                 type="submit"
-                className={taskAction}
+                className={DIALOG_ACTION}
                 form={form}
                 variant={destructive ? "destructive" : "default"}
                 disabled={disabled}

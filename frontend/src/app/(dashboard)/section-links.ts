@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { focusHeading } from "@/hooks/use-focus-return"
 import { usePathname, useSearchParams } from "next/navigation"
 
 // A fragment can also be a sign-in handoff, an imported library, a legacy
@@ -30,15 +31,6 @@ const sections = new Set([
   "access-lists",
   "suricata-setup",
 ])
-
-/** Give a heading the keyboard for this visit without making another tab stop. */
-export function focusHeading(target: HTMLElement) {
-  if (!target.hasAttribute("tabindex")) {
-    target.tabIndex = -1
-    target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true })
-  }
-  target.focus({ preventScroll: true })
-}
 
 function followSection(main: HTMLElement, id: string) {
   const address = location.href

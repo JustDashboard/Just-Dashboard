@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { checkCredentialResult } from "./credential-result"
 import {
   backupJob,
   deployment,
@@ -1646,6 +1647,9 @@ test.describe("Automation", () => {
       page.getByText(`${new URL(page.url()).origin}/api/v1/hooks/providers/github/provider-hook`),
     ).toBeVisible()
     await expect(page.getByText("one-time-provider-secret")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await sheet.getByRole("button", { name: "Go back" }).click()
+    await expect(page.getByText("one-time-provider-secret")).toBeVisible()
     // The sheet became its own result: where on GitHub the two values go.
     await expect(
       sheet.getByText("Open the repository's Settings → Webhooks → Add webhook."),
@@ -2029,6 +2033,20 @@ test.describe("Automation", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Rotate secret" }).click()
     await expect(page.getByText("Copy the new secret for Deploy hook now")).toBeVisible()
     await expect(page.getByText("rotated-webhook-secret", { exact: true })).toBeVisible()
+    const result = page.getByRole("dialog", { name: "New secret for Deploy hook" })
+    await checkCredentialResult(result, "secret", "rotated-webhook-secret")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(result.getByRole("button", { name: "Copy secret" })).toBeInViewport({ ratio: 1 })
+    await result.getByRole("button", { name: "I have saved it" }).click()
+    await expect(page.getByText("rotated-webhook-secret", { exact: true })).toHaveCount(0)
+    await expect
+      .poll(() =>
+        page
+          .getByRole("button", { name: "Actions for Deploy hook" })
+          .or(page.locator("#webhooks h2"))
+          .evaluateAll((els) => els.some((el) => el === document.activeElement)),
+      )
+      .toBe(true)
     expect(rotated).toBe(1)
   })
 

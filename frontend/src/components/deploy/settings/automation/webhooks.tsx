@@ -1,6 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { CredentialValue } from "@/components/credential-value"
+import { useDiscardGuard } from "@/components/discard-guard"
+import { focusHeading, openerOf } from "@/hooks/use-focus-return"
 import Link from "next/link"
 import {
   Check,
@@ -51,7 +54,7 @@ import {
 } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip } from "@/components/outcome-strip"
-import { Panel, Well } from "@/components/panel"
+import { Panel } from "@/components/panel"
 import { ProductGlyph, ProductGlyphs, ProductLogo, hostProduct } from "@/components/product-logo"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
 import { SidePanel } from "@/components/side-panel"
@@ -219,7 +222,15 @@ export function Webhooks({
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { triggers } = automation
   const [openId, setOpenId] = useState<number>()
-  const [rotated, setRotated] = useState<{ name: string; secret: string }>()
+  const [rotated, setRotated] = useState<{
+    name: string
+    secret: string
+    opener: HTMLElement | null
+  }>()
+  const rotation = useDiscardGuard({
+    oneTime: rotated ? "signing secret" : undefined,
+    onClose: () => setRotated(undefined),
+  })
   // A card's facts and readings share one line where the list's own column
   // has room for both, and the readings take a second line where it has not.
   const [column, columnWidth] = useColumnWidth()
@@ -264,7 +275,8 @@ export function Webhooks({
       },
     })
 
-  const rotate = (trigger: DeploymentTrigger) =>
+  const rotate = (trigger: DeploymentTrigger) => {
+    const opener = openerOf(document.activeElement)
     confirm({
       title: `Rotate secret for ${trigger.name}`,
       confirmLabel: "Rotate secret",
@@ -281,9 +293,10 @@ export function Webhooks({
         const result = await post<{ secret: string }>(
           `${base}/triggers/${trigger.id}/rotate-secret`,
         )
-        setRotated({ name: trigger.name, secret: result.secret })
+        setRotated({ name: trigger.name, secret: result.secret, opener })
       },
     })
+  }
 
   const verbsFor = (trigger: DeploymentTrigger, inSheet = false): Verb[] => [
     {
@@ -410,14 +423,31 @@ export function Webhooks({
         verbs={opened ? verbsFor(opened, true) : []}
         onClose={() => setOpenId(undefined)}
       />
-      <Modal
-        open={Boolean(rotated)}
-        onOpenChange={(next) => !next && setRotated(undefined)}
-        title={rotated ? `New secret for ${rotated.name}` : "New secret"}
-        description="The new signing secret, shown once."
-        footer={<Button onClick={() => setRotated(undefined)}>Done</Button>}
-      >
-        {rotated && (
+      {rotated && (
+        <Modal
+          open
+          onOpenChange={rotation.dismiss}
+          onCloseAutoFocus={(event) => {
+            // Rotation finishes in a different dialog from the confirmation.
+            const opener = rotated.opener
+            if (
+              opener?.isConnected &&
+              opener.getClientRects().length &&
+              !opener.matches(":disabled")
+            ) {
+              event.preventDefault()
+              opener.focus()
+            } else if (!opened) {
+              const heading = document.querySelector<HTMLElement>("#webhooks h2")
+              if (!heading) return
+              event.preventDefault()
+              focusHeading(heading)
+            }
+          }}
+          title={`New secret for ${rotated.name}`}
+          description="The new signing secret, shown once."
+          footer={rotation.footer}
+        >
           <div className="space-y-4">
             <Notice
               tone="warning"
@@ -426,10 +456,10 @@ export function Webhooks({
             >
               It is not shown again. Deliveries signed with the old one are refused from now on.
             </Notice>
-            <SecretField label="Secret" value={rotated.secret} copied="Secret copied" />
+            <CredentialValue label="Secret" value={rotated.secret} />
           </div>
-        )}
-      </Modal>
+        </Modal>
+      )}
       {dialog}
     </SettingSection>
   )
@@ -783,10 +813,9 @@ function DeliveriesSheet({
             </div>
           </div>
           {!viaApp(trigger) && (
-            <SecretField
+            <CredentialValue
               label="Payload URL"
               value={`${window.location.origin}${hookUrlFor(projectId, trigger)}`}
-              copied="Payload URL copied"
             />
           )}
 
@@ -908,30 +937,6 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
   )
 }
 
-/**
- * A value to copy: a secret shown once, a payload URL. The value is its own
- * element in a well, selectable in one press, with Copy at the label's end.
- */
-function SecretField({ label, value, copied }: { label: string; value: string; copied: string }) {
-  return (
-    <Field
-      label={label}
-      trailing={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          onClick={() => void copyText(value, copied)}
-        >
-          <Copy /> Copy
-        </Button>
-      }
-    >
-      <Well className="break-all select-all">{value}</Well>
-    </Field>
-  )
-}
-
 // ---------------------------------------------------------------------------
 // Add and Edit
 // ---------------------------------------------------------------------------
@@ -1039,6 +1044,12 @@ export function WebhookSheet({
     setError(undefined)
     sheet.close()
   }
+  const creation = useDiscardGuard({
+    oneTime: created ? "signing secret" : undefined,
+    busy: saving,
+    acknowledge: "Done",
+    onClose: close,
+  })
 
   const save = async () => {
     setSaving(true)
@@ -1106,7 +1117,7 @@ export function WebhookSheet({
   return (
     <SidePanel
       open={Boolean(target) || Boolean(created)}
-      onOpenChange={(open) => !open && !saving && close()}
+      onOpenChange={creation.dismiss}
       title={title}
       description={
         editing
@@ -1115,9 +1126,7 @@ export function WebhookSheet({
       }
       size="md"
       footer={
-        created ? (
-          <Button onClick={close}>Done</Button>
-        ) : (
+        creation.footer ?? (
           <>
             <FormNote className="mr-auto basis-full sm:basis-auto">
               {deliversViaApp
@@ -1459,8 +1468,8 @@ function CreatedStep({ created }: { created: { provider: string; url: string; se
       <Notice tone="warning" icon={Warning} title="Copy this secret now">
         It is shown once. Rotate it from the webhook&rsquo;s menu if it is lost.
       </Notice>
-      <SecretField label="Payload URL" value={url} copied="Payload URL copied" />
-      <SecretField label="Secret" value={created.secret} copied="Secret copied" />
+      <CredentialValue label="Payload URL" value={url} />
+      <CredentialValue label="Secret" value={created.secret} />
       <FormSection
         title={
           <span className="inline-flex items-center gap-2">

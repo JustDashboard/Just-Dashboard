@@ -110,6 +110,24 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
 - **The phone.** A regular dialog leaves a 1rem gutter below `sm`. The close control is 44px
   square, 32px with a fine pointer from `sm` up.
 
+### Protecting one-time results
+
+`useDiscardGuard` gives a dialog or sheet one `dismiss` handler for its close button, outside
+press, Escape and supported Back gestures. While a request is busy, it stays open. For an
+unsaved draft, `dirty` puts Keep editing and Discard below the question. For a one-time
+result, pass only its kind as `oneTime` and keep its value in the owning component. Database
+passwords, webhook signing secrets and generated SSH private keys share this guard.
+
+Use the returned `footer` while it is present. It offers an explicit acknowledgement or,
+after a dismissal attempt, Go back and Close. A second Escape keeps the value. The text stays
+selectable throughout. A reload requests the browser's own warning. `DIALOG_ACTION` lets each
+command take a full line when the question leaves little room. After closing a result that
+replaced its confirmation, give the keyboard to its launcher or use `focusHeading` on the
+section heading. The temporary tab stop leaves on blur.
+
+The password, SSH and webhook paths run in `database-operate.spec.ts`, `system-users.spec.ts`
+and `deploy-settings-b.spec.ts`.
+
 ```tsx
 <Modal open={open} onOpenChange={setOpen} title="Rename volume" size="sm" footer={footer}>
   <DialogSubject mark={<ProductLogo id="docker" size="sm" />} name={volume.name} mono />

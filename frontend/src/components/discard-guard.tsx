@@ -1,0 +1,96 @@
+"use client"
+
+import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { watchPhoneBack } from "@/hooks/use-phone-overlay"
+
+export const DIALOG_ACTION =
+  "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
+
+/**
+ * A slip asks in the footer, keeping the subject and its copy controls in
+ * place. Another slip keeps the work. The guard only needs to know the kind
+ * of value at risk. Its contents stay with the feature that received them.
+ */
+export function useDiscardGuard({
+  dirty = false,
+  busy = false,
+  oneTime,
+  question = "Close and lose what you entered?",
+  acknowledge = "I have saved it",
+  onClose,
+}: {
+  dirty?: boolean
+  busy?: boolean
+  oneTime?: "password" | "private key" | "signing secret"
+  question?: string
+  acknowledge?: string
+  onClose: () => void
+}) {
+  const [asking, setAsking] = useState(false)
+  if (asking && !dirty && !oneTime) setAsking(false)
+  const keep = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!asking) return
+    const previous = document.activeElement
+    keep.current?.focus()
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
+    }
+  }, [asking])
+
+  const dismiss = (open: boolean) => {
+    if (open || busy) return
+    if (asking) setAsking(false)
+    else if (dirty || oneTime) setAsking(true)
+    else onClose()
+  }
+  // The phone overlay already owns Back on touch. Keep the same protection
+  // for a desktop history traversal and a reload while the only copy is here.
+  const onBack = useEffectEvent(() => dismiss(false))
+  useEffect(() => {
+    if (!oneTime) return
+    const unload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", unload)
+    const release = watchPhoneBack(() => onBack())
+    return () => {
+      window.removeEventListener("beforeunload", unload)
+      release()
+    }
+  }, [oneTime])
+
+  const footer = asking ? (
+    <>
+      <p role="alert" className="min-w-0 basis-full text-body wrap-anywhere">
+        {oneTime ? `Close? The ${oneTime} is not shown again.` : question}
+      </p>
+      <Button
+        type="button"
+        className={DIALOG_ACTION}
+        ref={keep}
+        variant="outline"
+        onClick={() => setAsking(false)}
+      >
+        {oneTime ? "Go back" : "Keep editing"}
+      </Button>
+      <Button
+        type="button"
+        className={DIALOG_ACTION}
+        variant="destructive"
+        onClick={onClose}
+        disabled={busy}
+      >
+        {oneTime ? "Close" : "Discard"}
+      </Button>
+    </>
+  ) : oneTime ? (
+    <Button type="button" className={DIALOG_ACTION} disabled={busy} onClick={onClose}>
+      {acknowledge}
+    </Button>
+  ) : null
+
+  return { asking, dismiss, footer }
+}

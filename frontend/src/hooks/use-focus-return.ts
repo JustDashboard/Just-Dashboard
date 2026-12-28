@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 
+/** Give a heading the keyboard for this visit without making another tab stop. */
+export function focusHeading(target: HTMLElement) {
+  if (!target.hasAttribute("tabindex")) {
+    target.tabIndex = -1
+    target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true })
+  }
+  target.focus({ preventScroll: true })
+}
+
 /**
  * The control a menu was opened from, for an element inside that menu.
  *

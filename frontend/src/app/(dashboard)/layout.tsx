@@ -26,7 +26,8 @@ import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
 import { signInAddress } from "@/lib/sign-in-return"
 import { waitingReason } from "@/lib/session-probe"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
-import { focusHeading, SectionLinks } from "./section-links"
+import { focusHeading } from "@/hooks/use-focus-return"
+import { SectionLinks } from "./section-links"
 
 /**
  * The page's name in the tab is what tells a row of dashboard tabs apart. This
