@@ -146,6 +146,10 @@ test.describe("the list", () => {
       "href",
       "/system-users/user/root",
     )
+    await findings.getByRole("link", { name: "Add a key" }).click()
+    await expect(page).toHaveURL(/\/system-users\/user\/root$/)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Add key" })).toBeVisible()
   })
 
   test("each row says how it reaches root, and the chip narrows to them", async ({ page }) => {
@@ -471,13 +475,68 @@ test.describe("an account", () => {
         expect((await box(row)).height).toBe(before.height)
         await page.keyboard.press("Escape")
         await expect(details).toHaveCount(0)
+        await expect(trigger).toBeFocused()
         await row.getByRole("button", { name: "More for github-actions" }).click()
         await page.getByRole("menuitem", { name: "Revoke" }).click()
         await expect(page.getByRole("dialog")).toContainText("Revoke SSH key")
+        await expect(page.getByRole("dialog")).toContainText(
+          "SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1",
+        )
         expect(writes).toEqual([])
       })
     })
   }
+
+  test("giving a key names its fingerprint and retries only the refused accounts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 790 })
+    await open(page, "/system-users/user/deploy")
+    const fingerprint = "SHA256:Hg5TyU7iO9pL1kJ3hG5fD7sA9qW1eR3tY5uI7oP9aS1"
+    const sent: unknown[] = []
+    await page.route(pathIs("/system-users/deploy/keys/copy"), (route) => {
+      sent.push(route.request().postDataJSON())
+      return route.fulfill({
+        json: {
+          results: sent.length === 1 ? { root: "Root refused this key", ion: "" } : { root: "" },
+        },
+      })
+    })
+    const more = keyRows(page).getByRole("button", { name: "More for github-actions" })
+    const show = async () => {
+      await more.click()
+      await page.getByRole("menuitem", { name: "Give to other accounts" }).click()
+    }
+    await show()
+    const dialog = page.getByRole("dialog", { name: "Give this key to other accounts" })
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(dialog).toHaveCount(0)
+    await expect(more).toBeFocused()
+    expect(sent).toEqual([])
+
+    await show()
+    await expect(dialog).toContainText("github-actions")
+    await expectTextFits(dialog.getByText(fingerprint, { exact: true }))
+    const root = dialog.getByRole("switch", { name: "root", exact: true })
+    const ion = dialog.getByRole("switch", { name: "ion", exact: true })
+    const give = dialog.getByRole("button", { name: "Give key" })
+    await expect(give).toBeDisabled()
+    await expect(root).not.toBeChecked()
+    await root.click()
+    await ion.click()
+    await give.click()
+    await expect(dialog.getByRole("alert")).toContainText("Root refused this key")
+    await expect(dialog).toContainText("Already given to ion.")
+    await expect(ion).toBeDisabled()
+    await expect(root).toBeChecked()
+    await give.click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent).toEqual([
+      { fingerprint, to: ["root", "ion"] },
+      { fingerprint, to: ["root"] },
+    ])
+  })
 
   test("a key in another file can be inspected without offering a change", async ({ page }) => {
     await mockSystemUsers(page)
@@ -939,6 +998,54 @@ test.describe("deleting", () => {
     await expect(removal).toContainText("It also owns files elsewhere")
   })
 
+  test("Delete account starts on Cancel, fits each home choice and waits for a pending archive", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 })
+    const removal = await dialog(page, "ion")
+    const modal = page.getByRole("dialog", { name: "Delete ion" })
+    const cancel = modal.getByRole("button", { name: "Cancel" })
+    await expect(removal).toBeVisible()
+    await expect(cancel).toBeFocused()
+    const requests: string[] = []
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(pathIs("/system-users/ion"), async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback()
+      requests.push(new URL(route.request().url()).searchParams.get("home") ?? "")
+      await gate
+      return route.fulfill({ json: { archive: "/var/backups/ion.tar.gz" } })
+    })
+    await page.keyboard.press("Space")
+    await expect(modal).toHaveCount(0)
+    expect(requests).toEqual([])
+    await expect(page.getByRole("button", { name: "More for ion", exact: true })).toBeFocused()
+    await page.getByRole("button", { name: "More for ion", exact: true }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    await expect(removal.getByRole("radio", { name: "Keep it" })).toBeChecked()
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 780 })
+      for (const choice of await removal.getByRole("radio").all()) await expectTextFits(choice)
+    }
+    await removal.getByRole("radio", { name: "Archive, then remove" }).click()
+    await expect(removal.getByLabel(/Type ion/)).toHaveCount(0)
+    const confirm = modal.getByRole("button", { name: "Delete account" })
+    try {
+      await confirm.click()
+      await expect.poll(() => requests).toEqual(["archive"])
+      await expect(cancel).toBeDisabled()
+      await expect(confirm).toBeDisabled()
+      await page.keyboard.press("Escape")
+      await expect(modal).toBeVisible()
+      expect(requests).toHaveLength(1)
+    } finally {
+      release()
+    }
+    await expect(page).toHaveURL(/\/system-users$/)
+  })
+
   test("removing a home takes the typed name; keeping it does not", async ({ page }) => {
     const removal = await dialog(page, "ion")
     const confirm = page.getByRole("button", { name: "Delete account" })
@@ -1008,7 +1115,84 @@ test("an account sharing another's number can only lose its name", async ({ page
   expect(query.get("transferTo")).toBeNull()
 })
 
+for (const path of ["/system-users", "/system-users/groups"]) {
+  test(`enlarged desktop names and menus stay together on ${path}`, async ({ page }) => {
+    await open(page, path)
+    const rows = cards(page)
+    await expect(rows.first()).toBeVisible()
+    await risen(page)
+    for (const size of [100, 200, 100]) {
+      await page.evaluate((scale) => {
+        document.documentElement.style.fontSize = `${scale}%`
+      }, size)
+      await expect
+        .poll(() =>
+          rows.evaluateAll((all) =>
+            all.flatMap((row) => {
+              const name = row.querySelector<HTMLElement>("[data-slot=choice-press]")!
+              const menu = row.querySelector<HTMLElement>("button[aria-label^='More for']")!
+              const subject = name.getBoundingClientRect()
+              const more = menu.getBoundingClientRect()
+              const box = row.getBoundingClientRect()
+              return subject.width > 0 &&
+                subject.height > 0 &&
+                more.width > 0 &&
+                subject.left >= box.left - 1 &&
+                more.right <= box.right + 1 &&
+                more.right <= innerWidth &&
+                (subject.right <= more.left || subject.top >= more.bottom)
+                ? []
+                : [name.getAttribute("aria-label")]
+            }),
+          ),
+        )
+        .toEqual([])
+    }
+    const first = rows.first()
+    const name = first.getByRole("link")
+    await name.focus()
+    await expect(name).toBeFocused()
+    await first.getByRole("button", { name: /^More for/ }).click()
+    await expect(page.getByRole("menu")).toBeVisible()
+    expect(new URL(page.url()).pathname).toBe(path)
+  })
+}
+
 test.describe("a new account", () => {
+  test("a privileged role stays explicit when larger text stacks the choices and the summary", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/new")
+    const types = page.getByRole("radiogroup", { name: "Account type" })
+    const admin = types.getByRole("radio", { name: "Administrator" })
+    const summary = page.getByRole("region", { name: "Account summary" })
+    await types.getByRole("radio", { name: "Person" }).press("ArrowRight")
+    await expect(admin).toBeChecked()
+    await expect(summary).toContainText("Root, asks for its password")
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%"
+    })
+    await expect
+      .poll(
+        async () =>
+          new Set(
+            await types
+              .getByRole("radio")
+              .evaluateAll((choices) =>
+                choices.map((choice) => Math.round(choice.getBoundingClientRect().top)),
+              ),
+          ).size,
+      )
+      .toBe(5)
+    await expectTextFits(admin.getByText("Administrator", { exact: true }))
+    await expectTextFits(admin.getByText("Root access with a password"))
+    await expect(admin).toBeChecked()
+    await expectTextFits(summary.getByText("Root, asks for its password"))
+    const form = await box(page.locator("[data-slot=flow-panel]"))
+    expect((await box(summary)).y).toBeGreaterThanOrEqual(form.y + form.height)
+    await expect(page.getByRole("radio", { name: "Asks for password" })).toBeChecked()
+  })
+
   test("the way in is the question, so it cannot make a zoro by accident", async ({ page }) => {
     await open(page, "/system-users/new")
     await expect(page.locator("[data-register='flow']")).toHaveCount(1)
@@ -1136,6 +1320,14 @@ test.describe("groups", () => {
 
   test("the line's verdict narrows the rows to what reaches root", async ({ page }) => {
     await open(page, "/system-users/groups")
+    const all = page.getByRole("button", { name: /^All\b/ }).locator("[data-slot=chip-count]")
+    await expect(all).toHaveText("4 of 12")
+    const search = page.getByLabel("Search the groups")
+    await search.fill("docker")
+    await expect(cards(page)).toHaveCount(1)
+    await expect(cards(page).first().getByRole("link", { name: "Open docker" })).toBeVisible()
+    await expect(all).toHaveText("4 of 12")
+    await search.fill("")
     await page.getByRole("button", { name: /reach root, only those groups$/ }).click()
     await expect(cards(page)).toHaveCount(3)
     await expect(cards(page).filter({ hasText: "developers" })).toHaveCount(0)
@@ -1184,6 +1376,24 @@ test.describe("groups", () => {
     await open(page, "/system-users/groups")
     await page.getByRole("button", { name: "New group" }).click()
     const dialog = page.getByRole("dialog")
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible()
+    await dialog.getByLabel("Name").fill("Bad group")
+    await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled()
+    await expect(dialog).toContainText("up to 32 characters")
+    await page.route(pathIs("/system-accounts/groups"), (route) => {
+      const request = route.request()
+      if (request.method() !== "POST" || request.postDataJSON().name !== "taken") {
+        return route.fallback()
+      }
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "group_exists", message: "That group already exists." } },
+      })
+    })
+    await dialog.getByLabel("Name").fill("taken")
+    await dialog.getByLabel("Name").press("Enter")
+    await expect(dialog).toContainText("That group already exists.")
+    await expect(dialog.getByLabel("Name")).toHaveValue("taken")
     await dialog.getByLabel("Name").fill("developers")
     const sent = write(page, (r) => r.url().endsWith("/system-accounts/groups"))
     await dialog.getByRole("button", { name: "Create" }).click()
@@ -1254,6 +1464,21 @@ test.describe("a group", () => {
       "Nothing beyond the files it owns.",
     )
     await expect(page.getByRole("region", { name: "Rules" })).toHaveCount(0)
+  })
+
+  test("a member link opens the named account and Members edits only the group", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/groups/sudo")
+    const members = page.getByRole("list", { name: "Members" })
+    await members.getByRole("link", { name: "Open zoro" }).click()
+    await expect(page).toHaveURL(/\/system-users\/user\/zoro$/)
+    await page.goBack()
+    await expect(members).toBeVisible()
+    await choosePageView(page, "Members")
+    await expect(page).toHaveURL(/\/system-users\/groups\/sudo\?tab=members$/)
+    await expect(page.getByRole("switch", { name: "zoro" })).toBeChecked()
+    await expect(saveBar(page)).toHaveCount(0)
   })
 
   test("its members are switches, staged until the page's Save", async ({ page }) => {
@@ -1429,8 +1654,13 @@ test.describe("account defaults", () => {
   test("save together, from the one bar, what they always sent", async ({ page }) => {
     await open(page, "/system-users/defaults")
     await expect(saveBar(page)).toHaveCount(0)
+    await expect(page.getByLabel("Last for")).toHaveValue("")
     await page.getByLabel("Last for").fill("180")
+    // An empty grace period still means no deadline while maximum age is numeric.
+    await expect(page.getByLabel("Grace after a password expires")).toHaveValue("")
     await page.getByRole("radio", { name: "3", exact: true }).click()
+    await expect(saveBar(page)).toHaveCount(1)
+    await expect(saveBar(page).getByRole("button", { name: /Save/ })).toHaveCount(1)
     await expect(saveBar(page)).toContainText("2 unsaved changes")
     const sent = write(page, (r) => r.url().endsWith("/system-accounts/defaults"))
     await saveBar(page).getByRole("button", { name: /Save/ }).click()

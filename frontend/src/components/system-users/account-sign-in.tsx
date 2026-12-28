@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   Copy,
   Download,
@@ -33,6 +33,7 @@ import {
   writeRestrictions,
   type KeyRestrictions,
 } from "@/components/system-users/access"
+import { ACCOUNT_CHOICES, AccountActions } from "@/components/system-users/form-parts"
 import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -285,6 +286,7 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
       description: (
         <p>
           Whoever holds this key loses SSH access as <b>{user.username}</b>.
+          <span className="mt-1 block font-mono wrap-anywhere">{sshKey.fingerprint}</span>
         </p>
       ),
       action: async (typed) => {
@@ -396,7 +398,7 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
 function KeyDetails({ sshKey }: { sshKey: SSHKey }) {
   const restrictions = restrictionWords(sshKey.options, "full")
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 wrap-anywhere select-text">
       <p className="font-mono">{sshKey.fingerprint}</p>
       {sshKey.file && <p className="font-mono">{sshKey.file}</p>}
       {sshKey.weak && <p className="text-warning">{sshKey.weak}</p>}
@@ -425,6 +427,7 @@ function SetPasswordDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
 
   const save = async () => {
+    if (busy || password.length < 8) return
     setBusy(true)
     try {
       await post(`${path}/password`, { password, mustChange }, { query })
@@ -440,15 +443,20 @@ function SetPasswordDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       title={`Set a password for ${user.username}`}
       footer={
-        <Button onClick={() => void save()} disabled={password.length < 8} pending={busy}>
+        <AccountActions
+          busy={busy}
+          onCancel={onClose}
+          onSubmit={save}
+          disabled={password.length < 8}
+        >
           Set password
-        </Button>
+        </AccountActions>
       }
     >
-      <div className="grid gap-4">
+      <div className="grid min-w-0 gap-4" inert={busy}>
         <SecretField
           id="account-password"
           label="Password"
@@ -489,7 +497,11 @@ function AddKeyDialog({
   const [privateKey, setPrivateKey] = useState("")
   const guard = useDiscardGuard({ oneTime: privateKey ? "private key" : undefined, busy, onClose })
 
+  const ready =
+    mode === "paste" ? key.trim() !== "" : mode === "github" ? github.trim() !== "" : true
+
   const add = async () => {
+    if (busy || !ready) return
     setBusy(true)
     try {
       if (mode === "paste") {
@@ -562,25 +574,23 @@ function AddKeyDialog({
     )
   }
 
-  const ready =
-    mode === "paste" ? key.trim() !== "" : mode === "github" ? github.trim() !== "" : true
   return (
     <Modal
       open
       onOpenChange={guard.dismiss}
       title={`Add a key to ${user.username}`}
       footer={
-        <Button onClick={() => void add()} disabled={!ready} pending={busy}>
+        <AccountActions busy={busy} onCancel={onClose} onSubmit={add} disabled={!ready}>
           {mode === "generate" ? "Generate" : mode === "github" ? "Import" : "Add key"}
-        </Button>
+        </AccountActions>
       }
     >
-      <div className="grid gap-4">
+      <div className="@container/choices grid min-w-0 gap-4" inert={busy}>
         <Segments
           label="Where the key comes from"
           value={mode}
           onChange={setMode}
-          fill
+          className={ACCOUNT_CHOICES}
           options={[
             { value: "paste", label: "Paste" },
             {
@@ -739,6 +749,7 @@ function EditKeyDialog({
   const [restrictions, setRestrictions] = useState(() => readRestrictions(sshKey.options))
   const [busy, setBusy] = useState(false)
   const save = async () => {
+    if (busy) return
     setBusy(true)
     try {
       const options = writeRestrictions(restrictions)
@@ -763,16 +774,20 @@ function EditKeyDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       title="Label and restrictions"
       footer={
-        <Button onClick={() => void save()} pending={busy}>
+        <AccountActions busy={busy} onCancel={onClose} onSubmit={save}>
           Save
-        </Button>
+        </AccountActions>
       }
     >
-      <div className="grid gap-4">
-        <Field label="Label" htmlFor="edit-key-label" hint={sshKey.fingerprint}>
+      <div className="grid min-w-0 gap-4" inert={busy}>
+        <Field
+          label="Label"
+          htmlFor="edit-key-label"
+          hint={<span className="font-mono wrap-anywhere">{sshKey.fingerprint}</span>}
+        >
           <Input id="edit-key-label" value={label} onChange={(e) => setLabel(e.target.value)} />
         </Field>
         <RestrictionFields value={restrictions} onChange={setRestrictions} />
@@ -783,15 +798,19 @@ function EditKeyDialog({
 
 function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => void }) {
   const { user, path, query } = useAccount()
+  const cancel = useRef<HTMLButtonElement>(null)
   const [chosen, setChosen] = useState<string[]>([])
+  const [given, setGiven] = useState<string[]>([])
+  const [failures, setFailures] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const { data } = usePoll(
+  const { data, loading, error, refresh } = usePoll(
     (signal) => get<SystemUser[]>("/system-users/", undefined, signal),
     0,
     [],
   )
   const others = (data ?? []).filter((u) => u.username !== user.username)
   const give = async () => {
+    if (busy || !chosen.length) return
     setBusy(true)
     try {
       const { results } = await post<{ results: Record<string, string> }>(
@@ -799,14 +818,25 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
         { fingerprint: sshKey.fingerprint, to: chosen },
         { query },
       )
-      const refused = Object.entries(results).filter(([, error]) => error)
-      if (refused.length === 0) notify.success(`Key given to ${chosen.join(", ")}`)
-      else
-        notify.error(
-          "Not every account took it",
-          new Error(refused.map(([n, e]) => `${n}: ${e}`).join("; ")),
-        )
-      onClose()
+      // Each account is a separate write. A retry must never re-send the
+      // accounts which received the key, even if a later account refused it.
+      const succeeded = chosen.filter((name) => results[name] === "")
+      const failed = chosen.filter((name) => results[name] !== "")
+      if (!failed.length) {
+        notify.success(`Key given to ${chosen.join(", ")}`)
+        onClose()
+        return
+      }
+      setGiven((before) => [...before, ...succeeded])
+      setChosen(failed)
+      setFailures(
+        Object.fromEntries(
+          failed.map((name) => [
+            name,
+            Object.hasOwn(results, name) ? results[name] : "No result reported.",
+          ]),
+        ),
+      )
     } catch (err) {
       notify.error("The key was not given", err)
     } finally {
@@ -816,27 +846,65 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
+      initialFocus={cancel}
       title="Give this key to other accounts"
       footer={
-        <Button onClick={() => void give()} disabled={chosen.length === 0} pending={busy}>
+        <AccountActions
+          busy={busy}
+          onCancel={onClose}
+          onSubmit={give}
+          disabled={!chosen.length}
+          cancelRef={cancel}
+        >
           Give key
-        </Button>
+        </AccountActions>
       }
     >
-      <div className="grid gap-1">
-        {others.map((other) => (
-          <OptionRow
-            key={other.username}
-            title={<span className="font-mono">{other.username}</span>}
-            checked={chosen.includes(other.username)}
-            onCheckedChange={(on) =>
-              setChosen((now) =>
-                on ? [...now, other.username] : now.filter((name) => name !== other.username),
-              )
-            }
-          />
-        ))}
+      <div className="grid min-w-0 gap-3 wrap-anywhere">
+        <div>
+          <p className="font-medium">
+            {sshKey.comment || "No label"} · {user.username}
+          </p>
+          <p className="font-mono text-hint text-muted-foreground select-text">
+            {sshKey.fingerprint}
+          </p>
+        </div>
+        {Object.keys(failures).length > 0 && (
+          <Notice live="alert" tone="danger" title="Some accounts did not receive the key">
+            {given.length > 0 && <p>Already given to {given.join(", ")}.</p>}
+            {Object.entries(failures).map(([name, reason]) => (
+              <p key={name}>
+                <span className="font-mono">{name}</span> · {reason}
+              </p>
+            ))}
+          </Notice>
+        )}
+        {loading && !data && <LoadingRows rows={3} />}
+        {error && !data && <ErrorState what="the accounts" error={error} onRetry={refresh} />}
+        {data && !others.length && <EmptyNote>There are no other accounts.</EmptyNote>}
+        <div className="grid min-w-0 gap-1">
+          {others.map((other) => (
+            <OptionRow
+              key={other.username}
+              title={<span className="font-mono">{other.username}</span>}
+              hint={
+                given.includes(other.username)
+                  ? "Key given"
+                  : other.uid === 0
+                    ? "Authorises this key for root"
+                    : undefined
+              }
+              disabled={busy || given.includes(other.username)}
+              checked={chosen.includes(other.username)}
+              onCheckedChange={(on) =>
+                setChosen((now) =>
+                  on ? [...now, other.username] : now.filter((name) => name !== other.username),
+                )
+              }
+            />
+          ))}
+        </div>
       </div>
     </Modal>
   )

@@ -7,6 +7,9 @@ import { Explain } from "@/components/explain"
 import { Segments } from "@/components/segments"
 import { Disclosure, Field, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
+import { EmptyNote, ErrorState } from "@/components/state"
+import { LoadingRows } from "@/components/loading"
+import { AccountActions } from "@/components/system-users/form-parts"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
@@ -311,7 +314,7 @@ function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: 
   const [chosen, setChosen] = useState(user.groups.filter((g) => g !== user.primaryGroup))
   const [search, setSearch] = useState("")
   const [busy, setBusy] = useState(false)
-  const { data } = usePoll(
+  const { data, loading, error, refresh } = usePoll(
     (signal) => get<SystemGroup[]>("/system-accounts/groups", undefined, signal),
     0,
     [],
@@ -325,6 +328,7 @@ function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: 
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 
   const save = async () => {
+    if (busy || !data) return
     setBusy(true)
     try {
       await patch(path, { groups: chosen }, { query })
@@ -340,12 +344,12 @@ function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: 
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       title={`Groups for ${user.username}`}
       footer={
-        <Button onClick={() => void save()} pending={busy}>
+        <AccountActions busy={busy} onCancel={onClose} onSubmit={save} disabled={!data}>
           Save
-        </Button>
+        </AccountActions>
       }
     >
       <div className="grid gap-2">
@@ -358,10 +362,14 @@ function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: 
           stopEscape
           placeholder="Find a group"
         />
+        {loading && !data && <LoadingRows rows={3} />}
+        {error && !data && <ErrorState what="the groups" error={error} onRetry={refresh} />}
+        {data && !groups.length && <EmptyNote>No other groups match.</EmptyNote>}
         <div className="max-h-96 overflow-y-auto">
           {groups.map((group) => (
             <OptionRow
               key={group.name}
+              disabled={busy}
               title={<GroupWord name={group.name} sudo={group.sudoRules.length > 0} />}
               hint={
                 group.sudoRules.length > 0

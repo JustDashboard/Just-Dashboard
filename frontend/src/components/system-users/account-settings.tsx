@@ -9,6 +9,7 @@ import { LoadingRows } from "@/components/loading"
 import { accountHref } from "@/components/system-users/access"
 import { useAccount } from "@/components/system-users/account-page"
 import { countChanged, validDays, validLimit, validWhole } from "@/components/system-users/fields"
+import { Unit } from "@/components/system-users/form-parts"
 import { ShellGlyph } from "@/components/system-users/marks"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -19,11 +20,6 @@ import { notify } from "@/lib/toast"
 import type { AccountLimits, SystemGroup, SystemUser } from "@/lib/types"
 
 const NO_LOGIN = "/usr/sbin/nologin"
-
-/** The unit a box counts in, at the end of its label's line. */
-function Unit({ children }: { children: React.ReactNode }) {
-  return <span className="text-hint text-muted-foreground">{children}</span>
-}
 
 /**
  * The fields nobody needs twice a year, as one column of sections under one

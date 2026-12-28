@@ -56,6 +56,7 @@ import { notify } from "@/lib/toast"
 import type { BulkResults, SystemUser } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 type Scope = "all" | "signin" | "root" | "disabled"
@@ -104,7 +105,8 @@ function SystemUsers() {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const host = useHost()
-  const wide = useBreakpoint("xl")
+  const [measure, fits] = useComparisonTable(56)
+  const wide = useBreakpoint("xl") && fits
   const [showSystem, setShowSystem] = useViewState("system-users.show-system", false)
   const [query, setQuery] = useSessionState("system-users.query", "")
   const [scope, setScope] = useSessionState<Scope>("system-users.scope", "all")
@@ -434,7 +436,7 @@ function SystemUsers() {
               </>
             )}
           </PanelToolbar>
-          <PanelBody flush className="pt-3">
+          <PanelBody ref={measure} flush className="pt-3">
             {loading && !data && <ChoiceRowsWaiting rows={5} />}
             {data && rows.length === 0 && (
               <EmptyState

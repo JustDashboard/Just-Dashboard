@@ -1151,7 +1151,8 @@ to them (a picture of the ways to root stood here until 14 Dec 2026, issue #721)
 account opens through `AccountCard`, the same `ChoiceRow` used on a group's Overview. The list
 shows who can sign in and how (password, keys or the reason sign-in is blocked), how far each
 reaches root (read from the sudoers files), and when each
-last signed in, in columns from `xl` and on two lines of their own under the name below it.
+last signed in. From `xl`, with at least 56rem in the list, those readings share a row
+with the name. In narrower panes they sit under the account name and its menu.
 With enlarged text allow the warnings and access routes to wrap. The account menu, the
 shell choice and the Create account command keep their own targets. Root is in the list however the system-accounts chip is set, and
 daemons are a shelf of their own drawn as their products. A row's checkbox selects it for lock,
@@ -1192,7 +1193,15 @@ until `Allow changes` is pressed.
 Press an SSH key's name or **No label** to inspect its full fingerprint, source file when known,
 weak-key warning and restrictions. The read-only details include source ranges, the forced command,
 exact expiry when recorded and extra options, even for a key the page cannot edit. Copy and
-permitted changes stay in the key's menu. **Revoke** asks for confirmation.
+permitted changes stay in the key's menu. **Revoke** confirms the fingerprint and account.
+**Give to other accounts** identifies the key and its source before the choices, marks root
+access, and leaves only refused accounts selected after a partial copy. Each successful
+recipient is disabled for the rest of that operation.
+
+The account dialogs pair Cancel with the command and stay open during a write. Giving a key
+and deleting an account begin with focus on Cancel. Deleting keeps the home by default.
+Archiving and then removing the home remains separate from permanent removal, which
+requires the exact account name. A shared account number keeps the home and running processes.
 
 Under **Root access**, press a route's title to read the whole warning or the allowed commands
 and sudoers path. The popover is read-only. **Leave group** and **Remove** stay separate.
@@ -1205,13 +1214,13 @@ Escape on the empty filter closes the editor.
 ## `/system-users/new`
 
 The **Account type** templates include the operator's own and the built-in ones. They form one
-radio group with arrow-key navigation. Below `xl` they share one surface with a check on the chosen
-row. On a desktop five compact cards fit across. Built-in templates describe the initial
+radio group with arrow-key navigation. From `xl`, with at least 55rem available, five
+compact cards fit across. Otherwise they share one surface with a check on the chosen row. Built-in templates describe the initial
 access, including what membership in the Docker group allows. Saved templates list their
 groups or say **No extra groups**. The flow then asks
 for the name, sign-in method, root access, groups and shell in the one focused surface, ending
 in **Create account** with **Save as template** beside it. The column beside the form (`NewAccountSummary`; under it
-below `xl`) says what the answers add up to as a record: the way in, the account, how far it will
+when the cards stack) says what the answers add up to as a record: the way in, the account, how far it will
 reach, so an account that could become root with nothing asked, or one nobody can sign in to, is
 seen before **Create account**. An account nobody can sign in to has to be asked for by name. On a narrow phone the sign-in and
 root access choices share space by label width and can wrap, so the last choice stays inside
@@ -1223,10 +1232,12 @@ the form and the SSH key field lines up with the username (`tests/browser/system
 
 The host's groups under an identity line that says how many reach root (a press narrows the rows to
 those) with New group as its command. Each group is a one-line card: its mark, its name over its
-number, what it hands over in its tone, and who is in it; on a phone what it hands over takes the
-line under the name. Groups that reach root come first and stay visible. **All** counts the groups
+number, what it hands over in its tone, and who is in it. Below `xl` or 57rem of list width,
+what it hands over takes the line under the name and the members become a count. Groups that reach root come first and stay visible. **All** counts the groups
 included by the system-groups switch against the total while private or system groups are hidden.
-A row opens the group's page. `?group=<name>` lands there too.
+A row opens the group's page. `?group=<name>` lands there too. **New group** uses the
+standard name prompt, checks the same name rule as account creation and opens Members
+on success. A refused name stays in the prompt for correction.
 
 **Implementation:** `app/(dashboard)/system-users/groups/page.tsx`, `components/system-users/groups.ts`,
 `group-parts.tsx`
@@ -1254,6 +1265,7 @@ soon it can change, the warning, the shortest allowed and how many kinds of char
 naming the file it writes; one floating save bar; and the operator's own templates, one line each.
 
 **Implementation:** `app/(dashboard)/system-users/defaults/page.tsx`, `components/system-users/fields.ts`
+and `form-parts.tsx` (the unit beside a field is shared with one account's settings).
 
 ## Docker prunes and the confirmation's working bar
 
