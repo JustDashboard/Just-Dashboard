@@ -1164,9 +1164,12 @@ test("Explain draws the plan as a tree; measuring it says it runs the statement 
     query: "select * from orders o join customers c on c.id = o.customer_id",
     format: "json",
   })
-  // A step's conditions open under it.
+  // A step's conditions leave the plan in place.
   await tree.getByRole("button", { name: /Hash Join/ }).click()
-  await expect(tree).toContainText("Hash Cond: (o.customer_id = c.id)")
+  await expect(page.getByRole("dialog", { name: "Hash Join" })).toContainText(
+    "Hash Cond: (o.customer_id = c.id)",
+  )
+  await page.keyboard.press("Escape")
   // The engine's own text is one press away.
   await results(page).getByRole("radio", { name: "Text" }).click()
   await expect(results(page)).toContainText('"Node Type": "Limit"')

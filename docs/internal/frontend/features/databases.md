@@ -283,7 +283,10 @@ write restrictions. A PostgreSQL table's Schema view has a *Row security* readin
 the switches and policies with a template for each common shape and the server's statement before
 every change, and a *Try it as a role* test that runs one SELECT as another role in a transaction
 that is rolled back; an account's grants on Access list Functions and Columns beside Tables. The
-Query page's Plan view carries two index tools the reader presses for (`query/index-advice.tsx`,
+Query page's Plan view keeps the tree and its children in place when a step opens. Its
+popover gives the full target, conditions, costs, row counts and any measured time. Switching
+between plan order and slowest first keeps the same step selected. Escape or the close button
+returns focus to it. The view carries two index tools the reader presses for (`query/index-advice.tsx`,
 `index-advice-model.ts`, the Advisor's opposite: asked for, never shown unasked): **What if?** on a
 PostgreSQL plan, which proposes indexes for the plan's filters, joins and sorts, tries one as a
 hypothetical index (HypoPG) and shows the cost before and after, and offers the real `CREATE INDEX
