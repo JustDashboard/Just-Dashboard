@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceGrid } from "@/components/choice-card"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -56,6 +57,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
  */
 export function Alerts() {
   const { id, conn, engine } = useDatabase()
+  const [rulesPanel, width] = useColumnWidth("rem")
   const { can } = useAuth()
   const admin = can("system.admin")
   const mayDestroy = admin && can("destructive")
@@ -205,7 +207,7 @@ export function Alerts() {
 
   return (
     <SectionFrame section="alerts">
-      <Panel plain aria-label="Alert rules">
+      <Panel ref={rulesPanel} plain aria-label="Alert rules">
         <PanelHeader
           title="Alerts"
           count={data ? rules.length : undefined}
@@ -286,10 +288,14 @@ export function Alerts() {
             />
           )
         ) : (
-          <ChoiceList aria-label="Alert rules" className="animate-rise pt-3">
+          <ChoiceList
+            aria-label="Alert rules"
+            className="grid animate-rise auto-rows-fr gap-2 space-y-0 pt-3 [&>li]:grid [&>li>*]:grid"
+          >
             {rules.map((rule) => (
               <AlertRow
                 key={rule.id}
+                wide={width >= 52}
                 rule={rule}
                 subjects={subjectsOf(rule)}
                 away={

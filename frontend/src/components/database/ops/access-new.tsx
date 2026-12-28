@@ -117,7 +117,8 @@ export function NewAccount({
   const hosted = roles.some((role) => role.host !== undefined)
   const [name, setName] = useState("")
   const [host, setHost] = useState("%")
-  const [password, setPassword] = useState(() => generatePassword())
+  const [initialPassword] = useState(generatePassword)
+  const [password, setPassword] = useState(initialPassword)
   const [superuser, setSuperuser] = useState(false)
   const [extra, setExtra] = useState<Partial<Record<AttributeField, boolean>>>({})
   const [limit, setLimit] = useState("")
@@ -223,7 +224,17 @@ export function NewAccount({
           {conn.port ? `:${conn.port}` : ""}
         </FormFact>,
       )}
-      dirty={typed !== "" || superuser || level !== (conn.database ? "read" : "none")}
+      dirty={
+        typed !== "" ||
+        host !== "%" ||
+        password !== initialPassword ||
+        superuser ||
+        Object.values(extra).some(Boolean) ||
+        limit.trim() !== "" ||
+        until !== "" ||
+        database !== conn.database ||
+        level !== (conn.database ? "read" : "none")
+      }
       busy={busy}
       refusal={refusal}
       note="Its password is shown once, after it is made."
@@ -290,6 +301,8 @@ export function NewAccount({
               label="What it may do in the database"
               value={level}
               onChange={setLevel}
+              size="field"
+              className="w-full flex-wrap gap-y-2 [&>button]:min-w-fit [&>button]:grow"
               options={LEVELS}
             />
           </Field>

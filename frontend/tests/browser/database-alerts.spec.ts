@@ -257,6 +257,40 @@ const ruleRow = (page: Page, sentence: string) =>
 const reading = (page: Page, kind: string) =>
   page.getByRole("dialog", { name: `What ${kind} read` })
 
+test("enlarged alert rules retain an editable name, the full condition and their own status", async ({
+  page,
+}) => {
+  await mockAlerts(page, { alerts: watching() })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await visit(page)
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const edits = rules(page).getByRole("button", { name: /^Edit / })
+  for (const edit of [edits.first(), edits.last()]) {
+    await expect(edit).toBeVisible()
+    expect(await edit.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(80)
+    await edit.focus()
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("dialog", { name: "Edit alert" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(edit).toBeFocused()
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 })
+    const condition = ruleRow(page, "Backup missed").getByText(/no successful run/)
+    await expect(condition).toBeVisible()
+    expect(
+      await condition.evaluate(
+        (el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth + 1,
+      ),
+    ).toBe(true)
+    await expect(
+      recent(page)
+        .getByText(/connection refused/)
+        .first(),
+    ).toBeVisible()
+  }
+})
+
 test.describe("database alerts on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
@@ -314,7 +348,7 @@ test.describe("database alerts", () => {
     await expect(missed).toContainText("no successful run 1 h after one is due · every database")
     await missed.getByRole("button", { name: /^Quiet/ }).click()
     await expect(reading(page, "Backup missed")).toContainText("follows nightly-db")
-    // Its scope is said here too: a phone may cut it off the end of a long condition.
+    // The status keeps the scope alongside the detailed reading.
     await expect(reading(page, "Backup missed")).toContainText("watches every database")
     await expect(reading(page, "Backup missed")).toContainText("The next run of nightly-db is due")
     await page.keyboard.press("Escape")
@@ -362,12 +396,14 @@ test.describe("database alerts", () => {
         .filter({ hasText: "told 1 channel, 1 failed" })
       await expect(failed).toContainText("Server down")
       await expect(failed).toContainText("Fired")
-      await expect(failed).not.toContainText("connection refused")
-      const height = (await failed.boundingBox())!.height
-      const name = "Details for Server down on shop"
-      await failed.getByRole("button", { name }).click()
-      await expect(page.getByRole("dialog", { name })).toContainText(state.events[2].detail)
-      expect((await failed.boundingBox())!.height).toBe(height)
+      await expect(failed.getByText(state.events[2].detail)).toBeVisible()
+      await expect(failed.getByRole("button", { name: /^Details for/ })).toHaveCount(0)
+      const delivered = recent(page).getByRole("listitem").first()
+      const height = (await delivered.boundingBox())!.height
+      const name = "Details for Disk filling up on shop"
+      await delivered.getByRole("button", { name }).click()
+      await expect(page.getByRole("dialog", { name })).toContainText(state.events[0].detail)
+      expect((await delivered.boundingBox())!.height).toBe(height)
       await page.keyboard.press("Escape")
       await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
       expect(

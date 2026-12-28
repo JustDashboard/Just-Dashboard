@@ -2683,6 +2683,72 @@ test("Accounts keeps its action by the title and gives the phone search a row ab
   await expect(last).toBeInViewport({ ratio: 1 })
   await last.click()
   await expect(last).toHaveAttribute("aria-pressed", "true")
+  const all = filters.getByRole("button", { name: "All accounts" })
+  await all.scrollIntoViewIfNeeded()
+  await all.click()
+  await expect(all).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => where(page)).toBe("/databases/1/access")
+})
+
+test("new account privileges fit their track at phone widths", async ({ page }) => {
+  await mockOperate(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  await visit(page, "/databases/1/access")
+  await accounts(page).getByRole("button", { name: "New account" }).click()
+  const privileges = dialog(page).getByRole("radiogroup", {
+    name: "What it may do in the database",
+  })
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 720 })
+    const everything = privileges.getByRole("radio", { name: "Everything" })
+    await everything.focus()
+    await page.keyboard.press("Space")
+    await expect(everything).toBeChecked()
+    expect(
+      await privileges.evaluate((el) => {
+        const group = el.getBoundingClientRect()
+        return Array.from(el.querySelectorAll("button")).every((button) => {
+          const rect = button.getBoundingClientRect()
+          return (
+            rect.left > group.left &&
+            rect.right < group.right &&
+            rect.bottom < group.bottom &&
+            button.scrollWidth <= button.clientWidth + 1
+          )
+        })
+      }),
+    ).toBe(true)
+  }
+  await page.keyboard.press("Escape")
+  await expect(dialog(page).getByRole("button", { name: "Keep editing" })).toBeFocused()
+})
+
+test("a compact account header reserves the database name and keeps a session count together", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await visit(page, "/databases/1/access/app")
+  const switcher = page.getByRole("button", { name: /Database: shop. Switch database/ })
+  await expect(switcher.getByText("shop")).toBeVisible()
+  expect(
+    await switcher.getByText("shop").evaluate((el) => el.getBoundingClientRect().width),
+  ).toBeGreaterThan(24)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const header = page.locator("[data-slot=account-identity]")
+  const sessions = header.getByText(/^[0-9]+ sessions?$/)
+  await expect(sessions).toBeVisible()
+  expect(
+    await sessions.evaluate(
+      (el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 2,
+    ),
+  ).toBe(true)
+  for (const tag of ["administrator", "this connection"]) {
+    const label = header.getByText(tag, { exact: true })
+    await label.scrollIntoViewIfNeeded()
+    await expect(label).toBeInViewport({ ratio: 0.99 })
+  }
 })
 
 test("a new account shows the grant the server plans, and ends on the string it connects with", async ({

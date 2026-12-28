@@ -204,8 +204,9 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
       title={title}
       state={
         // The phone keeps one line of facts. A long role list can pan within it.
-        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain [--panel-ground:var(--background)] *:snap-start sm:contents">
+        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain [--panel-ground:var(--background)] *:shrink-0 *:snap-start sm:contents">
           <Status
+            className="shrink-0 [&>span]:whitespace-nowrap"
             tone={connections > 0 ? "running" : signsIn(data) ? "unknown" : "stopped"}
             live={connections > 0}
             label={signsIn(data) || connections > 0 ? sessionWords(connections) : "cannot sign in"}

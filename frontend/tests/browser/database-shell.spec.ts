@@ -182,6 +182,15 @@ test("an address under a database that is none of its pages stays inside it", as
   }
 })
 
+test("recovery from an unknown nested page keeps a second database selected", async ({ page }) => {
+  await mockDatabases(page)
+  await page.goto("/databases/2/not-a-database-view")
+  await expect(page.getByText("blog has no page at this address.", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Open the database's Home" }).click()
+  await expect(page).toHaveURL(/\/databases\/2$/)
+  await expect(page.getByRole("button", { name: /Database: blog. Switch database/ })).toBeVisible()
+})
+
 test("addresses from before the connection moved into the path land on the page that took their work", async ({
   page,
 }) => {
