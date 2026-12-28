@@ -3,7 +3,6 @@
 import { Explain } from "@/components/explain"
 import { useEffect, useId, useState } from "react"
 import { External, Warning } from "@/components/icons"
-import { countdown, REQUEST_LIFETIME, scopeName } from "@/lib/account-link"
 import { ApiError, errorMessage } from "@/lib/api"
 import {
   describeMachine,
@@ -16,18 +15,16 @@ import {
 import { notify } from "@/lib/toast"
 import type { HubLinkCheck, HubLinkMachine, HubLinkScope, HubLinkStatus } from "@/lib/types"
 import { outdated } from "@/hooks/use-hub-link"
-import { useNow } from "@/hooks/use-now"
+import { Approval } from "@/components/account-link/approval"
 import { CopyButton } from "@/components/copy"
 import { ScopeCards } from "@/components/account-link/scope-cards"
 import { ShellWords } from "@/components/code"
 import { FailureWords } from "@/components/hub-link/status-panel"
 import { Field } from "@/components/form"
-import { Meter } from "@/components/meter"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { Notice } from "@/components/state"
-import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -327,98 +324,37 @@ export function WaitingPanel({
   onCancel: () => Promise<void>
   className?: string
 }) {
-  const now = useNow(1000)
-  const left = countdown(request.expiresAt, now)
-  const remaining = Math.max(0, Date.parse(request.expiresAt) - now)
-  const [busy, setBusy] = useState(false)
   const host = hubHost(request.hubUrl)
-  const approve = openable(request.approveUrl)
-
-  const cancel = async () => {
-    setBusy(true)
-    try {
-      await onCancel()
-    } catch (err) {
-      notify.error("Could not cancel the request", errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <Section title={`Approve this server in Just Hub at ${host}`} className={className}>
-      <div className="grid min-w-0 items-end gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,17rem)_minmax(0,18rem)]">
-        <div className="min-w-0 space-y-2">
-          <p className="eyebrow">Code</p>
-          {/* The request is work in flight until the hub answers, so its frame carries the
-              light that says so (§11). */}
-          <Well plain className="relative flex items-center justify-between gap-4 px-4 py-3">
-            {!left.expired && <BorderBeam duration={6} />}
-            <span
-              data-slot="hub-link-code"
-              className="min-w-0 truncate font-mono text-2xl font-semibold tracking-widest select-all"
+      <Approval
+        key={request.userCode}
+        code={request.userCode}
+        codeSlot="hub-link-code"
+        copy={<CopyButton label="Copy code" text={request.userCode} />}
+        expiresAt={request.expiresAt}
+        scope={request.scope}
+        fingerprint={
+          <div className="min-w-0 space-y-2">
+            <p className="eyebrow">This server&apos;s fingerprint</p>
+            <p
+              data-slot="hub-link-fingerprint"
+              className="py-3 font-mono text-lg font-semibold tracking-wide wrap-anywhere select-all"
             >
-              {request.userCode}
-            </span>
-            <CopyButton label="Copy code" text={request.userCode} />
-          </Well>
-        </div>
-        <div className="min-w-0 space-y-2">
-          <p className="eyebrow">This server&apos;s fingerprint</p>
-          <p
-            data-slot="hub-link-fingerprint"
-            className="truncate py-3 font-mono text-lg font-semibold tracking-wide select-all"
-          >
-            {fingerprint ?? "—"}
-          </p>
-        </div>
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-baseline justify-between gap-4">
-            <p className="eyebrow">Expires in</p>
-            <p className="text-xs text-muted-foreground">
-              Scope <span className="font-medium text-foreground">{scopeName(request.scope)}</span>
+              {fingerprint ?? "—"}
             </p>
           </div>
-          <p
-            className={
-              left.expired
-                ? "numeric text-2xl font-semibold text-destructive"
-                : "numeric text-2xl font-semibold"
-            }
-          >
-            {left.label}
-          </p>
-          <Meter
-            label="Time left to approve"
-            value={(remaining / REQUEST_LIFETIME) * 100}
-            tone={left.expired ? "danger" : remaining < 120_000 ? "warning" : "default"}
-          />
-        </div>
-      </div>
-
-      <MachineFact machine={request.hubMachine} testOrigin={testOrigin} />
-      <p className="text-xs text-muted-foreground">
-        Type this code into the hub when it asks for it; the hub never shows it. Its approval screen
-        shows this server&apos;s fingerprint: approve only if it is the one above.
-      </p>
-
-      <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2">
-        {left.expired || !approve ? (
-          <Button size="lg" disabled>
-            Approve in Just Hub
-          </Button>
-        ) : (
-          <Button size="lg" asChild>
-            <a href={approve} target="_blank" rel="noopener noreferrer">
-              Approve in Just Hub
-              <External aria-hidden />
-            </a>
-          </Button>
-        )}
-        <Button size="lg" variant="outline" onClick={cancel} pending={busy}>
-          Cancel
-        </Button>
-      </div>
+        }
+        approveUrl={openable(request.approveUrl)}
+        label="Approve in Just Hub"
+        onCancel={onCancel}
+      >
+        <MachineFact machine={request.hubMachine} testOrigin={testOrigin} />
+        <p className="text-xs wrap-anywhere text-muted-foreground">
+          Type this code into the hub when it asks for it. The hub never shows it. Approve only if
+          the fingerprint on its approval screen matches this server’s fingerprint above.
+        </p>
+      </Approval>
     </Section>
   )
 }

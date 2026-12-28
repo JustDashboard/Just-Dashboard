@@ -30,6 +30,7 @@ import { Row, RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { VerbMenu } from "@/components/verbs"
 import { cn } from "@/lib/utils"
 
 type LinkState = NonNullable<NonNullable<HubLinkStatus["admin"]>["link"]>
@@ -227,29 +228,13 @@ export function HubNotices({
   )
 }
 
-/**
- * Sync now and Disconnect, for the identity line: the two things done to a link that exists. An
- * idle link offers only Disconnect: a sync would be refused (`409 hub_url_refused`), and the hub
- * is not told of the disconnect, since this server no longer sends it anything. The link is
- * cleared here whether or not the hub heard, so afterwards the page says which it was: a hub that
- * was not told still lists this server until it is removed there.
- */
-export function HubLinkActions({
+export function HubLinkSync({
   host,
-  name,
-  idle,
   onSync,
-  onDisconnect,
 }: {
   host: string
-  /** "Just Hub (hub)", or the host before the hub has a name. */
-  name: string
-  idle?: boolean
   onSync: () => Promise<HubLinkStatus>
-  /** Disconnects, and answers whether the hub was told. */
-  onDisconnect: () => Promise<boolean>
 }) {
-  const { confirm, dialog } = useConfirm()
   const [syncing, setSyncing] = useState(false)
 
   const sync = async () => {
@@ -270,6 +255,34 @@ export function HubLinkActions({
     }
   }
 
+  return (
+    <Button variant="outline" size="sm" onClick={sync} pending={syncing}>
+      <RefreshClockwise />
+      Sync now
+    </Button>
+  )
+}
+
+/**
+ * An idle link offers only Disconnect: a sync would be refused (`409 hub_url_refused`), and the hub
+ * is not told of the disconnect, since this server no longer sends it anything. The link is
+ * cleared here whether or not the hub heard, so afterwards the page says which it was: a hub that
+ * was not told still lists this server until it is removed there.
+ */
+export function HubLinkMenu({
+  host,
+  name,
+  idle,
+  onDisconnect,
+}: {
+  host: string
+  /** "Just Hub (hub)", or the host before the hub has a name. */
+  name: string
+  idle?: boolean
+  /** Disconnects, and answers whether the hub was told. */
+  onDisconnect: () => Promise<boolean>
+}) {
+  const { confirm, dialog } = useConfirm()
   const askDisconnect = () =>
     confirm({
       title: "Disconnect from Just Hub",
@@ -308,17 +321,10 @@ export function HubLinkActions({
   return (
     <>
       {dialog}
-      <div className="flex flex-wrap items-center gap-2">
-        {!idle && (
-          <Button variant="outline" size="sm" onClick={sync} pending={syncing}>
-            <RefreshClockwise />
-            Sync now
-          </Button>
-        )}
-        <Button variant="outline" size="sm" className="text-destructive" onClick={askDisconnect}>
-          Disconnect
-        </Button>
-      </div>
+      <VerbMenu
+        label={`More actions for ${host}`}
+        verbs={[{ key: "disconnect", label: "Disconnect", danger: true, run: askDisconnect }]}
+      />
     </>
   )
 }

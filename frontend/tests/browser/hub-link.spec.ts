@@ -1,3 +1,4 @@
+import { expectTextFits } from "./text-fit"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
@@ -661,7 +662,9 @@ test("?connect= fills in the hub, says so, shows its machine, chooses no scope, 
   await expect(switcher(page)).toContainText("vps-07749119-vps-ovh-net")
   await expect(page).toHaveTitle("Hub · vps-07749119-vps-ovh-net · Just Dashboard")
   await expect(rail(page).locator("a[href='/dashboard/hub']")).toHaveText("Hub")
-  await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }),
+  ).toBeVisible()
 })
 
 test("the hub's Connect door opened signed out comes back to it after signing in", async ({
@@ -825,7 +828,9 @@ test("a Connect the terminal beat shows the link it made, and says why Connect w
 
   // The page reads again and draws what is true, then the refusal, which outlives the form.
   await expect(page.getByText("Connected", { exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Disconnect" })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }),
+  ).toBeVisible()
   await expect(
     page.getByText("this server is already connected to a hub; disconnect it first"),
   ).toBeVisible()
@@ -960,6 +965,45 @@ test("a request another machine answered for ends as failed and says why", async
   await expect(page.getByText(/^Ended 1m/)).toBeVisible()
   // Nothing was linked: the form is there to try again.
   await expect(page.getByLabel("Hub address")).toBeVisible()
+})
+
+test("a pending Hub code wraps, copies in full and loses only approval on expiry", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  const code = "ABCD-1234-ABCD-1234-ABCD-1234"
+  const request = pending("observe")
+  const admin = request.admin as { request: { userCode: string; expiresAt: string } }
+  admin.request.userCode = code
+  const world = await mock(page, request)
+  await page.clock.setFixedTime(Date.now())
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async writeText(value: string) {
+          document.body.dataset.copied = value
+        },
+      },
+    })
+  })
+  await page.goto("/dashboard/hub")
+  const text = page.locator("[data-slot=hub-link-code]")
+  await expectTextFits(text)
+  await page.getByRole("button", { name: "Copy code" }).click()
+  await expect(page.locator("body")).toHaveAttribute("data-copied", code)
+  const approve = page.getByRole("link", { name: "Approve in Just Hub" })
+  await expect(approve).toBeVisible()
+  await expect(approve).not.toHaveAttribute("href", new RegExp(code))
+  const cancel = page.getByRole("button", { name: "Cancel" })
+  const before = await cancel.boundingBox()
+  await page.clock.setFixedTime(Date.parse(admin.request.expiresAt) + 1000)
+  await expect(page.getByText("Expired", { exact: true })).toBeVisible()
+  await expect(approve).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Approve in Just Hub" })).toBeDisabled()
+  expect(await cancel.boundingBox()).toEqual(before)
+  await cancel.click()
+  await expect(page.getByLabel("Hub address")).toBeVisible()
+  expect(world.calls.map((call) => call.path)).toEqual(["/dashboard/hub/request"])
 })
 
 test("a waiting request survives a reload and can be cancelled", async ({ page }) => {
@@ -1414,7 +1458,8 @@ test("linked, hub unreachable: the switcher says so and the others read unknown"
   ).toBeVisible()
 
   // The link is cleared here anyway, and the page says the hub was not told.
-  await page.getByRole("button", { name: "Disconnect", exact: true }).click()
+  await page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }).click()
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click()
   await page
     .getByRole("dialog", { name: "Disconnect from Just Hub" })
     .getByRole("button", { name: "Disconnect", exact: true })
@@ -1486,7 +1531,8 @@ test("an idle link says why, offers no sync, and a disconnect tells no one", asy
   await page.keyboard.press("Escape")
   await expect(toHub).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Disconnect", exact: true }).click()
+  await page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }).click()
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Disconnect from Just Hub" })
   await expect(dialog).toContainText("forgets its idle link to hub.tailed39ba.ts.net")
   await expect(dialog).toContainText("the hub is not told")
@@ -1581,7 +1627,8 @@ test("linked: the page reads the link, changes its scope and disconnects after a
   expect(await scrollsSideways(page)).toBe(false)
 
   // Disconnect asks first, and nothing happens until it is confirmed.
-  await page.getByRole("button", { name: "Disconnect", exact: true }).click()
+  await page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }).click()
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Disconnect from Just Hub" })
   await expect(dialog).toContainText("stops reporting to hub.tailed39ba.ts.net")
   await dialog.getByRole("button", { name: "Cancel" }).click()
@@ -1589,7 +1636,8 @@ test("linked: the page reads the link, changes its scope and disconnects after a
     "PUT /dashboard/hub/scope",
     "POST /dashboard/hub/sync",
   ])
-  await page.getByRole("button", { name: "Disconnect", exact: true }).click()
+  await page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }).click()
+  await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click()
   await page
     .getByRole("dialog", { name: "Disconnect from Just Hub" })
     .getByRole("button", { name: "Disconnect", exact: true })
@@ -1607,6 +1655,57 @@ test("linked: the page reads the link, changes its scope and disconnects after a
     body: undefined,
     csrf: "1",
   })
+})
+
+test("Hub leaves the host and the full scope consequence visible before a change", async ({
+  page,
+}) => {
+  const world = await mock(page, linked("observe"))
+  await page.goto("/dashboard/hub?tab=permissions")
+  const identity = page.locator("[data-slot=host-identity]")
+  const title = identity.getByText("hub.tailed39ba.ts.net", { exact: true })
+  const menu = identity.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" })
+  const maintain = scopeCard(page, "Maintain")
+  const impact =
+    "Also install a dashboard update, set the automatic-update policy and restart the dashboard."
+  for (const [width, size] of [
+    [1280, 100],
+    [390, 100],
+    [320, 200],
+  ]) {
+    await page.setViewportSize({ width, height: 820 })
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = `${size}%`
+    }, size)
+    await title.scrollIntoViewIfNeeded()
+    await expectTextFits(title)
+    await expect(identity.getByRole("button", { name: "Sync now" })).toBeVisible()
+    await expect(identity.getByRole("button", { name: "Disconnect" })).toHaveCount(0)
+    await expect(menu).toBeVisible()
+    const choice = maintain.getByText("Maintain", { exact: true })
+    const detail = maintain.getByText(impact)
+    await choice.scrollIntoViewIfNeeded()
+    await expectTextFits(choice)
+    await detail.scrollIntoViewIfNeeded()
+    await expectTextFits(detail)
+    await expect(maintain).toHaveAccessibleDescription(impact)
+    expect(await scrollsSideways(page)).toBe(false)
+  }
+  await maintain.click()
+  await expect(page.getByText("Now Observe")).toBeVisible()
+  await expect(page.getByText("Proposed Maintain")).toBeVisible()
+  const apply = page.getByRole("button", { name: "Change to Maintain" })
+  await apply.scrollIntoViewIfNeeded()
+  await expectTextFits(apply)
+  await page.getByRole("button", { name: "Discard" }).click()
+  await expect(page.getByText("Proposed Maintain")).toHaveCount(0)
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Disconnect" }).click()
+  const dialog = page.getByRole("dialog", { name: "Disconnect from Just Hub" })
+  await expect(dialog).toContainText("hub.tailed39ba.ts.net")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(menu).toBeFocused()
+  expect(world.calls).toEqual([])
 })
 
 test("Shared data names the accounts and fingerprints in the last heartbeat", async ({ page }) => {
@@ -1632,6 +1731,10 @@ test("Shared data names the accounts and fingerprints in the last heartbeat", as
     await expect(main.getByText("linux-user", { exact: true })).toBeVisible()
     await expect(main.getByText(fingerprint, { exact: true })).toBeVisible()
     await expect(main.getByText("Account passwords")).toBeVisible()
+    const endpoint = main.getByText(snapshot.access.endpoint, { exact: true })
+    await endpoint.scrollIntoViewIfNeeded()
+    await expectTextFits(endpoint)
+    await expect(main.getByRole("button", { name: "Copy endpoint" })).toBeVisible()
     await expect(main.getByText("Accounts", { exact: true })).toHaveCount(0)
     expect(await scrollsSideways(page)).toBe(false)
   }
@@ -1935,7 +2038,9 @@ test("a reader sees which hub and what it says, and none of the controls", async
   await page.goto("/dashboard/hub")
   await expect(page.getByText("Operate scope")).toBeVisible()
   await expect(page.locator("#notices")).toContainText("Update ready on 1 server")
-  await expect(page.getByRole("button", { name: "Disconnect" })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "More actions for hub.tailed39ba.ts.net" }),
+  ).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0)
   await expect(page.locator("[data-slot=choice-card]")).toHaveCount(0)
   // The switcher is every role's: it is how a reader moves between servers too.
