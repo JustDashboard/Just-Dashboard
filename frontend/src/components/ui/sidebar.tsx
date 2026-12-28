@@ -6,6 +6,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { Slot } from "radix-ui"
 
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { useFocusReturn } from "@/hooks/use-focus-return"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
@@ -67,7 +68,8 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const isMobile = useIsMobile()
+  const [shell, shellRem] = useColumnWidth("rem")
+  const isMobile = useIsMobile(shellRem)
   const [openMobile, setOpenMobile] = React.useState(false)
 
   // The drawer is how a phone gets to a page, so arriving on one puts it
@@ -146,7 +148,9 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <TooltipProvider delayDuration={0}>
         <div
+          ref={shell}
           data-slot="sidebar-wrapper"
+          data-drawer={isMobile || undefined}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH,
@@ -382,6 +386,7 @@ function SidebarSeparator({ className, ...props }: React.ComponentProps<typeof S
 }
 
 function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
+  const { isMobile } = useSidebar()
   return (
     <div
       data-slot="sidebar-content"
@@ -390,7 +395,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
         "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
         // In the drawer the list takes its natural height and grows to
         // anchor the account at the foot when there is room to spare.
-        "max-xl:flex-[1_0_auto] max-xl:overflow-visible",
+        isMobile && "flex-[1_0_auto] overflow-visible",
         className,
       )}
       {...props}

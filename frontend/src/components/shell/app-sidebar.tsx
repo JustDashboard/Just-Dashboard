@@ -398,7 +398,10 @@ export function AppSidebar() {
           every row's glyph stand on one line down the rail. */}
       <SidebarHeader
         role="banner"
-        className="gap-3 px-3 pt-3 pb-2 group-data-[collapsible=icon]:p-2 max-xl:shrink-0"
+        className={cn(
+          "gap-3 px-3 pt-3 pb-2 group-data-[collapsible=icon]:p-2",
+          isMobile && "shrink-0",
+        )}
       >
         {/* The wordmark alone: no tile, and no "Control panel" strapline under
             it. The strapline named the product category to somebody already
@@ -428,7 +431,9 @@ export function AppSidebar() {
           )}
           {/* A finger's box in the drawer, pulled back by its own margin so
               the glyph and the row keep the place a 32px control gave them. */}
-          <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground xl:hidden" />
+          {isMobile && (
+            <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -454,7 +459,7 @@ export function AppSidebar() {
           a horizontal scrollbar for the length of the animation. Even with
           both notices on a short screen, leave room for a panel head and
           its first row. The drawer itself scrolls to the rest of the foot. */}
-      <SidebarContent className="gap-0 overflow-x-hidden px-3 pb-4 max-xl:min-h-40">
+      <SidebarContent className={cn("gap-0 overflow-x-hidden px-3 pb-4", isMobile && "min-h-40")}>
         {/* The rail is the product's navigation and had no landmark: a screen
             reader met fifty links with nothing saying what list they were. One
             name for every panel, since the panel that is showing says its own
@@ -602,7 +607,10 @@ export function AppSidebar() {
 
       <SidebarFooter
         onClickCapture={isMobile ? followNotice : undefined}
-        className="gap-2 px-3 pt-2 pb-3 group-data-[collapsible=icon]:p-2 max-xl:shrink-0 pointer-coarse:[&_a]:min-h-11"
+        className={cn(
+          "gap-2 px-3 pt-2 pb-3 group-data-[collapsible=icon]:p-2 pointer-coarse:[&_a]:min-h-11",
+          isMobile && "shrink-0",
+        )}
       >
         {/* Above the account card, not below it and not in the nav. It is the
             one thing in this shell that is about the dashboard rather than

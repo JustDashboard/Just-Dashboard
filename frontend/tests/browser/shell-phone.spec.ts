@@ -87,6 +87,31 @@ function boxes(page: Page, selector: string) {
   )
 }
 
+test("enlarging text gives the workspace the rail's width and keeps navigation reachable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockShell(page)
+  await page.goto("/account")
+  await expect(rail(page)).toBeVisible()
+  await expect(opener(page)).toBeHidden()
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px"
+  })
+  await expect(rail(page)).toBeHidden()
+  expect(await page.getByRole("main").evaluate((node) => node.clientWidth)).toBeGreaterThan(1350)
+  await opener(page).click()
+  await expect(drawer(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(opener(page)).toBeFocused()
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size")
+  })
+  await expect(rail(page)).toBeVisible()
+  await expect(opener(page)).toBeHidden()
+})
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 

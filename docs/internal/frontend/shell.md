@@ -59,7 +59,9 @@ scrolls the page and is left alone, as are a table with nothing to scroll, sidew
 wheels; reduced motion jumps rather than glides. The database `DataGrid` fills its frame and has no
 page around it to move.
 
-From `xl` the rail stays open. `SidebarProvider` ignores the old `shell.sidebar` preference and
+From `xl` the rail stays open if the shell has 80rem available. When text grows without a
+viewport resize, the rail yields its width to the workspace and the same strip opens the drawer.
+`SidebarProvider` ignores the old `shell.sidebar` preference and
 Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
 and the first workspace controls keep their full targets. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
 in the top strip opens it. The `<header>` above `<main>` normally gives the strip 48px

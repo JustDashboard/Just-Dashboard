@@ -39,6 +39,11 @@ proxy changes and phone firewall rules use this to keep the name readable beside
 a menu. The layout follows the available width. Opening the menu never expands the row.
 Keep fixed and virtual lists on their usual pitch.
 
+Where the row itself changes shape, `useColumnWidth()` measures the available column in pixels.
+Use `useColumnWidth("rem")` when the content grows with the text. Both use a ref on a column
+present from the first render. The latter follows the root text size even if the column stays
+the same width. Each instance removes its ruler and observer when it unmounts.
+
 ## Props
 
 | Prop | Does |

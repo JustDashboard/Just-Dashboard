@@ -151,7 +151,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               height, so a full-height workspace still fits below. Keep the
               same control size after rotation, when the strip can be wide
               enough to leave its compact layout even at double text. */}
-                  <header className="@container/app-strip shrink-0 bg-ground pt-safe xl:hidden">
+                  <header className="@container/app-strip shrink-0 bg-ground pt-safe group-data-[drawer]/sidebar-wrapper:block xl:hidden">
                     <div className="flex h-12 items-center gap-0.5 border-b px-1 @max-2xs/app-strip:compact-toolbar pointer-coarse:[@media(height<30rem)]:compact-toolbar">
                       <SidebarTrigger
                         aria-haspopup="dialog"
