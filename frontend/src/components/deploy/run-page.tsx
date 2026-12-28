@@ -156,10 +156,10 @@ export function RunPage() {
     [projectId],
     { enabled: validIds },
   )
-  const stagingId = environmentList.data?.find(
-    (environment) =>
-      environment.kind === "staging" && environment.id === snapshot?.run.environmentId,
-  )?.id
+  const environment = environmentList.data?.find(
+    (entry) => entry.id === snapshot?.run.environmentId,
+  )
+  const stagingId = environment?.kind === "staging" ? environment.id : undefined
   // The project is read separately, on its own poll, purely to answer "is
   // this run's release still the one live today" — the run itself never
   // changes once it exists, but the project's live release does.
@@ -292,30 +292,25 @@ export function RunPage() {
     wasActive.current = activeNow
   }, [runState, runOperation, refreshProject])
 
-  if (initial.loading && !snapshot) {
-    return (
-      <Page>
-        <PageContext
-          back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
-          title={`Deployment #${route.run}`}
-        />
-        <LoadingPanel rows={7} plain />
-      </Page>
-    )
-  }
   if (initial.error || !snapshot) {
     return (
       <Page>
         <PageContext
           back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
-          title="Deployment unavailable"
+          title={initial.loading ? `Deployment #${route.run}` : "Deployment unavailable"}
         />
-        {initial.error && <ErrorState error={initial.error} />}
-        <Button variant="outline" size="sm" asChild className="w-fit">
-          <Link href={`/deploy/${projectId}`}>
-            <ArrowLeft className="size-3.5" /> Back to deployment
-          </Link>
-        </Button>
+        {initial.loading ? (
+          <LoadingPanel rows={7} plain />
+        ) : (
+          <>
+            {initial.error && <ErrorState error={initial.error} />}
+            <Button variant="outline" size="sm" asChild className="w-fit">
+              <Link href={`/deploy/${projectId}`}>
+                <ArrowLeft className="size-3.5" /> Back to deployment
+              </Link>
+            </Button>
+          </>
+        )}
       </Page>
     )
   }
@@ -833,6 +828,7 @@ export function RunPage() {
         onOpenChange={setRollbackOpen}
         projectId={projectId}
         environmentId={run.environmentId}
+        target={rollbackTarget(run, project.data, environment)}
         liveRelease={liveRelease}
         releases={releases.data ?? []}
         runs={rollbackRuns.data?.runs ?? [run]}
@@ -862,6 +858,20 @@ function rollbackDomains(
   const url = deploymentURL(deployment?.endpoint)
   const host = url && hostOf(url)
   return host ? [host] : []
+}
+
+function rollbackTarget(
+  run: DeploymentEngineRun,
+  project: ProjectDetail | undefined,
+  environment?: DeploymentEnvironment,
+) {
+  // A staging run can arrive before the environment list. Never borrow
+  // production's name for a run that belongs to another environment.
+  const summary = project?.deployment
+  const name =
+    environment?.name ??
+    (summary?.environmentId === run.environmentId ? summary.environmentName : undefined)
+  return `${project?.project.name ?? `Project #${run.projectId}`} · ${name || `Environment #${run.environmentId}`}`
 }
 
 function numberOf(value: unknown) {

@@ -677,6 +677,7 @@ test("a finished run's release can be rolled back to from its own page", async (
   await page.getByRole("menuitem", { name: /Roll back to this release/ }).click()
   const dialog = page.getByRole("dialog", { name: "Roll back to release #1" })
   await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText("api-production · Production")
   await expect(dialog.getByRole("button", { name: "Roll back", exact: true })).toBeEnabled()
 })
 

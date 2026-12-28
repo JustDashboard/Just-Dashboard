@@ -55,7 +55,7 @@ import { usePullRequestVerbs } from "@/components/deploy/pull-request-verbs"
 import { ReleaseWatch, useReleaseWatch } from "@/components/deploy/release-watch"
 import { SleepPanel, useSleep } from "@/components/deploy/sleep-panel"
 import { Vulnerabilities } from "@/components/deploy/vulnerabilities"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 /**
  * The project's front page, in the order a visitor asks: is something
@@ -89,6 +89,8 @@ import { useBreakpoint } from "@/lib/breakpoints"
  */
 export function ProjectOverview() {
   const project = useProject()
+  const [overview, width] = useColumnWidth("rem")
+  const [historyColumn, historyWidth] = useColumnWidth("rem")
   const { can } = useAuth()
   const { deployment, project: record, runtime } = project.detail
   const [rollbackOpen, setRollbackOpen] = useState(false)
@@ -166,7 +168,7 @@ export function ProjectOverview() {
     blocks.push([
       `run-${deployment.activeRun.id}`,
       <ChoiceList key="run" aria-label="Deployment in progress">
-        <RunRow run={deployment.activeRun} deployment={deployment} wrapTitle />
+        <RunRow run={deployment.activeRun} deployment={deployment} width={width} />
       </ChoiceList>,
     ])
 
@@ -244,7 +246,7 @@ export function ProjectOverview() {
           </>
         }
       />
-      <PanelBody flush className="pt-4">
+      <PanelBody flush className="@container/production pt-4">
         <div
           // The preview takes a measure rather than a share from `xl`: past
           // about 32rem a thumbnail stops telling the reader more and only
@@ -252,7 +254,7 @@ export function ProjectOverview() {
           // the page. Below it the two share the width, because at a 1024
           // window a fixed preview left the wiring 170 pixels and its
           // addresses ran past the page's edge.
-          className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-2 xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]"
+          className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @3xl/production:grid-cols-2 @5xl/production:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]"
         >
           <SitePreview
             // A new address, a new release or a start after a stop is a fresh
@@ -374,12 +376,13 @@ export function ProjectOverview() {
           title="Recent deployments"
           link={{ href: `/deploy/${project.projectId}/deployments`, label: "View all" }}
         />
-        <PanelBody>
+        <PanelBody ref={historyColumn}>
           {recent.length ? (
             <ChoiceList>
               {recent.map((run, index) => (
                 <RunRow
                   key={run.id}
+                  width={historyWidth}
                   run={run}
                   deployment={deployment}
                   // The release names the commit of a run that recorded none.
@@ -452,7 +455,7 @@ export function ProjectOverview() {
   else blocks.push(["history", history])
 
   return (
-    <div className="space-y-8">
+    <div ref={overview} className="space-y-8">
       {blocks.map(([key, block], index) => (
         <BlurFade key={key} delay={index * 0.04}>
           {block}
@@ -464,6 +467,7 @@ export function ProjectOverview() {
         onOpenChange={setRollbackOpen}
         projectId={project.projectId}
         environmentId={project.environmentId}
+        target={`${record.name} · ${deployment.environmentName}`}
         liveRelease={project.liveRelease}
         releases={project.releases}
         runs={project.runs}
@@ -505,13 +509,9 @@ function PullRequestList({
     ...open.map((pull) => ({ pull, preview: previewOf(pull) })),
     ...orphans.map((preview) => ({ pull: pullOfPreview(preview, info), preview })),
   ]
-  // The full row keeps its readings beside the title, and on a phone the two
-  // compete for the width until the title has none. The compact row keeps
-  // the title and the preview's state and drops the branches, which the
-  // dialog that tests the pull request names anyway.
-  const roomy = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
   return (
-    <div className="space-y-3">
+    <div ref={column} className="space-y-3">
       {!info.available && (
         <EmptyNote className="px-0 py-2 text-left">{unavailableReason(info)}</EmptyNote>
       )}
@@ -531,7 +531,7 @@ function PullRequestList({
                 pull={pull}
                 preview={preview}
                 verbs={verbsFor(pull)}
-                compact={!roomy}
+                stacked={width < 52}
               >
                 {(services.length > 0 || branches.length > 0) && (
                   <div className="min-w-0 space-y-1.5">

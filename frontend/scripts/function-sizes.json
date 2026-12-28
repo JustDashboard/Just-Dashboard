@@ -41,11 +41,8 @@
     "src/components/deploy/new-project/step-project.tsx": {
       "StepProject": 987
     },
-    "src/components/deploy/project-deployments.tsx": {
-      "ProjectDeployments": 514
-    },
     "src/components/deploy/run-page.tsx": {
-      "RunPage": 742
+      "RunPage": 738
     },
     "src/components/deploy/settings/build.tsx": {
       "BuildForm": 1045

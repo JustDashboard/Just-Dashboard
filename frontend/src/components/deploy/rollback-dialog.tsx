@@ -7,6 +7,7 @@ import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { relativeTime } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
+import { FormFact, FormFacts } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -49,6 +50,7 @@ export function RollbackDialog({
   open,
   onOpenChange,
   projectId,
+  target,
   environmentId,
   liveRelease,
   releases,
@@ -60,6 +62,7 @@ export function RollbackDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   projectId: number
+  target: string
   environmentId: number
   liveRelease?: DeploymentRelease
   releases: DeploymentRelease[]
@@ -141,9 +144,7 @@ export function RollbackDialog({
       title={step === "review" && release ? `Roll back to release #${release.number}` : "Roll back"}
       description="Choose a retained release and review what moves before rolling back."
       footer={
-        // On a phone the buttons share the row, so the command is never a
-        // small target at the far edge.
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:[&>*]:flex-1">
+        <>
           {step === "review" && !initialReleaseId && (
             <Button variant="outline" onClick={() => setStep("choose")} disabled={busy}>
               Back
@@ -161,7 +162,7 @@ export function RollbackDialog({
               Roll back
             </Button>
           )}
-        </div>
+        </>
       }
     >
       {step === "choose" ? (
@@ -229,6 +230,9 @@ export function RollbackDialog({
       ) : (
         release && (
           <div className="space-y-5">
+            <FormFacts>
+              <FormFact label="Target">{target}</FormFact>
+            </FormFacts>
             <div className="space-y-2">
               {liveRelease && (
                 <ReleaseLine
@@ -251,7 +255,9 @@ export function RollbackDialog({
                   {domains.map((hostname) => (
                     <li key={hostname} className="flex min-w-0 items-center gap-2">
                       <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate font-mono text-xs text-foreground">{hostname}</span>
+                      <span className="font-mono text-xs wrap-anywhere text-foreground">
+                        {hostname}
+                      </span>
                     </li>
                   ))}
                 </ul>

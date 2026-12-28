@@ -3024,7 +3024,9 @@ that ended short of success, cancelled and superseded included) as the row's ver
 (`pull-request-verbs.tsx` for the Overview; the Git page's strip and workspace draw the same verbs under
 the same readings from `lib/pull-requests.ts`) and a link to the checkout on the Git page when one is
 under the roots. The header's verbs menu gains **Test a pull request…** for an administrator, which picks
-from the open requests (`pull-request-picker.tsx`). A service with no
+from the open requests (`pull-request-picker.tsx`). In the picker and in a narrow Overview list,
+the request number and subject precede checks and the separate **Open preview** command. Closing
+the test returns focus to that request if it remains open. A service with no
 public address draws its product and where it answers inside Docker in the preview's place. Deploy
 a specific version picks from the commits the project's runs recorded, with no remote call, and
 Connect a database takes a saved connection by its row. `GET /deploy/{id}/preview-frame` is an
@@ -3037,6 +3039,10 @@ it. The browser
 applies its normal cookie and mixed-content policies. Sites that disallow embedding, require login,
 or use an insecure URL under an HTTPS dashboard may require the direct website link. A preview is
 not a deployment health check and does not bypass the site's own framing policy.
+The tile always offers **Open site** for a public address. If the wrapper fails to load or returns
+an empty or non-HTML response, the tile keeps its place and shows **No preview of the site**.
+The dashboard cannot inspect a cross-origin site's response inside that wrapper. Desktop and Phone
+resize the same frame. The tab remembers that choice for the project and environment.
 
 `GET /deploy/{id}/favicon` is the one request the backend makes to a deployed website, so every place
 the dashboard draws a project can carry the site's own icon (the dashboard's image policy allows only
