@@ -8,6 +8,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { SettingSection } from "@/components/settings/setting-card"
 import { GroupRule } from "@/components/choice-row"
 import { FormNote } from "@/components/form"
+import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
 import { ProductLogo } from "@/components/product-logo"
 import { ErrorState, Notice } from "@/components/state"
@@ -298,63 +299,65 @@ function Extensions() {
         </Notice>
       ) : (
         <div className="animate-rise space-y-3">
-          <div className="space-y-2">
-            <ChipStrip role="group" aria-label="Which extensions are listed">
-              <FilterChip selected={show === "enabled"} onClick={() => choose("enabled")}>
-                Enabled
-                <ChipCount>{counts.enabled}</ChipCount>
-              </FilterChip>
-              {counts.available > 0 && (
-                <FilterChip selected={show === "available"} onClick={() => choose("available")}>
-                  Available
-                  <ChipCount>{counts.available}</ChipCount>
+          <ListToolbar
+            search={
+              searchable && (
+                <SearchInput
+                  aria-label="Filter the extensions"
+                  placeholder="Filter by name or what it does"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              )
+            }
+            sort={
+              categorised && (
+                <Select
+                  value={category || EVERY_CATEGORY}
+                  onValueChange={(next) => {
+                    setCategory(next === EVERY_CATEGORY ? "" : next)
+                    setAll(false)
+                  }}
+                  size="sm"
+                  aria-label="Filter by category"
+                  className="w-auto max-w-full min-w-[min(11rem,100%)]"
+                >
+                  <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
+                  {categories.map((one) => (
+                    <SelectItem key={one} value={one}>
+                      {one}
+                    </SelectItem>
+                  ))}
+                </Select>
+              )
+            }
+            chips={
+              <ChipStrip role="group" aria-label="Which extensions are listed">
+                <FilterChip selected={show === "enabled"} onClick={() => choose("enabled")}>
+                  Enabled
+                  <ChipCount>{counts.enabled}</ChipCount>
                 </FilterChip>
-              )}
-              {counts.updates > 0 && (
-                <FilterChip selected={show === "updates"} onClick={() => choose("updates")}>
-                  Update available
-                  <ChipCount>{counts.updates}</ChipCount>
-                </FilterChip>
-              )}
-              {counts.missing > 0 && (
-                <FilterChip selected={show === "missing"} onClick={() => choose("missing")}>
-                  Not in this image
-                  <ChipCount>{counts.missing}</ChipCount>
-                </FilterChip>
-              )}
-            </ChipStrip>
-            {(searchable || categorised) && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {searchable && (
-                  <SearchInput
-                    aria-label="Filter the extensions"
-                    placeholder="Filter by name or what it does"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
+                {counts.available > 0 && (
+                  <FilterChip selected={show === "available"} onClick={() => choose("available")}>
+                    Available
+                    <ChipCount>{counts.available}</ChipCount>
+                  </FilterChip>
                 )}
-                {categorised && (
-                  <Select
-                    value={category || EVERY_CATEGORY}
-                    onValueChange={(next) => {
-                      setCategory(next === EVERY_CATEGORY ? "" : next)
-                      setAll(false)
-                    }}
-                    size="sm"
-                    aria-label="Filter by category"
-                    className="w-auto max-w-full min-w-[min(11rem,100%)]"
-                  >
-                    <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
-                    {categories.map((one) => (
-                      <SelectItem key={one} value={one}>
-                        {one}
-                      </SelectItem>
-                    ))}
-                  </Select>
+                {counts.updates > 0 && (
+                  <FilterChip selected={show === "updates"} onClick={() => choose("updates")}>
+                    Update available
+                    <ChipCount>{counts.updates}</ChipCount>
+                  </FilterChip>
                 )}
-              </div>
-            )}
-          </div>
+                {counts.missing > 0 && (
+                  <FilterChip selected={show === "missing"} onClick={() => choose("missing")}>
+                    Not in this image
+                    <ChipCount>{counts.missing}</ChipCount>
+                  </FilterChip>
+                )}
+              </ChipStrip>
+            }
+          />
           {!data.editable && (
             <FormNote>
               These are the server&rsquo;s plugins. They are loaded from its own configuration, not

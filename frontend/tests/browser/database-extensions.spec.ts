@@ -387,6 +387,18 @@ test("the catalogue is read by what each is for, searched, filtered and told apa
 }) => {
   await mockExtensions(page)
   await visit(page)
+  const toolbar = section(page).locator("[data-slot=list-toolbar]")
+  await expect(toolbar.getByLabel("Filter the extensions")).toBeVisible()
+  await expect(toolbar.getByLabel("Filter by category")).toBeVisible()
+  await expect(toolbar.getByRole("group", { name: "Which extensions are listed" })).toBeVisible()
+  expect(
+    await toolbar.evaluate((el) =>
+      Array.from(
+        el.querySelectorAll("input[aria-label], [role=combobox], [data-chip-strip]"),
+        (control) => control.getAttribute("aria-label"),
+      ),
+    ),
+  ).toEqual(["Filter the extensions", "Filter by category", "Which extensions are listed"])
   await expect(chip(page, /^Enabled/)).toContainText("3")
   await expect(chip(page, /^Available/)).toContainText("9")
   await expect(chip(page, /^Update available/)).toContainText("1")
@@ -562,6 +574,7 @@ test("a library loaded at start is added, the server restarted, then the extensi
   const flow = dialog(page)
   const steps = flow.getByRole("list", { name: "The 3 steps to enable pg_cron" })
   await expect(steps.getByRole("listitem")).toHaveCount(3)
+  await expect(steps.locator("[aria-current=step]")).toContainText("Load it at start")
   // The list keeps what is loaded already, and says what it does with the parameter pg_cron reads.
   await expect(flow).toContainText(
     "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'pg_cron'",
@@ -574,6 +587,7 @@ test("a library loaded at start is added, the server restarted, then the extensi
   const restart = flow.getByRole("button", { name: "Restart shop" })
   await expect(restart).toBeVisible()
   await expect(steps.getByRole("listitem").nth(0)).toContainText("Done")
+  await expect(steps.locator("[aria-current=step]")).toContainText("Restart shop")
   await expect(flow).toContainText("Every session on it is disconnected")
   await restart.click()
 
