@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Cross, RefreshClockwise, Servers } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useHost } from "@/hooks/use-metrics"
@@ -509,42 +510,45 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
   // the host, a column of 1% services is a column of empty tracks.
   const heaviest = rows.reduce((top, u) => Math.max(top, u.memoryBytes ?? 0), 0)
   const initial = useInitialRows(rows)
-  const wide = useBreakpoint("xl")
-  return wide ? (
-    <div className="min-w-0">
-      <Table className="table-fixed" containerClassName="max-h-rail">
-        <TableHeader className={stickyTableHeader}>
-          <TableRow>
-            <TableHead>Service</TableHead>
-            <TableHead className="w-52">State</TableHead>
-            <TableHead className="w-28">Startup</TableHead>
-            <TableHead className="w-32 text-right">CPU</TableHead>
-            <TableHead className="w-36 text-right">Memory</TableHead>
-            <TableHead className="w-28 pointer-coarse:w-32">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {initial.map((unit, index) => (
-            <UnitTableRow
-              eager={rows.length <= 40 || index < 10}
-              key={unit.name}
-              unit={unit}
-              heaviest={heaviest}
-              arrived={arrived.has(key(unit))}
-              {...rest}
-            />
+  const [measure, fits] = useComparisonTable(57)
+  const wide = useBreakpoint("xl") && fits
+  return (
+    <div ref={measure} className="min-w-0">
+      {wide ? (
+        <Table className="table-fixed" containerClassName="max-h-rail">
+          <TableHeader className={stickyTableHeader}>
+            <TableRow>
+              <TableHead>Service</TableHead>
+              <TableHead className="w-52">State</TableHead>
+              <TableHead className="w-28">Startup</TableHead>
+              <TableHead className="w-32 text-right">CPU</TableHead>
+              <TableHead className="w-36 text-right">Memory</TableHead>
+              <TableHead className="w-28 pointer-coarse:w-32">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {initial.map((unit, index) => (
+              <UnitTableRow
+                eager={rows.length <= 40 || index < 10}
+                key={unit.name}
+                unit={unit}
+                heaviest={heaviest}
+                arrived={arrived.has(key(unit))}
+                {...rest}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <ul className="@container/processes divide-y divide-hairline px-4">
+          {initial.map((unit) => (
+            <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
           ))}
-        </TableBody>
-      </Table>
+        </ul>
+      )}
     </div>
-  ) : (
-    <ul className="@container/processes divide-y divide-hairline px-4">
-      {initial.map((unit) => (
-        <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
-      ))}
-    </ul>
   )
 }
 
@@ -752,7 +756,7 @@ function UnitState({
   } else if (bucket === "changing") {
     since =
       unit.subState === "auto-restart"
-        ? `${plural(restarts, "restart")} so far`
+        ? `systemd retry · ${plural(restarts, "restart")} so far`
         : unit.changedAt
           ? `since ${ago(unit.changedAt, now)}`
           : null
@@ -784,7 +788,11 @@ function UnitState({
   return (
     <div className="min-w-0">
       {status}
-      {since && <p className="numeric truncate text-hint text-muted-foreground">{since}</p>}
+      {since && (
+        <p className="numeric text-hint wrap-anywhere whitespace-normal text-muted-foreground">
+          {since}
+        </p>
+      )}
     </div>
   )
 }

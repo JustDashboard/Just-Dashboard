@@ -352,7 +352,9 @@ function PackageMain({
           <IdentityHeader
             label={`About ${name}`}
             slot="package-identity"
-            className="border-b-0 pb-0"
+            // The usual one-line facts may omit anything too long for a phone.
+            // Both halves of an update are part of the decision.
+            className="border-b-0 pb-0 max-sm:[&_[data-slot=fact-line]]:h-auto! max-sm:[&_[data-slot=fact-line]]:basis-full max-sm:[&_[data-slot=fact-line]>span]:flex-nowrap max-sm:[&_[data-slot=identity-facts]]:h-auto"
             logo={
               <ProductLogo
                 id={packageProduct(name)}
@@ -413,7 +415,10 @@ function PackageMain({
             menu={verbs.length > 0 && <VerbMenu verbs={verbs} label={`Actions on ${name}`} />}
             facts={
               <>
-                <Fact className="max-sm:overflow-x-auto">
+                <Fact
+                  priority
+                  className="max-sm:min-w-0! max-sm:shrink-0 max-sm:whitespace-normal!"
+                >
                   {detail ? (
                     <PackageVersions
                       from={
@@ -423,7 +428,7 @@ function PackageMain({
                       }
                       to={upgradable}
                       security={security}
-                      className="text-foreground max-sm:whitespace-nowrap"
+                      className="block max-w-full text-foreground"
                     />
                   ) : (
                     <span>&nbsp;</span>

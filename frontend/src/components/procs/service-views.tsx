@@ -29,7 +29,7 @@ import type {
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
@@ -95,7 +95,7 @@ export function ServiceProcesses({
       <EmptyState
         icon={Cpu}
         title="It is not running"
-        description="A unit's processes are the ones in its cgroup while it runs. Start it from Control to see them here."
+        description="The processes in this unit’s cgroup appear here while it runs."
       />
     )
   }
@@ -325,19 +325,30 @@ export function ServiceDependencies({
  */
 export function ServiceFile({
   unit,
+  files,
   onDaemonReload,
 }: {
   unit: SystemdUnit
+  files: PollState<SystemdUnitFiles>
   onDaemonReload?: () => void
 }) {
-  const files = usePoll(
-    (signal) =>
-      get<SystemdUnitFiles>(`/systemd/${encodeURIComponent(unit.name)}/files`, undefined, signal),
-    30_000,
-    [unit.name],
-  )
-  if (!unit.fragmentPath && !files.data?.files.length) {
-    return (
+  if (files.error)
+    return <ErrorState error={files.error} what="the unit files" onRetry={files.refresh} />
+  if (!files.data) return <LoadingRows rows={6} />
+  const list = files.data.files ?? []
+  if (!list.length) {
+    return unit.fragmentPath ? (
+      <EmptyState
+        icon={FileText}
+        title="The unit file is unavailable"
+        description={<span className="font-mono wrap-anywhere">{unit.fragmentPath}</span>}
+        action={
+          <Button size="sm" variant="outline" onClick={files.refresh}>
+            Try again
+          </Button>
+        }
+      />
+    ) : (
       <EmptyState
         icon={FileText}
         title="It has no unit file"
@@ -345,9 +356,6 @@ export function ServiceFile({
       />
     )
   }
-  if (files.loading && !files.data) return <LoadingRows rows={6} />
-  if (files.error && !files.data) return <ErrorState error={files.error} />
-  const list = files.data?.files ?? []
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {files.data?.needDaemonReload && (
@@ -368,25 +376,32 @@ export function ServiceFile({
           key={file.path}
           title={
             <span className="inline-flex min-w-0 items-center gap-2">
-              <span className="truncate font-mono text-body">{file.path}</span>
+              <span className="font-mono text-body wrap-anywhere whitespace-normal">
+                {file.path}
+              </span>
               {file.dropIn && <Tag>override</Tag>}
             </span>
           }
           actions={
             <span className="flex items-center gap-1">
-              <span className="numeric mr-1 text-hint text-muted-foreground">
-                {bytes(file.size)}
-              </span>
-              <IconAction
-                label={`Copy ${file.path}`}
-                onClick={() => void copyText(file.content, "Unit file copied")}
-              >
-                <Copy />
-              </IconAction>
+              {!file.error && (
+                <>
+                  {" "}
+                  <span className="numeric mr-1 text-hint text-muted-foreground">
+                    {bytes(file.size)}
+                  </span>
+                  <IconAction
+                    label={`Copy ${file.path}`}
+                    onClick={() => void copyText(file.content, "Unit file copied")}
+                  >
+                    <Copy />
+                  </IconAction>
+                </>
+              )}{" "}
               <Link
                 href={`/files?path=${encodeURIComponent(file.path)}`}
                 aria-label={`Open ${file.path} in Files`}
-                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-row-hover hover:text-foreground"
+                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-row-hover hover:text-foreground pointer-coarse:size-11"
               >
                 <External className="size-3.5" />
               </Link>
@@ -394,7 +409,12 @@ export function ServiceFile({
           }
         >
           {file.error ? (
-            <EmptyNote>{file.error}</EmptyNote>
+            <div className="flex flex-wrap items-center gap-2">
+              <EmptyNote>{file.error}</EmptyNote>
+              <Button size="xs" variant="outline" onClick={files.refresh}>
+                Try again
+              </Button>
+            </div>
           ) : (
             <Well className="overflow-x-auto text-xs leading-relaxed">
               <UnitFileText content={file.content} />

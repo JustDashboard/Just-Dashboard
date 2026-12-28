@@ -1667,6 +1667,7 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(identity).toContainText("deploy")
   await expect(identity).toContainText("Node 24.0.0")
   await expect(identity).toContainText("2 applications")
+  await expect(identity).toContainText("3 workers")
   await expect(identity.getByText("Resurrects on boot")).toBeVisible()
   await expect(identity.getByRole("button", { name: "Save list" })).toHaveCount(0)
 
@@ -1728,8 +1729,20 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(start).toContainText(
     "pm2 start /srv/api/server.js --name api2 --interpreter python3 -i max",
   )
-  // An ecosystem file is handed over whole.
+  await start.getByRole("button", { name: /Node.js/ }).click()
+  await start.getByRole("button", { name: /A cluster/ }).click()
+  const instances = start.getByRole("spinbutton", { name: /Instances/ })
+  await instances.fill("2")
+  await expect(start.getByRole("button", { name: "One worker fewer" })).toBeDisabled()
+  await start.getByRole("button", { name: "One worker more" }).click()
+  await expect(instances).toHaveValue("3")
+  await expect(start).toContainText("--interpreter node -i 3")
+  await instances.fill("129")
+  const submit = start.getByRole("button", { name: "Start", exact: true })
+  await expect(submit).toBeDisabled()
+  // An ecosystem file is handed over whole. The hidden worker draft is not sent.
   await page.getByLabel("Script or ecosystem file").fill("/srv/ecosystem.config.js")
+  await expect(submit).toBeEnabled()
   await expect(start.getByRole("button", { name: /Python/ })).toHaveCount(0)
   await expect(start).toContainText("pm2 start /srv/ecosystem.config.js --only api2")
   await page.keyboard.press("Escape")
@@ -2015,10 +2028,13 @@ test("a cron line keeps its own clock when the crontab changes zone", async ({ p
   )
   await page.goto("/processes/scheduled/cron/root%3A3")
   await expect(page.getByText("Asia/Tokyo time", { exact: true })).toBeVisible()
-  await expect(page.getByTestId("schedule-readings")).toContainText("03:00")
+  const next = page.getByTestId("schedule-readings").locator("time")
+  await expect(next).toHaveText("Sun 27 Dec, 03:00")
+  await expect(next).toHaveAttribute("datetime", "2026-12-26T18:00:00.000Z")
+  await expect(page.getByText(/^(next )?in \d+[hdms]/i)).toHaveCount(1)
   await expect(
     page.getByRole("list", { name: "Upcoming" }).getByRole("listitem").first(),
-  ).toContainText("03:00")
+  ).toContainText("Mon 28 Dec, 03:00")
 })
 
 test("scheduled says what systemd runs instead and when each timer fires", async ({ page }) => {
@@ -2134,7 +2150,11 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   await expect(identity).not.toContainText(schedule)
   await expect(page.getByText(schedule, { exact: true })).toHaveCount(1)
   await expect(page.getByText("UTC time", { exact: true })).toBeVisible()
-  await expect(page.getByRole("list", { name: "Upcoming" }).getByRole("listitem")).toHaveCount(1)
+  await expect(page.getByTestId("schedule-readings").locator("time")).toHaveAttribute(
+    "datetime",
+    timers.timers[0].next!,
+  )
+  await expect(page.getByRole("list", { name: "Upcoming" })).toHaveCount(0)
   await expect(page.getByText(/Only the next run has a confirmed start time/)).toContainText(
     "Shading shows when each run could start",
   )
@@ -2159,9 +2179,11 @@ test("a delay known only from the timer's unit leaves just one exact time", asyn
   )
   await page.goto("/processes/scheduled/timers/certbot.timer")
   await expect(page.getByText(/Only the next run has a confirmed start time/)).toBeVisible()
-  const upcoming = page.getByRole("list", { name: "Upcoming" }).getByRole("listitem")
-  await expect(upcoming).toHaveCount(1)
-  await expect(upcoming).toContainText("06:00")
+  const exact = page.getByTestId("schedule-readings").locator("time")
+  await expect(exact).toHaveText("Sat 26 Dec, 06:00")
+  await expect(page.getByText(/^(next )?in \d+[hdms]/i)).toHaveCount(1)
+  await expect(page.getByRole("list", { name: "Upcoming" })).toHaveCount(0)
+  await expect(page.getByTestId("schedule-readings")).toContainText("Not measured")
 })
 
 const RUN_PREDICATES = [
@@ -2513,15 +2535,32 @@ test.describe("with no hover available", () => {
     await expect(editor.getByText("0 * * * *", { exact: true })).toBeVisible()
   })
 
-  test("stacked owner and job filters leave room for a finger", async ({ page }) => {
+  test("process filters stay in reach without crowding the first row", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 })
     await mockHost(page)
     await page.goto("/processes")
+    const filters = page.getByRole("button", { name: "Filters", exact: true })
+    await expect(page.locator("[aria-label=Owner]")).toHaveCount(0)
+    await filters.tap()
+    const sheet = page.getByRole("dialog", { name: "Filters" })
+    await expect(sheet.getByRole("button", { name: /Zombie/ })).toContainText("1")
     const owner = page.locator("[aria-label=Owner]").getByRole("button", { name: /^All\s*143$/ })
     await expect(owner).toBeVisible()
     await owner.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectPressBox(owner)
-    await expectPressBox(page.locator("[aria-label=User]").getByRole("button", { name: /^root/ }))
+    const root = sheet.getByRole("button", { name: /^root/ })
+    await expectPressBox(root)
+    await root.tap()
+    await sheet.getByRole("button", { name: "Done" }).tap()
+    await expect(filters).toContainText("1")
+    await filters.tap()
+    await page.setViewportSize({ width: 780, height: 360 })
+    await expect(root).toHaveAttribute("aria-pressed", "true")
+    await sheet.getByRole("button", { name: "Clear filters" }).tap()
+    await expect(root).toHaveAttribute("aria-pressed", "false")
+    await page.keyboard.press("Escape")
+    await expect(filters).toBeFocused()
+    await page.setViewportSize({ width: 360, height: 780 })
     await page.goto("/processes/scheduled")
     const jobs = page.locator('[aria-label="Job state"]').getByRole("button", { name: /^All/ })
     await jobs.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
@@ -2537,6 +2576,7 @@ test.describe("with no hover available", () => {
     const pause = line.getByRole("button", { name: "Pause updates" })
     const first = page.locator("li[data-workspace-item]").first()
     await expect(first.getByText(/^\d+$/, { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(first).toBeInViewport({ ratio: 1 })
     await expect(settings).toBeInViewport()
     await expect(pause).toBeInViewport()
     const host = (await line.getByText("srv-1", { exact: true }).boundingBox())!
@@ -3339,6 +3379,36 @@ test("Network is offered where the server reads it, ranks the table and says wha
   await expect(page.locator("tbody td").filter({ hasText: /^0 B\/s$/ })).toHaveCount(0)
 })
 
+test("a remembered Network stays in sight on arrival and falls back without measurements", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let available = true
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory(available ? "measured" : "unavailable")),
+  )
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto("/processes")
+  const resource = page.locator("[aria-label='Resource']")
+  const network = resource.getByRole("radio", { name: "Network" })
+  await network.click()
+  await expect(network).toBeChecked()
+  await page.reload()
+  await expect(network).toBeChecked()
+  await expect(network).toBeInViewport({ ratio: 1 })
+  const rate = page
+    .locator("li[data-workspace-item]")
+    .filter({ hasText: /4021/ })
+    .getByText("3.0 KB/s", { exact: true })
+  await expect(rate).toBeVisible()
+  expect(await rate.evaluate((el) => el.getClientRects().length)).toBe(1)
+  available = false
+  await page.reload()
+  await expect(resource.getByRole("radio", { name: "Automatic" })).toBeChecked()
+  await expect(page.getByText(/Disk, disk wait/)).toBeVisible()
+  await expect(network).toHaveCount(0)
+})
+
 test("Network is not offered where the server cannot read it", async ({ page }) => {
   await mockHost(page)
   await page.route("**/api/v1/processes/inventory*", (route) =>
@@ -3609,26 +3679,38 @@ test("process inspections compare columns when they fit and keep every value on 
       .toBe(true)
   }
 
-  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  async function compact(...names: string[]) {
+    for (const [width, scale] of [
+      [1440, 200],
+      [390, 200],
+      [430, 100],
+      [390, 100],
+      [360, 100],
+      [320, 100],
+    ]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      for (const name of names) await fits(name)
+    }
+  }
+
+  await compact("Threads")
   await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "grid")
-  await fits("Threads")
-  await page.addStyleTag({ content: "html { font-size: 100% !important }" })
-  await page.setViewportSize({ width: 320, height: 800 })
-  await fits("Threads")
   const thread = threads.locator("tbody tr").first()
   await expect(thread).toContainText(read.threads[0].name)
   await expect(thread.getByText("Last CPU")).toBeVisible()
   await choosePageView(page, /Files/)
-  await fits("Open descriptors")
+  await compact("Open descriptors")
   await choosePageView(page, /Network/)
-  await fits("Listening sockets")
-  await fits("Connections")
+  await compact("Listening sockets", "Connections")
   const connection = page.getByRole("table", { name: "Connections" }).locator("tbody tr").first()
   await expect(connection.getByText("Local")).toBeVisible()
   await expect(connection.getByText("Remote")).toBeVisible()
   await expect(connection).toContainText(remote)
   await choosePageView(page, /Limits/)
-  await fits("Resource limits")
+  await compact("Resource limits")
   const limits = page.getByRole("table", { name: "Resource limits" })
   await expect(limits.locator("tbody tr").first()).toContainText(/Soft\s*unlimited.*Hard\s*Unknown/)
   await expect(limits.getByRole("row").filter({ hasText: "open files" })).toContainText(
@@ -3682,4 +3764,37 @@ test("a reused PID closes its signal confirmation and retires its supervisor con
   await expect(dialog).toHaveCount(0)
   await expect(restart).toHaveCount(0)
   await expect(send).toBeDisabled()
+})
+
+test("the midnight label yields to Now without losing the repeated hour or its markers", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.clock.setFixedTime(new Date("2026-10-24T21:55:00Z"))
+  await page.route("**/api/v1/cron/user/root", (route) =>
+    json(route, {
+      ...guardedCrontab,
+      timeZone: "Europe/Berlin",
+      jobs: [{ ...crontab.jobs[0], schedule: "0 * * * *", timeZone: "Europe/Berlin" }],
+    }),
+  )
+  await page.route("**/api/v1/systemd/timers", (route) =>
+    json(route, { available: true, timers: [] }),
+  )
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.goto("/processes/scheduled")
+  const chart = page.locator("[data-hour]")
+  await expect(chart).toHaveCount(24)
+  const markers = page.locator("[data-hour] > span[aria-hidden]")
+  const midnight = page.locator("[data-hour='0'] > span[aria-hidden]")
+  await expect(midnight.first()).toBeVisible()
+  const count = await markers.count()
+  const axis = page.locator("[data-slot=schedule-hours]")
+  await expect(axis.getByText("Sun", { exact: true })).toBeVisible()
+  await expect(page.locator("[data-hour='2']")).toHaveCount(2)
+  await page.setViewportSize({ width: 320, height: 790 })
+  await expect(axis.getByText("Now", { exact: true })).toBeVisible()
+  await expect(axis.getByText("Sun", { exact: true })).toBeHidden()
+  await expect(markers).toHaveCount(count)
+  await expect(midnight.first()).toBeVisible()
 })

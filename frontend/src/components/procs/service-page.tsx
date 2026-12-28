@@ -17,6 +17,7 @@ import type {
   SystemdSecurity,
   SystemdUnit,
   SystemdUnitDetail,
+  SystemdUnitFiles,
 } from "@/lib/types"
 import { COPY_ID, COPY_TITLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
@@ -53,7 +54,6 @@ import {
   relations,
   splitEnvironment,
   startupSummary,
-  words,
 } from "@/components/procs/service-facts"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
 import { unitBucket, unitShortName, unitStateWord, unitTone } from "@/components/procs/units"
@@ -142,12 +142,23 @@ export function ServicePage() {
     { enabled: Boolean(service) && !missing && name.endsWith(".service") },
   )
 
+  // FragmentPath and DropInPaths describe what systemd loaded. A file can
+  // have disappeared or become unreadable since then, so count the reading.
+  const files = usePoll(
+    (signal) =>
+      get<SystemdUnitFiles>(`/systemd/${encodeURIComponent(name)}/files`, undefined, signal),
+    30_000,
+    [name, service?.fragmentPath, properties?.DropInPaths],
+    { enabled: tab === "file" && Boolean(service) && !missing },
+  )
+  const refreshFiles = files.refresh
   const refreshDetail = detail.refresh
   const refreshRelated = related.refresh
   const changed = useCallback(() => {
     refreshDetail()
     refreshRelated()
-  }, [refreshDetail, refreshRelated])
+    refreshFiles()
+  }, [refreshDetail, refreshRelated, refreshFiles])
   const control = useUnitControl(changed)
   const daemonReload = useCallback(async () => {
     try {
@@ -194,7 +205,7 @@ export function ServicePage() {
         {
           key: "file",
           label: "Unit file",
-          count: service.fragmentPath ? 1 + words(p.DropInPaths).length : undefined,
+          count: files.data?.files?.filter((file) => !file.error).length,
         },
         {
           key: "environment",
@@ -210,8 +221,9 @@ export function ServicePage() {
   return (
     <DetailPage
       name="Service"
-      stateKey="service.page"
-      refresh={detail.refresh}
+      stateKey={`service.page.${name}.${shown}`}
+      rememberScroll
+      refresh={changed}
       back={BACK}
       title={service && !missing ? service.name : failed ? "Service" : unitShortName(name)}
       identity={
@@ -297,7 +309,9 @@ export function ServicePage() {
             )}
           </TabsContent>
           <TabsContent value="file">
-            {shown === "file" && <ServiceFile unit={service} onDaemonReload={onDaemonReload} />}
+            {shown === "file" && (
+              <ServiceFile unit={service} files={files} onDaemonReload={onDaemonReload} />
+            )}
           </TabsContent>
           <TabsContent value="environment" className="flex flex-col">
             {shown === "environment" && <ServiceEnvironment unit={service} properties={p} />}

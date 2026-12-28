@@ -781,7 +781,9 @@ and Updates show their counts in both layouts. Switching views starts at the top
 The page remembers the view, and the installed list keeps its search, scope, software group and
 order when returning from a package.
 
-- **Installed** uses a sticky table heading at 1024px and up, with package links, versions, size
+- **Installed** puts Security first when fixes are waiting and brings the selected filter back into
+  view on return. It uses a sticky table heading at 1024px and up where the list has at least 46rem,
+  with package links, versions, size
   and, where there is room, security and essential labels. On smaller screens those labels take
   the place of size beside the package name. Both Installed and Updates cards show the current
   and proposed versions together when available (`PackageVersions` in `marks.tsx`).
@@ -815,7 +817,7 @@ with both `system.admin` and `destructive`, and never for a protected package). 
 opens under the line, a run started elsewhere for the same package is attached rather than offered
 again, and the package, its usage and the inventory are read again when the run ends.
 On phones an update takes priority over the Installed label. Screen readers still announce
-Installed and long version pairs scroll within their line. Detail and usage are independent
+Installed and long version pairs wrap within their line. Detail and usage are independent
 reads keyed by package name. Files and Manual wait for usage
 when installed and can retry that read separately. The distribution comes from the shell's
 `useHost()`. If the inventory read fails, the page keeps the package and its usage visible with a
@@ -892,7 +894,8 @@ does, `rangeHolding`, without changing the window the reader keeps): the Metrics
 "Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
 pin's, since the strip above says the pin in full), the chosen resource's column at every width (Network only when some workload in that sample was
 measured, a null reading a dash titled "Not measured"), a name narrowing the live table and letting the moment go; the live table is
-not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
+not polled under the pin. On phones **Filters** opens the state, owner and account choices.
+Search, the chosen workload and the active filter count stay on the list. The inventory table's head counts running, sleeping, blocked and zombie
 as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
 force always drawn) and the chosen workload as a chip under it.
@@ -956,7 +959,7 @@ and hard limits labelled and both endpoints and file targets readable without si
 PM2 uses a project's header layout for its identity line (whether it resurrects on
 boot as the verdict beside its name, read against the saved list's own names so an application
 started since the save turns it amber and offers **Save list**; the account, the Node every
-application runs, the boot hook, the last save and the application count as facts; **Start
+application runs, the boot hook, the last save and separate application and worker counts as facts; **Start
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
 several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
 memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
@@ -1012,6 +1015,12 @@ filtered or capped. A row offers **Start** for an inactive or failed unit when
 permitted. The menu opens Journal and holds the other actions, including **Restart** and **Stop**,
 which confirm the unit by name. The row opens the unit's own page.
 
+A service offers **Start** only when loaded, unmasked and inactive or failed. During an automatic
+restart it names systemd's retry and the restart count. The inventory, Services and PM2 use their
+compact rows when the fixed columns would leave too little space for a name, even at a desktop
+window size. Starting a PM2 cluster and scaling one share the worker field. Start requires 2–128,
+Scale takes 1–128 and opens with the count focused.
+
 **A unit's page** (`/processes/services/[unit]`, `service-page.tsx`, with a redirect from the old
 `?unit=` address). The unit uses the full width, with a link back to Services
 above the identity line (the unit as what it runs with its state in the corner, its name to
@@ -1045,7 +1054,8 @@ anyone but an administrator in a Notice rather than a socket), **Dependencies**
 needs, what it starts, start order, what it cannot run with, reloads — each with its state from one
 `systemctl show` of them all, a down requirement in red, a service opening its page and a timer its
 schedule), **Unit file** (the file and each drop-in as systemd reads them, coloured as a unit file,
-each opening in Files, with Reload unit files when they changed on disk), **Environment** (its
+each opening in Files, with Reload unit files when they changed on disk. Its count is the number
+of files successfully read. An unreadable file keeps its path, reason and retry, without Copy), **Environment** (its
 `Environment=` in the container page's rows (`EnvironmentSection`), credentials hidden, then the files it reads, what it passes
 through or removes, and a link to its main process's live environment), **Limits and security**
 (`systemd-analyze security`'s exposure score and verdict in its tone, said with how many settings
@@ -1066,7 +1076,7 @@ the countdown. Then **Next 24 hours** (`procs/schedule-band.tsx` over `lib/sched
 stacked, the hours named under the columns from Now. On narrow plots the labels closest to Now
 can disappear while all 24 columns and their runs stay visible. A fixed line describes the day at
 rest and reads out the hour or block pointed at. At large type a long explanation scrolls
-within five lines. When a jobs or timers table has less than 24rem, it puts the state and
+within five lines. Schedule columns follow the available table width. Below 32rem a jobs or timers table puts the state and
 actions below the name and keeps the column headings available to screen readers. The
 scroll area allows at least 12rem before capping its height so the heading leaves room
 for the jobs. Under the chart comes **Up next**, the
@@ -1096,9 +1106,10 @@ Overview and Runs use the page view list or the compact View picker, with the ch
 `?tab=`. The header names the crontab or links the timer's service and counts down to the next
 run. Disabled jobs, jobs left to systemd and stopped timers omit the countdown. **Overview**
 (`procs/schedule-sheet.tsx`) gives the schedule in words above its expression, then its figures
-and **When it runs**. Up to five upcoming runs sit beside a week of marks and daily counts.
+and **When it runs**. The header holds the only countdown. The reading gives the exact date
+and time, and up to five later runs sit beside a week of marks and daily counts.
 A cron job uses its line's `CRON_TZ` for the upcoming runs and week, falling back to the server's
-zone and then the browser's. **Clock** in Details names the zone. For a timer with random delay,
+zone and then the browser's. The expression names its time zone. For a timer with random delay,
 only the next reported start time is confirmed, even if the delay first appears in the unit's
 details. Shading on the week shows the possible delay where
 it can be drawn. Command and Details follow. **Runs** shows the cron log narrowed to the line's

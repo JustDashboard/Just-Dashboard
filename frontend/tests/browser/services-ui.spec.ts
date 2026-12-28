@@ -676,3 +676,66 @@ test.describe("on a phone", () => {
     }
   })
 })
+
+test("only a stopped service can start while systemd is retrying another", async ({ page }) => {
+  await mockServices(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/processes/services")
+  const row = page.locator("[data-workspace-item='redis-server.service']")
+  const failed = page.locator("[data-workspace-item='postgresql.service']")
+  await expect(row).toContainText("systemd retry")
+  for (const [width, enlarged] of [
+    [1440, false],
+    [430, false],
+    [390, false],
+    [360, false],
+    [320, false],
+    [1440, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 960 })
+    if (enlarged) {
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    }
+    const name = row.getByRole("button", { name: "redis-server.service", exact: true })
+    await expect(name).toBeVisible()
+    await name.scrollIntoViewIfNeeded()
+    await expect
+      .poll(() => name.evaluate((node) => node.scrollWidth - node.clientWidth))
+      .toBeLessThanOrEqual(1)
+    await expect(row.getByRole("button", { name: "Start", exact: true })).toHaveCount(0)
+    await failed.scrollIntoViewIfNeeded()
+    await expect(failed.getByRole("button", { name: "Start", exact: true })).toBeVisible()
+  }
+})
+
+test("an unreadable unit file keeps its path and retry without being counted or copied", async ({
+  page,
+}) => {
+  await mockServices(page)
+  const path = "/usr/lib/systemd/system/nginx.service"
+  let reads = 0
+  await page.route("**/api/v1/systemd/nginx.service/files", (route) => {
+    reads++
+    if (reads > 1) return route.fallback()
+    return route.fulfill({
+      json: { files: [{ path, error: "No such file", size: 0, content: "" }] },
+    })
+  })
+  await page.goto("/processes/services/nginx.service?tab=file")
+  await expect(page.getByText("No such file")).toBeVisible()
+  await expect(page.getByRole("link", { name: `Open ${path} in Files` })).toBeVisible()
+  const copy = page.getByRole("button", { name: `Copy ${path}` })
+  await expect(copy).toHaveCount(0)
+  const tab = page.getByRole("tab", { name: /Unit file/ })
+  await expect(tab).not.toContainText("2")
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(copy).toBeVisible()
+  await expect(tab).toContainText("2")
+  await expect(page.getByTestId("unit-file-text")).toHaveCount(2)
+  await page.goto("/processes/services/postgresql.service?tab=file")
+  await expect(page.getByText("The unit file is unavailable")).toBeVisible()
+  await expect(
+    page.getByText("/usr/lib/systemd/system/postgresql.service", { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByTestId("unit-file-text")).toHaveCount(0)
+})

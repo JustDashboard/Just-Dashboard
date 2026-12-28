@@ -234,11 +234,18 @@ export function CronJobsPanel({
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       <TableHead>Job</TableHead>
-                      <TableHead className="hidden w-[30%] lg:table-cell">Schedule</TableHead>
-                      <TableHead className="hidden w-36 md:table-cell">Next run</TableHead>
+                      <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
+                        Schedule
+                      </TableHead>
+                      <TableHead className="hidden w-36 @2xl/schedules:table-cell">
+                        Next run
+                      </TableHead>
                       {/* Under a finger each verb is a 40px target, so three of them need
                           the wider column, or the ⋯ is cut off at the screen's edge. */}
-                      <TableHead label="Actions" className="w-28 md:w-32 pointer-coarse:w-44" />
+                      <TableHead
+                        label="Actions"
+                        className="w-28 @2xl/schedules:w-32 pointer-coarse:w-44"
+                      />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -506,10 +513,10 @@ function CronJobRow({
       <TableCell className="whitespace-normal">
         <JobCell job={job} onOpen={onOpen} dim={job.disabled} />
       </TableCell>
-      <TableCell className="hidden whitespace-normal lg:table-cell">
+      <TableCell className="hidden whitespace-normal @4xl/schedules:table-cell">
         <ScheduleCell schedule={job.schedule} dim={job.disabled} />
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden @2xl/schedules:table-cell">
         {job.disabled ? (
           <Status state="inactive" label="switched off" />
         ) : next ? (
@@ -560,7 +567,7 @@ export function JobCell({
             {...ROW_NAME}
             onClick={onOpen}
             aria-label={`${name}: ${job.command}`}
-            className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
+            className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal"
           >
             {name}
           </button>
@@ -568,7 +575,7 @@ export function JobCell({
           <p className="truncate text-body font-medium">{name}</p>
         )}
         <p
-          className="truncate font-mono text-hint text-muted-foreground @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
+          className="truncate font-mono text-hint text-muted-foreground @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal"
           title={job.command}
         >
           {program.segment}

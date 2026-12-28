@@ -1,5 +1,7 @@
 "use client"
 
+import { useLayoutEffect, useRef } from "react"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useBreakpoint } from "@/lib/breakpoints"
@@ -40,7 +42,9 @@ export function InstalledView({
   list: ReturnType<typeof usePackageFilter>
 }) {
   const router = useRouter()
-  const wide = useBreakpoint("lg")
+  const [measure, fits] = useComparisonTable(46)
+  const wide = useBreakpoint("lg") && fits
+  const scopes = useRef<HTMLDivElement>(null)
   const {
     query,
     setQuery,
@@ -53,6 +57,24 @@ export function InstalledView({
     setSoftware,
     rows,
   } = list
+  // A return from the package restores the query and the selected scope.
+  // Move only the strip, leaving the list's saved vertical position alone.
+  useLayoutEffect(() => {
+    const strip = scopes.current
+    const chip = strip?.querySelector<HTMLElement>("[data-selected]")
+    if (!strip || !chip) return
+    const reveal = () => {
+      const bounds = strip.getBoundingClientRect()
+      const item = chip.getBoundingClientRect()
+      if (item.left < bounds.left) strip.scrollLeft += item.left - bounds.left
+      else if (item.right > bounds.right) strip.scrollLeft += item.right - bounds.right
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    observer.observe(chip)
+    return () => observer.disconnect()
+  }, [scope, knowsExplicit, data.securityCount])
   const showAll = (key = "") => {
     setSoftware(key)
     setScope("all")
@@ -61,7 +83,7 @@ export function InstalledView({
   const packages = rows.slice(0, MAX_ROWS)
   const filtered = Boolean(query || software || scope !== "all")
   return (
-    <Panel plain aria-label="Installed software" className="gap-4">
+    <Panel ref={measure} plain aria-label="Installed software" className="gap-4">
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3">
           <SearchInput
@@ -96,7 +118,12 @@ export function InstalledView({
             </Button>
           </span>
         </div>
-        <ChipStrip>
+        <ChipStrip ref={scopes} aria-label="Installed package filters">
+          {(data.securityCount > 0 || scope === "security") && (
+            <FilterChip selected={scope === "security"} onClick={() => setScope("security")}>
+              Security <ChipCount className="text-warning">{data.securityCount}</ChipCount>
+            </FilterChip>
+          )}
           {knowsExplicit && (
             <FilterChip selected={scope === "explicit"} onClick={() => setScope("explicit")}>
               Installed by hand <ChipCount>{data.explicitCount}</ChipCount>
@@ -116,11 +143,6 @@ export function InstalledView({
           <FilterChip selected={scope === "upgradable"} onClick={() => setScope("upgradable")}>
             Behind <ChipCount>{data.upgradeCount}</ChipCount>
           </FilterChip>
-          {(data.securityCount > 0 || scope === "security") && (
-            <FilterChip selected={scope === "security"} onClick={() => setScope("security")}>
-              Security <ChipCount className="text-warning">{data.securityCount}</ChipCount>
-            </FilterChip>
-          )}
         </ChipStrip>
       </div>
       {packages.length === 0 ? (
@@ -222,7 +244,7 @@ function PackageTable({
                 in ink and amber only where it is a security fix: a column that
                 is amber for every behind package says nothing about which
                 ones matter. */}
-            <TableCell>
+            <TableCell title={p.upgradable}>
               {p.upgradable ? (
                 <VersionTo
                   from={p.version}
@@ -251,7 +273,7 @@ function PackageTable({
 
 function PackageProperties({ item }: { item: InstalledPackage }) {
   return (
-    <span className="inline-flex shrink-0 items-center justify-end gap-1">
+    <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-1">
       {item.security && <Tag tone="warning">security</Tag>}
       {item.essential && <Tag>essential</Tag>}
     </span>
@@ -273,8 +295,8 @@ function PackageCards({ packages }: { packages: InstalledPackage[] }) {
             </span>
           }
           title={
-            <span className="flex min-w-0 items-center justify-between gap-2">
-              <span className="truncate font-mono" title={p.summary}>
+            <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span className="min-w-0 font-mono wrap-anywhere whitespace-normal" title={p.summary}>
                 {p.name}
               </span>
               {p.security || p.essential ? (

@@ -1155,3 +1155,56 @@ test("workspace: Add software arrows inspect results without starting an install
   await expect(page.locator("[data-slot='package-identity']")).toContainText("btop")
   expect(posts).toEqual([])
 })
+
+test("the security filter and full versions survive a visit to a package", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto("/packages")
+  const scope = page.getByRole("button", { name: /^Security\s*1$/ })
+  await expect(scope).toBeInViewport({ ratio: 1 })
+  await scope.click()
+  const query = page.getByRole("textbox", { name: "Find installed packages" })
+  await query.fill("openssl")
+  const packageLink = page.getByRole("link", { name: "openssl", exact: true })
+  await packageLink.click()
+  await expect(page).toHaveURL(/\/packages\/openssl/)
+  await page.goBack()
+  await expect(query).toHaveValue("openssl")
+  await expect(scope).toHaveAttribute("aria-pressed", "true")
+  await expect(packageLink).toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 980 })
+  const row = page.getByRole("row", { name: /openssl/ })
+  await expect(row).toContainText("3.0.13-0ubuntu3.4")
+  await expect(row).toContainText("essential")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(packageLink).toBeVisible()
+  const card = page.getByRole("listitem").filter({ has: packageLink })
+  await expect(card).toContainText("essential")
+  await expect(card).toContainText("3.0.13-0ubuntu3.4")
+  await expectTextFits(card.getByText("openssl", { exact: true }))
+})
+
+test("a long distribution suffix wraps before the update decision", async ({ page }) => {
+  await mockHost(page)
+  const from = "1.24.0-2ubuntu7.1+security.20261228.1.distribution-extended"
+  const to = from + ".12"
+  await page.route("**/api/v1/packages/nginx", (route) =>
+    route.fulfill({
+      json: { name: "nginx", installed: true, installedVersion: from, version: to, upgradable: to },
+    }),
+  )
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto("/packages/nginx")
+  const versions = page.locator("[data-slot=package-identity] [data-slot=package-versions]")
+  await expect(versions).toContainText(from)
+  await expect(versions).toContainText(to)
+  await expect(versions).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(() =>
+      versions.evaluate(
+        (node) => node.parentElement!.scrollWidth - node.parentElement!.clientWidth,
+      ),
+    )
+    .toBeLessThanOrEqual(1)
+  await expect(page.getByRole("button", { name: "Update", exact: true }).first()).toBeVisible()
+})
