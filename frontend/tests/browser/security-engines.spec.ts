@@ -328,7 +328,7 @@ test("on a phone a decision about your address says so whole, on every row's sec
   await page.goto(CROWDSEC)
   await loaded(page)
   const yours = view(page).locator("[data-decision='11']")
-  // The value's third of the row holds the value; the mark is not a tag cut off after it.
+  // The address takes its own line. Its mark stays whole beneath it.
   await expect(yours.locator("[data-slot=tag]")).toBeHidden()
   const mark = yours.locator(".text-destructive:not([data-slot=tag])", { hasText: "your address" })
   await expect(mark).toBeVisible()
@@ -337,11 +337,8 @@ test("on a phone a decision about your address says so whole, on every row's sec
     return el.getBoundingClientRect().right <= line.right + 0.5
   })
   expect(whole).toBe(true)
-  // "your address · this server" is wider than a 360px phone's column (a
-  // 390px one now has the room, the Until column being one unit wide): the
-  // origin goes whole to a line of its own, so that row alone is taller, and
-  // every row whose marks fit one line is one height. (An IPv4 row: an IPv6
-  // address may break at its colons at this width, which its own test holds.)
+  // The reader's own address gets a separate warning before its origin.
+  // Unmarked IPv4 rows still share one height.
   const rows = view(page).locator("[data-decision]")
   const oneLine = view(page)
     .locator("[data-decision]:not([data-decision='11'])")
@@ -566,6 +563,77 @@ test("a CrowdSec read that fails says so with a retry", async ({ page }) => {
 
 /* Suricata */
 
+test.describe("Suricata on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 800 } })
+
+  test("long signatures lead to their events and complete details at enlarged type", async ({
+    page,
+  }) => {
+    const signature = "Suspicious inbound connection " + "destination.".repeat(12)
+    const signatureId = 7100123
+    const common = { signature, signatureId, severity: 1 }
+    const alert = {
+      ...suricata.alerts[0],
+      ...common,
+      srcIp: "2001:db8::1",
+      srcPort: 45000,
+      destIp: "2001:db8::2",
+      destPort: 443,
+    }
+    await mock(page, {
+      "/security/suricata/": {
+        ...suricataEngine,
+        signatures: [{ ...suricataEngine.signatures[0], ...common, count: 1 }],
+        alerts: [alert],
+      },
+    })
+    await page.goto(SURICATA)
+    const signatures = view(page).getByRole("table", { name: "Signatures that fired" })
+    const events = view(page).getByRole("table", { name: "Alert events" })
+    const pick = signatures.getByRole("button", { name: signature })
+    await expect(pick).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    for (const [width, size] of [
+      [320, 100],
+      [390, 200],
+    ]) {
+      await page.setViewportSize({ width, height: 830 })
+      await page.evaluate((percent) => {
+        document.documentElement.style.fontSize = `${percent}%`
+      }, size)
+      for (const table of [signatures, events]) {
+        await expect
+          .poll(() => table.evaluate((table) => table.scrollWidth - table.clientWidth))
+          .toBeLessThanOrEqual(1)
+      }
+      await expect(signatures).toContainText("high")
+      const row = pick.locator("span").first()
+      await expect
+        .poll(() =>
+          row.evaluate((node) => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)),
+        )
+        .toBeLessThanOrEqual(2.1)
+      await pick.tap()
+      await expect(pick).toHaveAttribute("aria-pressed", "true")
+      await expect(
+        view(page).locator("[data-slot=suricata-events]").getByRole("status"),
+      ).toContainText(signature)
+      await events.getByRole("button", { name: signature }).tap()
+      const details = page.getByRole("dialog", { name: "Alert 7100123 details" })
+      await expect(details).toContainText(signature)
+      await expect(details).toContainText("Rule 7100123 · high")
+      await expect(details).toContainText("[2001:db8::1]:45000 → [2001:db8::2]:443")
+      await expect
+        .poll(() => details.evaluate((box) => box.scrollWidth - box.clientWidth))
+        .toBeLessThanOrEqual(1)
+      await page.keyboard.press("Escape")
+      await expect(details).toHaveCount(0)
+      await pick.tap()
+      await expect(pick).toHaveAttribute("aria-pressed", "false")
+    }
+  })
+})
+
 test("Suricata opens on its line, its signatures and their events", async ({ page }) => {
   test.slow()
   await mock(page, { "/security/suricata/": suricataEngine })
@@ -600,9 +668,20 @@ test("Suricata opens on its line, its signatures and their events", async ({ pag
   await expect(eventRows).toHaveCount(20)
 
   // A signature narrows the events to it, and "Every signature" lets them all back.
-  await signatures.getByRole("button", { name: "ET SCAN NMAP -sS window 1024" }).click()
+  const chosen = signatures.getByRole("button", { name: "ET SCAN NMAP -sS window 1024" })
+  const selected = view(page).locator("[data-slot=suricata-events]")
+  await expect(chosen).toHaveAttribute("aria-controls", (await selected.getAttribute("id"))!)
+  await chosen.click()
   await expect(eventRows).toHaveCount(3)
-  await expect(view(page).locator("[data-slot=suricata-events]")).toContainText("3 of 20")
+  await expect(selected).toContainText("3 of 20")
+  await expect(selected.getByRole("status")).toContainText("ET SCAN NMAP -sS window 1024 #2009582")
+  await eventRows.first().getByRole("button").click()
+  const event = page.getByRole("dialog", { name: "Alert 2009582 details" })
+  await expect(event).toContainText("ET SCAN NMAP -sS window 1024")
+  await expect(event).toContainText("Attempted Information Leak")
+  await page.keyboard.press("Escape")
+  await expect(event).toHaveCount(0)
+  await expect(chosen).toHaveAttribute("aria-pressed", "true")
   await view(page).getByRole("button", { name: "Every signature" }).click()
   await expect(eventRows).toHaveCount(20)
 

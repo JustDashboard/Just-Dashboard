@@ -127,8 +127,8 @@ test("the overview has no picture: identity, findings, the protection table and 
     "access-boundary",
   ])
 
-  const line = main.getByRole("region", { name: "About server security" })
-  await expect(line.getByText("Server security", { exact: true })).toBeVisible()
+  const line = main.getByRole("region", { name: "About dashboard access" })
+  await expect(line.getByText("Dashboard access", { exact: true })).toBeVisible()
   await expect(line.locator("[data-slot=identity-state]")).toContainText("Tailscale only")
   await expect(line).toContainText("100.110.34.9")
   await expect(line).toContainText("100.110.34.31")
@@ -453,6 +453,7 @@ test("late findings keep completed rows in place and reveal all their remedies",
   open()
   const summary = page.getByRole("button", { name: "4 findings · 2 critical" })
   await expect(summary).toBeVisible()
+  await expect(summary).toContainText("The dashboard is open to the internet")
   expect(await tops([row])).toEqual(before)
   await summary.click()
   await expect(findings(page)).toHaveCount(4)

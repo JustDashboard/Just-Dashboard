@@ -9,11 +9,11 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 ## Security
 
 - [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
-- Review exposure, SSH, logins and attacks as each check finishes. If the findings take longer, open the count above the checks to see the problems and how to fix them. The count flags critical findings.
+- Review dashboard access, SSH, logins and attacks as each check finishes. If the findings take longer, the summary above the checks flags critical findings and names the leading access problem. Open it for the full list and remedies.
 - On **SSH** or **Intrusion → fail2ban**, select a count under **Last 24 hours** to open the matching log entries. On SSH, select the same count again to clear the filter. A dash means the count is unavailable. A zero means the log recorded no matches.
 - fail2ban, CrowdSec and Suricata where they run, each with findings and actions. In **Intrusion → Blocked now**, select a name under **Held by** to see why each source blocked the address and when its block expires. Release actions stay in the row's menu
-- CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
-- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
+- Inspect a CrowdSec decision by selecting its source or scenario. Check the address and decision ID before choosing **Release**. The bouncers show whether the decisions are enforced.
+- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and alerts grouped by signature. Select a signature to narrow the events, an event to see its full details, or a rule ID for the rule text.
 
 <table>
 <tr>

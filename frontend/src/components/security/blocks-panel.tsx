@@ -156,7 +156,10 @@ export function BlocksPanel({
                 title: `Release ${entry.value}`,
                 confirmLabel: "Release",
                 description: (
-                  <p>The decision is deleted and the address may connect again at the next pull.</p>
+                  <p>
+                    CrowdSec decision #{source.ref} is deleted and the address may connect again at
+                    the next pull.
+                  </p>
                 ),
                 action: async (c) => {
                   try {
@@ -212,7 +215,7 @@ export function BlocksPanel({
   return (
     <Section
       title="Blocked now"
-      count={data ? data.distinct.toLocaleString() : undefined}
+      count={long && (query || holder !== "all") ? `${shown.length} matching` : undefined}
       actions={
         long ? (
           <span className="flex min-w-0 items-center gap-2">
@@ -431,7 +434,14 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
             body: <BlockSources entry={entry} />,
           }}
         >
-          <span className="block truncate">{holders}</span>
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="block min-w-0 truncate">{holders}</span>
+            {entry.sources.length > 1 && (
+              <span className={cn("numeric shrink-0 text-hint text-warning", WIDE_ONLY)}>
+                {entry.sources.length} sources
+              </span>
+            )}
+          </span>
           <span
             className={cn(
               "block truncate text-hint",

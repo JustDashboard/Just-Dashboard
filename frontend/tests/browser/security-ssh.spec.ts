@@ -1793,6 +1793,7 @@ test("an SSH change applies until confirmed, with what it does to the tunnel sho
   await expect(bar(page)).toContainText("1 unsaved change")
   await bar(page).getByRole("button", { name: "Save" }).click()
   const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
   await expect(dialog.getByRole("list", { name: "Staged changes" })).toContainText("Port")
   await expect(dialog.getByRole("list", { name: "Staged changes" })).toContainText("22 → 2222")
   // A move names what it leaves behind: the firewall, and fail2ban's sshd jail on 22.
@@ -1822,6 +1823,10 @@ test("a change sshd would not use is refused in the review, in the server's word
 }) => {
   const mutations: Mutation[] = []
   await mock(page, mutations, {
+    overrides: {
+      "/system/host": { hostname: "ssh-gateway.example.test" },
+      "/network/changes/current": { available: true, owned: false, change: null },
+    },
     refuse: {
       "POST /ssh/config": {
         status: 409,
@@ -1837,10 +1842,17 @@ test("a change sshd would not use is refused in the review, in the server's word
   const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
   await dialog.getByRole("button", { name: "Test and apply" }).click()
   await expect(dialog.getByRole("alert")).toContainText("50-cloud-init.conf line 1 sets")
+  await expect(dialog).toContainText("ssh-gateway.example.test")
+  await expect(dialog).toContainText("yes → no")
+  await expect(dialog).toContainText("Existing sessions stay open")
+  await expect(dialog.getByRole("switch", { name: /Restore unless confirmed/ })).toBeChecked()
   // Still staged, still open: the reader decides what to do with it.
   await expect(dialog).toBeVisible()
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(bar(page)).toContainText("1 unsaved change")
+  await expect(
+    page.locator("[data-slot=ssh-setting]").filter({ hasText: "Password authentication" }),
+  ).toContainText("sshd runs yes")
 })
 
 test("an apply whose job fails after the write stages its change again", async ({ page }) => {
@@ -2157,5 +2169,44 @@ test.describe("without Tailscale or Docker data", () => {
     await page.getByLabel("Another host").fill("10.0.0.5")
     await page.getByRole("button", { name: "Add" }).click()
     await expect(page.locator("[data-slot=snippet]").first()).toContainText("HostName 10.0.0.5")
+  })
+})
+
+test.describe("SSH directive help on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Root login help and its policy picker have independent press areas", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mock(page, mutations)
+    await page.goto("/security/ssh?tab=settings")
+    const row = page.locator("[data-slot=ssh-setting]").filter({ hasText: "permitrootlogin" })
+    const help = row.getByRole("button", { name: "About Root login" })
+    const policy = row.getByRole("combobox", { name: "Root login" })
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      await row.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(help)
+      await expectPressBox(policy)
+      const box = (await help.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual((await policy.boundingBox())!.y)
+    }
+    await help.tap()
+    await expect(page.getByRole("dialog", { name: "About Root login" })).toContainText(
+      "Whether root may log in over SSH",
+    )
+    await expect(policy).toHaveAttribute("aria-expanded", "false")
+    await page.keyboard.press("Escape")
+    await policy.tap()
+    await page.getByRole("option", { name: "no", exact: true }).tap()
+    await expect(row).toContainText("sshd runs prohibit-password")
+    await bar(page).getByRole("button", { name: "Save" }).tap()
+    const review = page.getByRole("dialog", { name: "Apply SSH changes" })
+    await expect(review).toContainText("prohibit-password → no")
+    await expect(review.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(review).toHaveCount(0)
+    await expect(policy).toContainText("no")
+    await expect(row).toContainText("sshd runs prohibit-password")
+    expect(mutations).toEqual([])
   })
 })

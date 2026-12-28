@@ -361,7 +361,7 @@ The security section has four reading pages (§15–16): the overview, SSH, Intr
 The firewall, connections, interfaces and tools moved to the Network section in 0.7.1 and are
 described with it below; the overview's Firewall and Connections rows open them there. The overview
 (0.9.22, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
-(`ExposureIdentity`) keeps **Server security** as its name in every state. The grade beside it
+(`ExposureIdentity`) keeps **Dashboard access** as its name in every state. The grade beside it
 says how the dashboard is reached, in red when the allowlist admits every address. It labels the addresses *you* and *this host*, omitting the client's network mark
 and label only when both the grade and the client network say Tailscale. A failed read says
 "Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
@@ -372,7 +372,8 @@ them, and one button to the control that fixes it (a setting on SSH's page by `?
 Intrusion's engine view, the allowlist in Configuration). The first row sits under the heading
 without a second section gap. Short findings keep the remedy beside the label. Review actions
 share one quiet treatment.
-The order and severity dots say which to read first. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
+The order and severity dots say which to read first. When a late reading folds the list, its
+summary keeps the most serious access exception beside the count, with room held while waiting. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes. The overall verdict waits
 until each read has answered, failed or timed out. If no finding applies, the line says
 "Nothing needs attention". If a relevant read failed, it says "Not every layer could be read"
@@ -463,10 +464,11 @@ that route returning (see the decisions page).
   value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
   axis, and under them its key in mono beside *sshd runs …* while a change is staged. On phones
   wide controls sit below the label. Switches stay inline, with the key and live value below.
+  Each help button reserves its own 44px touch target, separate from the setting.
   The draft is
   held above the views, so it survives a switch. The view list marks Settings while a draft is
   pending. Reverting a draft to its effective value removes it from the change set. **Save** opens the
-  review (`ssh-review.tsx`), which lists each old and new value, and for a port move says the
+  review (`ssh-review.tsx`), which focuses Cancel, names the server when known, lists each old and new value, and for a port move says the
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
   port 22. It names the old `99-just-dashboard.conf` when the save folds it in, and each `Match`
   block that keeps its own value of a staged directive. The backend's refusals (`would_lock_you_out`,
@@ -513,7 +515,9 @@ that route returning (see the decisions page).
   can wrap.
   **Blocked now** (`blocks-panel.tsx`) lists each refused address once. Press the name under
   **Held by** for each source's reason and expiry, including **No expiry** or **Expiry unknown**,
-  and any covering ranges. This view is read-only. Release, Look up and Block for good stay in
+  and any covering ranges. Multiple sources show a count even if their names are clipped.
+  The identity gives the distinct total and the list gives the number matching a search or filter.
+  Source details are read-only. Release, Look up and Block for good stay in
   the row's menu when permitted. Past eight rows there is a search and a holder filter.
   The table marks "your address" and offers no block for it. Two readers behind one NAT share
   that mark here, in Logins, in a jail's bans and in CrowdSec's decisions. A truncated list
@@ -546,7 +550,10 @@ that route returning (see the decisions page).
   at least 72rem after navigation, the two headings aligned. Below that width the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
   address stay at a laptop's width. Below 16rem **Policy** and **What it does** put each
-  explanation under the current value. In **Tune**, a long IPv6 range wraps inside its tag, leaving
+  explanation under the current value. **Tune** waits for the named jail's configuration and offers
+  Retry when the read fails, including a failure reported inside the reply. It checks only edited
+  numbers against the host's bounds, so a permanent ban can stay in place while the retry window
+  changes. Apply sends those changes together. A long IPv6 range wraps inside its tag, leaving
   44px for its own remove button on touch screens. Removing a range from the keyboard returns
   focus to the address field unless the reader moved on while waiting. `security-ui.spec.ts`
   checks focus and the address sent. Until fail2ban's status, the jail's policy and the reader's own
@@ -579,19 +586,20 @@ that route returning (see the decisions page).
   /security/crowdsec/logs/{service}`) and hub items out of date (Upgrade). Its tables
   (`crowdsec-tables.tsx`) are Decisions (search past eight rows, who decided as filters, origin in
   words, fifty rows until Show all, the read's cap said as a cap, the community blocklist and
-  subscribed lists as one line above it, Release as `system.admin` and `destructive`; an address is
-  never cut: until `lg` the value takes what Type, Until and Release leave and where the decision came
-  from is its second line, an IPv4 address never breaks, a range may break before its prefix and an
-  IPv6 address after its colons, `DecisionValue`; nor is a word of that second line cut: a mark
-  with no room moves whole to a line of its own, so "your address · this server" takes two lines
-  on a 390px phone and only that row is taller, `DecisionMarks`), Alerts (this
+  subscribed lists as one line above it, Release as `system.admin` and `destructive`). Below 48rem
+  of table space the source moves under the full address. Below 24rem the address takes the full
+  row above type, expiry and Release. A range breaks before its prefix and an IPv6 address after
+  its colons (`DecisionValue`). Press the source or scenario for the decision ID, full scenario
+  and expiry. Release confirms that ID and address. Other tables include Alerts (this
   server's detections, not bans by hand), Bouncers and Reads side by side from `2xl`, and Hub items
   only when one needs attention. Suricata's view is an administrator's (`NeedsAdmin` otherwise): its
   line says version, IDS or IPS, the interface, the rules and their age (amber past seven days); its
   findings (`suricataFindings`) cover stopped, no or unloaded or stale rules, a missing or down
   interface, an inline mode nothing queues to, an unreadable or unrotated eve.json and kernel drops.
-  Alerts are the signatures that fired with their counts, a press narrowing the events under them,
-  one severity filter and one search over both, and the rule behind an id in a popover (`GET
+  Alerts show two lines of each signature with its count and severity. A press filters Events
+  below and names the selected signature and ID there. Press an event for its full signature,
+  time and endpoints. One severity filter and one search cover both tables. The rule ID opens
+  a popover with the full signature and rule (`GET
   /security/suricata/rules/{sid}`: text, sid, rev, references) (`suricata-tables.tsx`). **Set-up**
   (`suricata-setup.tsx`) is a table of what Suricata needs — the interface from the host's own (Move,
   confirmed, written where the service has it), whether it sees packets, the mode, the rules
@@ -620,8 +628,10 @@ that route returning (see the decisions page).
   address and terminal beside **End**), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
   share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
-  every state, a two-line list below `lg`). Below 16rem **End** stays beside the account in
-  **Signed in now**. The source and terminal wrap beneath them.
+  every state, a list below `lg`). Below 54rem within **Signed in now**, sessions also switch
+  to the list. The account, terminal, source and running command wrap beside or below **End**.
+  On narrow screens administrators can open Failed attempts from the count and time window beside
+  the view picker. That count is attempts. The tab counts distinct source addresses.
   End and Block are `logins-actions.tsx` (End by the
   leader's process, or by logind's id for a session whose leader has gone: `sessionEndPath`); the words, the
   findings and the day groups are `logins-reading.ts`. Addresses use the inline `Address`; the address

@@ -1458,9 +1458,19 @@ test("releasing a decision asks first, then deletes that decision", async ({ pag
   await mockIntrusion(page, mutations)
   await page.goto("/security/intrusion?tab=crowdsec")
 
-  await page.getByRole("button", { name: "Release 203.0.113.9" }).click()
+  const row = view(page).locator("[data-decision='11']")
+  const trigger = row.locator("[data-slot=explain]:visible")
+  await trigger.press("Enter")
+  const details = page.getByRole("dialog", { name: "CrowdSec decision #11 for 203.0.113.9" })
+  await expect(details).toContainText("crowdsecurity/ssh-bf")
+  await expect(details).toContainText("Until ")
+  await expect(details.getByRole("button")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(details).toHaveCount(0)
+  await row.getByRole("button", { name: "Release 203.0.113.9" }).click()
   const dialog = page.getByRole("dialog", { name: "Release 203.0.113.9" })
-  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText("CrowdSec decision #11")
+  await expect(dialog).toContainText("crowdsecurity/ssh-bf")
   expect(mutations.filter((m) => m.method === "DELETE")).toHaveLength(0)
   await dialog.getByRole("button", { name: "Release", exact: true }).click()
 
@@ -1597,6 +1607,7 @@ for (const touch of [false, true]) {
       const row = view(page).locator('[data-slot=blocked-row][data-value="203.0.113.9"]')
       const held = row.getByRole("button", { name: /^the sshd jail, CrowdSec/ })
       await expect(held).toBeVisible()
+      await expect(held.getByText(touch ? "held 2 times" : "2 sources")).toBeVisible()
       await risen(page)
       const before = await rowHeights(row)
       if (touch) await held.tap()
@@ -1746,6 +1757,49 @@ test("the ban form says which engine already holds the address, for either engin
   await page.getByRole("option", { name: "fail2ban · sshd" }).click()
   await dialog.getByLabel("Address or range").fill("198.51.100.4")
   await expect(dialog.getByText(/already held by fail2ban sshd, CrowdSec #12/)).toBeVisible()
+})
+
+test("Tune retries the named jail before showing editable values and validates changes only", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  const config = "/fail2ban/sshd/config"
+  const overrides: Record<string, unknown> = {
+    [config]: {
+      name: "sshd",
+      maxRetry: 0,
+      banTime: 0,
+      findTime: 0,
+      ignoreIp: [],
+      error: "No answer from sshd.",
+    },
+  }
+  await mockIntrusion(page, mutations, { overrides })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto("/security/intrusion/jails/sshd")
+  await page.getByRole("button", { name: "More actions for sshd" }).click()
+  await page.getByRole("menuitem", { name: "Tune" }).click()
+  const dialog = page.getByRole("dialog", { name: "Tune sshd" })
+  await expect(dialog).toContainText("No answer from sshd.")
+  const apply = dialog.getByRole("button", { name: "Apply" })
+  await expect(apply).toBeDisabled()
+  await expect(dialog.getByRole("textbox")).toHaveCount(0)
+  overrides[config] = { name: "sshd", maxRetry: 6, banTime: -1, findTime: 900, ignoreIp: ["::1"] }
+  await dialog.getByRole("button", { name: "Try again" }).click()
+  const window = dialog.getByRole("textbox", { name: "Window" })
+  await expect(window).toHaveValue("900")
+  await expect(dialog.getByRole("textbox", { name: "Ban for" })).toHaveValue("-1")
+  await expect(dialog.getByRole("button", { name: "Stop allowlisting ::1" })).toBeVisible()
+  await window.fill("29")
+  await expect(dialog).toContainText("Enter a whole number from 30 to 604800.")
+  await expect(apply).toBeDisabled()
+  await window.fill("900")
+  await expect(apply).toBeDisabled()
+  await window.fill("1200")
+  await apply.click()
+  await expect
+    .poll(() => mutations.filter((m) => m.path === config).map((m) => m.body))
+    .toEqual([{ params: { findtime: 1200 } }])
 })
 
 test("a jail is a page of its own: its line, what it holds and its policy", async ({ page }) => {
