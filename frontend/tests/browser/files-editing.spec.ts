@@ -60,7 +60,7 @@ test("a draft survives the switch to single panes when only text grows", async (
   await expect(page.getByRole("menuitem", { name: "Replace", exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
   await panes.getByRole("button", { name: "Files", exact: true }).click()
-  await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible()
+  await expect(page.locator("[data-workbench-header]").getByText("Unsaved changes")).toBeVisible()
   await panes.getByRole("button", { name: "Editor", exact: true }).click()
   await expect(code).toContainText("draft")
   await page.evaluate(() => {
