@@ -108,13 +108,6 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
     provisions.refresh()
   }
   const close = () => setScreen(undefined)
-  const title =
-    screen?.kind === "connect"
-      ? "Connect native DNS engine"
-      : screen?.kind === "provision"
-        ? "Review owned DNS setup"
-        : "Retained owned DNS setup"
-
   const setups = provisions.data ?? []
   return (
     <>
@@ -175,12 +168,15 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                   verb={`Inspect ${connection.name}`}
                   description={
                     <>
+                      <span className="@2xl/choice:hidden">
+                        {connection.management ? "Reviewed changes" : "Read-only"} ·{" "}
+                      </span>
                       {dnsEngineName(connection.engine)} ·{" "}
                       <span className="align-top font-mono">{connection.endpoint}</span>
                     </>
                   }
                   trailing={
-                    <span className="w-44 max-sm:hidden">
+                    <span className="w-44 @max-2xl/choice:hidden">
                       <Status
                         tone={connection.management ? "notice" : "stopped"}
                         label={connection.management ? "Reviewed changes enabled" : "Read-only"}
@@ -237,7 +233,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                     </>
                   }
                   trailing={
-                    <span className="w-44 max-sm:hidden">
+                    <span className="w-44 @max-2xl/choice:hidden">
                       <DNSReviewStatus state={setup.state} />
                     </span>
                   }
@@ -248,40 +244,41 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
           </PanelBody>
         </Panel>
       )}
-      <SidePanel
-        open={Boolean(screen)}
-        onOpenChange={(open) => !open && close()}
-        title={title}
-        description="Private native DNS inventory and retained reviews."
-        size="xl"
-        initialFocus="body"
-      >
-        {screen?.kind === "connect" ? (
-          <DNSServiceConnectionForm
-            key={`new:${screen.seed?.engine ?? ""}:${screen.seed?.endpoint ?? ""}`}
-            seed={screen.seed}
-            onCancel={close}
-            onConnected={(view) => {
-              refresh()
-              router.push(engineHref(view.connection.id))
-            }}
-          />
-        ) : screen?.kind === "provision" ? (
-          <DNSServiceProvisionForm
-            onReviewed={(initial) => {
-              provisions.refresh()
-              setScreen({ kind: "setup", id: initial.id, initial })
-            }}
-          />
-        ) : screen?.kind === "setup" ? (
+      {screen?.kind === "connect" ? (
+        <DNSServiceConnectionForm
+          key={`new:${screen.seed?.engine ?? ""}:${screen.seed?.endpoint ?? ""}`}
+          seed={screen.seed}
+          onCancel={close}
+          onConnected={(view) => {
+            refresh()
+            router.push(engineHref(view.connection.id))
+          }}
+        />
+      ) : screen?.kind === "provision" ? (
+        <DNSServiceProvisionForm
+          onCancel={close}
+          onReviewed={(initial) => {
+            provisions.refresh()
+            setScreen({ kind: "setup", id: initial.id, initial })
+          }}
+        />
+      ) : screen?.kind === "setup" ? (
+        <SidePanel
+          open
+          onOpenChange={(open) => !open && close()}
+          title="Retained owned DNS setup"
+          description="Private native DNS inventory and retained reviews."
+          size="xl"
+          initialFocus="body"
+        >
           <RetainedReview
             key={`${screen.kind}:${screen.id}`}
             screen={screen}
             attempts={attempts}
             onListsRefresh={refresh}
           />
-        ) : null}
-      </SidePanel>
+        </SidePanel>
+      ) : null}
     </>
   )
 }

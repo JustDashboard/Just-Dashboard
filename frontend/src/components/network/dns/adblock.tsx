@@ -1,5 +1,6 @@
 "use client"
 
+import { useNetworkColumns } from "../use-network-columns"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -41,6 +42,7 @@ export function Adblock({
   /** Opens the upstreams in the settings, where the filtering resolvers are picked. */
   onUpstreams: () => void
 }) {
+  const { ref, wide } = useNetworkColumns("md")
   const { can } = useAuth()
   const admin = can("system.admin") && Boolean(onRequest)
   // Connecting stores a credential: not offered to a session opened through Just Hub.
@@ -61,10 +63,57 @@ export function Adblock({
   if (adblock.length > 0) {
     return (
       <div className="flex min-w-0 flex-col gap-2">
-        <ChoiceList>
+        <ChoiceList ref={ref}>
           {adblock.map((blocker) => {
             const handoff = admin ? handoffFor(blocker) : undefined
             const connection = handoff?.connections[0]
+            const listener = (
+              <span className={wide ? "w-48" : "flex min-w-0 flex-wrap items-center gap-x-2"}>
+                <Status
+                  tone={blocker.answering ? "running" : "warning"}
+                  label={blocker.answering ? "Answering on port 53" : "Not answering on port 53"}
+                />
+              </span>
+            )
+            const actions =
+              blocker.webPort || (!connection && handoff?.endpoint) ? (
+                <span className="flex max-w-full flex-wrap items-center gap-2">
+                  {blocker.webPort ? (
+                    <Button asChild size="xs" variant="outline">
+                      <a
+                        href={`http://${window.location.hostname}:${blocker.webPort}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Open :${blocker.webPort}, ${blocker.name}'s administration page`}
+                      >
+                        Admin :{blocker.webPort}
+                        <External aria-hidden />
+                      </a>
+                    </Button>
+                  ) : null}
+                  {!connection && handoff?.endpoint && !hub ? (
+                    <Button
+                      size="xs"
+                      aria-label={`Connect ${blocker.name} at ${handoff.endpoint}`}
+                      onClick={() =>
+                        onRequest?.({
+                          kind: "connect",
+                          seed: {
+                            engine: handoff.engine,
+                            endpoint: handoff.endpoint ?? "",
+                            name: blocker.container
+                              ? `${blocker.name} (${blocker.container})`
+                              : blocker.name,
+                          },
+                        })
+                      }
+                    >
+                      Connect
+                    </Button>
+                  ) : null}
+                </span>
+              ) : undefined
+
             return (
               <ChoiceRow
                 key={`${blocker.kind}:${blocker.container ?? blocker.name}`}
@@ -87,77 +136,37 @@ export function Adblock({
                     : undefined
                 }
                 description={
-                  connection ? (
-                    <>
-                      connected as {connection.name} ·{" "}
-                      {connection.management ? "reviewed changes" : "read-only"}
-                    </>
-                  ) : handoff && !handoff.endpoint && handoff.endpointProblem ? (
-                    handoff.endpointProblem
-                  ) : blocker.runsAs === "container" ? (
-                    <>
-                      runs as a container
-                      {blocker.image && (
+                  <>
+                    {!wide && listener}
+                    <span className="block truncate @max-3xs/choice:whitespace-normal">
+                      {connection ? (
                         <>
-                          {" · "}
-                          <span className="align-top font-mono">{blocker.image}</span>
+                          {connection.management ? "Reviewed changes" : "Read-only"} · connected as{" "}
+                          {connection.name}
                         </>
+                      ) : handoff && !handoff.endpoint && handoff.endpointProblem ? (
+                        handoff.endpointProblem
+                      ) : blocker.runsAs === "container" ? (
+                        <>
+                          runs as a container
+                          {blocker.image && (
+                            <>
+                              {" · "}
+                              <span className="align-top font-mono">{blocker.image}</span>
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        "runs as a process on this server"
                       )}
-                    </>
-                  ) : (
-                    "runs as a process on this server"
-                  )
-                }
-                trailing={
-                  <span className="w-48 max-md:hidden">
-                    <Status
-                      tone={blocker.answering ? "running" : "warning"}
-                      label={
-                        blocker.answering ? "Answering on port 53" : "Not answering on port 53"
-                      }
-                    />
-                  </span>
-                }
-                actions={
-                  blocker.webPort || (!connection && handoff?.endpoint) ? (
-                    <span className="flex items-center gap-1.5">
-                      {blocker.webPort ? (
-                        <Button asChild size="xs" variant="outline">
-                          <a
-                            href={`http://${window.location.hostname}:${blocker.webPort}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Open :${blocker.webPort}, ${blocker.name}'s web page`}
-                          >
-                            <span className="max-sm:hidden">Open </span>:{blocker.webPort}
-                            <External aria-hidden />
-                          </a>
-                        </Button>
-                      ) : null}
-                      {!connection && handoff?.endpoint && !hub ? (
-                        <Button
-                          size="xs"
-                          aria-label={`Connect ${blocker.name} at ${handoff.endpoint}`}
-                          onClick={() =>
-                            onRequest?.({
-                              kind: "connect",
-                              seed: {
-                                engine: handoff.engine,
-                                endpoint: handoff.endpoint ?? "",
-                                name: blocker.container
-                                  ? `${blocker.name} (${blocker.container})`
-                                  : blocker.name,
-                              },
-                            })
-                          }
-                        >
-                          Connect
-                        </Button>
-                      ) : null}
                     </span>
-                  ) : undefined
+                  </>
                 }
-              />
+                trailing={wide && listener}
+                actions={wide && actions}
+              >
+                {!wide && actions}
+              </ChoiceRow>
             )
           })}
         </ChoiceList>

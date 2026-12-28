@@ -137,6 +137,38 @@ test("connection defaults read-only and sends only the selected native credentia
   await expect(page.getByText("fixture-request-only-token", { exact: true })).toHaveCount(0)
 })
 
+test("a narrow credential sheet keeps its actions and focuses the invalid origin without navigating", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const control = await mockDNSServicePage(page, { empty: true })
+  await page.getByRole("button", { name: "Connect engine", exact: true }).click()
+  const sheet = page.getByRole("dialog", { name: "Connect native DNS engine" })
+  const submit = sheet.getByRole("button", { name: "Connect and read native service" })
+  await expect(submit).toBeInViewport({ ratio: 1 })
+  await expect(sheet.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport({
+    ratio: 1,
+  })
+  await sheet.getByLabel("Connection name", { exact: true }).fill("Endpoint check")
+  const origin = sheet.getByLabel("Management origin", { exact: true })
+  await origin.fill("wrong-host")
+  await submit.click()
+  await sheet.getByRole("link", { name: /literal IP and explicit port/ }).click()
+  await expect(origin).toBeFocused()
+  await expect(origin).toBeInViewport({ ratio: 1 })
+  await expect(origin).toHaveAttribute("aria-invalid", "true")
+  await expect(sheet.getByText(/literal IP and explicit port/).first()).toBeInViewport()
+  expect(new URL(page.url()).hash).toBe("")
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).click()
+  const question = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: "Discard changes?" }))
+  await question.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(origin).toHaveValue("wrong-host")
+  await expect(sheet.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+  expect(control.mutations).toEqual([])
+})
+
 test("replacement fixes native owner/origin, re-enters sealed trust and retains details after failure", async ({
   page,
 }) => {

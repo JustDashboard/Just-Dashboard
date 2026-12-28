@@ -3,6 +3,7 @@ import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   dnsChange,
+  dnsDHCP,
   dnsConnection,
   mockDNSServicePage,
   type DNSServicePageControl,
@@ -250,6 +251,13 @@ for (const width of [390, 1440]) {
       )
     await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
     await expect(engineLink).toHaveCount(1)
+    const service = page.getByRole("listitem").filter({ has: engineLink })
+    await expect(service).toContainText("Reviewed changes")
+    const detected = page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: /^Open :3000/ }) })
+    await expect(detected).toContainText("Admin :3000")
+    await expect(detected).toContainText("Answering on port 53")
     await expect(engineLink).toBeVisible()
   })
 }
@@ -273,6 +281,9 @@ test("an engine's phone Overview separates management HTTPS from client traffic"
   await expect(overview.locator("time")).toHaveAttribute("datetime", snapshot.observedAt)
   await expect(overview.getByText(/generation 1/)).toHaveCount(1)
   await expect(overview.getByText("Management transport")).toBeVisible()
+  await expect(overview.getByRole("button", { name: "Copy management origin" })).toBeVisible()
+  await expect(overview.getByText(control.view.connection.endpoint, { exact: true })).toBeVisible()
+  await expect(header(page).getByText("reviewed changes", { exact: true })).toBeVisible()
   await expect(overview.getByText("Verified HTTPS", { exact: true })).toBeVisible()
   await expect(overview.getByText(/Management completed verified TLS/)).toBeVisible()
   await expect(overview.getByText("Client DNS transport")).toBeVisible()
@@ -377,4 +388,43 @@ test.describe("on a phone", () => {
       ).toBeLessThanOrEqual(0)
     }
   })
+})
+
+test("on-demand DHCP distinguishes unavailable, empty and stale evidence", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const control = await open(page, { management: false }, HOME + "?tab=dhcp")
+  const panel = page.getByRole("region", { name: "Native DHCP server" })
+  await expect(panel).toContainText("Read address ranges and leases on demand")
+  expect(control.reads.filter((read) => read.endsWith("/dhcp"))).toEqual([])
+  const reading = dnsDHCP(control.view.connection)
+  let calls = 0
+  await page.route("**/api/v1/network/dns/services/dns-fixture/dhcp", (route) => {
+    calls++
+    if (calls === 1)
+      return json(route, {
+        connection: reading.connection,
+        state: "unavailable",
+        error: "Native read refused",
+      })
+    if (calls === 2)
+      return json(route, {
+        ...reading,
+        inventory: { ...reading.inventory, ranges: [], leases: [] },
+      })
+    if (calls === 3) return json(route, reading)
+    return json(route, { error: { message: "Read failed" } }, 503)
+  })
+  const read = panel.getByRole("button", { name: "Read native DHCP" })
+  await read.click()
+  await expect(panel).toContainText("Native read refused")
+  await expect(panel).not.toContainText("No leases reported")
+  await read.click()
+  await expect(panel).toContainText("No address ranges reported")
+  await expect(panel).toContainText("No leases reported")
+  await read.click()
+  await expect(panel).toContainText("192.168.1.10")
+  await read.click()
+  await expect(panel.getByRole("alert")).toContainText("Showing the last known DHCP inventory")
+  await expect(panel).toContainText("192.168.1.10")
+  expect(control.mutations).toEqual([])
 })

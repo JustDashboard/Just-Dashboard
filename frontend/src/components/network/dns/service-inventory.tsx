@@ -14,6 +14,7 @@ import {
   type DNSServiceChange,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
+import { CopyValue } from "@/components/copy"
 import { Explain } from "@/components/explain"
 import { Field, OptionRow } from "@/components/form"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
@@ -176,10 +177,19 @@ export function DNSEngineReadings({
   const snapshot = view.snapshot
   if (!snapshot)
     return (
-      <p className="text-body text-muted-foreground">
-        No authenticated native inventory is available. Refresh the connection to inspect its
-        current owner.
-      </p>
+      <div className="space-y-3">
+        <p className="text-body text-muted-foreground">
+          No authenticated native inventory is available. Refresh the connection to inspect its
+          current owner.
+        </p>
+        {tab === "overview" && (
+          <CopyValue
+            value={view.connection.endpoint}
+            label="Copy management origin"
+            wrap="anywhere"
+          />
+        )}
+      </div>
     )
   return (
     <div className="flex min-w-0 flex-col gap-8" aria-label="Native DNS service inventory">
@@ -192,6 +202,13 @@ export function DNSEngineReadings({
                   {dayMinuteAt(new Date(snapshot.observedAt))}
                 </time>{" "}
                 · generation {view.connection.generation}
+              </Line>
+              <Line label="Management origin">
+                <CopyValue
+                  value={view.connection.endpoint}
+                  label="Copy management origin"
+                  wrap="anywhere"
+                />
               </Line>
               <Line label="Ownership">{view.connection.ownership}</Line>
               <Line label="Roles">{snapshot.roles.join(", ") || "none declared"}</Line>

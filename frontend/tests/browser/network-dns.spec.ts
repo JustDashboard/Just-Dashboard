@@ -433,6 +433,7 @@ test.describe("DNS", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(saveBar(page)).toContainText("1 unsaved change")
+    await expect(save(page)).toBeFocused()
     expect(mutations.map((m) => m.path)).toEqual(["/network/dns/verification-plan"])
     // Discard puts the servers back.
     await saveBar(page).getByRole("button", { name: "Discard" }).click()
@@ -854,7 +855,16 @@ test.describe("DNS", () => {
     await expect(panel.getByRole("list", { name: "What resolved will do" })).toContainText(
       "Names under corp.example go only to ens3's servers",
     )
-    await panel.getByRole("button", { name: "Apply temporary split DNS" }).click()
+    const temporary = panel.getByRole("button", { name: "Apply temporary split DNS" })
+    await expect(temporary).toBeInViewport({ ratio: 1 })
+    await temporary.click()
+    await page
+      .getByRole("dialog", { name: "Apply split DNS to ens3" })
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click()
+    await expect(temporary).toBeFocused()
+    await expect(panel.getByLabel("Routing domains")).toHaveValue("corp.example")
+    await temporary.click()
     const put = page.waitForRequest(
       (request) =>
         request.method() === "PUT" && request.url().endsWith("/network/native/profiles/ens3"),

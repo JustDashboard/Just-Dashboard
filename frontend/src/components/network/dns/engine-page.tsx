@@ -33,7 +33,6 @@ import {
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -406,26 +405,17 @@ function Engine({ account, id }: { account: number; id: string }) {
             </Views>
           )}
         </div>
-        <SidePanel
-          open={editing && Boolean(connection)}
-          onOpenChange={(open) => !open && setEditing(false)}
-          title={connection ? `Update ${connection.name}` : "Update connection"}
-          description="The connection's address, trust and credential."
-          size="xl"
-          initialFocus="body"
-        >
-          {editing && connection && (
-            <DNSServiceConnectionForm
-              key={connection.id}
-              connection={connection}
-              onCancel={() => setEditing(false)}
-              onConnected={() => {
-                setEditing(false)
-                refresh()
-              }}
-            />
-          )}
-        </SidePanel>
+        {editing && connection && (
+          <DNSServiceConnectionForm
+            key={connection.id}
+            connection={connection}
+            onCancel={() => setEditing(false)}
+            onConnected={() => {
+              setEditing(false)
+              refresh()
+            }}
+          />
+        )}
         {dialog}
       </DetailPage>
     </div>
@@ -559,16 +549,16 @@ function Identity({
       // Keep the views in place as the address arrives. A long address
       // yields space to the engine name and the connection's permissions.
       facts={
-        <IdentityFacts className="sm:[&>span]:flex-nowrap">
+        <IdentityFacts className="@container/engine-facts @3xl/engine-facts:[&>span]:flex-nowrap">
+          <Fact priority className="shrink-0">
+            {connection.management ? "reviewed changes" : "read-only"}
+          </Fact>
           <Fact className="sm:shrink-0">
             {dnsEngineName(connection.engine)}
             {snapshot?.version ? ` ${snapshot.version}` : ""}
           </Fact>
-          <Fact title={connection.endpoint}>
+          <Fact className="hidden @3xl/engine-facts:flex" title={connection.endpoint}>
             <span className="block truncate font-mono">{connection.endpoint}</span>
-          </Fact>
-          <Fact className="sm:shrink-0">
-            {connection.management ? "reviewed changes" : "read-only"}
           </Fact>
         </IdentityFacts>
       }

@@ -12,6 +12,8 @@ import {
   type DNSEngine,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
+import { SidePanel } from "@/components/side-panel"
+import { useDraftClose } from "../use-draft-close"
 import { INLINE_LINK } from "@/components/inline-link"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Field, FieldRow, FormSection, OptionRow } from "@/components/form"
@@ -30,7 +32,7 @@ export function DNSServiceConnectionForm(props: {
   connection?: DNSConnection
   seed?: DNSConnectionSeed
   onConnected: (view: DNSServiceView) => void
-  onCancel?: () => void
+  onCancel: () => void
 }) {
   return (
     <ConnectionEditor
@@ -49,12 +51,13 @@ function ConnectionEditor({
   connection?: DNSConnection
   seed?: DNSConnectionSeed
   onConnected: (view: DNSServiceView) => void
-  onCancel?: () => void
+  onCancel: () => void
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
   const id = useId()
-  const [draft, setDraft] = useState(() => dnsConnectionDraft(connection, seed))
+  const [initial] = useState(() => dnsConnectionDraft(connection, seed))
+  const [draft, setDraft] = useState(initial)
   const [baseline] = useState(connection?.generation)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<DNSFormErrors>({})
@@ -126,6 +129,14 @@ function ConnectionEditor({
       if (mounted.current) setBusy(false)
     }
   }
+  const { dismiss, dialog } = useDraftClose({
+    name: draft.name.trim() || "this DNS connection",
+    dirty: (Object.keys(initial) as (keyof typeof initial)[]).some(
+      (key) => initial[key] !== draft[key],
+    ),
+    close: onCancel,
+    busy,
+  })
   const blocked = !admin || busy
   const invalid = Object.entries(errors).filter(([, message]) => message)
   const control = (
@@ -149,149 +160,176 @@ function ConnectionEditor({
     </Field>
   )
   return (
-    <form
-      className="flex min-w-0 flex-col gap-6"
-      aria-label={connection ? "Replace native DNS connection" : "Connect native DNS service"}
-      aria-busy={busy}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void submit()
-      }}
-    >
-      <FormSection title={connection ? "Replace connection settings" : "Native DNS engine"}>
-        {connection ? (
-          <p className="text-body">
-            {dnsEngineName(connection.engine)} ·{" "}
-            <span className="font-mono break-all">{connection.endpoint}</span>
-          </p>
-        ) : (
-          <ChoiceGrid>
-            {DNS_ENGINES.map((engine) => (
-              <ChoiceCard
-                key={engine.value}
-                selected={draft.engine === engine.value}
-                disabled={blocked}
-                title={engine.name}
-                verb={`Select ${engine.name}`}
-                onClick={() => selectEngine(engine.value)}
-                description={
-                  engine.value === "technitium"
-                    ? "Native scoped API token"
-                    : engine.value === "pihole"
-                      ? "Native API password"
-                      : "Native username and password"
-                }
-              />
-            ))}
-          </ChoiceGrid>
-        )}
-        <FieldRow>
-          {control("name", "Connection name")}
-          {control(
-            "endpoint",
-            "Management origin",
-            "Literal IP with an explicit port. HTTP requires loopback; other addresses require verified HTTPS.",
-          )}
-        </FieldRow>
-      </FormSection>
-      <FormSection title="Native credentials">
-        <p className="text-body text-muted-foreground">
-          {connection
-            ? "Re-enter the complete native credential for this replacement."
-            : "Credentials are sealed by the server and are never returned or exported."}
-        </p>
-        <FieldRow>
-          {draft.engine === "adguard" && control("username", "Native username")}
-          {draft.engine !== "technitium" &&
-            control(
-              "password",
-              draft.engine === "pihole" ? "Native API password" : "Native password",
-            )}
-          {draft.engine === "technitium" &&
-            control(
-              "token",
-              "Native API token",
-              "A scoped Technitium token, supplied only in the request body.",
-            )}
-        </FieldRow>
-      </FormSection>
-      <FormSection title="Verified HTTPS trust">
-        {control(
-          "serverName",
-          "TLS server name (optional)",
-          "Declare the DNS identity on the certificate while dialing the literal management IP.",
-        )}
-        <OptionRow
-          title="Use a custom CA"
-          hint={
-            connection?.customCA
-              ? "Existing custom trust is sealed. Re-enter it or explicitly select system trust."
-              : "System certificate trust is used unless you supply a custom CA."
-          }
-          checked={draft.customCA}
-          disabled={blocked}
-          onCheckedChange={(value) => change("customCA", value)}
-        >
-          <Field label="Custom CA certificate" htmlFor={`${id}-ca`} error={errors.ca}>
-            <Textarea
-              id={`${id}-ca`}
-              value={draft.ca}
-              onChange={(event) => change("ca", event.target.value)}
-              disabled={blocked}
-              maxLength={32768}
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={Boolean(errors.ca)}
-              className="font-mono"
-            />
-          </Field>
-        </OptionRow>
-      </FormSection>
-      <OptionRow
-        title="Allow reviewed native changes"
-        checked={draft.management}
-        disabled={blocked}
-        onCheckedChange={(value) => change("management", value)}
-        hint="Connections default to read-only. Native changes need a separate retained review and destructive-action permission to apply."
-      />
-      {(error || invalid.length > 0) && (
-        <div ref={summary} role="alert" tabIndex={-1} className="rounded-sm focus-ring">
-          <Notice tone="warning" title="Connection needs review">
-            {error && (
-              <p>
-                {error} Your nonsensitive draft remains; re-enter the credential and any custom CA
-                before retrying.
-              </p>
-            )}
-            {invalid.length > 0 && (
-              <ul className="list-inside list-disc">
-                {invalid.map(([key, message]) => (
-                  <li key={key}>
-                    <a className={INLINE_LINK} href={`#${id}-${key}`}>
-                      {message}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Notice>
-        </div>
-      )}
-      {!admin && (
-        <p className="text-body text-muted-foreground">
-          Connecting native DNS services requires system administration access.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={blocked} pending={busy}>
-          {connection ? "Replace and read native service" : "Connect and read native service"}
-        </Button>
-        {onCancel && (
-          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+    <SidePanel
+      open
+      onOpenChange={(next) => !next && dismiss()}
+      title={connection ? `Update ${connection.name}` : "Connect native DNS engine"}
+      description="The connection's address, trust and credential."
+      size="xl"
+      initialFocus="body"
+      footer={
+        <>
+          <Button type="button" variant="outline" disabled={busy} onClick={dismiss}>
             Cancel
           </Button>
+          <Button
+            form={id}
+            type="submit"
+            disabled={blocked}
+            pending={busy}
+            className="h-auto min-h-(--control-h) max-w-full whitespace-normal"
+          >
+            {connection ? "Replace and read native service" : "Connect and read native service"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={id}
+        className="flex min-w-0 flex-col gap-6"
+        aria-label={connection ? "Replace native DNS connection" : "Connect native DNS service"}
+        aria-busy={busy}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <FormSection title={connection ? "Replace connection settings" : "Native DNS engine"}>
+          {connection ? (
+            <p className="text-body">
+              {dnsEngineName(connection.engine)} ·{" "}
+              <span className="font-mono break-all">{connection.endpoint}</span>
+            </p>
+          ) : (
+            <ChoiceGrid>
+              {DNS_ENGINES.map((engine) => (
+                <ChoiceCard
+                  key={engine.value}
+                  selected={draft.engine === engine.value}
+                  disabled={blocked}
+                  title={engine.name}
+                  verb={`Select ${engine.name}`}
+                  onClick={() => selectEngine(engine.value)}
+                  description={
+                    engine.value === "technitium"
+                      ? "Native scoped API token"
+                      : engine.value === "pihole"
+                        ? "Native API password"
+                        : "Native username and password"
+                  }
+                />
+              ))}
+            </ChoiceGrid>
+          )}
+          <FieldRow>
+            {control("name", "Connection name")}
+            {control(
+              "endpoint",
+              "Management origin",
+              "Literal IP with an explicit port. HTTP requires loopback; other addresses require verified HTTPS.",
+            )}
+          </FieldRow>
+        </FormSection>
+        <FormSection title="Native credentials">
+          <p className="text-body text-muted-foreground">
+            {connection
+              ? "Re-enter the complete native credential for this replacement."
+              : "Credentials are sealed by the server and are never returned or exported."}
+          </p>
+          <FieldRow>
+            {draft.engine === "adguard" && control("username", "Native username")}
+            {draft.engine !== "technitium" &&
+              control(
+                "password",
+                draft.engine === "pihole" ? "Native API password" : "Native password",
+              )}
+            {draft.engine === "technitium" &&
+              control(
+                "token",
+                "Native API token",
+                "A scoped Technitium token, supplied only in the request body.",
+              )}
+          </FieldRow>
+        </FormSection>
+        <FormSection title="Verified HTTPS trust">
+          {control(
+            "serverName",
+            "TLS server name (optional)",
+            "Declare the DNS identity on the certificate while dialing the literal management IP.",
+          )}
+          <OptionRow
+            title="Use a custom CA"
+            hint={
+              connection?.customCA
+                ? "Existing custom trust is sealed. Re-enter it or explicitly select system trust."
+                : "System certificate trust is used unless you supply a custom CA."
+            }
+            checked={draft.customCA}
+            disabled={blocked}
+            onCheckedChange={(value) => change("customCA", value)}
+          >
+            <Field label="Custom CA certificate" htmlFor={`${id}-ca`} error={errors.ca}>
+              <Textarea
+                id={`${id}-ca`}
+                value={draft.ca}
+                onChange={(event) => change("ca", event.target.value)}
+                disabled={blocked}
+                maxLength={32768}
+                spellCheck={false}
+                autoComplete="off"
+                aria-invalid={Boolean(errors.ca)}
+                className="font-mono"
+              />
+            </Field>
+          </OptionRow>
+        </FormSection>
+        <OptionRow
+          title="Allow reviewed native changes"
+          checked={draft.management}
+          disabled={blocked}
+          onCheckedChange={(value) => change("management", value)}
+          hint="Connections default to read-only. Native changes need a separate retained review and destructive-action permission to apply."
+        />
+        {(error || invalid.length > 0) && (
+          <div ref={summary} role="alert" tabIndex={-1} className="rounded-sm focus-ring">
+            <Notice tone="warning" title="Connection needs review">
+              {error && (
+                <p>
+                  {error} Your nonsensitive draft remains; re-enter the credential and any custom CA
+                  before retrying.
+                </p>
+              )}
+              {invalid.length > 0 && (
+                <ul className="list-inside list-disc">
+                  {invalid.map(([key, message]) => (
+                    <li key={key}>
+                      <a
+                        className={INLINE_LINK}
+                        href={`#${id}-${key}`}
+                        onClick={(event) => {
+                          const field = document.getElementById(`${id}-${key}`)
+                          if (!field) return
+                          event.preventDefault()
+                          field.focus({ preventScroll: true })
+                          field.scrollIntoView({ block: "center" })
+                        }}
+                      >
+                        {message}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Notice>
+          </div>
         )}
-      </div>
-    </form>
+        {!admin && (
+          <p className="text-body text-muted-foreground">
+            Connecting native DNS services requires system administration access.
+          </p>
+        )}
+      </form>
+      {dialog}
+    </SidePanel>
   )
 }

@@ -14,6 +14,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { NetworkDevice } from "@/components/icons"
 import { ProductLogo, interfaceProduct } from "@/components/product-logo"
+import { useDraftClose } from "../use-draft-close"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -79,25 +80,17 @@ export function LinkScopes({
           ))}
         </ChoiceList>
       )}
-      <SidePanel
-        open={Boolean(open)}
-        onOpenChange={(next) => !next && setOpen(undefined)}
-        title={open ? `Split DNS for ${open}` : "Split DNS"}
-        description="The link's DNS servers and domains in its native persistent profile."
-        size="lg"
-        initialFocus="body"
-      >
-        {open && (
-          <SplitDNSEditor
-            key={open}
-            device={open}
-            onApplied={() => {
-              setOpen(undefined)
-              onChanged()
-            }}
-          />
-        )}
-      </SidePanel>
+      {open && (
+        <SplitDNSEditor
+          key={open}
+          device={open}
+          onCancel={() => setOpen(undefined)}
+          onApplied={() => {
+            setOpen(undefined)
+            onChanged()
+          }}
+        />
+      )}
     </>
   )
 }
@@ -144,7 +137,15 @@ function LinkRow({ link, onSplit }: { link: Link; onSplit?: () => void }) {
   )
 }
 
-function SplitDNSEditor({ device, onApplied }: { device: string; onApplied: () => void }) {
+function SplitDNSEditor({
+  device,
+  onApplied,
+  onCancel,
+}: {
+  device: string
+  onApplied: () => void
+  onCancel: () => void
+}) {
   const { can } = useAuth()
   const writable = can("system.admin") && can("destructive")
   const profile = usePoll<NativeProfile>(
@@ -164,6 +165,19 @@ function SplitDNSEditor({ device, onApplied }: { device: string; onApplied: () =
   if (baseline && !draft) {
     setDraft({ ...splitDNSDraft(baseline.intent!), generation: baseline.generation! })
   }
+  const original = baseline && splitDNSDraft(baseline.intent!)
+  const { dismiss, dialog: discard } = useDraftClose({
+    name: `split DNS on ${device}`,
+    dirty: Boolean(
+      draft &&
+      original &&
+      (Object.keys(original) as (keyof SplitDNSDraft)[]).some(
+        (key) => draft[key] !== original[key],
+      ),
+    ),
+    busy: false,
+    close: onCancel,
+  })
   const prepared = baseline && draft ? splitDNSIntent(baseline.intent!, draft) : undefined
   const changed = Boolean(draft && view?.generation && draft.generation !== view.generation)
   const blocked =
@@ -205,124 +219,149 @@ function SplitDNSEditor({ device, onApplied }: { device: string; onApplied: () =
     })
   }
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <StaleNotice
-        error={profile.error}
-        refresh={profile.refresh}
-        lastSuccess={profile.lastSuccess}
-        reading="native profile"
-      />
-      {!view && !profile.error && (
-        <p className="text-body text-muted-foreground">Reading the link&rsquo;s native owner…</p>
-      )}
-      {view && (
-        <DetailList>
-          <Detail label="Profile">{view.profile ?? "No supported persistent owner"}</Detail>
-          <Detail label="Manager">
-            {view.owner}
-            {view.version && ` · ${view.version}`}
-          </Detail>
-          <Detail label="Runtime">
-            {view.runtime.status} · {view.runtime.reason ?? "Not verified"}
-          </Detail>
-        </DetailList>
-      )}
-      {view && !view.editable && (
-        <Notice title="This link's DNS is not edited here" tone="warning">
-          {view.refusal ??
-            "Its native owner is not one the dashboard edits, so its DNS is changed there."}
-        </Notice>
-      )}
-      {draft && view?.editable && (
-        <div className="flex min-w-0 flex-col gap-5">
-          <Field
-            label="DNS servers"
-            htmlFor="split-dns-servers"
-            hint="IP literals, one per line; IPv4 and IPv6 go to their own family."
-            error={prepared?.error?.includes("server") ? prepared.error : undefined}
-          >
-            <Textarea
-              id="split-dns-servers"
-              className="font-mono"
-              rows={2}
-              value={draft.servers}
-              onChange={(event) => edit({ servers: event.target.value })}
-            />
-          </Field>
-          <Field
-            label="Routing domains"
-            htmlFor="split-dns-routing"
-            hint="Names under these go only to this link. Write . to make it the route for every name."
-            error={
-              prepared?.error && !prepared.error.includes("server") ? prepared.error : undefined
-            }
-          >
-            <Textarea
-              id="split-dns-routing"
-              className="font-mono"
-              rows={2}
-              value={draft.routing}
-              onChange={(event) => edit({ routing: event.target.value })}
-            />
-          </Field>
-          <Field
-            label="Search domains"
-            htmlFor="split-dns-search"
-            hint="Tried after single-label names; names under them also route to this link."
-          >
-            <Textarea
-              id="split-dns-search"
-              className="font-mono"
-              rows={2}
-              value={draft.search}
-              onChange={(event) => edit({ search: event.target.value })}
-            />
-          </Field>
-          <OptionRow
-            title="Use only these servers on this link"
-            hint="Ignores the DNS servers DHCP or router advertisements hand out for it."
-            checked={draft.exclusive}
-            onCheckedChange={(checked) => edit({ exclusive: checked })}
-          />
-          <ul aria-label="What resolved will do" className="flex flex-col gap-1">
-            {splitDNSEffect(draft, device).map((line) => (
-              <li key={line} className="text-body text-muted-foreground">
-                {line}
-              </li>
-            ))}
-          </ul>
-          {changed && (
-            <Notice title="The native profile changed" tone="warning">
-              The draft is kept. Review the latest profile, then use it as the baseline.
-              <Button
-                size="xs"
-                variant="outline"
-                className="ml-2"
-                onClick={() =>
-                  view?.generation && setDraft({ ...draft, generation: view.generation })
-                }
-              >
-                Use the latest profile
-              </Button>
-            </Notice>
-          )}
-          {error && (
-            <p role="alert" className="text-body text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={apply} disabled={blocked}>
+    <SidePanel
+      open
+      onOpenChange={(next) => !next && dismiss()}
+      title={`Split DNS for ${device}`}
+      description="The link's DNS servers and domains in its native persistent profile."
+      size="lg"
+      initialFocus="body"
+      footer={
+        draft && view?.editable ? (
+          <>
+            <Button variant="outline" onClick={dismiss}>
+              Cancel
+            </Button>
+            <Button
+              onClick={apply}
+              disabled={blocked}
+              className="h-auto min-h-(--control-h) max-w-full whitespace-normal"
+            >
               Apply temporary split DNS
             </Button>
+          </>
+        ) : (
+          <Button variant="outline" onClick={dismiss}>
+            Close
+          </Button>
+        )
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-6">
+        <StaleNotice
+          error={profile.error}
+          refresh={profile.refresh}
+          lastSuccess={profile.lastSuccess}
+          reading="native profile"
+        />
+        {!view && !profile.error && (
+          <p className="text-body text-muted-foreground">Reading the link&rsquo;s native owner…</p>
+        )}
+        {view && (
+          <DetailList>
+            <Detail label="Profile">{view.profile ?? "No supported persistent owner"}</Detail>
+            <Detail label="Manager">
+              {view.owner}
+              {view.version && ` · ${view.version}`}
+            </Detail>
+            <Detail label="Runtime">
+              {view.runtime.status} · {view.runtime.reason ?? "Not verified"}
+            </Detail>
+          </DetailList>
+        )}
+        {view && !view.editable && (
+          <Notice title="This link's DNS is not edited here" tone="warning">
+            {view.refusal ??
+              "Its native owner is not one the dashboard edits, so its DNS is changed there."}
+          </Notice>
+        )}
+        {draft && view?.editable && (
+          <div className="flex min-w-0 flex-col gap-5">
+            <Field
+              label="DNS servers"
+              htmlFor="split-dns-servers"
+              hint="IP literals, one per line; IPv4 and IPv6 go to their own family."
+              error={prepared?.error?.includes("server") ? prepared.error : undefined}
+            >
+              <Textarea
+                id="split-dns-servers"
+                className="font-mono"
+                rows={2}
+                value={draft.servers}
+                onChange={(event) => edit({ servers: event.target.value })}
+              />
+            </Field>
+            <Field
+              label="Routing domains"
+              htmlFor="split-dns-routing"
+              hint="Names under these go only to this link. Write . to make it the route for every name."
+              error={
+                prepared?.error && !prepared.error.includes("server") ? prepared.error : undefined
+              }
+            >
+              <Textarea
+                id="split-dns-routing"
+                className="font-mono"
+                rows={2}
+                value={draft.routing}
+                onChange={(event) => edit({ routing: event.target.value })}
+              />
+            </Field>
+            <Field
+              label="Search domains"
+              htmlFor="split-dns-search"
+              hint="Tried after single-label names; names under them also route to this link."
+            >
+              <Textarea
+                id="split-dns-search"
+                className="font-mono"
+                rows={2}
+                value={draft.search}
+                onChange={(event) => edit({ search: event.target.value })}
+              />
+            </Field>
+            <OptionRow
+              title="Use only these servers on this link"
+              hint="Ignores the DNS servers DHCP or router advertisements hand out for it."
+              checked={draft.exclusive}
+              onCheckedChange={(checked) => edit({ exclusive: checked })}
+            />
+            <ul aria-label="What resolved will do" className="flex flex-col gap-1">
+              {splitDNSEffect(draft, device).map((line) => (
+                <li key={line} className="text-body text-muted-foreground">
+                  {line}
+                </li>
+              ))}
+            </ul>
+            {changed && (
+              <Notice title="The native profile changed" tone="warning">
+                The draft is kept. Review the latest profile, then use it as the baseline.
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="ml-2"
+                  onClick={() =>
+                    view?.generation && setDraft({ ...draft, generation: view.generation })
+                  }
+                >
+                  Use the latest profile
+                </Button>
+              </Notice>
+            )}
+            {error && (
+              <p role="alert" className="text-body text-destructive">
+                {error}
+              </p>
+            )}
+            <p className="text-hint text-muted-foreground">
+              Only DNS servers and domains change; addresses, methods and routes stay the
+              profile&rsquo;s own.
+            </p>
           </div>
-          <p className="text-hint text-muted-foreground">
-            Only DNS servers and domains change; addresses, methods and routes stay the
-            profile&rsquo;s own.
-          </p>
-        </div>
-      )}
-      {dialog}
-    </div>
+        )}
+        {dialog}
+        {discard}
+      </div>
+    </SidePanel>
   )
 }
