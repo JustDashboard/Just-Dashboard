@@ -689,7 +689,7 @@ test.describe("backup actions on a phone", () => {
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     for (const reading of [
       page.getByText("No scheduled backup job", { exact: true }),
-      page.getByRole("link", { name: "Manage backup schedule" }),
+      page.getByRole("link", { name: "Schedule", exact: true }),
       page.getByRole("button", { name: "About shop_main-new.dump" }),
     ]) {
       await reading.scrollIntoViewIfNeeded()
@@ -703,7 +703,7 @@ test.describe("backup actions on a phone", () => {
   test("the schedule link stays separate from the dump list", async ({ page }) => {
     await mockOperate(page)
     await visit(page, "/databases/1/backups")
-    const schedule = page.getByRole("link", { name: "Manage backup schedule" })
+    const schedule = page.getByRole("link", { name: "Schedule", exact: true })
     await schedule.scrollIntoViewIfNeeded()
     await expectPressBoxes(schedule)
   })
@@ -713,7 +713,7 @@ test("backups show their schedule action and every dump without metric cards", a
   await mockOperate(page)
   await visit(page, "/databases/1/backups")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Manage backup schedule" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toHaveAttribute(
     "href",
     "/backups/new?database=1",
   )
@@ -844,13 +844,18 @@ test("the backup schedule keeps its state and next run beside its action", async
   })
   await visit(page, "/databases/1/backups")
   await expect(page.getByText("Nightly database dump · Paused")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Manage backup schedule" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Edit schedule", exact: true })).toHaveAttribute(
     "href",
-    "/backups/new?database=1",
+    "/backups/9/edit",
   )
   enabled = true
   await page.reload()
   await expect(page.getByText(/Nightly database dump · Next/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Edit schedule", exact: true })).toHaveAttribute(
+    "href",
+    "/backups/9/edit",
+  )
+  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 })
 
@@ -859,7 +864,8 @@ test("a schedule that could not be read says so, not that dumps are taken by han
 }) => {
   await mockOperate(page, {
     answers: {
-      "GET /backups/": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+      "GET /backups/": (call: number) =>
+        call === 0 ? { status: 500, body: { error: { code: "internal", message: "boom" } } } : [],
     },
   })
   await visit(page, "/databases/1/backups")
@@ -867,7 +873,129 @@ test("a schedule that could not be read says so, not that dumps are taken by han
   await expect(lines).toContainText("Could not be read")
   await expect(lines).not.toContainText("Reading…")
   await expect(lines).not.toContainText("Dumps are taken by hand")
+  await expect(lines.getByRole("link")).toHaveCount(0)
+  await lines.getByRole("button", { name: "Retry" }).click()
+  await expect(lines.getByRole("link", { name: "Schedule", exact: true })).toHaveAttribute(
+    "href",
+    "/backups/new?database=1",
+  )
 })
+
+test("a pending schedule read offers no creation and every matching job gets its own edit link", async ({
+  page,
+}) => {
+  const read = hold()
+  const long = "Nightly " + "orders_export_".repeat(10)
+  await mockOperate(page, {
+    answers: {
+      "GET /backups/": async () => {
+        await read.until
+        return [
+          { id: 8, name: "Paused weekly", databaseDumps: [1, 4], enabled: false },
+          {
+            id: 9,
+            name: long,
+            databaseDumps: [1],
+            enabled: true,
+            nextRun: "2026-10-03T02:00:00Z",
+            encrypt: true,
+          },
+          { id: 10, name: "Unrelated job", databaseDumps: [4], enabled: true },
+        ]
+      },
+    },
+  })
+  await page.setViewportSize({ width: 390, height: 680 })
+  await visit(page, "/databases/1/backups")
+  const lines = page.locator("[data-slot=dumps-lines]")
+  await expect(lines).toContainText("Reading…")
+  await expect(lines.getByRole("link")).toHaveCount(0)
+  read.release()
+  const jobs = lines.getByRole("link", { name: "Edit schedule", exact: true })
+  await expect(jobs).toHaveCount(2)
+  await expect(jobs.first()).toHaveAttribute("href", "/backups/9/edit")
+  await expect(jobs.first()).toHaveAccessibleDescription(/Nightly orders_export_.*Next.*encrypted/)
+  await expect(jobs.last()).toHaveAttribute("href", "/backups/8/edit")
+  await expect(jobs.last()).toHaveAccessibleDescription(/Paused weekly.*Paused/)
+  await expect(lines).not.toContainText("Unrelated job")
+  const name = lines.getByText(long, { exact: false }).first()
+  await expectTextFits(name)
+  expect(
+    await jobs
+      .first()
+      .evaluate(
+        (el) =>
+          el.getBoundingClientRect().top >=
+          el.previousElementSibling!.getBoundingClientRect().bottom - 1,
+      ),
+  ).toBe(true)
+})
+
+test("a reader sees the schedule without an edit command", async ({ page }) => {
+  await mockOperate(page, {
+    viewer: true,
+    answers: { "GET /backups/": [{ id: 9, name: "Nightly", databaseDumps: [1], enabled: false }] },
+  })
+  await visit(page, "/databases/1/backups")
+  const lines = page.locator("[data-slot=dumps-lines]")
+  await expect(lines).toContainText("Nightly · Paused")
+  await expect(lines.getByRole("link")).toHaveCount(0)
+})
+
+test("the dump list chooses a compact record when text needs more than the table can fit", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await visit(page, "/databases/1/backups")
+  const name = dumps(page).getByRole("button", { name: "About shop_main-new.dump" })
+  await expect(name).toBeVisible()
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(dumps(page).locator("[data-slot=dump-card]").first()).toBeVisible()
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(80)
+  await expect(dumpMenu(page, "shop_main-new.dump")).toBeVisible()
+})
+
+for (const id of [1, 4]) {
+  test(`dump dismissal guards only edits and gives the keyboard back on connection ${id}`, async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, `/databases/${id}/backups`)
+    const launch = dumps(page).getByRole("button", { name: "Back up now" }).first()
+    await launch.click()
+    await expect(dialog(page).getByLabel("Note")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(launch).toBeFocused()
+    await launch.click()
+    const note = dialog(page).getByLabel("Note")
+    await note.fill("Before the cutover")
+    await page.keyboard.press("Escape")
+    const stay = dialog(page).getByRole("button", { name: "Keep editing" })
+    await expect(stay).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(note).toBeFocused()
+    await expect(note).toHaveValue("Before the cutover")
+    await page.keyboard.press("Escape")
+    await stay.click()
+    await expect(note).toBeFocused()
+    await note.fill("")
+    if (id === 4) {
+      const other = dialog(page).getByRole("button", { name: /db 3/ })
+      await other.click()
+      await page.keyboard.press("Escape")
+      await expect(stay).toBeFocused()
+      await stay.click()
+      await other.click()
+    }
+    await page.keyboard.press("Escape")
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(launch).toBeFocused()
+    expect(server.sent).toEqual([])
+  })
+}
 
 test("a dump is begun with the options chosen, shown in place, and followed to its end", async ({
   page,
