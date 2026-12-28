@@ -175,7 +175,10 @@ height. The command is the full width at the foot of the surface.
    outside themselves — a field's focus ring four pixels out, a quiet fold's wash twelve — so a
    scrolling column of fields pays that bleed and takes it back (`-mx-3 -my-1 px-3 py-1`), as a
    scrolling list pays its rows'. On `/deploy/new`, Git and Docker have a 22rem column beside
-   the picker. Template and Stacks give their settings 24rem. Unfinished setups open from a
+   the picker. Git stacks the panels and lets the page scroll below 56rem of available width,
+   including when larger text takes the room. Below 40rem of window height its clone options
+   scroll with the list so the first Import stays reachable.
+   Template and Stacks give their settings 24rem. Unfinished setups open from a
    counted button beside the question. A Configure step with more settings than fit scrolls its
    fields between the heading and Continue. The Database tab shares `/databases/new`'s engine
    catalogue and settings panel. Each column scrolls independently, with Create at the foot. Below

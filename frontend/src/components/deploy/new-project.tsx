@@ -389,7 +389,7 @@ export function NewProject({
       search={false}
       rows={false}
     >
-      <Page rise register="flow" fill="xl">
+      <SetupPage importing={choosing && tab === "git"}>
         {choosing ? (
           <>
             {/* The screen asks something, and the question is the page's own
@@ -496,8 +496,27 @@ export function NewProject({
             </div>
           </>
         )}
-      </Page>
+      </SetupPage>
     </Workspace>
+  )
+}
+
+// The 22rem provider column and the import list must fit together before
+// either can own a scroller. A large font can leave less room than xl implies.
+function SetupPage({ importing, children }: { importing: boolean; children: React.ReactNode }) {
+  return (
+    <div className="@container/setup min-w-0 xl:h-full">
+      <Page
+        rise
+        register="flow"
+        fill="xl"
+        className={
+          importing ? "xl:@max-4xl/setup:h-auto xl:@max-4xl/setup:overflow-visible" : undefined
+        }
+      >
+        {children}
+      </Page>
+    </div>
   )
 }
 
