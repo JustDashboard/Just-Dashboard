@@ -162,32 +162,3 @@ const selectHost = (state: MetricsState) => state.host
 export function useDockerHost() {
   return useMetricsValue(selectHost) ?? undefined
 }
-
-/**
- * A verdict that narrows or opens something when pressed. A flex box, so the
- * button is as tall as the dot and word in it and the line does not grow when
- * the verdict lands.
- */
-export function VerdictButton({
-  pressed,
-  label,
-  onPress,
-  children,
-}: {
-  pressed?: boolean
-  label?: string
-  onPress: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={label}
-      onClick={onPress}
-      className="inline-flex items-center rounded-sm focus-ring hover:underline"
-    >
-      {children}
-    </button>
-  )
-}

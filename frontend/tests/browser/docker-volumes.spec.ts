@@ -360,7 +360,7 @@ test("the verdict, the chips and the holder menu narrow the list, and Escape let
   // The verdict narrows to exactly what it counts, and is the Reclaimable chip.
   const verdict = page
     .locator("[data-slot=host-identity]")
-    .getByRole("button", { name: "Only the 4 volumes a prune would delete" })
+    .getByRole("button", { name: /^4 volumes a prune would delete\s*, only those volumes$/ })
   await verdict.click()
   await expect(verdict).toHaveAttribute("aria-pressed", "true")
   await expect(rows(page)).toHaveCount(4)

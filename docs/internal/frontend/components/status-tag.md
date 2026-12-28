@@ -6,6 +6,7 @@ their colours from one module, `components/tone.ts`.
 **Members:**
 
 - `Status`, `StatusDot` and `StatusWords` in `components/status-dot.tsx`.
+- `VerdictButton` in `components/verdict-button.tsx`.
 - `Tag` in `components/tag.tsx`.
 - `Tone`, `DotTone`, `OutcomeTone`, `Verdict`, `toneFor`, and the fill and ink maps, in
   `components/tone.ts`.
@@ -26,6 +27,27 @@ their colours from one module, `components/tone.ts`.
 
 **There is no badge and no pill in this product.** `design-system.spec.ts` fails a page that renders
 a filled pill.
+
+## A verdict that opens rows
+
+Wrap the identity line's status in `VerdictButton` when pressing that reading opens the
+items it counts. Use `Status` alone for a warning without an action and `FilterChip` for
+toolbar filters. The caller decides which rows match, when the reading is available
+and how to clear it.
+
+```tsx
+<VerdictButton pressed={state === "failed"} onPress={toggleFailed}>
+  <Status tone="danger" label="2 services failed" />
+</VerdictButton>
+```
+
+`pressed` sets `aria-pressed`, the selected fill and an underline. Omit it when the
+command goes one way, as the Docker overview does. The status supplies the accessible
+name. An optional `label` starts with the visible words. Keep any extra context for a
+short phone label alongside that label. Use `title` for a supplementary hint.
+The button has one focus ring and a 44px touch target without enlarging the line.
+Enter and Space call `onPress`. See `verdict-button.test.js`, `docker-inventory.spec.ts`,
+`docker-overview.spec.ts` and `proxy-ui.spec.ts`.
 
 ## The tone vocabularies
 

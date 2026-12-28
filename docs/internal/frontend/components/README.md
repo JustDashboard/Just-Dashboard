@@ -120,6 +120,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `RunStrip`, `OutcomeStrip`, `OUTCOME_FILL`, `OutcomeTone` (type), `Outcome` (type) | [Status and tags](status-tag.md) | `components/outcome-strip.tsx` | The last few attempts at something as a square each in how it ended, oldest first. | keep |
 | `StateMark`, `StateCorner` | [Status and tags](status-tag.md) | `components/product-logo.tsx` | A product's tile with its status dot in the corner, on one size ladder. | keep |
 | `Status`, `DotTone` (type), `Verdict` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The one live-state indicator: a coloured dot and its word. | keep |
+| `VerdictButton` | [Status and tags](status-tag.md) | `components/verdict-button.tsx` | An identity line's status that opens the rows it counts. Pass `pressed` for a reversible filter. | keep |
 | `StatusDot`, `CornerSize` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The dot alone, for a place that already says the state; `corner` sets it in a mark's corner. | keep |
 | `StatusWords` | [Status and tags](status-tag.md) | `components/status-dot.tsx` | A state in words in a polite live region that is not drawn, for a header or a console whose state is not a `Status`. | keep |
 | `toneFor`, `DOT_COLOR` | [Status and tags](status-tag.md) | `components/status-dot.tsx` | Maps docker, systemd and pm2 states onto one tone, and each tone's fill as a colour; re-exported from `tone.ts`. | keep |

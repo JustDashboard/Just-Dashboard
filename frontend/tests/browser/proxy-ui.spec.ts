@@ -1164,14 +1164,25 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
 
   // The verdict narrows the rows to the failed ones, by asking the site's
   // record for them, as the 5xx figure it replaced did.
-  await identity.getByRole("button", { name: "Show the requests that failed" }).click()
+  const failed = identity.getByRole("button", {
+    name: /^1 failed in the last hour.*Show the requests that failed$/,
+  })
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+  await failed.press("Enter")
   await expect(
     page.getByRole("button", { name: /^5xx/ }).and(page.locator("[aria-pressed='true']")),
   ).toBeVisible()
   await expect.poll(() => logs.requests.some((q) => q.get("classes") === "5xx")).toBe(true)
   await expect(page.getByText("/cart", { exact: true })).toBeVisible()
   await expect(page.getByText("/.env", { exact: true })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Show every request again" })).toBeVisible()
+  const clear = identity.getByRole("button", {
+    name: /^1 failed in the last hour.*Show every request again$/,
+  })
+  await expect(clear).toBeVisible()
+  await expect(clear).toHaveAttribute("aria-pressed", "true")
+  await clear.press("Space")
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByText("/.env", { exact: true })).toBeVisible()
 })
 
 test("/proxy/sites/app.example.com reads its error log by what failed", async ({ page }) => {

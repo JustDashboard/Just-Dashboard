@@ -13,7 +13,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DockerIdentity, useDockerHost, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity, useDockerHost } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { FormNote } from "@/components/form"
 import { Definition } from "@/components/docker/explain"
 import { useVolumeReclaim, useVolumeVerbs } from "@/components/docker/volume-actions"
@@ -354,11 +355,7 @@ export function VolumesPage() {
           host={host}
           state={
             share.volumes.length > 0 ? (
-              <VerdictButton
-                pressed={show === "prunable"}
-                label={`Only the ${plural(share.volumes.length, "volume")} a prune would delete`}
-                onPress={() => toggleShow("prunable")}
-              >
+              <VerdictButton pressed={show === "prunable"} onPress={() => toggleShow("prunable")}>
                 <Status
                   verdict="warning"
                   label={
@@ -372,6 +369,7 @@ export function VolumesPage() {
                     </>
                   }
                 />
+                <span className="sr-only">, only those volumes</span>
               </VerdictButton>
             ) : loaded && volumes.length > 0 ? (
               <Status verdict="ok" label="A prune would delete nothing" />

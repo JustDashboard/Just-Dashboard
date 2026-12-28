@@ -38,7 +38,8 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { WindowPicker } from "@/components/window-picker"
 import { Workspace } from "@/components/workspace/workspace"
-import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { ActivityTable, OutcomeKey, type Span } from "@/components/docker/event-activity"
 import { EventFeed } from "@/components/docker/event-feed"
 
@@ -628,22 +629,22 @@ function Verdict({
         ? `${plural(looping.length, "container")} in a restart loop`
         : `${plural(failed, "container")} failed`
   return (
-    <VerdictButton
-      pressed={pressed}
-      onPress={onPress}
-      label={looping.length === 1 ? verdict : undefined}
-    >
+    <VerdictButton pressed={pressed} onPress={onPress}>
       <Status
         tone="danger"
         live={looping.length > 0}
         label={
           <>
             <span className="hidden @max-3xs/identity:inline">
-              {looping.length === 1
-                ? "Restart loop"
-                : looping.length > 1
-                  ? plural(looping.length, "loop")
-                  : `${failed} failed`}
+              {looping.length === 1 ? (
+                <>
+                  Restart loop<span className="sr-only"> for {looping[0]}</span>
+                </>
+              ) : looping.length > 1 ? (
+                plural(looping.length, "loop")
+              ) : (
+                `${failed} failed`
+              )}
             </span>
             {looping.length === 1 ? (
               <span className="inline-flex max-w-full items-baseline gap-1 @max-3xs/identity:hidden">

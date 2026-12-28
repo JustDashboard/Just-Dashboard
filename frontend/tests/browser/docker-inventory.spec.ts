@@ -109,9 +109,16 @@ test.describe("Docker controls at double text size", () => {
   test("the volume verdict fits the screen and still filters the list", async ({ page }) => {
     await mockVolumes(page)
     await open(page, "volumes")
-    const verdict = page.getByRole("button", { name: "Only the 4 volumes a prune would delete" })
+    const verdict = page.getByRole("button", {
+      name: /^4 prunable volumes\s*, only those volumes$/,
+    })
     await expect(verdict).toBeInViewport({ ratio: 1 })
+    await expectPressBox(verdict)
+    await expect(verdict).toHaveAttribute("aria-pressed", "false")
     await verdict.tap()
     await expect(verdict).toHaveAttribute("aria-pressed", "true")
+    await expect(verdict).toHaveCSS("text-decoration-line", "underline")
+    await verdict.tap()
+    await expect(verdict).toHaveAttribute("aria-pressed", "false")
   })
 })

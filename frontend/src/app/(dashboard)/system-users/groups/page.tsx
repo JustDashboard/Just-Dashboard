@@ -14,6 +14,7 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
 import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import {
   ChoiceRowsWaiting,
   GroupMark,
@@ -124,20 +125,16 @@ function SystemGroups() {
         state={
           data ? (
             figures.reachRoot > 0 ? (
-              <button
-                type="button"
-                onClick={() => setScope(scope === "root" ? "all" : "root")}
-                aria-label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
-                aria-pressed={scope === "root"}
-                // A flex box, so the line is the height of the words in it
-                // and not of a button's own line box around them.
-                className="flex rounded-sm focus-ring"
+              <VerdictButton
+                onPress={() => setScope(scope === "root" ? "all" : "root")}
+                label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
+                pressed={scope === "root"}
               >
                 <Status
                   tone="warning"
                   label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root`}
                 />
-              </button>
+              </VerdictButton>
             ) : (
               <Status verdict="ok" label="none reaches root" />
             )

@@ -332,7 +332,7 @@ test.describe("under a finger", () => {
     // The shell clips overflow, so a document-width check alone missed the button.
     const state = page.locator('[data-slot="identity-state"]')
     await expect(
-      state.getByRole("button", { name: "shop-db-1 is in a restart loop" }),
+      state.getByRole("button", { name: "Restart loop for shop-db-1", exact: true }),
     ).toBeVisible()
     await expect(state.getByText("Live")).toBeVisible()
     const activity = page.getByRole("region", { name: "Containers", exact: true })

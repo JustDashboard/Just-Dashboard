@@ -24,6 +24,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { Tag } from "@/components/tag"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -313,14 +314,12 @@ export function Services() {
           // at the far right beside Reload unit files.
           state={
             failed > 0 ? (
-              <button
-                type="button"
-                aria-pressed={state === "failed"}
-                onClick={() => setState(state === "failed" ? "" : "failed")}
-                className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover @max-3xs/identity:mx-0 @max-3xs/identity:px-0"
+              <VerdictButton
+                pressed={state === "failed"}
+                onPress={() => setState(state === "failed" ? "" : "failed")}
               >
                 <Status tone="danger" label={`${plural(failed, "service")} failed`} />
-              </button>
+              </VerdictButton>
             ) : restarting > 0 ? (
               <Status tone="warning" label={`${plural(restarting, "service")} restarting`} />
             ) : (

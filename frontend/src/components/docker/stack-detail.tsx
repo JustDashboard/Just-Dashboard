@@ -61,7 +61,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { VerdictButton } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
@@ -522,7 +522,7 @@ function StackBody({
                     showServices()
                   }}
                 >
-                  <Status className="hit-area" tone={verdict.tone} label={verdict.label} />
+                  <Status tone={verdict.tone} label={verdict.label} />
                 </VerdictButton>
               ) : (
                 <Status

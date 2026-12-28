@@ -54,6 +54,7 @@ import {
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { ConfigEditor } from "@/components/proxy/config-editor"
@@ -656,16 +657,8 @@ function Verdict({
   const status = <Status tone={verdict.tone} label={verdict.label} />
   if (!verdict.chip) return status
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onPress}
-      className={cn(
-        "rounded-md px-1.5 py-1 focus-ring transition-colors",
-        pressed ? "bg-accent" : "hover:bg-row-hover",
-      )}
-    >
+    <VerdictButton pressed={pressed} onPress={onPress}>
       {status}
-    </button>
+    </VerdictButton>
   )
 }

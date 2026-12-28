@@ -18,6 +18,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -712,15 +713,12 @@ function Verdict({
   )
   if (!verdict.narrows) return body
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={pressed ? "Show every request again" : "Show the requests that failed"}
-      onClick={onPress}
-      className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover aria-pressed:bg-accent"
-    >
+    <VerdictButton pressed={pressed} onPress={onPress}>
       {body}
-    </button>
+      <span className="sr-only">
+        {pressed ? "Show every request again" : "Show the requests that failed"}
+      </span>
+    </VerdictButton>
   )
 }
 
