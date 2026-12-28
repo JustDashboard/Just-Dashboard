@@ -40,8 +40,15 @@ export function ConfigLintView({
           title: f.title,
           detail: f.detail,
           meta: (
-            <span className="font-mono text-hint text-muted-foreground">
-              {relativePath(f.file, root)}:{f.line}
+            <span className="flex min-w-0 flex-wrap gap-x-2 text-hint">
+              {f.level === "critical" ? (
+                <span className="font-medium text-destructive">Critical</span>
+              ) : f.level === "warning" ? (
+                <span className="font-medium text-warning">Warning</span>
+              ) : null}
+              <span className="font-mono wrap-anywhere text-muted-foreground">
+                {relativePath(f.file, root)}:{f.line}
+              </span>
             </span>
           ),
           action: { label: "Open at line", onClick: () => onOpen(f.file, f.line) },

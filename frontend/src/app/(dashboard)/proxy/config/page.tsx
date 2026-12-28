@@ -408,18 +408,20 @@ function ConfigIdentity({
               <Fact className="text-warning">{plural(counts.backups, "backup")} read</Fact>
             )}
             <Fact product="nginx">
-              <span className="numeric font-medium text-foreground">{counts.read}</span> read
+              <span className="numeric font-medium text-foreground">{counts.read}</span> unique{" "}
+              {counts.read === 1 ? "file" : "files"} read
               {!tree.includesKnown ? (
                 <span className="font-medium text-warning">, not every include followed</span>
               ) : counts.unread > 0 ? (
-                `, ${counts.unread} not`
+                `, ${counts.unread} unread`
               ) : (
                 ", every file"
               )}
             </Fact>
-            <Fact title={`${counts.files} files in ${plural(counts.folders, "folder")}`}>
+            <Fact title="Each link and the file it points to count as separate directory entries.">
               <span className="numeric font-medium text-foreground">{counts.files}</span>{" "}
-              {counts.files === 1 ? "file" : "files"} in {plural(counts.folders, "folder")}
+              {counts.files === 1 ? "entry" : "entries"} in {plural(counts.folders, "folder")}
+              {tree.files.some((entry) => entry.kind === "link") && ", including links"}
             </Fact>
           </>
         )
@@ -438,6 +440,7 @@ function ConfigIdentity({
         admin && (
           <Button
             size="sm"
+            data-proxy-test=""
             onClick={test.run}
             pending={test.running}
             disabled={loading || test.running}

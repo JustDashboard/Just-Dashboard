@@ -115,7 +115,11 @@ for (const width of [390, 1440]) {
       page.locator("[data-slot='host-identity']").getByRole("link", { name: "1 alert firing" }),
     ).toHaveAttribute("href", "/proxy/alerts")
 
-    await page.goto("/proxy/alerts")
+    await page.getByRole("button", { name: "More nginx actions" }).click()
+    const incidents = page.getByRole("menuitem", { name: /Alerts/ })
+    await expect(incidents).toContainText("1 alert firing")
+    await incidents.click()
+    await expect(page).toHaveURL(/\/proxy\/alerts$/)
     const firing = page.getByRole("region", { name: "Firing" })
     const mute = firing.getByRole("button", { name: "Mute legacy.example.com" })
     await expect(firing.getByText("legacy.example.com")).toBeVisible()
@@ -167,6 +171,7 @@ for (const width of [1280, 390]) {
     release()
     await expect(identity.getByText("No rules on", { exact: true })).toBeVisible()
     await expect(identity.getByText("telling nobody yet", { exact: true })).toBeVisible()
+    await expect(page.getByText("Checks start when you add a rule.")).toBeVisible()
     await risen(page)
     const loaded = await identity.boundingBox()
     expect(loaded?.y).toBe(loading?.y)
@@ -213,6 +218,35 @@ for (const width of [1280, 390]) {
     expect(overflow).toBe(false)
   })
 }
+
+test("a paused rule is distinct from an empty alert list or a successful check", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  const at = new Date().toISOString()
+  await page.route("**/api/v1/proxy/alerts", (route) =>
+    json(route, {
+      ...noRules,
+      rules: [
+        {
+          id: 1,
+          kind: "renewal_failed",
+          params: {},
+          channels: [],
+          enabled: false,
+          createdAt: at,
+          updatedAt: at,
+        },
+      ],
+    }),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, []))
+  await page.goto("/proxy/alerts")
+  await expect(page.getByRole("region", { name: "Firing" })).toContainText("All rules are paused.")
+  await expect(page.getByRole("region", { name: "Rules", exact: true })).toContainText("1 paused")
+  await expect(page.getByText("Checks start when you add a rule.")).toHaveCount(0)
+})
 
 test("the line counts the rules that are on, what fires and who is told", async ({ page }) => {
   await mockProxy(page, { included: true })

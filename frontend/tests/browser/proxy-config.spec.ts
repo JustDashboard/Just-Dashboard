@@ -31,7 +31,8 @@ for (const width of [1280, 390]) {
     await openPage(page)
     const identity = page.locator("[data-slot='host-identity']")
     await expect(identity).toContainText("/etc/nginx")
-    await expect(identity).toContainText("13 files in 8 folders")
+    await expect(identity).toContainText("13 entries in 8 folders, including links")
+    await expect(identity).toContainText("7 unique files read")
     await expect(page.locator("[data-slot='stat-grid'], [data-slot='stat-tile']")).toHaveCount(0)
 
     const search = page.getByLabel("Search files")
@@ -86,7 +87,7 @@ for (const width of [1280, 390]) {
     await risen(page)
     const loading = (await identity.boundingBox())!
     release()
-    await expect(identity).toContainText("13 files")
+    await expect(identity).toContainText("13 entries")
     await risen(page)
     const loaded = (await identity.boundingBox())!
     expect(Math.round(loaded.y)).toBe(Math.round(loading.y))
@@ -94,6 +95,33 @@ for (const width of [1280, 390]) {
     if (width === 1280) expect(Math.abs(loaded.height - loading.height)).toBeLessThanOrEqual(1)
   })
 }
+
+test("large text keeps search, folder and the selected filter separate when a file closes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openPage(page)
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const search = page.getByLabel("Search files")
+  const folder = page.getByRole("combobox", { name: "Filter by folder" })
+  const filter = page.getByRole("combobox", { name: "Filter entries" })
+  const searchBox = (await search.boundingBox())!
+  const folderBox = (await folder.boundingBox())!
+  expect(folderBox.y).toBeGreaterThanOrEqual(searchBox.y + searchBox.height)
+  await filter.click()
+  await page.getByRole("option", { name: "Read by nginx · 9 entries" }).click()
+  await folder.click()
+  await page.getByRole("option", { name: /^snippets/ }).click()
+  await search.fill("ssl")
+  const row = page.getByRole("button", { name: "Edit snippets/ssl-params.conf" })
+  await row.click()
+  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click()
+  await expect(search).toHaveValue("ssl")
+  await expect(folder).toContainText("snippets")
+  await expect(filter).toContainText("Read by nginx")
+  await expect(row).toBeInViewport()
+  await expect(page.locator("[data-slot='choice-row']")).toHaveCount(1)
+})
 
 test("a folder nginx reads narrows the list, and the main file opens", async ({ page }) => {
   await openPage(page)
@@ -224,6 +252,7 @@ test("a setting emptied cannot be saved, and discard puts it back", async ({ pag
 test("lint findings open the editor at their line", async ({ page }) => {
   await openPage(page, "/proxy/config?tab=lint")
   await expect(page.getByText("A location drops the server's headers")).toBeVisible()
+  await expect(page.getByText("Warning", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Open at line" }).click()
   await expect(page.getByRole("dialog", { name: "app.example.com" })).toBeVisible()
 })
@@ -243,12 +272,17 @@ test("a file's history is the editor's History view, and restore writes the revi
   await expect(page.getByRole("dialog")).toHaveCount(1)
   const revisions = editor.getByRole("list", { name: "Revisions" })
   await expect(revisions.locator("[data-slot='row']")).toHaveCount(3)
+  await expect(editor.getByText(/^From Revision 2/)).toBeVisible()
+  await expect(editor.getByText(/^To Revision 3/)).toBeVisible()
   const comparison = editor.getByRole("radiogroup", { name: "Compare revision" })
   await expect(comparison.getByRole("radio", { name: "Against the one before" })).toBeChecked()
   await comparison.getByRole("radio", { name: "Against the file now" }).click()
+  await expect(editor.getByText("From File on disk now")).toBeVisible()
   await revisions.getByText("Before the first recorded change").click()
+  await expect(editor.getByText(/^To Revision 1/)).toBeVisible()
   await editor.getByRole("button", { name: "Restore" }).click()
   const confirm = page.getByRole("dialog", { name: /^Restore sites-available\/app\.example\.com/ })
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused()
   await confirm.getByRole("button", { name: "Restore and reload" }).click()
   await expect.poll(() => writes.map((w) => w.path)).toEqual(["/proxy/history/1/restore"])
   expect(writes[0].body).toEqual({ reload: true })
