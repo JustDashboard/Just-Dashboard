@@ -682,3 +682,15 @@ for (const [width, height] of [
     await page.screenshot({ path: at("storage-nothing-mounted") })
   })
 }
+
+test("closing a single-file editor returns the keyboard to its phone mount", async ({ page }) => {
+  await openStorage(page, 390)
+  await page.locator("[data-slot=pane-bar]").getByRole("button", { name: "Mounts" }).click()
+  const file = mounts(page).getByRole("button").filter({ hasText: "/etc/localtime" })
+  await file.click()
+  const editor = page.getByRole("dialog")
+  await expect(editor).toContainText("localtime")
+  await editor.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(file).toBeFocused()
+  await expect(file).toBeInViewport()
+})

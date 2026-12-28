@@ -212,3 +212,68 @@ test("stack service names and their state stay readable at desktop width with en
   await expect(services.getByText(/exit 1/i).first()).toBeVisible()
   await expect(services.getByRole("button", { name: "More actions for worker" })).toBeVisible()
 })
+
+test.describe("Adjacent Docker controls on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true })
+
+  test("Run as stays clear of Terminal actions and Fullscreen", async ({ page }) => {
+    await mockContainerPage(page)
+    await page.goto(`/docker/containers/${N8N}?tab=shell`)
+    const shell = page.locator("[data-slot=shell-workbench]")
+    for (const name of ["node", "root"]) {
+      await expectPressBox(shell.getByRole("radio", { name, exact: true }))
+    }
+    for (const name of ["Terminal actions", "Fullscreen"]) {
+      await expectPressBox(shell.getByRole("button", { name, exact: true }))
+    }
+  })
+
+  test("User and Ports open only their own image definitions", async ({ page }) => {
+    await mockImages(page)
+    await page.goto("/docker/images/" + "a1".repeat(32) + "?tab=configuration")
+    const settings = page.locator("[data-slot=detail-list]").first()
+    for (const name of ["User", "Ports"]) {
+      const button = settings.getByRole("button", { name, exact: true })
+      await button.scrollIntoViewIfNeeded()
+      await expectPressBox(button)
+      await button.tap()
+      await expect(page.locator("[data-slot=explain-content]")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(button).toBeFocused()
+    }
+  })
+
+  test("Back and Deploy stay in reach beside the restarting service in landscape", async ({
+    page,
+  }) => {
+    await mockStackDetail(page)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.goto("/docker/stacks/shop")
+    const identity = page.locator("[data-slot=host-identity]")
+    const deploy = identity.getByRole("button", { name: "Deploy", exact: true })
+    const back = page.locator('[data-slot=page-context] a[href="/docker/stacks"]')
+    await expectPressBox(back)
+    await expectPressBox(deploy)
+    const worker = page.locator('[data-workspace-item="worker"]')
+    await expect(worker.getByText("Restarting")).toBeInViewport()
+    await worker.getByRole("button", { name: "More actions for worker" }).tap()
+    const menu = page.getByRole("menu")
+    await expect(menu.getByRole("menuitem", { name: "Logs", exact: true })).toBeVisible()
+    await expect(menu.getByRole("menuitem", { name: /^(Start|Restart|Shell)$/ })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await back.tap()
+    await expect(page).toHaveURL(/\/docker\/stacks$/)
+  })
+
+  test("Validate has its own touch cell beside the Compose menu", async ({ page }) => {
+    await mockStackDetail(page)
+    await page.goto("/docker/stacks/shop?tab=compose")
+    for (const name of ["Validate", "More for the compose file"]) {
+      const button = page
+        .locator('[data-compose-section="file"]')
+        .getByRole("button", { name, exact: true })
+      await button.scrollIntoViewIfNeeded()
+      await expectPressBox(button)
+    }
+  })
+})

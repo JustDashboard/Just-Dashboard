@@ -65,7 +65,8 @@ export function InventoryToolbar({
           role="group"
           aria-label="Filters"
           bleed={false}
-          className="max-sm:flex-wrap max-sm:overflow-visible pointer-coarse:gap-y-4 [&_button]:max-w-full"
+          // A chip at a line break still reaches into the gap on its right.
+          className="max-sm:flex-wrap max-sm:overflow-visible pointer-coarse:pr-(--strip-reach) [&_button]:max-w-full"
         >
           {children}
           {sort}

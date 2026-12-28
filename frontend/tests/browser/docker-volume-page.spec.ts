@@ -560,6 +560,22 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   const readOnly = rows.nth(1).getByText("read-only", { exact: true }).filter({ visible: true })
   await expect(readOnly).toBeVisible()
   expect(await readOnly.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(rows.first()).not.toContainText("read-only")
+
+  // The phone row keeps the last result. Its job opens the full schedule.
+  const job = JOBS.find((entry) => entry.id === 3)!
+  await page.route("**/api/v1/backups/3", (route) => route.fulfill({ json: job }))
+  await page.route("**/api/v1/backups/3/runs", (route) =>
+    route.fulfill({ json: { runs: [job.lastRun], running: false } }),
+  )
+  await page.route("**/api/v1/backups/resources", (route) =>
+    route.fulfill({ json: { resources: [] } }),
+  )
+  await backups(page).getByRole("link", { name: "Shop data" }).click()
+  await expect(page).toHaveURL(/\/backups\/3$/)
+  const schedule = page.getByText("Every day at 03:00").filter({ visible: true }).first()
+  await expect(schedule).toBeVisible()
+  expect(await schedule.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 })
 
 const workbench = (page: Page) => page.locator("[data-slot=volume-configuration]")

@@ -41,6 +41,30 @@ test.describe("Files on a phone", () => {
     await expect(entry(page, "/srv/shop/.env")).toHaveAttribute("tabindex", "0")
   })
 
+  test("closing a file mounted outside the stack returns to its Reads row", async ({ page }) => {
+    await mockStackDetail(page)
+    await page.route("**/api/v1/docker/stacks/shop/config", (route) =>
+      route.fulfill({
+        json: {
+          content:
+            "services:\n  web:\n    volumes:\n      - /srv/media/banner.png:/etc/banner.png:ro\n",
+        },
+      }),
+    )
+    await page.goto(files)
+    await page
+      .getByRole("navigation", { name: "Files" })
+      .getByRole("button", { name: "Reads" })
+      .tap()
+    const launcher = read(page, "/srv/media/banner.png")
+    await launcher.tap()
+    const viewer = page.getByRole("dialog")
+    await expect(viewer).toBeVisible()
+    await viewer.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(launcher).toBeFocused()
+    await expect(launcher).toBeInViewport()
+  })
+
   test("a tap explains a missing mount and shows the full path and target", async ({ page }) => {
     await mockStackDetail(page)
     await page.goto(files)

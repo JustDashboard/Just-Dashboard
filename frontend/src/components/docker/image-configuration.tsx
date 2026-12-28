@@ -139,8 +139,21 @@ function ImageSettingsView({
             <ShellWords command={read.command} />
           </Well>
         )}
-        <DetailList ruled labelWidth="fixed" size="body">
-          <Detail label={<Definition name="containerUser">User</Definition>} mono>
+        <DetailList
+          ruled
+          stackOnNarrow
+          labelWidth="fixed"
+          size="body"
+          className="pointer-coarse:*:py-3"
+        >
+          <Detail
+            label={
+              <Definition name="containerUser" className="text-left pointer-coarse:min-w-11">
+                User
+              </Definition>
+            }
+            mono
+          >
             {read.user}
           </Detail>
           {read.workingDir && (
@@ -149,7 +162,13 @@ function ImageSettingsView({
             </Detail>
           )}
           {read.ports.length > 0 && (
-            <Detail label={<Definition name="port">Ports</Definition>}>
+            <Detail
+              label={
+                <Definition name="port" className="text-left pointer-coarse:min-w-11">
+                  Ports
+                </Definition>
+              }
+            >
               <TagRun values={read.ports} />
             </Detail>
           )}
@@ -226,7 +245,13 @@ function ImageSettingsView({
           }
         >
           {labels.oci.length > 0 && (
-            <DetailList ruled labelWidth="fixed" size="body">
+            <DetailList
+              ruled
+              stackOnNarrow
+              labelWidth="fixed"
+              size="body"
+              className="pointer-coarse:*:py-3"
+            >
               {labels.oci.map((fact) => (
                 <Detail key={fact.key} label={fact.label}>
                   {fact.link ? (
@@ -268,7 +293,13 @@ function Names({ detail }: { detail: ImageDetail }) {
       // phone rather than pushing it off its line.
       className="[&>[data-slot=panel-header]]:gap-y-1.5"
     >
-      <DetailList ruled labelWidth="fixed" size="body">
+      <DetailList
+        ruled
+        stackOnNarrow
+        labelWidth="fixed"
+        size="body"
+        className="pointer-coarse:*:py-3"
+      >
         <Detail label="ID">
           <CopyValue
             value={detail.id}
@@ -276,7 +307,13 @@ function Names({ detail }: { detail: ImageDetail }) {
             className="pointer-coarse:pr-1 [&_code]:text-body"
           />
         </Detail>
-        <Detail label={<Definition name="tag">Tags</Definition>}>
+        <Detail
+          label={
+            <Definition name="tag" className="text-left pointer-coarse:min-w-11">
+              Tags
+            </Definition>
+          }
+        >
           {names.length === 0 ? (
             <span className="text-muted-foreground">none</span>
           ) : (

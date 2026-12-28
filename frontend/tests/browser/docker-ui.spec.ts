@@ -2257,6 +2257,8 @@ test("a phone trace identifies a loopback binding even when the path starts outs
     json(route, { ...detail, exposure: [...detail.exposure, local] }),
   )
   const rule = "x".repeat(200)
+  const address = "2001:0db8:abcd:1234:abcd:1234:abcd:1234"
+  const checkedAt = new Date(Date.parse(now) - 2000).toISOString()
   let family: string | null = null
   await page.route(`**/api/v1/docker/containers/${detail.id}/published/443?**`, (route) => {
     family = new URL(route.request().url()).searchParams.get("family")
@@ -2265,7 +2267,7 @@ test("a phone trace identifies a loopback binding even when the path starts outs
         vantage: "published_port",
         source: "Outside this host",
         target: "web",
-        address: "fd00::14",
+        address,
         family: "inet6",
         protocol: "tcp",
         port: 443,
@@ -2282,7 +2284,7 @@ test("a phone trace identifies a loopback binding even when the path starts outs
           scope: "nat table, DOCKER chain",
           basis: "observed",
           state: "observed",
-          checkedAt: now,
+          checkedAt,
           summary: "Docker translates the host port.",
           facts: [{ label: "Rule", value: rule }],
           limitations: ["Applies to local traffic."],
@@ -2292,6 +2294,17 @@ test("a phone trace identifies a loopback binding even when the path starts outs
   })
   await page.goto(`/docker/containers/${detail.id}/published/tcp-443-ipv6`)
   await expect(page.getByText("[::1]:443")).toBeVisible()
+  const target = page.getByText(address, { exact: true })
+  await expect(target).toBeVisible()
+  await expect(page.locator(`time[datetime="${now}"]`)).toBeVisible()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(
+      await target.evaluate(
+        (node) => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1,
+      ),
+    ).toBe(true)
+  }
   expect(family).toBe("inet6")
   await expect(page.getByText("8096/tcp", { exact: true })).toBeVisible()
   await expect(page.getByText(/Only this server can connect directly/)).toBeVisible()
@@ -2299,6 +2312,7 @@ test("a phone trace identifies a loopback binding even when the path starts outs
   await page.getByRole("button", { name: "Inspect Docker NAT" }).click()
   const layer = page.getByRole("dialog", { name: "Docker NAT" })
   await expect(layer.getByText(rule)).toBeVisible()
+  await expect(layer.locator("time")).toHaveAttribute("datetime", checkedAt)
   await expect(layer.getByText("Applies to local traffic.")).toBeVisible()
   expect(await layer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await layer.getByText(rule).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
