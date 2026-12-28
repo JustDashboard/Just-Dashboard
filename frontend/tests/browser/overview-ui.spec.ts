@@ -253,8 +253,10 @@ test("enlarged Overview readings wrap long rates and keep their own Metrics link
   await expect(lines).toHaveCount(5)
   await expect(lines.getByRole("link")).toHaveCount(5)
   const network = lines.nth(3)
-  await expect(network.getByRole("link")).toHaveAccessibleDescription(/999\.1\sTB\/s in/)
+  // The live counter starts when this row comes into view.
   await network.scrollIntoViewIfNeeded()
+  await expect(network.getByRole("link")).toHaveAccessibleDescription(/999\.1\s+TB\/s in/)
+  await expectTextFits(network.getByText("999.1", { exact: true }))
   await expectTextFits(network.getByText(/999\.9 GB\/s out/))
   const disk = lines.nth(4)
   await expect(disk).toContainText("Not reported")
