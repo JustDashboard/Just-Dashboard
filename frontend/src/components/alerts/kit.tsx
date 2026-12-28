@@ -1,21 +1,19 @@
 "use client"
 
-import { useId } from "react"
-import Link from "next/link"
 import { Plus } from "@/components/icons"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { NotificationChannel } from "@/lib/types"
+import { AlertChannels } from "@/components/alerts/alert-channels"
+import { RuleEditor } from "@/components/alerts/rule-editor"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
-import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
+import { Field } from "@/components/form"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
-import { ChannelGlyph } from "@/components/deploy/vocabulary"
 import { Bone } from "@/components/bone"
 import { WireMark, WirePlaceholder } from "@/components/wire/wire"
 import { Panel, PanelHeader } from "@/components/panel"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
-import { SidePanel, SidePanelFooter } from "@/components/side-panel"
-import { Button } from "@/components/ui/button"
+import { SidePanel } from "@/components/side-panel"
 import { isFiring, type AlertSubjectView, type AlertTone } from "@/components/alerts/alert-parts"
 import {
   NOT_HERE,
@@ -390,15 +388,13 @@ export function RuleForm<K extends string>({
   /** The kind's own fields, between the kinds and the channels. */
   children?: React.ReactNode
 }) {
-  const formId = useId()
   return (
-    <form
-      id={formId}
-      className="flex flex-col gap-6"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSave()
-      }}
+    <RuleEditor
+      editing={editing}
+      onCancel={onCancel}
+      sentence={sentence}
+      saving={saving}
+      onSave={onSave}
     >
       <Field label="Watch for">
         <ChoiceGrid
@@ -432,60 +428,13 @@ export function RuleForm<K extends string>({
 
       {children}
 
-      <Field label="Tell">
-        {channels.length === 0 ? (
-          <FormNote>
-            No notification channels yet — the rule reaches every channel you add later.{" "}
-            <Link
-              href="/deploy/notifications"
-              className="text-foreground underline-offset-2 hover:underline"
-            >
-              Add a channel
-            </Link>
-          </FormNote>
-        ) : (
-          <div className="space-y-1.5">
-            <OptionList>
-              {channels.map((channel) => (
-                <OptionRow
-                  key={channel.id}
-                  title={
-                    <span className="inline-flex items-center gap-2">
-                      <ChannelGlyph channel={channel} />
-                      {channel.name}
-                    </span>
-                  }
-                  hint={`${channel.target || channel.url}${channel.enabled ? "" : " · paused"}`}
-                  checked={selected.includes(channel.id)}
-                  onCheckedChange={(on) =>
-                    onSelected(
-                      on ? [...selected, channel.id] : selected.filter((id) => id !== channel.id),
-                    )
-                  }
-                />
-              ))}
-            </OptionList>
-            <FormNote>
-              {selected.length === 0
-                ? "None chosen: every enabled channel is told."
-                : `${selected.length} chosen.`}
-            </FormNote>
-          </div>
-        )}
-      </Field>
-
-      <SidePanelFooter>
-        <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
-          {sentence}
-        </p>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" form={formId} pending={saving}>
-          {editing ? "Save alert" : "Add alert"}
-        </Button>
-      </SidePanelFooter>
-    </form>
+      <AlertChannels
+        detail="count"
+        channels={channels}
+        selected={selected}
+        onSelected={onSelected}
+      />
+    </RuleEditor>
   )
 }
 

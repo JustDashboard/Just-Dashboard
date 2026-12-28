@@ -17,6 +17,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { toldBy } from "@/components/deploy/settings/traffic-alerts"
 import { ChoiceList, ChoiceListSkeleton } from "@/components/choice-row"
 import { Panel, PanelHeader } from "@/components/panel"
+import { ProductLogo } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -35,7 +36,7 @@ import {
   AlertRow,
   EventRow,
   GoesTo,
-  KindTile,
+  KIND_GLYPH,
   StarterCard,
 } from "@/components/database/ops/alerts-rows"
 import type { DbAlertRule, DbAlerts, DbAlertTest } from "@/components/database/ops/alerts-types"
@@ -132,7 +133,7 @@ export function Alerts() {
   }
 
   const subjectFor = (rule: DbAlertRule) => ({
-    mark: <KindTile kind={rule.kind} />,
+    mark: <ProductLogo size="sm" fallback={KIND_GLYPH[rule.kind]} />,
     name: sentence(rule),
     facts: <span>{rule.connectionId === null ? "Every database" : conn.name}</span>,
   })

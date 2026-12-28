@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import {
   CrossCircle,
@@ -23,13 +23,16 @@ import { ALERT_KINDS, latency } from "@/lib/requests"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { AlertChannels } from "@/components/alerts/alert-channels"
+import { RuleEditor } from "@/components/alerts/rule-editor"
+import { AlertChoice } from "@/components/alerts/alert-choice"
+import { ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
+import { Field, FieldRow } from "@/components/form"
 import { Meter } from "@/components/meter"
 import { ProductLogo } from "@/components/product-logo"
 import { ChannelGlyph } from "@/components/deploy/vocabulary"
-import { SidePanel, SidePanelFooter } from "@/components/side-panel"
+import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import type { Tone } from "@/components/tone"
@@ -69,19 +72,6 @@ const DEFAULTS: Record<TrafficAlertKind, { threshold: number; windowMinutes: num
   error_rate: { threshold: 1, windowMinutes: 5 },
   latency: { threshold: 1000, windowMinutes: 5 },
   silence: { threshold: 0, windowMinutes: 10 },
-}
-
-const CHANNEL_KIND: Record<NotificationChannel["kind"], string> = {
-  discord: "Discord",
-  slack: "Slack",
-  telegram: "Telegram",
-  email: "E-mail",
-  webhook: "Webhook",
-  ntfy: "ntfy",
-  gotify: "Gotify",
-  pushover: "Pushover",
-  mattermost: "Mattermost",
-  teams: "Microsoft Teams",
 }
 
 /** The channels a rule tells: the ones it names, or every enabled one. */
@@ -190,7 +180,7 @@ export function TrafficAlerts({
       title: `Remove ${words.label} alert`,
       confirmLabel: "Remove alert",
       subject: {
-        mark: <KindTile kind={rule.kind} />,
+        mark: <ProductLogo size="sm" fallback={KIND_GLYPH[rule.kind]} />,
         name: words.label,
         facts: <span>{words.describe(rule.threshold, rule.windowMinutes)}</span>,
       },
@@ -393,27 +383,21 @@ function RuleRecipients({ channels }: { channels: NotificationChannel[] }) {
   )
 }
 
-function KindTile({ kind, className }: { kind: TrafficAlertKind; className?: string }) {
-  return <ProductLogo size="sm" fallback={KIND_GLYPH[kind]} className={className} />
-}
-
 /** A rule to start from, for a deployment with none: it opens the form set to it. */
 function StarterCard({ kind, onClick }: { kind: TrafficAlertKind; onClick: () => void }) {
-  const Glyph = KIND_GLYPH[kind]
   const words = ALERT_KINDS[kind]
   const start = DEFAULTS[kind]
   return (
-    <ChoiceCard onClick={onClick} className="min-h-0 gap-1 p-2.5">
-      <span className="flex min-w-0 items-center gap-2">
-        <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <ChoiceCardTitle className="truncate">{words.label}</ChoiceCardTitle>
-      </span>
-      <ChoiceCardHint>
-        {kind === "silence"
+    <AlertChoice
+      glyph={KIND_GLYPH[kind]}
+      label={words.label}
+      hint={
+        kind === "silence"
           ? `nothing for ${start.windowMinutes} min`
-          : words.describe(start.threshold, start.windowMinutes)}
-      </ChoiceCardHint>
-    </ChoiceCard>
+          : words.describe(start.threshold, start.windowMinutes)
+      }
+      onClick={onClick}
+    />
   )
 }
 
@@ -473,7 +457,7 @@ function AlertRow({
       onSelect={onEdit}
       disabled={!onEdit}
       className={className}
-      leading={<KindTile kind={rule.kind} />}
+      leading={<ProductLogo size="sm" fallback={KIND_GLYPH[rule.kind]} />}
       title={words.label}
       description={<span className="whitespace-normal">{sentence}</span>}
       trailing={
@@ -551,7 +535,6 @@ export function AlertForm({
   const words = ALERT_KINDS[kind]
   const limit = Number(threshold) || 0
   const recipients = toldBy(selected, channels).filter((channel) => channel.enabled).length
-  const formId = useId()
 
   const choose = (next: TrafficAlertKind) => {
     setKind(next)
@@ -585,13 +568,20 @@ export function AlertForm({
   }
 
   return (
-    <form
-      id={formId}
-      className="flex flex-col gap-6"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
+    <RuleEditor
+      editing={Boolean(rule)}
+      onCancel={onCancel}
+      sentence={
+        <>
+          {words.label}:{" "}
+          {words.describe(kind === "silence" ? 0 : limit, Number(windowMinutes) || 0)}.{" "}
+          <span className={cn("numeric", !recipients && "text-warning")}>
+            {recipients ? plural(recipients, "enabled channel") : "No enabled channels"}
+          </span>
+        </>
+      }
+      saving={saving}
+      onSave={() => void save()}
     >
       <Field label="Watch for">
         <ChoiceGrid
@@ -600,31 +590,16 @@ export function AlertForm({
           columns={3}
           className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3 @max-md/overlay:grid-cols-1!"
         >
-          {(Object.keys(ALERT_KINDS) as TrafficAlertKind[]).map((option) => {
-            const Glyph = KIND_GLYPH[option]
-            return (
-              <ChoiceCard
-                key={option}
-                selected={kind === option}
-                onClick={() => choose(option)}
-                className="min-h-0 gap-1 p-2.5"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Glyph
-                    aria-hidden
-                    className={cn(
-                      "size-4 shrink-0",
-                      kind === option ? "text-brand" : "text-muted-foreground",
-                    )}
-                  />
-                  <ChoiceCardTitle className="min-w-0 wrap-anywhere">
-                    {ALERT_KINDS[option].label}
-                  </ChoiceCardTitle>
-                </span>
-                <ChoiceCardHint className="line-clamp-2">{ALERT_KINDS[option].hint}</ChoiceCardHint>
-              </ChoiceCard>
-            )
-          })}
+          {(Object.keys(ALERT_KINDS) as TrafficAlertKind[]).map((option) => (
+            <AlertChoice
+              key={option}
+              glyph={KIND_GLYPH[option]}
+              label={ALERT_KINDS[option].label}
+              hint={ALERT_KINDS[option].hint}
+              selected={kind === option}
+              onClick={() => choose(option)}
+            />
+          ))}
         </ChoiceGrid>
       </Field>
 
@@ -684,67 +659,12 @@ export function AlertForm({
         </Field>
       </FieldRow>
 
-      <Field label="Tell">
-        {channels.length === 0 ? (
-          <FormNote>
-            No notification channels yet — the rule reaches every channel you add later.{" "}
-            <Link
-              href="/deploy/notifications"
-              className="text-foreground underline-offset-2 hover:underline"
-            >
-              Add a channel
-            </Link>
-          </FormNote>
-        ) : (
-          <div className="space-y-1.5">
-            <OptionList>
-              {channels.map((channel) => (
-                <OptionRow
-                  key={channel.id}
-                  title={
-                    <span className="inline-flex items-center gap-2">
-                      <ChannelGlyph channel={channel} />
-                      {channel.name}
-                    </span>
-                  }
-                  hint={`${CHANNEL_KIND[channel.kind]} · ${channel.target || channel.url}${channel.enabled ? "" : " · paused"}`}
-                  checked={selected.includes(channel.id)}
-                  onCheckedChange={(on) =>
-                    setSelected((prev) =>
-                      on ? [...prev, channel.id] : prev.filter((id) => id !== channel.id),
-                    )
-                  }
-                />
-              ))}
-            </OptionList>
-            {/* Said only when it changes who is told; "2 chosen" counted the
-                switches right above it. It rises in as the last one goes off. */}
-            {selected.length === 0 && (
-              <FormNote className="animate-rise">
-                None chosen: every enabled channel is told.
-              </FormNote>
-            )}
-          </div>
-        )}
-      </Field>
-
-      {/* The sheet's footer, brought by the form: it opens inside two sheets
-          and its command has to stay beside the rule it saves. */}
-      <SidePanelFooter>
-        <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
-          {words.label}:{" "}
-          {words.describe(kind === "silence" ? 0 : limit, Number(windowMinutes) || 0)}.{" "}
-          <span className={cn("numeric", !recipients && "text-warning")}>
-            {recipients ? plural(recipients, "enabled channel") : "No enabled channels"}
-          </span>
-        </p>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" form={formId} pending={saving}>
-          {rule ? "Save alert" : "Add alert"}
-        </Button>
-      </SidePanelFooter>
-    </form>
+      <AlertChannels
+        detail="service"
+        channels={channels}
+        selected={selected}
+        onSelected={setSelected}
+      />
+    </RuleEditor>
   )
 }

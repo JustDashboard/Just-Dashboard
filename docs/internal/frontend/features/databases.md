@@ -216,7 +216,9 @@ For other messages the details button opens the full text. An administrator adds
 this database or every database from a sheet of the
 kinds its engine can be watched for (server down, disk, connections, replication, a backup failed or
 missed), with its line, how long it must hold, a cooldown and whether its recovery is told, and
-sends a test from the rule's menu. Settings is a group of pages in the rail, as a project's are
+sends a test from the rule's menu. The [alert editor](../components/alerts.md) supplies the
+kind cards, channel switches and footer. Database scope and validation live in
+`ops/alerts-form.tsx` and `ops/alerts-model.ts`. Settings is a group of pages in the rail, as a project's are
 (`shell/settings-pages.ts`), each a centred column with one save bar, headed by a
 strip of what the server has stored and not yet read (a parameter or a library waiting for a
 restart, each named as the way to where it is changed, with Restart for the role that

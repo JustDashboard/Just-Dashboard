@@ -12,7 +12,7 @@ import {
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle } from "@/components/choice-card"
+import { AlertChoice } from "@/components/alerts/alert-choice"
 import { ChoiceRow } from "@/components/choice-row"
 import { Explain } from "@/components/explain"
 import { ChannelNames } from "@/components/deploy/settings/traffic-alerts"
@@ -49,25 +49,17 @@ export const KIND_GLYPH: Record<DbAlertKind, Icon> = {
   backup_missed: Clock,
 }
 
-export function KindTile({ kind, className }: { kind: DbAlertKind; className?: string }) {
-  return <ProductLogo size="sm" fallback={KIND_GLYPH[kind]} className={className} />
-}
-
 /** A rule to start from, for a database with none: it opens the form set to it. */
 export function StarterCard({ kind, onClick }: { kind: DbAlertKind; onClick: () => void }) {
-  const Glyph = KIND_GLYPH[kind]
   const words = ALERT_KINDS[kind]
   const start = draftFor(undefined, kind, "this")
   return (
-    <ChoiceCard onClick={onClick} className="min-h-0 gap-1 p-2.5">
-      <span className="flex min-w-0 items-center gap-2">
-        <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <ChoiceCardTitle className="truncate">{words.label}</ChoiceCardTitle>
-      </span>
-      <ChoiceCardHint>
-        {words.describe({ threshold: Number(start.threshold), minutes: Number(start.minutes) })}
-      </ChoiceCardHint>
-    </ChoiceCard>
+    <AlertChoice
+      glyph={KIND_GLYPH[kind]}
+      label={words.label}
+      hint={words.describe({ threshold: Number(start.threshold), minutes: Number(start.minutes) })}
+      onClick={onClick}
+    />
   )
 }
 
@@ -212,7 +204,13 @@ export function AlertRow({
   )
   return (
     <ChoiceRow
-      leading={<KindTile kind={rule.kind} className={cn(!rule.enabled && "opacity-60")} />}
+      leading={
+        <ProductLogo
+          size="sm"
+          fallback={KIND_GLYPH[rule.kind]}
+          className={cn(!rule.enabled && "opacity-60")}
+        />
+      }
       title={words.label}
       wrapTitle
       verb={`Edit ${sentence(rule)}`}

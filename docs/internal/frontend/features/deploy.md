@@ -334,6 +334,11 @@ while the App still needs to be created or installed. A failed read shows the er
 Once installed, the panel lists the accounts and their access (`github-app-card.tsx`).
 Below 16rem, the App name and repository scope wrap and the project count moves below the account.
 
+Traffic rules in Automation and Logs open the same form in `settings/traffic-alerts.tsx`.
+Its [alert editor](../components/alerts.md) shares the kind cards and channel switches with
+Databases. The project owns the window and limit, including the rule for no traffic, which
+has no limit field. Paused channels stay selectable and do not count as delivery recipients.
+
 `/deploy/notifications`
 (`components/deploy/notifications-page.tsx`) manages Discord, Slack, Microsoft Teams, Mattermost,
 Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event selection, pause/resume, test delivery and delivery history.

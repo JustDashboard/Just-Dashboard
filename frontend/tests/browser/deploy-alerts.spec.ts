@@ -7,6 +7,49 @@ import { mockProject } from "./deploy-fixture"
  * delivery says where it went.
  */
 test.describe("traffic alerts", () => {
+  test("a phone starter keeps its window and lets a paused recipient stay selected", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await mockProject(page, { showcase: true })
+    await page.route("**/api/v1/deploy/7/alerts", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: { alerts: [], kinds: ["error_rate", "latency", "silence"] } })
+        : route.fallback(),
+    )
+    await page.goto("/deploy/7/settings/automation")
+    await page.addStyleTag({ content: "html { font-size: 150% }" })
+    await page
+      .locator("#alerts")
+      .getByRole("button", { name: /^No traffic/ })
+      .press("Enter")
+    const sheet = page.getByRole("dialog", { name: "Add alert" })
+    await expect(sheet.getByRole("radio", { name: /^No traffic/ })).toBeChecked()
+    await expect(sheet.getByLabel("Alert limit")).toHaveCount(0)
+    await expect(sheet.getByLabel("Alert window in minutes")).toHaveValue("10")
+    const tell = sheet.getByRole("group", { name: "Tell", exact: true })
+    await expect(tell).toContainText("E-mail · oncall@acme.test · paused")
+    await expect(tell).toContainText("None chosen: every enabled channel is told.")
+    const paused = tell.getByRole("switch", { name: "On-call mail" })
+    await paused.press("Space")
+    await expect(paused).toBeChecked()
+    await expect(tell).not.toContainText("None chosen")
+    const submit = sheet.getByRole("button", { name: "Add alert" })
+    await expect(submit).toBeInViewport()
+    const sent = page.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/deploy/7/alerts"),
+    )
+    await submit.press("Enter")
+    expect((await sent).postDataJSON()).toEqual({
+      kind: "silence",
+      threshold: 0,
+      windowMinutes: 10,
+      channels: [62],
+      enabled: true,
+    })
+    await expect(sheet).toHaveCount(0)
+  })
+
   test("the phone keeps the reading with its threshold and links to the enabled channels", async ({
     page,
   }) => {
@@ -79,6 +122,9 @@ test.describe("traffic alerts", () => {
     await expect(card.getByRole("button", { name: /^No traffic/ })).toHaveCount(0)
 
     await card.getByRole("button", { name: "Add alert" }).click()
+    await expect(
+      page.getByRole("dialog").getByRole("link", { name: "Add a channel" }),
+    ).toHaveAttribute("href", "/deploy/notifications")
     // The kind is one choice of three, picked by its card, and the unit sits
     // inside the limit's edge.
     const kinds = page.getByRole("radiogroup", { name: "Alert kind" })

@@ -294,6 +294,41 @@ test("enlarged alert rules retain an editable name, the full condition and their
 test.describe("database alerts on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
+  test("editing keeps unavailable recipients and links a rejection to its field", async ({
+    page,
+  }) => {
+    const alerts = watching()
+    alerts.rules[0].channels = [76]
+    const { sent } = await mockAlerts(page, { alerts })
+    await visit(page)
+    await page.addStyleTag({ content: "html { font-size: 150% }" })
+    await page.getByRole("button", { name: /^Edit Disk filling up/ }).press("Enter")
+    const sheet = page.getByRole("dialog", { name: "Edit alert" })
+    const tell = sheet.getByRole("group", { name: "Tell", exact: true })
+    await expect(tell).toContainText("Some selected channels aren’t listed")
+    await expect(tell).not.toContainText("every enabled channel")
+    const cooldown = sheet.getByLabel("Cooldown in minutes")
+    await cooldown.fill("invalid")
+    const save = sheet.getByRole("button", { name: "Save alert" })
+    await expect(save).toBeInViewport()
+    await save.press("Enter")
+    await expect(cooldown).toHaveAccessibleDescription("Between 0 min and 7 days.")
+    await expect(cooldown).toHaveAttribute("aria-invalid", "true")
+    expect(sent).toHaveLength(0)
+    await cooldown.fill("15")
+    await tell.getByRole("switch", { name: "on-call" }).press("Space")
+    await expect(save).toBeInViewport()
+    await save.press("Enter")
+    await expect(sheet).toHaveCount(0)
+    expect(sent).toMatchObject([
+      {
+        method: "PUT",
+        path: "/databases/alerts/rules/11",
+        body: { channels: [76, 4], cooldownMinutes: 15, kind: "disk", threshold: 90, minutes: 5 },
+      },
+    ])
+  })
+
   test("touching just below the firing status opens its reading and leaves the rule alone", async ({
     page,
   }) => {

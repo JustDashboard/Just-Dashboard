@@ -369,6 +369,9 @@ where they are used); a page in that area takes them instead of drawing a copy.
 
 | Export | Family or area | File | One line | Status |
 | --- | --- | --- | --- | --- |
+| `AlertChoice` | [Alerts](alerts.md) | `components/alerts/alert-choice.tsx` | The compact starter or radio for a database or traffic rule. | keep |
+| `AlertChannels` | [Alerts](alerts.md) | `components/alerts/alert-channels.tsx` | The four rule editors' named group of channel switches. | keep |
+| `RuleEditor` | [Alerts](alerts.md) | `components/alerts/rule-editor.tsx` | The form, its spoken rule and the sheet footer that submits that form. | keep |
 | `KindTile`, `KindCard`, `KindCards`, `AlertsWatched`, `RuleSheet`, `RuleForm`, `PAIRED_HEAD` | [Alerts](../features/host.md) | `components/alerts/kit.tsx` | The alerts pages' kit: a kind as a tile and as a card, what the rules watch as a reading line an area, and a rule's sheet and form. | keep |
 | `AlertKinds` (type), `AlertKindSpec` (type), `AlertArea` (type), `areaOf`, `kindProduct`, `reaches`, `alertCounts`, `isAlertKind` | [Alerts](../features/host.md) | `components/alerts/kinds.ts` | What a page's alert kinds are, the area and product each belongs to, which channels a rule reaches, and the counts the line says. | keep |
 | `AllClear`, `SubjectCard`, `HistoryRow`, `NothingTold`, `ChannelTests` | [Alerts](../features/host.md) | `components/alerts/alert-parts.tsx` | The parts that do not know a page's kinds: the all-clear, a subject's card, a line of history, nobody told, the channels with their tests. | keep |
