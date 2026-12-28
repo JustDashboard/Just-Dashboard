@@ -526,6 +526,48 @@ test.describe("on a touch screen", () => {
     expect(mutations.filter((m) => m.path === "/files/write")).toEqual([])
   })
 
+  test("an undo during a file save stays editable when the write lands", async ({ page }) => {
+    await mockWorkbench(page, "files")
+    await page.route("**/api/v1/files/read?*", (route) =>
+      route.fulfill({ json: { content: "Before", language: "markdown", binary: false } }),
+    )
+    const writes: string[] = []
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/files/write", async (route) => {
+      writes.push(route.request().postDataJSON().content)
+      await pending
+      await route.fulfill({ json: { ok: true } })
+    })
+    await page.goto("/terminal")
+    const bar = page.getByRole("navigation", { name: "Terminal" })
+    await bar.getByRole("button", { name: "Files" }).tap()
+    await page
+      .getByRole("button", { name: /README\.md/ })
+      .first()
+      .tap()
+    const editor = page.locator(".monaco-editor").last()
+    await expect(editor).toBeVisible({ timeout: 15_000 })
+    await editor.click()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("!")
+    const actions = page.locator("[data-slot=terminal-file-actions]")
+    const save = actions.getByRole("button", { name: "Save" })
+    await save.tap()
+    try {
+      await expect.poll(() => writes).toEqual(["Before!"])
+      await editor.click()
+      await page.keyboard.press("Control+z")
+      await expect(editor.locator(".view-lines")).toHaveText("Before")
+    } finally {
+      release()
+    }
+    await expect(save).toBeEnabled()
+    await save.tap()
+    await expect.poll(() => writes).toEqual(["Before!", "Before"])
+    await expect(actions).toHaveCount(0)
+  })
+
   test("fullscreen clears the phone edges and the keys follow a panned keyboard", async ({
     page,
     browserName,

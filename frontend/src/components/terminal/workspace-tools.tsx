@@ -370,6 +370,7 @@ function InlineFile({
       setSaves((n) => n + 1)
       onSaved()
     } catch (err) {
+      setEdit((current) => (current === file?.content ? undefined : current))
       notify.error("Could not save", err)
     } finally {
       setSaving(false)
@@ -457,7 +458,11 @@ function InlineFile({
               <CodeEditor
                 className="h-full"
                 value={draft}
-                onChange={(value) => setEdit(value === file.content ? undefined : value)}
+                onChange={(value) => {
+                  // While a write is pending, undoing to the old contents is a
+                  // new edit against the version that may be about to land.
+                  setEdit(!saving && value === file.content ? undefined : value)
+                }}
                 language={file.language}
                 readOnly={!canWrite}
                 onSave={() => {

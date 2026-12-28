@@ -1278,8 +1278,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   header: a Save on every file opened to be read was a command with nothing to do. The first edit
   brings up a floating bar at the foot of the text — *Unsaved changes*, **Discard**, **Save**, on the
   popover surface and shadow the settings save bar uses (`design-system.md` §2) — and it leaves once
-  the file on disk matches again. Ctrl/⌘+S in the editor is the same Save. An unsaved edit
-  stays with its file across Git, the file diff and a hidden tools panel. Switching to Git still
+  the file on disk matches again. Ctrl/⌘+S in the editor is the same Save. An edit made during
+  a write, including an undo, is compared with the version that landed. An unsaved edit stays
+  with its file across Git, the file diff and a hidden tools panel. Switching to Git still
   closes a clean file. Escape from the diff returns to the editor. Closing a dirty file asks
   before discarding and focuses Cancel. Enter applies only to the focused button inside that
   confirmation, so input to the shell cannot discard an edit.
