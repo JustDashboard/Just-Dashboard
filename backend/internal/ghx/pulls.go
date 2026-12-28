@@ -435,7 +435,68 @@ type NewPull struct {
 	Body  string `json:"body"`
 	Base  string `json:"base"`
 	Head  string `json:"head"`
-	Draft bool   `json:"draft"`
+	// Kept apart from Head so a fork never relaxes the branch-name rules.
+	HeadOwner string `json:"headOwner,omitempty"`
+	Draft     bool   `json:"draft"`
+}
+
+func (req NewPull) validate() error {
+	if strings.TrimSpace(req.Title) == "" {
+		return fmt.Errorf("a title is required")
+	}
+	for _, ref := range []string{req.Base, req.Head} {
+		if ref != "" {
+			if err := validateBranch(ref); err != nil {
+				return err
+			}
+		}
+	}
+	if req.HeadOwner != "" {
+		if req.Head == "" || strings.HasPrefix(req.HeadOwner, "-") || !validRepoName(req.HeadOwner+"/repo") {
+			return fmt.Errorf("invalid source fork owner")
+		}
+	} else if req.Head != "" && req.Head == req.Base {
+		return fmt.Errorf("choose different source and target branches in this repository")
+	}
+	return nil
+}
+
+// CheckPullSource runs before the push. The client can propose a fork, but
+// only the checkout owner's GitHub session can establish who owns it, that
+// the target is its parent and that the account can push to it.
+func (s *Service) CheckPullSource(ctx context.Context, dir string, req NewPull) error {
+	if err := req.validate(); err != nil || req.HeadOwner == "" {
+		return err
+	}
+	host, endpoint, err := s.repoAPI(ctx, dir)
+	if err != nil {
+		return err
+	}
+	target := strings.TrimPrefix(endpoint, "repos/")
+	owner, name, _ := strings.Cut(target, "/")
+	if !validRepoName(target) || strings.EqualFold(owner, req.HeadOwner) {
+		return fmt.Errorf("the source fork must be a different repository")
+	}
+	var user struct{ Login string }
+	if err := s.apiJSON(ctx, dir, host, "user", nil, &user); err != nil {
+		return err
+	}
+	if !strings.EqualFold(req.HeadOwner, user.Login) {
+		return fmt.Errorf("the source fork must belong to the signed-in account")
+	}
+	var fork struct {
+		Parent struct {
+			FullName string `json:"full_name"`
+		}
+		Permissions struct{ Push bool }
+	}
+	if err := s.apiJSON(ctx, dir, host, "repos/"+req.HeadOwner+"/"+name, nil, &fork); err != nil {
+		return err
+	}
+	if !strings.EqualFold(fork.Parent.FullName, target) || !fork.Permissions.Push {
+		return fmt.Errorf("the source must be a writable fork of %s", target)
+	}
+	return nil
 }
 
 // CreatePull opens a pull request from the current branch.
@@ -449,22 +510,20 @@ func (s *Service) CreatePull(ctx context.Context, dir string, req NewPull) (*Pul
 	if !s.Available() {
 		return nil, ErrNotInstalled
 	}
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		return nil, fmt.Errorf("a title is required")
+	if err := req.validate(); err != nil {
+		return nil, err
 	}
+	title := strings.TrimSpace(req.Title)
 	args := []string{"pr", "create", "--title", title, "--body", req.Body}
 	if req.Base != "" {
-		if err := validateBranch(req.Base); err != nil {
-			return nil, err
-		}
 		args = append(args, "--base", req.Base)
 	}
 	if req.Head != "" {
-		if err := validateBranch(req.Head); err != nil {
-			return nil, err
+		head := req.Head
+		if req.HeadOwner != "" {
+			head = req.HeadOwner + ":" + head
 		}
-		args = append(args, "--head", req.Head)
+		args = append(args, "--head", head)
 	}
 	if req.Draft {
 		args = append(args, "--draft")

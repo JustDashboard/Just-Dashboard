@@ -350,3 +350,19 @@ func TestGitRepositoryDeleteTakesItsNameAndRefusesProtectedCheckouts(t *testing.
 		t.Errorf("delete a root = %d %s, want 409", w.Code, w.Body.String())
 	}
 }
+
+// The fixture has no remote. A response about git push means the guard ran too late.
+func TestGitPullCreationRefusesInvalidRequestsBeforePush(t *testing.T) {
+	c, _, _, repo := gitFixture(t)
+	for _, tc := range []struct{ body, reason string }{
+		{`{"title":"Fix","head":"main","base":"main"}`, "different source"},
+		{`{"title":"Fix","head":"other","base":"main"}`, "source branch"},
+		{`{"title":"Fix","head":"main","base":"--flag"}`, "branch name"},
+		{`{"title":"","head":"main","base":"feature"}`, "title"},
+	} {
+		res := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls", repo), tc.body, nil)
+		if res.Code < 400 || res.Code >= 500 || !strings.Contains(res.Body.String(), tc.reason) {
+			t.Fatalf("%s: %d %s", tc.body, res.Code, res.Body.String())
+		}
+	}
+}

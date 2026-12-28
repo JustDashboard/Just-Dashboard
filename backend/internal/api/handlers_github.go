@@ -417,13 +417,16 @@ func (s *Server) handleGitHubPullCreate(w http.ResponseWriter, r *http.Request) 
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	if req.Head == "" {
-		if branch, err := s.modules.git.CurrentBranch(r.Context(), path); err == nil {
-			req.Head = branch
-		}
+	httpx.SetAudit(r, "github.pull.create", path, map[string]any{"ok": false})
+	branch, err := s.modules.git.CurrentBranch(r.Context(), path)
+	if err != nil || (req.Head != "" && req.Head != branch) {
+		return httpx.BadRequest("check out the source branch and check the request again")
+	}
+	req.Head = branch
+	if err := s.modules.github.CheckPullSource(r.Context(), path, req); err != nil {
+		return ghError(err)
 	}
 	if res, err := s.modules.git.Push(r.Context(), path); err != nil {
-		httpx.SetAudit(r, "github.pull.create", path, map[string]any{"ok": false})
 		return httpx.BadRequest("the branch could not be pushed, so there is nothing to open a pull request from:\n%s", res.Output)
 	}
 	pull, err := s.modules.github.CreatePull(r.Context(), path, req)
