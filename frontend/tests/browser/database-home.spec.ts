@@ -1008,6 +1008,61 @@ test("the busiest statements are shapes on one line, and the largest tables are 
   await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=orders")
 })
 
+for (const [id, verb, first, second, example] of [
+  [1, "Open data", "Busiest statements", "Largest tables", "analytics.events"],
+  [4, "Browse keys", "Busiest commands", "Largest namespaces", "session"],
+  [5, "Open documents", "Slowest operations", "Largest collections", "orders"],
+  [7, "Open data", "The file", "Largest tables", "notes"],
+] as const) {
+  test(`a phone keeps ${first} and ${second} in order when a reader count fails`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 780 })
+    await holdTime(page)
+    const home = await mockHome(page, {
+      viewer: true,
+      answers: {
+        [`GET ${id}/consumers`]: (call: number) =>
+          call === 0
+            ? failing("permission denied for readers")
+            : call === 1
+              ? { ...CONSUMERS, nodes: [], edges: [] }
+              : failing("connection reset"),
+      },
+    })
+    await visit(page, `/databases/${id}`)
+    const header = page.locator("[data-slot=host-identity]")
+    await expect(header.getByRole("link", { name: verb })).toHaveAttribute(
+      "href",
+      `/databases/${id}/data`,
+    )
+    await expect(header.getByRole("button", { name: "Connect" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Record slow operations" })).toHaveCount(0)
+    const readers = block(page, "Read by")
+    await expect(readers).toContainText("permission denied for readers")
+    await expect(block(page, second)).toContainText(example)
+    await readers.getByRole("button", { name: "Try again" }).click()
+    await expect(readers).toContainText("Nothing reads it yet")
+    await tick(page, 46_000)
+    await expect(readers).toContainText("Not updating")
+    await expect(readers).toContainText("Nothing reads it yet")
+    await expect(block(page, second)).toContainText(example)
+    // Every pair follows its engine's readings in one column, even with stale data.
+    const order = ["Read by", ...(id === 7 ? [] : ["Activity"]), "Server log", first, second]
+    let bottom = -Infinity
+    for (const title of order) {
+      const section = block(page, title)
+      await expect(section).toBeVisible()
+      const box = (await section.boundingBox())!
+      expect(box.y).toBeGreaterThanOrEqual(bottom - 1)
+      expect(box.x + box.width).toBeLessThanOrEqual(391)
+      bottom = box.y + box.height
+    }
+    if (id === 4) expect(home.calls.get("GET 4/keys/tree")).toBe(1)
+    expect(home.sent).toEqual([])
+  })
+}
+
 test("a reader keeps its association and session count below its name on a phone", async ({
   page,
 }) => {
