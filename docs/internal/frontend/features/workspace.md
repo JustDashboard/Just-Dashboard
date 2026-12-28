@@ -634,7 +634,8 @@ localhost) and `api-keys.spec.ts`; key filtering, ordering and replacement roles
 An identity line saying how the last day went: what the server refused as its state ("1 of 10
 failed", and "1 sign-in refused" in amber), then this server, the changes in the last day, the
 people behind them as faces with the automated changes, and the sign-ins with where the last came
-from; `?` and a `⋯` menu at its end holding Export as CSV and Refresh. Under it the day as one
+from. At enlarged text sizes the address and time can move below the actor together.
+`?` and a `⋯` menu at the end hold Export as CSV and Refresh. Under it the day as one
 strip, an hour to a stretch in the colour of how its changes went (green, amber where some were
 refused, red where all were, the track where nothing changed), with the busiest sections on the
 line under it and the pointed hour in their place, said on the 24-hour clock (`minuteAt`) as every
@@ -676,7 +677,9 @@ unit-tested); checked by `tests/browser/audit-ui.spec.ts` (fixture in `audit-fix
 
 A chat about the whole server beside every chat the person has had, grouped by what each is about
 (the server, each deployment, each connection). Chat and Settings use the shared view list or
-picker with native links. During a phone chat the pane bar includes Settings. Until a provider
+picker with native links. During a phone chat the pane bar includes Settings. In the server,
+deployment and database chat lists, **New chat** and each saved conversation have separate
+44px touch targets. Choosing either brings the conversation into view. Until a provider
 is configured, or without permission to chat, Settings opens directly. Only the chat takes
 the viewport. Settings scrolls with the page down to the last link. Its centred column
 controls who the assistant asks for every page (`SettingSection`s on hairlines): Model (the provider, the model
@@ -684,7 +687,9 @@ and who set it up as a line of facts, the picker at its end), Providers (a `Choi
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and **Where it works**, a `ChoiceList` of eight `ChoiceRow` links,
 then Ask about a deployment ([the deployment
-assistant](../../deployments/operator.md#providers)). In a provider card narrower than 16rem
+assistant](../../deployments/operator.md#providers)). A single **Set up the assistant** command
+opens setup. An administrator can also choose a provider by name to open that provider's
+fields. Only saved providers carry a state. In a provider card narrower than 16rem
 the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
 unit-tested), begin a new chat told which page it came from, with a chip back to it;

@@ -644,14 +644,22 @@ function AuditIdentity({
             )}
             <Fact>
               {last ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
-                  <span className="shrink-0">
+                <span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 align-top">
+                  <span className="min-w-0 wrap-anywhere">
                     {plural(reading.signIns.ok, "sign-in")}, the last by{" "}
                     <span className="text-foreground">{last.username || "someone"}</span>
-                    {last.ip && " from"}
+                  </span>{" "}
+                  <span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+                    {last.ip && (
+                      <span className="inline-flex max-w-full items-center gap-1.5">
+                        from{" "}
+                        <Address ip={last.ip}>
+                          <span className="min-w-0 font-mono wrap-anywhere">{last.ip}</span>
+                        </Address>
+                      </span>
+                    )}
+                    <span className="numeric">{relativeTime(last.ts)}</span>
                   </span>
-                  {last.ip && <Address ip={last.ip} className="min-w-0" />}
-                  <span className="numeric shrink-0">{relativeTime(last.ts)}</span>
                 </span>
               ) : (
                 <span>nobody signed in</span>

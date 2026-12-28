@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -882,6 +883,50 @@ test("a protected connection is never sent to a model", async ({ page }) => {
   await expect(pane(page)).toContainText("Off for a protected connection")
   await expect(question(pane(page))).toHaveCount(0)
   expect(sent.asked).toHaveLength(0)
+})
+
+test.describe("saved chats on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the bottom of New chat stays clear of the first database conversation", async ({
+    page,
+  }) => {
+    await mockAssistant(page, {
+      settings: ON,
+      chats: [
+        {
+          id: "d1",
+          title: "How many orders have a customer?",
+          scope: { kind: "database", database: 1, name: "shop" },
+          createdAt: ago(60),
+          updatedAt: ago(5),
+          provider: "anthropic",
+          model: ON.model,
+          running: false,
+          waiting: false,
+          steps: 0,
+          changes: 0,
+        },
+      ],
+    })
+    await page.goto("/databases/1/assistant")
+    const chats = page
+      .getByRole("navigation", { name: "Assistant panes" })
+      .getByRole("button", { name: "Chats" })
+    await chats.tap()
+    const list = page.locator("[data-slot=agent-chats-list]")
+    await expect(list).toContainText("How many orders")
+    await expectPressBoxes(list.getByRole("button"))
+    const add = list.getByRole("button", { name: "New chat" })
+    const box = (await add.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 1)
+    await expect(chat(page)).toBeVisible()
+    await expect(page).toHaveURL("/databases/1/assistant")
+    await chats.tap()
+    await list.getByRole("button", { name: /^How many orders/ }).tap()
+    await expect(page).toHaveURL(/\?chat=d1$/)
+    await expect(chat(page)).toBeVisible()
+  })
 })
 
 test("on a phone the column lies over the editor, and the page is one pane at a time", async ({

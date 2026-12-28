@@ -69,6 +69,30 @@ test("opens on what it is about: the day as a line of facts and one strip, and n
   expect((await under.boundingBox())?.height).toBe(before?.height)
 })
 
+test("a large sign-in fact keeps the complete address and time with the actor", async ({
+  page,
+}) => {
+  const entry = {
+    ...trail().find((row) => row.action === "auth.login" && row.success)!,
+    username: "dashboard-operator",
+    ip: "2001:db8:1234:5678:90ab:cdef:1234:5678",
+  }
+  await mockAudit(page, { entries: [entry] })
+  await page.goto("/audit")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const line = identity(page)
+  await expect(line).toContainText(`the last by ${entry.username} from`)
+  const address = line.getByText(entry.ip, { exact: true })
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(address).toBeInViewport({ ratio: 1 })
+    expect(
+      await address.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true)
+    await expect(line.getByText(/ago$/).last()).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test("the opening stands where it will before the day and the trail are read", async ({ page }) => {
   let gate: Promise<void> = Promise.resolve()
   const entries = trail()

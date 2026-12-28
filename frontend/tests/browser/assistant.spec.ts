@@ -902,6 +902,33 @@ test("on a phone the conversation, the chats and what it read are one pane at a 
   await expect(box).toBeInViewport()
 })
 
+test.describe("choosing a conversation by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  for (const path of ["/assistant", "/deploy/7/assistant"]) {
+    test(`New chat and the first saved chat have separate presses on ${path}`, async ({ page }) => {
+      const entry = savedChat("c-old", "Which database does it use?")
+      if (path === "/assistant") entry.scope = { kind: "server", name: "This server" }
+      await mockAssistant(page, [], { chats: [entry] })
+      await page.goto(path)
+      const bar = page.getByRole("navigation", { name: "Assistant panes" })
+      const chats = bar.getByRole("button", { name: "Chats", exact: true })
+      await chats.tap()
+      const list = page.locator("[data-slot=agent-chats-list]")
+      const first = list.getByRole("button", { name: /^Which database/ })
+      await expect(first).toBeVisible()
+      await expectPressBoxes(list.getByRole("button"))
+      await first.tap()
+      await expect(page).toHaveURL(/\?chat=c-old$/)
+      await expect(chat(page)).toBeVisible()
+      await chats.tap()
+      await list.getByRole("button", { name: "New chat" }).tap()
+      await expect(chat(page)).toBeVisible()
+      await expect(page).toHaveURL(path)
+    })
+  }
+})
+
 test("when chat is off the last setup link scrolls into reach in landscape", async ({ page }) => {
   await mockAssistant(page, [], { settings: off })
   await page.setViewportSize({ width: 844, height: 390 })

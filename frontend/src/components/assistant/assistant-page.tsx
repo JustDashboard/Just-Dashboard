@@ -61,7 +61,6 @@ import {
 } from "@/components/assistant/settings"
 import { AssistantOff } from "@/components/assistant/off"
 import { AgentChat, type AgentSuggestion } from "@/components/assistant/agent/chat"
-import { AgentChatList } from "@/components/assistant/agent/chat-list"
 import { useAgentChats } from "@/components/assistant/agent/chats"
 import { AgentWorkspace } from "@/components/assistant/agent/workspace"
 import { readAbout } from "@/components/assistant/agent/about"
@@ -84,49 +83,49 @@ const MODES: { mode: AssistantMode; icon: Icon }[] = [
 const PLACES: { title: string; detail: string; href: string; icon: Icon }[] = [
   {
     title: "The whole server",
-    detail: "Ask about anything on it, from this page's own chat",
+    detail: "Check server health and settings",
     href: "/assistant",
     icon: Servers,
   },
   {
     title: "Ask from any page",
-    detail: "In Search, Ask the assistant about this page begins a chat about it",
+    detail: "In Search, Ask the assistant about this page",
     href: "/assistant",
     icon: Question,
   },
   {
     title: "Deployments",
-    detail: "Ask anything, read logs and requests, change settings, take backups",
+    detail: "Read logs, change settings or back up",
     href: "/deploy",
     icon: Rocket,
   },
   {
     title: "New deployments",
-    detail: "Import a repository and let it choose the settings",
+    detail: "Import a repository and choose settings",
     href: "/deploy/new",
     icon: Layers,
   },
   {
     title: "Databases",
-    detail: "Each connection's own Assistant: what it holds, slow queries, access, backups",
+    detail: "Check slow queries, access and backups",
     href: "/databases",
     icon: Database,
   },
   {
     title: "SQL editor",
-    detail: "The same chat beside the editor, with the statement or a result attached",
+    detail: "Attach a statement or its result",
     href: "/databases",
     icon: CodeBracket,
   },
   {
     title: "Commands on the host",
-    detail: "Runs a shell command as the terminal's account, after asking unless on full access",
+    detail: "Uses your mode and the terminal account",
     href: "/terminal",
     icon: Terminal,
   },
   {
     title: "Excalidraw",
-    detail: "Describe a diagram and have it drawn",
+    detail: "Draw a diagram from a description",
     href: "/excalidraw",
     icon: ExcalidrawGlyph,
   },
@@ -347,24 +346,22 @@ function ServerChat({ settings }: { settings: ReturnType<typeof useAssistantSett
           onNew={startNew}
         />
       }
-      chats={
-        <AgentChatList
-          grouped
-          chats={chats.data}
-          error={chats.error}
-          activeId={agentChatId(session)}
-          onNew={startNew}
-          onDeleted={(chat) => {
-            if (chat.id === wanted) router.replace("/assistant", { scroll: false })
-          }}
-          onOpen={(chat) => {
-            if (chat.id === agentChatId(session)) return
-            const href = agentChatHref(chat)
-            if (chat.scope.kind === "server") router.replace(href, { scroll: false })
-            else router.push(href)
-          }}
-        />
-      }
+      chats={{
+        grouped: true,
+        chats: chats.data,
+        error: chats.error,
+        activeId: agentChatId(session),
+        onNew: startNew,
+        onDeleted: (chat) => {
+          if (chat.id === wanted) router.replace("/assistant", { scroll: false })
+        },
+        onOpen: (chat) => {
+          if (chat.id === agentChatId(session)) return
+          const href = agentChatHref(chat)
+          if (chat.scope.kind === "server") router.replace(href, { scroll: false })
+          else router.push(href)
+        },
+      }}
     />
   )
 }
@@ -522,7 +519,9 @@ function AssistantSettingsView({
                   verb={place.title}
                   leading={<place.icon aria-hidden className="size-4 text-muted-foreground" />}
                   title={place.title}
-                  description={<span title={place.detail}>{place.detail}</span>}
+                  description={
+                    <span className="block wrap-anywhere whitespace-normal">{place.detail}</span>
+                  }
                 />
               ))}
             </ChoiceList>
@@ -618,9 +617,7 @@ function ProviderCard({
         <Status tone="running" label="In use" />
       ) : profile ? (
         <Status tone="stopped" label="Saved" />
-      ) : (
-        admin && <span className="shrink-0 text-hint text-muted-foreground">Set up</span>
-      )}
+      ) : null}
     </>
   )
   // At large text sizes keep the logo beside the name and let the detail
