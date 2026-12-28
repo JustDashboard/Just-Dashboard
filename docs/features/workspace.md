@@ -9,7 +9,8 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 ## Terminal
 
 - A real terminal whose sessions survive the tab closing and dashboard restarts
-- Split panes, drag-and-drop docking and one-click Codex and Claude launchers
+- Split panes and drag-and-drop docking. On a narrow terminal, open **Terminal actions** to run Codex or Claude.
+- Switch from **Files** to **Git** or **Terminal** and return to your draft. Closing an edited file asks before discarding unsaved changes.
 - Use **Terminal actions** to copy the selection, save scrollback or clear the active pane. **Open working folder** takes you to Files when the shell reports its directory.
 
 ## Files and Git
@@ -61,7 +62,7 @@ App the dashboard sets up for itself and each person's own GitHub sign-in ([how 
 
 - Excalidraw: drawings you edit together live, with live cards for the host, projects and databases, a shared shape library from libraries.excalidraw.com, diagrams written from a description, and each drawing listed as a thumbnail of itself
 - In Remote Desktop, pick a Windows PC, Mac or Linux desktop on your tailnet, or choose **Enter address** for another computer the server can reach.
-- In the session tools, choose **Remote Desktop**, **Screen Sharing** or **VNC**, depending on the computer, for control and clipboard access. Remote Desktop (RDP) also supports file transfers. Choose **Stream** for video from Sunshine. Both modes list live performance readings with each value beside its label.
+- In the session tools, choose **Remote Desktop**, **Screen Sharing** or **VNC**, depending on the computer, for control and clipboard access. Remote Desktop (RDP) also supports file transfers. Choose **Stream** for video from Sunshine. Both modes list live performance readings as they arrive. If a stream has no picture after 30 seconds, choose **Use Control** to switch back.
 
 <table>
 <tr>
