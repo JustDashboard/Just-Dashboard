@@ -835,6 +835,10 @@ type Branch struct {
 	// remote it belongs to and the name a local checkout of it would take.
 	RemoteName string `json:"remoteName,omitempty"`
 	Local      string `json:"local,omitempty"`
+	// PushRemote is the destination Push will use for the current branch.
+	// It can differ from the upstream when pushing to a personal fork.
+	// An empty value means git could not name a usable remote.
+	PushRemote *string `json:"pushRemote,omitempty"`
 }
 
 func (s *Service) Branches(ctx context.Context, path string) ([]Branch, error) {
@@ -844,7 +848,7 @@ func (s *Service) Branches(ctx context.Context, path string) ([]Branch, error) {
 	format := strings.Join([]string{
 		"%(refname:short)", "%(HEAD)", "%(upstream:short)", "%(objectname:short)",
 		"%(contents:subject)", "%(committerdate:unix)", "%(upstream:track)", "%(refname)",
-		"%(symref)", "%(worktreepath)",
+		"%(symref)", "%(worktreepath)", "%(push:remotename)",
 	}, "%1f")
 	out, err := s.run(ctx, path, "for-each-ref", "--format="+format, "refs/heads", "refs/remotes")
 	if err != nil {
@@ -895,6 +899,16 @@ func (s *Service) Branches(ctx context.Context, path string) ([]Branch, error) {
 		b.Ahead = trackCount(track, "ahead ")
 		b.Behind = trackCount(track, "behind ")
 		b.Gone = strings.Contains(track, "gone")
+		if b.Current {
+			var remote string
+			if b.Upstream == "" || b.Gone {
+				// Without a live upstream, Push names a remote explicitly.
+				remote = s.remoteFor(ctx, path, b.Name)
+			} else if len(p) > 10 && ValidateRef(p[10]) == nil {
+				remote = p[10]
+			}
+			b.PushRemote = &remote
+		}
 		branches = append(branches, b)
 	}
 	sort.Slice(branches, func(i, j int) bool {

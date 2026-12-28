@@ -76,6 +76,16 @@ describe("the branches a pull request can actually use", () => {
     ).toContain("connected account")
     expect(githubRequestPlan(repo, [branch, main], remotes, "main", "ada").targets).toEqual([])
   })
+  test("a push override takes precedence over the tracking remote, even when missing", () => {
+    const fork = { name: "personal", fetchUrl: "git@github.com:ada/App.git" }
+    const plan = (pushRemote) =>
+      githubRequestPlan(repo, [{ ...branch, pushRemote }, main], [origin, fork], "main", "ada")
+    expect(plan("personal").headOwner).toBe("ada")
+    expect(plan("personal").targets[0].ref).toBe("origin/main")
+    for (const remote of ["", "missing"]) {
+      expect(plan(remote).problem).toContain("push remote")
+    }
+  })
   test("the comparison only counts for this pair of names at these commits", () => {
     const plan = githubRequestPlan(repo, [branch, main, release], [origin], "main")
     const compare = {

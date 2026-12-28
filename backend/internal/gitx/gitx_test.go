@@ -755,6 +755,40 @@ func TestBranchesReportMergedGoneAndRemoteHalves(t *testing.T) {
 	}
 }
 
+func TestBranchesNameThePushDestination(t *testing.T) {
+	dir, git := tempRepo(t)
+	git("remote", "add", "upstream", "https://example.invalid/org/r.git")
+	git("remote", "add", "fork", "https://example.invalid/me/r.git")
+	git("update-ref", "refs/remotes/upstream/main", "HEAD")
+	git("config", "remote.pushDefault", "fork")
+	s := New([]string{dir})
+	check := func(want string) {
+		t.Helper()
+		branches, err := s.Branches(context.Background(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range branches {
+			if b.Current {
+				if b.PushRemote == nil || *b.PushRemote != want {
+					t.Errorf("expected current branch to push to %q, got %+v", want, b)
+				}
+				return
+			}
+		}
+		t.Fatal("no current branch")
+	}
+	check("origin") // The first push explicitly sets the upstream.
+	git("branch", "--set-upstream-to=upstream/main", "main")
+	check("fork")
+	git("config", "branch.main.pushRemote", "upstream")
+	check("upstream")
+	git("config", "branch.main.pushRemote", "https://user:secret@example.invalid")
+	check("") // A URL from arbitrary git config must not reach the client.
+	git("update-ref", "-d", "refs/remotes/upstream/main")
+	check("upstream")
+}
+
 func TestCheckoutRemoteMakesATrackingBranch(t *testing.T) {
 	dir, git := tempRepo(t)
 	git("update-ref", "refs/remotes/origin/feature/x", "HEAD")

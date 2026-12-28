@@ -40,9 +40,8 @@ export function githubRequestPlan(
 
   // A local branch, its tracking branch and a fork's branch can all be named
   // main. Only match refs from the repository gh identified as the target.
-  const remote =
-    remotes.find((r) => current.upstream?.startsWith(r.name + "/")) ??
-    remotes.find((r) => r.name === "origin")
+  const destination = current.pushRemote ?? current.upstream?.split("/")[0] ?? "origin"
+  const remote = remotes.find((r) => r.name === destination)
   const pushTo = forgeRepository(remote?.pushUrl || remote?.fetchUrl)
   const host = forgeRepository(repo.url)?.host
   if (!target || !host || !pushTo || pushTo.host !== host) {

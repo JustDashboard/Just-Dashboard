@@ -672,6 +672,9 @@ deploy pages use for the repository a project deploys.
 - **Pull requests are the thing git has no verb for.** `CreatePull` shells to `gh pr create` and the
   handler pushes the branch first, since gh refuses an unseen branch and its remedy is an interactive
   prompt. That is also why `gitx.Push` sets the upstream itself rather than repeating git's advice.
+  In the branch list `pushRemote` names the current branch's destination. Git supplies the
+  effective push remote for a tracked branch, including a personal fork override. An untracked
+  branch or one with a missing upstream uses the explicit destination from `gitx.Push`.
   Before that push the handler checks the checkout is still on the requested branch and
   `CheckPullSource` validates the request. The head and base can share a name only across
   repositories. In that case the request carries `headOwner` separately. The checkout's own
