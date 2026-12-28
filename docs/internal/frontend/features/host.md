@@ -279,6 +279,10 @@ lists and forms. See the [backend contract](../../backend/git-backups-users.md).
 The container and stack pages load the overview directly. Opening a secondary tab, including by
 its URL, brings in that panel's code. Container usage, storage, shell, logs, environment and
 configuration, and stack Compose, files and logs each have their own loading boundary.
+Both details use `DockerIdentityWaiting` in `docker/docker-identity.tsx` to reserve the 48px
+mark, state and command while the identity loads. Opening a single mounted file keeps the
+Mounts or Reads pane behind the editor or viewer, so closing it returns focus to the same row.
+Opening a directory switches to Folder on a phone.
 
 Native inventory, container state/health/events, live usage, logs, inspect, shell and storage;
 images, volumes, networks and Compose projects with their existing ownership guards and confirmed
@@ -305,11 +309,32 @@ The overview starts its reads and streams alongside the layout's `/docker/ping` 
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
 An empty container list is a successful inventory.
 
-Containers, Stacks, Images and Volumes share a sticky `InventoryHeading` in
+Containers, Stacks, Images and Volumes share `InventoryToolbar` in
+`docker/inventory-toolbar.tsx`. Search has its own Clear button. **Clear** also resets the
+filters. A compact row uses **Sort** with the same column keys, direction and saved order as
+the table. Picking the current key again reverses it. The two live lists share
+`InventoryStream`. Each inventory provides its other controls and filters.
+
+`useInventoryLayout` in `docker/use-table-room.ts` measures the column in root ems so that
+increasing text size switches to the compact list before the fixed tracks crowd out the name.
+The wide table requires `xl` and 58rem of column width, or 74rem when the `2xl` tracks apply.
+The same decision controls loading rows, selection and both Network tables and the Events
+timeline. Leaving the wide layout clears a bulk selection. Container and volume grouping
+requires `md` and 36rem of room and returns with the last choice when space allows. Below
+32rem, the Containers and Stacks lists show the first published binding and a count that
+opens the rest.
+
+`docker/inventory-ghosts.tsx` keeps the same mark, identity, actions, row height and column
+insets as loaded rows. Each list supplies its own widths, tracks and compact reading lines.
+`MissingReading` in `docker/owned-row.tsx` names an unavailable value. Its optional reason
+opens on focus or press. A zero memory sample contributes to a stack's reading and order
+even before CPU usage can be calculated.
+
+The four inventories share a sticky `InventoryHeading` in
 `docker/sort-heading.tsx`. Each list passes only the visible rows eligible for selection.
 Its `SortHeading` pairs `SortButton` with the column's `aria-sort` state. On touch screens
 the 48px heading keeps the 44px targets for selection and sorting separate. Wide rows use
-`VerbActions`. Below `xl` each row groups its available commands in one `VerbMenu` beside the name.
+`VerbActions`. In the compact layout each row groups its available commands in one `VerbMenu` beside the name.
 The owner, image ID or stack path then gets the full line under the name and the next line
 holds the readings. `RUN_ROW` and `RUN_FACTS` in `docker/owned-row.tsx` keep real and loading
 rows aligned. When the list has less than 16rem, Containers, Stacks and Volumes put the name
@@ -396,7 +421,7 @@ Volumes gives the name and owner a line each below the mark and menu. Status, ba
 coverage and size then stack, with long names wrapping.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
-from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
+in the wide table the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
 volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
 `volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
 and the reading under State say "not backed up here" (a tmpfs "nothing to back up").
@@ -547,7 +572,9 @@ targets meet without overlapping. Both strips use `bleed={false}` to stay inside
 The table puts active loops first. Each row shows the current state from Docker, a timeline of
 outcomes, failure and restart counts, and who last acted. **Last** shows the age of the latest
 event once. State keeps the exit cause and code when known. Select a row to narrow the feed or its
-name to open the container. The feed scrolls with the page. Restart loops and bursts open in a
+name to open the container. With four or more compact rows the heading offers **Jump to
+events**. The feed starts with search and the selected outcome or container, then the event
+kind chips. A jump keeps the selection and window. The feed scrolls with the page. Restart loops and bursts open in a
 popover with one scroll area so the row keeps its height. With enlarged type the timeline
 uses the full line and shows only the clock labels that fit, keeping every event. Each event's
 time and cause can take a full line. **All** counts events in the selected window. The heading
@@ -604,13 +631,13 @@ in Members. Opening the address leaves the filter and the selected row alone.
 A network's name is the link to its own page
 (`/docker/networks/[name]`, below) and the row is the pointer's larger target for it;
 `/docker/networks?network=<id>`, the address of the sheet that page replaced, redirects there on the
-server. A row is one height in both tables and in the lists they become below `xl`: a container on
+server. A row is one height in both tables and in their compact lists: a container on
 more than two networks names the first and counts the rest, its names stay on one line with the rest
-behind a count, and a network's traffic below `xl` has its place whether or not it carries any. On a
+behind a count, and a network's traffic in the compact list has its place whether or not it carries any. On a
 phone **Filters** shows each owner and the unused inventory with counts. **All networks** clears the
 filter. One menu beside each network name contains Attach and Remove with the reason for any
-refusal. The subnet, member count and live rates share the full width below the name. From `sm` to
-`xl` they sit between the name and menu. The loading rows reserve the same columns and heights.
+refusal. The subnet, member count and live rates share the full width below the name. When the compact list has 32rem for its contents,
+they sit between the name and menu. The loading rows reserve the same columns and heights.
 Below 16rem of list width, allow extra lines for long names and subnets, put labels below the
 name and reserve space for the rates under the member count even before traffic arrives.
 The container chips wrap. **Remove unused** appears in the page header's `⋯` menu
@@ -621,7 +648,12 @@ too and leave the confirmation off, warnings are confirmed, the attach dialog ke
 and extra name when the candidates or the preview cannot be read, and the reviewed prune removes
 only the networks nothing names and lists the rest as kept with why; see [guarded
 changes](../../backend/docker-files-logs.md#network-ownership-dependencies-and-guarded-changes). Create
-network (`network-create.tsx`, with `network-create-reading.ts`, unit-tested) keeps its draft after
+network opens on Name even when the reservation picker is present. `NetworkFieldError`
+links each refusal to the input for the right address family or metadata field. With
+Advanced settings closed, a hidden error points back to that section. Attach shows the
+network name above its container and alias. Removal, detachment and pruning start on
+Cancel and guard against repeat submission. The creation form (`network-create.tsx`,
+with `network-create-reading.ts`, unit-tested) keeps its draft after
 Engine refusals or a stale inventory and offers advanced gateway and allocation ranges, dual-stack
 pools, attachable, labels and, to an administrator, drivers and options read from the Engine's
 catalogue (a missing or refused driver and option keys Docker would ignore are named);
@@ -700,7 +732,7 @@ Configuration share the same panel position. Members and Configuration fill the 
   head's, so the strip does not repeat it. With no matches, Clear filter restores the list and
   returns focus to the search field. Then the members as a table that
   is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
-  one line a row, 48px in every state — stopped, unread, its names still on their way). With at least 696px in the pane the
+  one line a row, 48px in every state — stopped, unread, its names still on their way). With at least 43.5rem in the pane the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
   ingress** only where true), Address (open the address for the full IPv6 and IPv4 values), Answers to (Docker 25's
   `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
@@ -1313,11 +1345,14 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
 - The containers page (`app/(dashboard)/docker/containers/page.tsx`) is the engine's identity line
   and then the list, with no band over it and no frame round it (since 0.9.2; the containers band
   `containers-band.tsx` (removed) and the framed table `containers-table.tsx` (removed) went at the
-  operator's request). `container-toolbar.tsx` is what narrows it, in `ListToolbar`'s order: the search
+  operator's request). A valid `?status=` selects the matching state on arrival and takes
+  precedence over the remembered state. Changing or clearing it updates that parameter in
+  place and keeps unrelated parameters. The session keeps the choice for the detail page's
+  Back link. Invalid values fall back to the session. `container-toolbar.tsx` is what narrows it, in `ListToolbar`'s order: the search
   (a container's name, image, compose project or project name), and at the first line's end how
   many are shown while anything narrows them ("3 of 14 shown"; the identity line counts the rest),
   List or By project (only where there is more than one owner) and whether the readings are live,
-  the count's room held from `sm` and the toggle drawn unpressable before the list where it had
+  the count's room held from 42rem of toolbar width and the toggle drawn unpressable before the list where it had
   more than one owner when it last landed (`docker.containers.owners.many`, the browser's; not
   beside a list that could not be read), so the first line does not wrap under the list as it
   lands or narrows (a browser's first visit guesses, and so does the first after a server gains or
@@ -1339,8 +1374,8 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
   port; and its verbs. A press anywhere in the box's column chooses the row, and a row's controls
   stop below the sticky heading when the keyboard reaches them going up. By project cuts it into its
   owners, each heading its rows with a link to the deployment or stack and how many are running,
-  in a row whose one cell spans the columns (`h2` sections below `xl`); with one owner, or below
-  `md` where there is no control for it, the list is not cut whatever the tab remembers. Below `xl`
+  in a row whose one cell spans the columns (`h2` sections in the compact list). With one owner
+  or without room for grouping the list stays flat. In the compact list
   the same readings are drawn down as words under the name ("1.9 of 2 cores", "412 MB of 512 MB"),
   omitting network below `sm`, and nothing is chosen. A choice
   made wider is let go of when the window narrows. Before the first list, a socket that errors or
@@ -1350,7 +1385,7 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
   list has come the feed is read as the overview reads it (`useFeedDropped`): a running row's dot
   breathes only while frames arrive, and the toolbar says *Not updating* in place of Live once the
   socket has been down a moment, or open and silent past the feed's own pace (`lib/feed-pace.ts`).
-  `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
+  `container-bulk.tsx` (`useContainerChoice`) enables choosing in the wide table: a box on every row, one for
   everything shown and one per group, and a `FloatingBar` while any are chosen with Start, Restart,
   Stop and Remove, each saying how many it reaches, the same verbs in the palette's This page group,
   and a note naming the verbs that skip the dashboard's own containers when one is chosen, and which
@@ -1525,11 +1560,11 @@ that does something.
   grid read as a table whose heading holds to the top of the sheet and sorts by any column (size,
   largest first, by default; the order is a heading and a direction, and an older stored word is
   read as its heading),
-  on hairlines with no frame. A row is a box from `xl` (`image-bulk.tsx`), the image as its product
+  on hairlines with no frame. A row is a box in the wide table (`image-bulk.tsx`), the image as its product
   with its reference, short id, stamped release and other tags; the containers made from it by name
   over how many run; the registry's answer over where it comes from ("no registry" for one built
   here); its age; its size, with "reclaimable" under it where nothing uses it; and Pull, Remove and
-  the menu. Below `xl` the same row is drawn down with its verbs in the menu. Reclaim
+  the menu. In the compact list the same row is drawn down with its verbs in the menu. Reclaim
   (`image-reclaim.tsx`) names what it gives back and opens the overview's cleanup decision scoped to
   this page (`CategoryRow` and `runCleanup` from `cleanup.tsx` over `/docker/cleanup/preview` and
   `POST /docker/cleanup`): unused images, untagged images and the build cache chosen, stopped
@@ -1541,8 +1576,16 @@ that does something.
   chosen with the untagged and not the unused, they take any untagged image only they used, which
   the preview cannot count, so that is said under the row's `?` and in the confirm alone.
   `cleanupAside` gives each row those words beside its name and the sentence for its `?`
-  (`CategoryRow`'s `aside`), and on a phone the dialog leaves the item count to a reader
-  (`countOnPhone`) unless one of its kinds destroys data. The bar of
+  (`CategoryRow`'s `aside`). On a phone the review keeps the item count and reclaimable
+  size together under each full category name. Reclaim focuses the review body
+  before any checkbox or button. A partial result keeps the review open with errors and only
+  the failed operations selected. `reclaimFailures` follows the order of `RunCleanup` when
+  a report omits its kind. A removed tag can free zero bytes, so the result checks both the
+  items removed and the measured space before reporting that nothing was removed.
+  **Tag** and **Create volume** use `PromptDialog`, retaining the image's suggested second name
+  and the volume naming rules. Both keep refusals by the field. Build checks its result
+  name with the same `tagError` as Tag. Pull keeps the reference and the registry’s
+  progress together while the request runs. The bar of
   chosen images pulls what a registry gave, one at a time over its own pull socket and with no
   confirmation, and removes what nothing uses, named first and paced through the destructive budget
   (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb
@@ -1579,14 +1622,17 @@ that does something.
 - `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.22 (no band, no
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
-  is the page. `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
+  is the page. **Create stack** checks the same 64-character name limit and allowed characters
+  as `validStackName`. It explains the default location of the starter `compose.yaml` beside
+  the optional directory field. Creation leaves the stack stopped.
+  `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
   shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed,
   in **Filters** on a phone) and,
   while there is more than one kind, a Kind menu (Deployments, Compose projects, This dashboard).
   Who owns a stack is known from the containers socket's first frame, so a remembered kind is held,
   the list in its ghosts until that frame, the feed's drop or six seconds (`OWNERS_WAIT_MS`).
   `stack-list.tsx` is a grid read as a table whose heading holds to the top of the sheet, on
-  hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
+  hairlines with no frame. A row is: a box in the wide table (`stack-bulk.tsx`); the stack's marks and
   name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under
   it and the dashboard's own as "This dashboard"; its state with what is wrong named (the failing
   service and what it did, the services down, how long it has been up, when it stopped or
@@ -1601,7 +1647,7 @@ that does something.
   a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
   reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
   it apart. The dashboard's own stack has no compose verbs on its row, and the server refuses
-  them on it (`409 own_stack`) for any caller that sends one. Below `xl` the rows
+  them on it (`409 own_stack`) for any caller that sends one. In the compact list the rows
   show one mark, the name and owner with a single actions menu beside them, then the state, a
   line of figures (the orphans apart) and the ports, and nothing is chosen. It sorts by name, state,
   CPU and memory (the services' strip is not a sort), and a stack
@@ -1613,10 +1659,10 @@ that does something.
   sort and bulk plan are pure (`stack-readings.ts`, unit-tested).
 - On a stack's own page the daily actions for a service sit inline, with the rest behind one
   overflow menu. The stack itself keeps Deploy and its menu on the identity line. The Overview
-  shows a table from 768px of content width after navigation, adding a ports column at 1024px.
+  shows a table from 48rem of content width after navigation, adding a ports column at 64rem.
   Published ports are always in Ports. A declared service without a container reads **Not created**
   with *Compose only* underneath and **Create** when permitted.
-  Below 768px each service's readings sit below its name. `stack-detail.spec.ts` checks the
+  Below 48rem each service's readings sit below its name. `stack-detail.spec.ts` checks the
   list at 820px and the table at 1280, 1366, 1440 and 1680px window widths. The deploy preview
   has a framed table of services and deployment history sits beside the selected record.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
@@ -1820,7 +1866,8 @@ that does something.
   container's own exits, OOM kills and folded restart loops as the charts' markers
   (`usage-markers.ts`) and, in place of the Runtime's tiles, four reading lines: memory and processor
   against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
-  (`container-limits.tsx`, `container-limits-model.ts`): each field opens holding its limit, an
+  (`container-limits.tsx`, `container-limits-model.ts`) that shows the container name above
+  its fields. Each field opens holding its limit, an
   emptied one lifts it, and what Docker would refuse (not a whole number of MiB, under 6 MiB, under
   a hundredth of a core, more cores than the server has once a reading has said how many) is said
   on the field's line with Apply off; on a compose container it says
