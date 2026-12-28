@@ -5,8 +5,11 @@ import type {
   RequestSummary,
   SiteSpec,
   UpstreamPool,
+  UpstreamTarget,
   VHost,
 } from "@/lib/types"
+import { isDown } from "@/components/proxy/upstream-health"
+import { isLeftover } from "@/components/proxy/site-details"
 import { agentProduct } from "@/lib/clients"
 import { listenerProduct } from "@/components/proxy/site-apps"
 import type { DotTone } from "@/components/status-dot"
@@ -17,6 +20,30 @@ import { FEATURE_LABEL } from "@/components/proxy/site-details"
  * identity line, the words its engine node carries, and what answers at the
  * far end of its route. Kept apart from the drawing so each rule is one test.
  */
+
+/**
+ * A route being enabled says nothing about the application behind it. Only
+ * a connection check can pronounce a target down. A local socket snapshot
+ * alone, or a dynamic address which cannot be checked, is inconclusive.
+ */
+export function upstreamProblem(vhost: VHost, targets: UpstreamTarget[], listeners?: Listener[]) {
+  if (!vhost.enabled || vhost.broken || isLeftover(vhost) || vhost.maintenance) return
+  const down = targets.filter(isDown)
+  if (down.length)
+    return {
+      tone: "danger" as const,
+      label:
+        down.length === targets.length
+          ? "Upstream down"
+          : `${down.length} of ${targets.length} upstreams down`,
+    }
+  if (
+    targets.some((t) => t.state === "dynamic") ||
+    (!targets.length && vhost.upstreams.some((url) => upstreamUnheard(url, listeners)))
+  ) {
+    return { tone: "unknown" as const, label: "Upstream status unknown" }
+  }
+}
 
 /** The verdict at the identity line's end, and the requests a press narrows to. */
 export type SiteVerdict = {

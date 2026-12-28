@@ -59,10 +59,15 @@ const settings = (page: Page) => page.locator('[data-slot="sidebar-inset"]')
 
 /** Opens one part of a site's Settings by its name in the strip. */
 async function part(page: Page, name: string) {
-  await page
-    .getByRole("navigation", { name: "Parts of the settings" })
-    .getByRole("link", { name: new RegExp(`^${name}`) })
-    .click()
+  const nav = page.getByRole("navigation", { name: "Parts of the settings" })
+  await expect(nav).toBeVisible()
+  const picker = nav.getByRole("combobox", { name: "Settings section" })
+  if (await picker.isVisible()) {
+    await picker.click()
+    await page.getByRole("option", { name: new RegExp(`^${name}`) }).click()
+  } else {
+    await nav.getByRole("link", { name: new RegExp(`^${name}`) }).click()
+  }
 }
 
 /** The strip at the head of Settings that says what is unsaved. */
@@ -872,6 +877,58 @@ test("a new site's default upstream is not warned about until somebody sets it",
   await expect(linked.getByText(/Nothing is listening on 127\.0\.0\.1:3000/)).toBeVisible()
 })
 
+test("with 200% text a starter names its new kind and review keeps the draft over both save actions", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockProxy(page, { included: true })
+  const previews = await capture(page, "**/api/v1/proxy/sites/preview", (route, body) =>
+    json(route, sitePreview(body.spec as ReturnType<typeof siteSpec>)),
+  )
+  const sheet = await openNewSite(page, "kind")
+  await page.addStyleTag({ content: "html{font-size:32px !important}" })
+  const types = sheet.getByRole("radiogroup", { name: "Site type" })
+  for (const name of ["An app", "Files", "PHP", "A redirect"]) {
+    await expectTextFits(types.getByText(name, { exact: true }))
+  }
+  const php = types.getByRole("radio", { name: "PHP" })
+  await php.click()
+  await expect(php).toBeChecked()
+  await expect(sheet.getByText(/A starter for another type changes/)).toBeVisible()
+  await expect(action(page, "Continue")).toBeEnabled()
+  const plan = sheet.getByRole("region", { name: "Site plan" })
+  await expect(plan).toBeVisible()
+  expect((await plan.boundingBox())!.y).toBeGreaterThan(
+    (await action(page, "Continue").boundingBox())!.y,
+  )
+  await sheet.getByRole("button", { name: /^Redirect/ }).click()
+  await expect(types.getByRole("radio", { name: "A redirect" })).toBeChecked()
+  await routing(page)
+  const name = "redirect.example.com",
+    target = "https://destination.example.com"
+  await sheet.getByRole("textbox", { name: "Domains" }).fill(name)
+  await sheet.getByLabel("Redirect to").fill(target)
+  await review(page)
+  const note = sheet.locator("[data-slot=flow-actions] > p")
+  await expect(note).toContainText(name)
+  await expect(note).toContainText(target)
+  await expect(note).toContainText("Save only writes the file")
+  await expect(note).toContainText("all pending changes")
+  await expectTextFits(note)
+  for (const label of ["Save only", "Save and reload"]) {
+    const save = action(page, label)
+    await expect(save).toBeEnabled()
+    expect((await note.boundingBox())!.y).toBeLessThan((await save.boundingBox())!.y)
+  }
+  await expect
+    .poll(() => previews.at(-1)?.spec)
+    .toMatchObject({ kind: "redirect", redirectTo: target, domains: [name] })
+  expect(previews.at(-1)?.spec).not.toHaveProperty("phpSocket")
+  await back(page)
+  await expect(sheet.getByLabel("Redirect to")).toHaveValue(target)
+  await expect(sheet.getByRole("textbox", { name: "Domains" })).toHaveValue(name)
+})
+
 test("a kind picked by hand after a preset lets the preset go", async ({ page }) => {
   await mockProxy(page, { included: true })
   const previews = await capture(page, "**/api/v1/proxy/sites/preview", (route, body) =>
@@ -889,7 +946,7 @@ test("a kind picked by hand after a preset lets the preset go", async ({ page })
   const spa = sheet.getByRole("button", { name: /^Single-page app/ })
   await spa.click()
   await expect(spa).toHaveAttribute("aria-pressed", "true")
-  await sheet.getByRole("button", { name: "An app", exact: true }).click()
+  await sheet.getByRole("radio", { name: "An app", exact: true }).click()
   await expect(spa).toHaveAttribute("aria-pressed", "false")
   await expect.poll(() => previews.at(-1)?.spec).toMatchObject({ kind: "proxy" })
   expect(previews.at(-1)?.spec).not.toHaveProperty("spa")
@@ -901,7 +958,7 @@ test("a kind picked by hand after a preset lets the preset go", async ({ page })
   await advanced(page)
   await expect(sheet.getByLabel("Extra configuration")).toHaveValue(/proxy_request_buffering off;/)
   await back(page)
-  await sheet.getByRole("button", { name: "A redirect", exact: true }).click()
+  await sheet.getByRole("radio", { name: "A redirect", exact: true }).click()
   await expect(registry).toHaveAttribute("aria-pressed", "false")
   await expect(sheet.getByText(/Docker refuses a registry over plain HTTP/)).toHaveCount(0)
   await routing(page)
@@ -971,8 +1028,8 @@ test("a preset fills in what its application needs and says what to set on its s
   // A single-page app is files with the fallback on; the registry's lines go.
   await back(page)
   await sheet.getByRole("button", { name: /^Single-page app/ }).click()
-  await expect(sheet.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
-    "aria-pressed",
+  await expect(sheet.getByRole("radio", { name: "Files", exact: true })).toHaveAttribute(
+    "aria-checked",
     "true",
   )
   await routing(page)

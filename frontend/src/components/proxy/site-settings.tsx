@@ -1,7 +1,9 @@
 "use client"
 
-import { useEffect, useEffectEvent } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Select, SelectItem } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { guardLinks } from "@/lib/link-guard"
 import { plural } from "@/lib/format"
@@ -58,25 +60,74 @@ const CHOSEN_FORCED =
   "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:[--ring:Highlight] forced-colors:[&_[data-slot=chip-count]]:text-[HighlightText]"
 
 /**
- * The parts of a site's Settings. Links rather than buttons, so each part
- * has an address, opens in a new tab, and the browser's Back steps out of
- * Settings rather than through every part visited.
+ * Each part has an address. The compact picker and full row of links both
+ * replace the current entry, so Back steps out of Settings. A field repair
+ * from Checks is a separate visit with a way back to its review.
  */
 export function SettingsParts({
   name,
   view,
   unsaved,
   marks,
+  warnings,
+  failures,
+  onReview,
 }: {
+  onReview: () => void
+  warnings: number
+  failures: number
   name: string
   view: SettingsView
   /** The parts holding an unsaved change: each carries a dot. */
   unsaved: SettingsView[]
   marks: Partial<Record<SettingsView, PartMark>>
 }) {
+  const router = useRouter()
+  const problems = [
+    failures > 0 && plural(failures, "failed check"),
+    warnings > 0 && plural(warnings, "warning"),
+  ]
+    .filter(Boolean)
+    .join(" · ")
   return (
-    <nav aria-label="Parts of the settings" className="flow-root min-w-0 pointer-coarse:pt-2">
-      <ChipStrip className="pointer-coarse:gap-y-4">
+    <nav
+      aria-label="Parts of the settings"
+      className="@container/parts flow-root min-w-0 pointer-coarse:pt-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2 @2xl/parts:hidden">
+        <Select
+          aria-label="Settings section"
+          value={view}
+          onValueChange={(key) =>
+            router.replace(siteSettingsHref(name, key as SettingsView), { scroll: false })
+          }
+          className="min-w-0 flex-[1_1_12rem]"
+          displayValue={SETTINGS_VIEW_LABEL[view]}
+        >
+          {SETTINGS_VIEWS.map((key) => (
+            <SelectItem key={key} value={key}>
+              {SETTINGS_VIEW_LABEL[key]}
+              {marks[key] && ` · ${marks[key].count}`}
+              {unsaved.includes(key) && " · unsaved"}
+            </SelectItem>
+          ))}
+        </Select>
+        {problems && (
+          <Link
+            href={siteSettingsHref(name, "file")}
+            replace
+            scroll={false}
+            onClick={onReview}
+            className={cn(
+              "inline-flex min-h-11 items-center gap-1 rounded-sm text-hint font-medium underline focus-ring",
+              failures > 0 ? "text-destructive" : "text-warning",
+            )}
+          >
+            File · {problems}
+          </Link>
+        )}
+      </div>
+      <ChipStrip className="hidden @2xl/parts:flex pointer-coarse:gap-y-4">
         {SETTINGS_VIEWS.map((key) => {
           const here = key === view
           const mark = marks[key]
@@ -137,6 +188,7 @@ export function UnsavedStrip({
   return (
     <PendingStrip
       label="Unsaved changes"
+      className="pointer-coarse:[&_summary]:min-h-11 pointer-coarse:[&>p]:basis-full"
       fold="Where they are"
       headline={
         <Status
@@ -151,7 +203,7 @@ export function UnsavedStrip({
               href={siteSettingsHref(name, "file")}
               replace
               scroll={false}
-              className="rounded-sm focus-ring hover:underline"
+              className="inline-flex items-center rounded-sm focus-ring hover:underline pointer-coarse:min-h-11"
             >
               {plural(lines, "line")} of the file
             </Link>{" "}
@@ -205,45 +257,87 @@ export function SiteSaveBar({
   disabled: boolean
   saving: boolean
 }) {
+  // The shared bar publishes its measured height to the page scrollers.
+  // When it would cover a substantial part of the form, put those same
+  // commands after the fields so neither zoom nor a keyboard hides a field.
+  const measure = useRef<HTMLSpanElement>(null)
+  const [inline, setInline] = useState(false)
+  useLayoutEffect(() => {
+    const ruler = measure.current
+    if (!ruler) return
+    const viewport = window.visualViewport
+    const fit = () => {
+      const rem = ruler.getBoundingClientRect().width
+      setInline(
+        (viewport?.width ?? window.innerWidth) < 22 * rem ||
+          (viewport?.height ?? window.innerHeight) < 30 * rem,
+      )
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(ruler)
+    viewport?.addEventListener("resize", fit)
+    window.addEventListener("resize", fit)
+    return () => {
+      observer.disconnect()
+      viewport?.removeEventListener("resize", fit)
+      window.removeEventListener("resize", fit)
+    }
+  }, [])
+  const actions = (
+    <>
+      {onDiscard && (
+        <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onDiscard}>
+          Discard
+        </Button>
+      )}
+      {secondary && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || saving}
+          pending={secondary.pending}
+          onClick={secondary.run}
+        >
+          {secondary.label}
+        </Button>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        disabled={disabled || saving}
+        pending={primary.pending}
+        onClick={primary.run}
+        aria-keyshortcuts="Control+S Meta+S"
+      >
+        {primary.label}
+        <SaveKey hidden={primary.pending} />
+      </Button>
+    </>
+  )
   return (
-    <FloatingBar
-      width="lg"
-      state={saving ? "saving" : "dirty"}
-      headline={saving ? "Saving…" : headline}
-      note={note}
-      actions={
-        <>
-          {onDiscard && (
-            <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onDiscard}>
-              Discard
-            </Button>
-          )}
-          {secondary && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled || saving}
-              pending={secondary.pending}
-              onClick={secondary.run}
-            >
-              {secondary.label}
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            disabled={disabled || saving}
-            pending={primary.pending}
-            onClick={primary.run}
-            aria-keyshortcuts="Control+S Meta+S"
-          >
-            {primary.label}
-            <SaveKey hidden={primary.pending} />
-          </Button>
-        </>
-      }
-    />
+    <>
+      <span ref={measure} aria-hidden className="pointer-events-none absolute h-0 w-4" />
+      {inline ? (
+        <section
+          aria-label="Save changes"
+          className="min-w-0 space-y-2 border-t border-hairline pt-3 pb-(--form-foot)"
+        >
+          <p className="text-body font-medium wrap-anywhere">{saving ? "Saving…" : headline}</p>
+          <p className="text-hint wrap-anywhere text-muted-foreground">{note}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
+        </section>
+      ) : (
+        <FloatingBar
+          width="lg"
+          state={saving ? "saving" : "dirty"}
+          headline={saving ? "Saving…" : headline}
+          note={note}
+          actions={actions}
+        />
+      )}
+    </>
   )
 }
 

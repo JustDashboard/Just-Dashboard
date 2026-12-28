@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import Link from "next/link"
 import { INLINE_LINK, TextLink } from "@/components/inline-link"
-import { ArrowRight, Code, FolderOpen, Globe, Warning, type Icon } from "@/components/icons"
+import { Code, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -21,9 +21,9 @@ import type {
 } from "@/lib/types"
 import { plural } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
-import { ChoiceCard, ChoiceGrid, ProductCard } from "@/components/choice-card"
+import { KindChoice, Starters } from "@/components/proxy/site-form/kind"
 import { CodeEditor } from "@/components/code-editor"
-import { DiffView } from "@/components/diff-view"
+import { ConfigDiff } from "@/components/proxy/config-diff"
 import {
   Disclosure,
   FieldRow,
@@ -66,7 +66,7 @@ import {
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { useSiteReview, useSiteSaveKey } from "@/components/proxy/site-form/use-site-review"
 import { CreateSiteFlow, SITES, useSiteStep } from "@/components/proxy/site-form/create"
-import { routeProblem } from "@/components/proxy/site-form/validation"
+import { checkSection, focusSiteField, routeProblem } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
 import { changedFields, changedViews } from "@/components/proxy/site-sections"
 import {
@@ -78,13 +78,7 @@ import {
 } from "@/components/proxy/site-settings"
 import { siteSettingsHref, type SettingsView } from "@/components/proxy/site-tabs"
 import { SettingSection } from "@/components/settings/setting-card"
-import {
-  applyPreset,
-  BLANK,
-  leavePreset,
-  presetById,
-  PRESETS,
-} from "@/components/proxy/site-presets"
+import { applyPreset, BLANK, leavePreset, presetById } from "@/components/proxy/site-presets"
 import { saveOutcome, saveRequest } from "@/components/proxy/site-save"
 import { SiteCertificate, type ChallengeSave } from "@/components/proxy/site-certificate"
 import { nothingListening, upstreamOptions } from "@/components/proxy/upstream-options"
@@ -95,6 +89,7 @@ import { UpstreamAdvanced, poolFrom, PoolField } from "@/components/proxy/site-f
 import { RealIPSection, LimitsSection, CachingSection } from "@/components/proxy/site-form/limits"
 import { HeadersSection } from "@/components/proxy/site-form/headers"
 import { AccessSection } from "@/components/proxy/site-form/access"
+import { usePageDrafts } from "@/components/proxy/page-editor"
 import { CrawlerSection, PagesSection } from "@/components/proxy/site-form/pages"
 import { HSTSOptions } from "@/components/proxy/site-form/encryption"
 import {
@@ -198,14 +193,6 @@ const SAVE_MODES: Record<SaveMode, { reload: boolean; enable?: boolean }> = {
   enable: { reload: true, enable: true },
 }
 
-/** The glyph for a preset with no product of its own: its kind's. */
-const KIND_MARK: Record<SiteSpec["kind"], Icon> = {
-  proxy: Globe,
-  static: FolderOpen,
-  redirect: ArrowRight,
-  php: Code,
-}
-
 function SiteFormBody({
   view = "general",
   guardRef,
@@ -230,12 +217,12 @@ function SiteFormBody({
     : copyFrom
       ? `proxy.site.copy.${encodeURIComponent(copyFrom).replaceAll(".", "%2E")}`
       : NEW_SITE_DRAFT
+  const pageDrafts = usePageDrafts()
   const [spec, setSpec] = useSessionState<SiteSpec>(`${draft}.spec`, BLANK)
   const [domainText, setDomainText] = useSessionState(`${draft}.domains`, "")
   // The preset last picked, drawn as the chosen card; the fields it filled
   // stay the operator's to change.
   const [preset, setPreset] = useSessionState<string | null>(`${draft}.preset`, null)
-  const presetNote = useRef<HTMLParagraphElement>(null)
   // Whether somebody chose the upstream — typed, picked, a preset's or a
   // link's. Until then it is BLANK's suggestion, and a blank form opened on
   // a warning that nothing listens behind an address nobody had given.
@@ -278,6 +265,19 @@ function SiteFormBody({
   const active = busy !== null || issuing
   const locked = !page && (active || !!challenge)
   const { step, repair } = useSiteStep(locked, copyFrom)
+  const [documentView, setDocumentView] = useState<string>()
+  const correction = useRef<string | null>(null)
+  const repairSaved = (id: string) => {
+    if (!editing) return
+    correction.current = id
+    router.push(siteSettingsHref(editing, checkSection(id)), { scroll: false })
+  }
+  useEffect(() => {
+    const id = correction.current
+    if (!id || view !== checkSection(id)) return
+    correction.current = null
+    focusSiteField(id)
+  }, [view])
   // Bumped to read the file again: after the raw editor saved it, after a
   // save refused because it changed, or when a preview found a newer one.
   const [reads, setReads] = useState(0)
@@ -468,9 +468,6 @@ function SiteFormBody({
     setSpec((s) => applyPreset(s, chosen))
     setPreset(id)
     setUpstreamSet(true)
-    // What to set on the application's side lands under the cards, often
-    // past the pane's edge on a phone.
-    requestAnimationFrame(() => presetNote.current?.scrollIntoView({ block: "nearest" }))
   }
   // Another kind picked by hand is no longer the preset's site: its card
   // lets go, its note goes, and so does what it put in.
@@ -617,7 +614,6 @@ function SiteFormBody({
     spec.kind === "proxy" && !spec.pool && (source !== null || upstreamSet)
       ? nothingListening(spec.upstream ?? "", picker.listeners, picker.containers)
       : undefined
-  const chosenPreset = !source ? presetById(preset) : undefined
   const warnings = preview?.warnings ?? []
   const checks = preflight?.checks ?? []
   const dnsChecks = checks.filter((c) => c.domain !== undefined)
@@ -630,7 +626,13 @@ function SiteFormBody({
   const heldNote = !held ? null : page && editing ? (
     <>
       {plural(failed, "check")} failed. Save waits until they pass, or until you{" "}
-      <Link href={siteSettingsHref(editing, "file")} replace scroll={false} className={INLINE_LINK}>
+      <Link
+        href={siteSettingsHref(editing, "file")}
+        replace
+        scroll={false}
+        onClick={() => setDocumentView("checks")}
+        className={INLINE_LINK}
+      >
         allow it under Checks
       </Link>
       .
@@ -733,7 +735,7 @@ function SiteFormBody({
             heldNote ??
             (droppedLines > 0
               ? `Saving drops ${plural(droppedLines, "line")} of the file, listed ${page ? "under General" : "above"}.`
-              : "Validated with nginx\u2019s own parser before it takes effect, and rolled back if the test fails."),
+              : "nginx tests first. Reload applies all pending changes."),
           primary: { mode: "reload", label: "Save and reload" },
           secondary: { mode: "save", label: "Save only" },
         }
@@ -849,8 +851,8 @@ function SiteFormBody({
                   </>
                 )}
               </p>
-              <Well className="mt-2 overflow-hidden p-0">
-                <DiffView body={droppedDiff(dropped)} singleFile lineNumbers className="max-h-56" />
+              <Well className="mt-2 flex max-h-56 flex-col overflow-hidden p-0">
+                <ConfigDiff body={droppedDiff(dropped)} />
               </Well>
               {movable.length < dropped.length && (
                 <p className="text-hint text-muted-foreground">
@@ -958,53 +960,7 @@ function SiteFormBody({
       </Field>
     </>
   )
-  const startFrom = (
-    <>
-      {!source && (
-        <Part title="Start from">
-          <ChoiceGrid columns={2}>
-            {PRESETS.map((p) => (
-              <ProductCard
-                key={p.id}
-                product={p.product}
-                fallback={KIND_MARK[p.spec.kind ?? "proxy"]}
-                label={p.label}
-                detail={p.detail}
-                selected={preset === p.id}
-                onClick={() => choosePreset(p.id)}
-              />
-            ))}
-          </ChoiceGrid>
-          {chosenPreset?.note && <FormNote ref={presetNote}>{chosenPreset.note}</FormNote>}
-        </Part>
-      )}
-    </>
-  )
-  const kindChoice = (
-    <ChoiceGrid columns={2} className="grid-cols-2 sm:grid-cols-4">
-      {(
-        [
-          { kind: "proxy", label: "An app" },
-          { kind: "static", label: "Files" },
-          { kind: "php", label: "PHP" },
-          { kind: "redirect", label: "A redirect" },
-        ] as const
-      ).map(({ kind, label }) => {
-        const Mark = KIND_MARK[kind]
-        return (
-          <ChoiceCard
-            key={kind}
-            selected={spec.kind === kind}
-            onClick={() => chooseKind(kind)}
-            className="min-h-20 justify-center"
-          >
-            <Mark aria-hidden className="size-4 text-muted-foreground" />
-            <span className="text-body font-medium">{label}</span>
-          </ChoiceCard>
-        )
-      })}
-    </ChoiceGrid>
-  )
+  const kindChoice = <KindChoice kind={spec.kind} onChoose={chooseKind} />
   const kindFields = (
     <>
       {spec.kind === "proxy" && (
@@ -1477,7 +1433,7 @@ function SiteFormBody({
     <>
       <HeadersSection spec={spec} set={set} />
 
-      <PagesSection spec={spec} set={set} site={editing} />
+      <PagesSection spec={spec} set={set} site={editing} drafts={pageDrafts} />
     </>
   )
   const paths = (
@@ -1520,7 +1476,8 @@ function SiteFormBody({
   const review = (
     <Tabs
       // Settings send a reader here from "allow it under Checks".
-      defaultValue={!page || held ? "checks" : "preview"}
+      value={documentView ?? (!page || held ? "checks" : "preview")}
+      onValueChange={setDocumentView}
       className="flex min-h-0 flex-1 flex-col gap-3"
     >
       <TabsList>
@@ -1594,7 +1551,7 @@ function SiteFormBody({
                 Saving writes the file exactly as it is on disk.
               </EmptyNote>
             ) : (
-              <DiffView body={changes} singleFile lineNumbers className="h-full" />
+              <ConfigDiff body={changes} />
             )}
           </Pane>
         </TabsContent>
@@ -1632,7 +1589,11 @@ function SiteFormBody({
             password files, folders, upstreams and DNS.
           </EmptyNote>
         ) : (
-          <SiteChecks checks={checks} spec={spec} repair={page ? undefined : repair} />
+          <SiteChecks
+            checks={checks}
+            spec={spec}
+            repair={page ? (frozen ? undefined : repairSaved) : repair}
+          />
         )}
       </TabsContent>
       <TabsContent value="notes" className="min-h-0 flex-1 overflow-y-auto">
@@ -1718,6 +1679,9 @@ function SiteFormBody({
             view={view}
             unsaved={start ? changedViews(spec, start) : []}
             marks={{ file: fileMark }}
+            failures={failed}
+            warnings={cautions + warnings.length}
+            onReview={() => setDocumentView(failed + cautions > 0 ? "checks" : "notes")}
           />
           {dirty && start && (
             <UnsavedStrip
@@ -1887,7 +1851,7 @@ function SiteFormBody({
         {step === "kind" ? (
           <>
             {kindChoice}
-            {startFrom}
+            {!source && <Starters kind={spec.kind} preset={preset} onChoose={choosePreset} />}
           </>
         ) : step === "routing" ? (
           <div data-slot="site-routing" className="space-y-6">

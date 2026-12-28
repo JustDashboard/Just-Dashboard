@@ -712,12 +712,12 @@ test("site routing choices keep each kind's fields and the save guard", async ({
   await flow.getByRole("button", { name: "Continue" }).click()
   await expect(flow.getByLabel("Send it to")).toBeVisible()
   await flow.getByRole("button", { name: "Back", exact: true }).click()
-  await flow.getByRole("button", { name: "Files", exact: true }).click()
+  await flow.getByRole("radio", { name: "Files", exact: true }).click()
   await flow.getByRole("button", { name: "Continue" }).click()
   await expect(flow.getByLabel("Directory", { exact: true })).toBeVisible()
   await expect(flow.getByLabel("Send it to")).toHaveCount(0)
   await flow.getByRole("button", { name: "Back", exact: true }).click()
-  await flow.getByRole("button", { name: "A redirect", exact: true }).click()
+  await flow.getByRole("radio", { name: "A redirect", exact: true }).click()
   await flow.getByRole("button", { name: "Continue" }).click()
   await expect(flow.getByLabel("Redirect to", { exact: true })).toBeVisible()
   await expect(flow.getByRole("button", { name: "Review" })).toBeDisabled()
@@ -1567,7 +1567,7 @@ test("/proxy/sites/legacy.example.com says why it has no requests to read, and r
   const note = page.locator("[data-slot='site-unrecorded']")
   await expect(note.getByText("This site has no access log of its own")).toBeVisible()
   await expect(note.getByText(/nginx's shared log, syslog or a stream/)).toBeVisible()
-  await expect(note.getByRole("link", { name: "Turn it on" })).toHaveAttribute(
+  await expect(note.getByRole("link", { name: "Turn on logging" })).toHaveAttribute(
     "href",
     "/proxy/sites/legacy.example.com?tab=settings&view=hardening",
   )
@@ -1592,7 +1592,7 @@ test("/proxy/sites/legacy.example.com says why it has no requests to read, and r
   await expect(page.getByText(/Connection refused/)).toBeVisible()
 
   // The setting that turns its log on is a press away, in the note itself.
-  await note.getByRole("link", { name: "Turn it on" }).click()
+  await note.getByRole("link", { name: "Turn on logging" }).click()
   await expect(page).toHaveURL(/\/proxy\/sites\/legacy\.example\.com\?tab=settings&view=hardening$/)
   await expect(page.getByRole("switch", { name: "Access log" })).toBeVisible()
 })

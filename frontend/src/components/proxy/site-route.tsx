@@ -399,11 +399,11 @@ function siteTargets(
       product: mark?.product,
       projectId: mark?.projectId,
       glyph: Servers,
-      tone: unheard ? "danger" : owner ? "running" : undefined,
+      tone: unheard ? "unknown" : owner ? "running" : undefined,
       eyebrow: "Upstream",
       title: <EndpointText url={upstream} className={ROUTE_ADDRESS} />,
       hint: unheard ? (
-        <span className="text-destructive">nothing listens on :{port}</span>
+        <span className="text-muted-foreground">No local listener seen on :{port}</span>
       ) : owner ? (
         <span className="block truncate">
           {owner.name}

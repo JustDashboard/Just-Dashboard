@@ -63,7 +63,14 @@ export function LocationsField({
       <Button
         size="sm"
         variant="outline"
-        onClick={() => onChange([...locations, { path: "", upstream: "", webSockets: false }])}
+        onClick={() => {
+          onChange([...locations, { path: "", upstream: "", webSockets: false }])
+          requestAnimationFrame(() => {
+            const field = document.getElementById(`site-loc-${locations.length}-path`)
+            field?.focus({ preventScroll: true })
+            field?.scrollIntoView({ block: "center" })
+          })
+        }}
       >
         <Plus className="size-3.5" />
         Add a path
@@ -117,13 +124,13 @@ function LocationCard({
         : { stripPrefix: false, spa: false, ...(loc.root ? { rootMode: "root" as const } : {}) }),
     })
   return (
-    <Group className="space-y-2">
-      <div className="flex items-center gap-2">
+    <Group className="@container/path space-y-2">
+      <div className="grid grid-cols-main-end items-center gap-2 @md/path:grid-cols-[auto_minmax(0,1fr)_auto]">
         <Select
           value={match || "prefix"}
           onValueChange={(v) => setMatch(v === "prefix" ? "" : (v as LocationMatch))}
           aria-label="Match"
-          className="w-44 shrink-0"
+          className="w-44 shrink-0 @max-md/path:col-span-full @max-md/path:w-full"
         >
           {MATCHES.map((m) => (
             <SelectItem key={m || "prefix"} value={m || "prefix"}>
@@ -132,6 +139,7 @@ function LocationCard({
           ))}
         </Select>
         <Input
+          id={`${id}-path`}
           value={loc.path}
           onChange={(e) => update({ path: e.target.value })}
           placeholder={regex ? "\\.(png|jpg)$" : "/api"}
