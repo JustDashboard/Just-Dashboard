@@ -62,7 +62,7 @@ import {
   storeSettingsProblem,
   validStoreName,
 } from "@/components/deploy/secret-stores"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 type Draft = {
   id?: number
@@ -167,7 +167,8 @@ export function SecretStoresPage() {
     [],
   )
   // Beside the name where a row has the room, under it on a phone.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 40
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
@@ -328,7 +329,7 @@ export function SecretStoresPage() {
             </p>
           )}
         </header>
-        <PanelBody>
+        <PanelBody ref={column}>
           {list && (
             <Stale
               form="strip"

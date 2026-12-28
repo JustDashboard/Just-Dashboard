@@ -228,9 +228,10 @@ for (const size of WIDTHS) {
     await mockSections(page)
     await open(page, "/deploy/variables", size)
     await expect(row(page, "Server variables", "PUBLIC_API_URL")).toBeVisible()
-    await opensOnSection(page, "Server variables")
+    await opensOnSection(page, "Shared variables")
     const identity = page.getByRole("region", { name: "About server variables" })
-    await expect(head(page, "Server variables")).toContainText("5 variables · 2 not live yet")
+    await expect(identity.getByText("Server", { exact: true })).toBeVisible()
+    await expect(head(page, "Shared variables")).toContainText("5 variables · 2 not live yet")
     await expect(identity.getByRole("button", { name: "Add variable" })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
@@ -239,7 +240,7 @@ for (const size of WIDTHS) {
     ["/deploy/drains", "Log drains"],
     ["/deploy/secret-stores", "Secret stores"],
     ["/deploy/templates", "Your templates"],
-    ["/deploy/variables", "Server variables"],
+    ["/deploy/variables", "Shared variables"],
   ]) {
     test(`${path} keeps its head in one place loading and loaded at ${size.width}px`, async ({
       page,

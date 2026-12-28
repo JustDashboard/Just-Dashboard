@@ -43,7 +43,7 @@ import {
   traceLinkProblem,
   type DrainHeaderDraft,
 } from "@/components/deploy/log-drains"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 const KINDS: {
   kind: LogDrainKind
@@ -164,7 +164,8 @@ export function LogDrainsPage() {
   const projects = fleet.projects
   // Beside the name where a row has the room, under it on a phone, as a
   // channel's card does.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 40
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
@@ -325,7 +326,7 @@ export function LogDrainsPage() {
             )
           }
         />
-        <PanelBody>
+        <PanelBody ref={column}>
           {list && drains.error && (
             <Stale
               form="strip"

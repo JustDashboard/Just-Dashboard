@@ -80,7 +80,7 @@ import {
 import { SourceBranch } from "@/components/git/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { useGitHubApp } from "@/hooks/use-github"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 /**
  * Fleet-level secrets: the tokens and keys the server uses on behalf of every
@@ -389,7 +389,8 @@ export function CredentialsPage() {
   const { confirm, dialog } = useConfirm()
   // On a phone the kind goes under the name, which otherwise had the width the
   // kind and the verbs left it — none. Chosen once, so it is in the page once.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 35
 
   const installations = githubApp.data?.installations ?? []
   const installationOf = (credential: DeploymentCredential) =>
@@ -638,7 +639,7 @@ export function CredentialsPage() {
       <GitHubAppCallback refresh={githubApp.refresh} onChange={credentials.refresh} />
 
       <div className="grid min-w-0 items-start gap-6 @5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @5xl:gap-8">
-        <div className="@container min-w-0">
+        <div className="@container min-w-0" ref={column}>
           {list && (
             <Stale
               form="strip"
@@ -879,7 +880,13 @@ function CredentialCard({
       description={
         <span className="flex min-w-0 items-center gap-1">
           {where ? (
-            <span className="truncate font-mono" title={where}>
+            <span
+              className={cn(
+                "font-mono",
+                wide ? "truncate" : "min-w-0 wrap-anywhere whitespace-normal",
+              )}
+              title={where}
+            >
               {where}
             </span>
           ) : (
@@ -1505,7 +1512,7 @@ export function CredentialSelect({
     credentials.data && value && !options.some((credential) => credential.id === value),
   )
   const link =
-    "rounded-sm text-hint text-muted-foreground underline underline-offset-2 focus-ring hover:text-foreground"
+    "inline-flex min-h-6 items-center rounded-sm text-hint text-muted-foreground underline underline-offset-2 focus-ring hover:text-foreground pointer-coarse:min-h-[44px]"
   return (
     <div className="space-y-1.5">
       <Select
@@ -1536,7 +1543,7 @@ export function CredentialSelect({
           </Link>
         </p>
       ) : (
-        <Link href="/deploy/credentials" className={cn("block w-fit", link)}>
+        <Link href="/deploy/credentials" className={link}>
           Manage credentials…
         </Link>
       )}
