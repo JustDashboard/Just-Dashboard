@@ -1127,10 +1127,15 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
   await expect(page.getByText("Took", { exact: true })).toHaveCount(0)
 
   // A 502 opened says why, from the site's error log, in the second around it.
+  const rows = page.locator("[data-inspect-row]")
+  await risen(page)
+  const next = await rows.nth(1).boundingBox()
   await page.getByText("/cart", { exact: true }).click()
   const said = page.getByRole("region", { name: "Proxy said" })
   await expect(said.getByText("upstream refused")).toBeVisible()
   await expect(said.getByText(/Connection refused/)).toBeVisible()
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true")
+  expect((await rows.nth(1).boundingBox())!.y).toBe(next!.y)
   const around = logs.searches.find((q) => q.get("order") === "asc")!
   expect(around.get("source")).toBe(`file:${ERROR_LOG}`)
   expect(around.get("lens")).toBe("nginx-error")
@@ -1161,6 +1166,9 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
     .toBe(true)
   await views.getByRole("button", { name: "Requests" }).click()
   await expect(page.getByText(/^Around a failed request/)).toHaveCount(0)
+  await expect(said.getByRole("button", { name: "Open in the error log" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(rows.first()).toBeFocused()
 
   // The verdict narrows the rows to the failed ones, by asking the site's
   // record for them, as the 5xx figure it replaced did.

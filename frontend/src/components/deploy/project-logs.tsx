@@ -373,7 +373,9 @@ export function ProjectLogs() {
             markers={markers}
             alerts={alerts.data?.alerts}
             routed={routed}
-            inspect
+            showChart={false}
+            paging
+            recordDetails
             headlineAside={alertsWords}
             emptyAction={
               <Button size="sm" variant="outline" asChild>

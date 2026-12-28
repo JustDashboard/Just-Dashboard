@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { json, mockHost } from "./host-fixture"
 import { deploymentRequests } from "./deploy-fixture"
 import { expectPressBox } from "./press-box"
+import { risen } from "./risen"
 import { POSTGRES_RUNS } from "./processes-logs-fixture"
 
 /**
@@ -485,9 +486,20 @@ test("/logs lists the request records, and reads a deployment's in the workbench
   await expect(page).not.toHaveURL(/[?&]source=/)
 
   // A failed request opens on what its container and its proxy wrote.
+  const list = page.locator("[data-slot=request-rows]")
+  const selected = list.locator("[data-inspect-row]").first()
+  const neighbour = list.locator("[data-inspect-row]").nth(1)
+  const chart = page.locator("[data-slot=request-chart]")
+  await expect(chart).toBeVisible()
+  await risen(page)
+  const position = await neighbour.boundingBox()
+  const picture = await chart.boundingBox()
   await page.getByText("/api/checkout", { exact: true }).first().click()
   await expect(page.getByRole("region", { name: "Proxy said" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Lines from this request" })).toBeVisible()
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  expect((await neighbour.boundingBox())!.y).toBe(position!.y)
+  expect(await chart.boundingBox()).toEqual(picture)
   const lines = mocks.searches.find((url) => url.searchParams.get("source") === `docker:${APP_ID}`)!
   expect(lines.searchParams.get("order")).toBe("asc")
 
@@ -515,6 +527,27 @@ test("/logs lists the request records, and reads a deployment's in the workbench
   const t = Date.parse("2026-09-03T11:59:31Z")
   expect(Date.parse(around.searchParams.get("since")!)).toBe(t - 60_000)
   expect(Date.parse(around.searchParams.get("until")!)).toBe(t + 60_000)
+  // The record can arrive before the releases that identify its container.
+  // Restore focus by action even when Output is missing on the first paint.
+  let answer!: () => void
+  const releases = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route(
+    "**/api/v1/deploy/7/environments/12/releases**",
+    async (route) => {
+      await releases
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  await page.getByRole("button", { name: "Back to Requests" }).click()
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  answer()
+  await expect(page.getByRole("button", { name: "Open in Output" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(selected).toBeFocused()
+  await expect(page.locator("[data-slot=request-inspector]")).toHaveCount(0)
 
   // Insights is the record's own, and a link carries it.
   await page.goto("/logs?requests=deploy:7&mode=insights")
@@ -551,6 +584,11 @@ test("/logs reads a site's record, and its access log's Requests view, with ngin
   await expect(page).toHaveURL(/source=file%3A%2Fvar%2Flog%2Fnginx%2Fshop\.error\.log/)
   await expect(page).not.toHaveURL(/[?&]requests=/)
 
+  await page.getByRole("button", { name: "Back to Requests" }).click()
+  await expect(said.getByRole("button", { name: "Open in the error log" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("[data-inspect-row]").first()).toBeFocused()
+
   // The site's access log offers the same record as a view of its own, with
   // the record's export and not a second one for the lines.
   await page.goto(`/logs?source=file:${ACCESS_LOG}&mode=requests`)
@@ -561,6 +599,17 @@ test("/logs reads a site's record, and its access log's Requests view, with ngin
   await expect(page.getByText("/api/checkout", { exact: true }).first()).toBeVisible()
   await expect(page.getByRole("link", { name: "Export" })).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0)
+  const rows = page.locator("[data-inspect-row]")
+  await risen(page)
+  const next = await rows.nth(1).boundingBox()
+  await rows.first().click()
+  await expect(said.getByText("upstream refused")).toBeVisible()
+  expect((await rows.nth(1).boundingBox())!.y).toBe(next!.y)
+  await page.keyboard.press("ArrowDown")
+  await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("Escape")
+  await expect(rows.nth(1)).toBeFocused()
+  expect(mocks.asked.some((url) => url.pathname.endsWith("/requests/record"))).toBe(false)
 })
 
 test("workspace: Back returns from a unit run's question to its Runs view", async ({ page }) => {
@@ -568,7 +617,7 @@ test("workspace: Back returns from a unit run's question to its Runs view", asyn
   let reads = 0
   await page.route("**/api/v1/logs/search**", (route) => {
     reads++
-    return json(route, result(runs, { lens: "systemd" }))
+    return json(route, result(POSTGRES_RUNS, { lens: "systemd" }))
   })
   await page.goto("/logs?source=journal:postgresql.service&mode=runs")
   const runs = page.getByRole("list", { name: "Runs" })
@@ -678,4 +727,70 @@ test("on a phone a request record is the pane, reached from the sources on the b
 
   await strip(page).getByRole("button", { name: "Insights" }).click()
   await expect(chart).toBeVisible()
+})
+
+test.describe("inspection in a narrow or short request reader", () => {
+  test.use({ hasTouch: true })
+
+  for (const [width, height, scale] of [
+    [320, 568, 100],
+    [390, 844, 100],
+    [844, 390, 100],
+    [1280, 900, 200],
+    [1440, 900, 200],
+  ]) {
+    test(`a request and its neighbours survive Back at ${width}×${height}, ${scale}% text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockViews(page)
+      await page.route("**/api/v1/deploy/7/requests?*", (route) => {
+        const data = deploymentRequests(new URL(route.request().url()))
+        const entry = data.entries[1]
+        return json(route, {
+          ...data,
+          entries: Array.from({ length: 40 }, (_, index) => ({
+            ...entry,
+            seq: 100 - index,
+            path: `/api/items/${index}`,
+          })),
+        })
+      })
+      await page.goto("/logs?requests=deploy:7")
+      if (scale !== 100) {
+        await page.addStyleTag({ content: `html { font-size: ${scale}% !important }` })
+      }
+      const rows = page.locator("[data-slot=request-rows]")
+      const list = rows.locator("[data-inspect-row]")
+      await expect(list).toHaveCount(40)
+      await risen(page)
+      await expectPressBox(list.first())
+      const picked = list.nth(23)
+      await picked.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(picked)
+      const y = (await picked.boundingBox())!.y
+      const offset = await rows.evaluate((el) => el.scrollTop)
+      expect(offset).toBeGreaterThan(0)
+      await picked.tap()
+      const inspector = page.locator("[data-slot=request-inspector]")
+      await expect(inspector).toContainText("/api/items/23")
+      await expect(rows).toBeHidden()
+      const back = inspector.getByRole("button", { name: "Back to the requests" })
+      await expect(back).toBeFocused()
+      await expectPressBox(back)
+      await expectPressBox(inspector.getByRole("button", { name: "Older request" }))
+      const body = inspector.locator("[data-inspection-body]")
+      expect(await body.evaluate((el) => el.clientHeight)).toBeGreaterThan(44)
+      expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await back.tap()
+      await expect(picked).toBeFocused()
+      expect(await rows.evaluate((el) => el.scrollTop)).toBe(offset)
+      expect((await picked.boundingBox())!.y).toBe(y)
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0)
+    })
+  }
 })

@@ -1934,6 +1934,12 @@ popover and says how many came earlier. Each invocation opens its own lines in H
 The place is kept in memory for the page and source. On `/logs`, the return follows the
 same browser history entry as the original question.
 
+The Requests and Queries readers share `components/logs/inspection.tsx`. A selected record
+opens beside the list when there is room or occupies the pane with a Back control. Arrow keys
+walk the current results and Escape returns focus to the row. A record that falls out of the
+window stays readable without neighbours. A trip into History remembers the selected key,
+scroll offsets and action in memory for the return to that source.
+
 The page (`app/(dashboard)/logs/page.tsx`) is every service page's reading in one place. The rail groups
 sources as System, the Systemd journal (with the journal's readings by program: SSH log for an
 administrator, Kernel ring, Cron — each only where no file holds the same lines), Containers, **Stacks**,

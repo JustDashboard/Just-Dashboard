@@ -118,17 +118,7 @@ export function RecordColumn({
   className?: string
 }) {
   return (
-    <Pane
-      flush
-      className={cn(
-        "min-h-0 flex-1",
-        // On a phone the record is one pane the height of the window, and
-        // the chart over the rows left two of them in view. The rows are
-        // what Requests is for; the chart is on Insights, where it scrolls.
-        view === "requests" && "max-md:[&_[data-slot=request-chart]]:hidden",
-        className,
-      )}
-    >
+    <Pane flush className={cn("min-h-0 flex-1", className)}>
       <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
         <div className="flex shrink-0 items-center pr-1">{leading}</div>
         <ViewTabs
@@ -327,6 +317,7 @@ function DeploymentRecord({ record, view, query, onQueryChange, openLog }: Recor
       query={query}
       onQueryChange={onQueryChange}
       markers={markers}
+      recordDetails
       outputFor={(entry) => {
         const answer = answering(entry)
         return answer && "container" in answer
@@ -365,16 +356,17 @@ function SiteRecord({ record, view, query, onQueryChange, openLog }: RecordProps
       markers={[]}
       renderInline={
         errors
-          ? (entry) =>
+          ? (entry, _window, remember) =>
               entry.status >= 500 ? (
                 <FailedRequestLines
                   entry={entry}
                   errors={errors}
                   // The error log beside the access log, on the minute around
                   // the failure, narrowed to this site where the log is shared.
-                  onOpen={() =>
+                  onOpen={() => {
+                    remember()
                     openLog(errors.source, { ...around(entry.time), fields: errors.fields })
-                  }
+                  }}
                 />
               ) : undefined
           : undefined

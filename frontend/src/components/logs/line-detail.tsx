@@ -30,7 +30,7 @@ const AROUND_MAX = 400
 /**
  * One line, opened.
  *
- * The request row's shape (`RequestDetail`): what the line records as its
+ * The request inspector’s shape (`RequestInspector`): what the line records as its
  * title, the values the lens read out of it as a list of facts drawn as what
  * they are, each one a press away from "only lines like this" or "hide lines
  * like this", and the line itself as it was written. Three questions a line

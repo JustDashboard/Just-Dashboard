@@ -808,12 +808,13 @@ back the record reaches when that is less than the window ("Recorded since Nov 2
 `coverage.history`; "Held since …, so the figures are a floor" where nothing is kept; the words are
 the unit-tested `window-headline-model.ts`), and at its end the alerts in a word with the channels
 they tell (the rules' sentences are the word's title). The sentence and its line are one height with
-a reading and without one. Under it are the charts and the lists. The host Logs page and a site's
-pane (`RequestsWorkspace` without `inspect`) keep their chart, with its own count, over their rows.
+a reading and without one. Under it are the charts and the lists. The host Logs page, a site's
+pane and the proxy's combined record keep their chart above the rows where it fits. In a narrow
+or short reader the chart opens from the filters. The project keeps the chart in Insights.
 The ranges are 15 minutes to **30 days**; a window of a day or more is read again a minute apart, a
 shorter one every ten seconds.
 
-The deployment's rows read on past the window's newest 500 (`use-older-requests.ts` over
+Only the project's Requests page reads past the window's newest 500 (`use-older-requests.ts` over
 `/requests/rows`): the next page is asked for as the list's foot comes into sight, or by its button.
 The first such page holds the rows on screen as they are — a window read again would slide its newest
 500 on and leave a gap above the older ones — and **Jump to the newest** releases them, as a new
@@ -821,10 +822,13 @@ filter, window or Live does. The footer says how many of the window are on scree
 held (Export has the rest), and under the oldest row the list says that was the whole window or, when
 the window reaches back further than the record, when the record starts and how long it is kept.
 
-A pressed request opens in the **inspector** beside the rows (`request-inspector.tsx`, from `lg`; the
-pane itself below, with the way back), never under its row, which grew the row and moved the next
-one away from the pointer reaching for it (the shared console keeps the inline disclosure for the
-proxy site page, which has not been passed). The inspector reads in the order the questions come:
+All five readers open a pressed request in the same **inspector** (`request-inspector.tsx`).
+The inspector has its own scroll beside the list when the pane has room. In a single pane
+**Back to the requests** returns focus to the selected row at the same offset. The header,
+chart and neighbouring rows keep their places. The proxy's combined record names the site
+in the inspector and has no Live or Export cursor. Only a deployment record can ask for
+the additional proxy record, and only with `system.admin`.
+The inspector reads in the order the questions come:
 the code and its word and the time it took against the window, the request line whole; **Who** — the
 client drawn as itself, Person, Crawler or Program as a tag (`senderOf`, the browser's side of the
 server's `who` rule), the address on its network, the site it came from and the agent string; then
