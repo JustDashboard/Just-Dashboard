@@ -211,7 +211,16 @@ test("stack service names and their state stay readable at desktop width with en
   expect((await name.boundingBox())!.width).toBeGreaterThan(44)
   await expect(services.getByText(/exit 1/i).first()).toBeVisible()
   await expect(services.getByRole("button", { name: "More actions for worker" })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expectPageFits(page)
 })
+
+// These views run out to the page edge. At double text size the gutter is
+// still 20px, and a second 20px must not scroll off the phone on either side.
+async function expectPageFits(page: Page) {
+  const sheet = page.locator("[data-slot=page]")
+  await expect.poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+}
 
 test.describe("Adjacent Docker controls on a touch phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true })
@@ -241,6 +250,8 @@ test.describe("Adjacent Docker controls on a touch phone", () => {
       await page.keyboard.press("Escape")
       await expect(button).toBeFocused()
     }
+    await page.addStyleTag({ content: "html {font-size:200% !important}" })
+    await expectPageFits(page)
   })
 
   test("Back and Deploy stay in reach beside the restarting service in landscape", async ({
@@ -275,5 +286,7 @@ test.describe("Adjacent Docker controls on a touch phone", () => {
       await button.scrollIntoViewIfNeeded()
       await expectPressBox(button)
     }
+    await page.addStyleTag({ content: "html {font-size:200% !important}" })
+    await expectPageFits(page)
   })
 })

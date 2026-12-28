@@ -64,7 +64,7 @@ import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/verdict-button"
 import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_TOOL, READING_SCROLL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import {
@@ -576,11 +576,7 @@ function StackBody({
           <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
           <TabsContent
             value="overview"
-            className={cn(
-              // The scroller owns the panels' phone gutter and reading lines' hover bleed.
-              "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
-              tab === "overview" && "animate-rise",
-            )}
+            className={cn(READING_SCROLL, tab === "overview" && "animate-rise")}
           >
             <div ref={services} className={cn(READING, "scroll-mt-4")}>
               <StackOverview

@@ -8,14 +8,14 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { CODE, CodeLines } from "@/components/code"
 import { yamlPieces } from "@/components/docker/container-settings"
+import { DOCKER_SCROLL } from "./detail-views"
 
 /**
  * Scroll container for a Docker resource's Configuration view: keeps the
  * centred settings column aligned with the page views on desktop, while
  * allowing framed blocks (such as Docker inspect) to bleed cleanly on phones.
  */
-export const CONFIGURATION_SCROLL =
-  "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0px]"
+export const CONFIGURATION_SCROLL = `${DOCKER_SCROLL} sm:[--bleed:0px]`
 
 /** Centred D8 reading column inside a Docker resource's Configuration view. */
 export const CONFIGURATION_COLUMN =

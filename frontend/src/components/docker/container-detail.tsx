@@ -23,7 +23,7 @@ import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_TOOL, READING_SCROLL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import { Workspace } from "@/components/workspace/workspace"
@@ -230,12 +230,7 @@ function ContainerBody({
         ...(shell ? [{ key: "shell", label: "Shell" }] : []),
       ]
     : []
-  const reading = (view: View) =>
-    // Let the scroller own the gutter used by edge-to-edge panels and row hover.
-    cn(
-      "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
-      tab === view && "animate-rise",
-    )
+  const reading = (view: View) => cn(READING_SCROLL, tab === view && "animate-rise")
 
   return (
     <>
