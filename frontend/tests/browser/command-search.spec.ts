@@ -128,6 +128,7 @@ test("all live inventories are scoped and duplicate PM2 names keep their daemon 
     ["db: production", "shop-main"],
     ["container: cafebabe", "shop-web"],
     ["stack: shop", "shop-stack"],
+    ["vm: proxmox", "build-node"],
     ["repo: /srv/shop", "shop"],
     ["service: caddy", "caddy.service"],
     ["backup: shop", "shop-nightly"],
@@ -181,6 +182,7 @@ test("a section's landing page is found by the name the rail gives it inside the
   for (const [query, page_] of [
     ["page: databases", "Databases"],
     ["page: projects", "Deployments"],
+    ["page: vms", "Virtual machines"],
     ["page: live", "Processes"],
   ]) {
     await input(page).fill(query)
@@ -261,6 +263,7 @@ test("reopening reads additions and removes deleted resources without polling wh
   await page.goto("/account")
   await expect(page.getByRole("heading", { name: "operator", exact: true })).toBeAttached()
   expect(traffic.reads).not.toContain("/docker/stacks/")
+  expect(traffic.reads).not.toContain("/vms")
   await open(page)
   await input(page).fill("domain: shop")
   await expect(palette(page).getByRole("listbox").getByRole("option")).toContainText("shop-ingress")
@@ -293,6 +296,12 @@ test("page and action permissions stay hidden for a read-only account", async ({
   }
   await input(page).fill("domain: shop")
   await expect(palette(page).getByRole("listbox").getByRole("option")).toContainText("shop-ingress")
+  await input(page).fill("vm: 10.31.0.8")
+  await expect(scope(page, "Virtual machines")).toHaveAttribute("aria-pressed", "true")
+  await expect(selected(page)).toContainText("build-node")
+  await input(page).press("Enter")
+  await expect(page).toHaveURL(/\/vms\/proxmox\/104$/)
+  await expect(page.getByRole("heading", { name: "build-node", exact: true })).toBeAttached()
   expect(traffic.reads).not.toContain("/proxy/status")
   expect(traffic.mutations).toEqual([])
 })

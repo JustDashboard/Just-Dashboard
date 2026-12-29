@@ -1,5 +1,6 @@
 import { get } from "@/lib/api"
 import type { BoardSummary } from "@/lib/board/boards"
+import { parseAddress } from "@/lib/cidr"
 import type {
   BackupJob,
   ComposeStack,
@@ -10,7 +11,9 @@ import type {
   PM2Inventory,
   SystemdUnit,
   VHost,
+  VMInventory,
 } from "@/lib/types"
+import { machineHref, validMachineRoute, VM_STATES } from "@/lib/vms"
 import {
   containerProduct,
   hasProductLogo,
@@ -19,6 +22,7 @@ import {
   unitProduct,
 } from "@/components/product-logo"
 import { projectProduct } from "@/components/deploy/vocabulary"
+import { machineLogo } from "@/components/vms/shared"
 import { plural, relativeTime } from "@/lib/format"
 import { addressIdentity, type SearchItem, type SearchKind } from "./model"
 import { pm2AppHref, pm2AppState, pm2Lead, pm2ModeWords } from "@/components/procs/pm2-facts"
@@ -44,7 +48,7 @@ export type InventoryItem = SearchItem & {
   product?: string
   /** The project a result is, drawn by its website's icon where it has one. */
   projectId?: number
-  /** A running state in Docker's, systemd's or PM2's own word, for `Status`. */
+  /** A running state in the resource's own words, for `Status`. */
   state?: string
   /** The state's tone, where `state` is a phrase `toneFor` does not read ("2 of 3 online"). */
   tone?: DotTone
@@ -243,6 +247,41 @@ export const INVENTORY_SOURCES: InventorySource[] = [
         ),
         links: [`stack:${stack.name}`, `folder:${stack.workingDir}`],
       })),
+  },
+  {
+    kind: "vm",
+    label: "Virtual machines",
+    read: async (signal) => {
+      // Opening search must never contact a cloud account. A process observation
+      // can also describe a guest already listed by its local provider.
+      const { providers, machines } = await get<VMInventory>("/vms", { local: 1 }, signal)
+      const local = new Map(
+        providers.filter((p) => !p.cloud && !p.observations).map((p) => [p.id, p.name]),
+      )
+      return machines.flatMap((vm) => {
+        const provider = local.get(vm.provider)
+        if (!provider || vm.cloud || !validMachineRoute(vm.provider, vm.id)) return []
+        const addresses = (vm.addresses ?? []).filter((address) => parseAddress(address) !== null)
+        return {
+          ...resource(
+            "vm",
+            `${vm.provider}/${vm.id}`,
+            vm.name,
+            machineHref(vm, false),
+            [provider, vm.project, addresses[0]].filter(Boolean).join(" · "),
+            [vm.provider, provider, ...addresses],
+          ),
+          product: product(machineLogo(vm)),
+          state: VM_STATES[vm.state],
+          tone: vm.state === "suspended" ? ("warning" as const) : undefined,
+          facts: facts(
+            { label: "Provider", value: provider },
+            { label: "Project", value: vm.project ?? "", mono: true },
+            { label: "Addresses", value: addresses.join("\n"), mono: true },
+          ),
+        }
+      })
+    },
   },
   {
     kind: "repo",

@@ -44,6 +44,11 @@ export const FEATURES = [
     tools: ["gh", "git-lfs"],
   },
   {
+    key: "vms",
+    title: "Virtual machines",
+    detail: "Manage local guests and connected cloud instances.",
+  },
+  {
     key: "remote-desktop",
     title: "Remote Desktop",
     detail: "Connect to a computer. Set up the bridge separately.",

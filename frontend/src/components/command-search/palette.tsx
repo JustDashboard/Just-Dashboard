@@ -493,7 +493,7 @@ export default function Palette(props: PaletteProps) {
       return
     event.stopPropagation()
   }
-  // One stop in the tab order for fourteen scopes: Tab from the input lands on
+  // The scopes share one tab stop. Tab from the input lands on
   // the current one and the arrows walk the rest, as in any toolbar.
   const roveScopes = (event: React.KeyboardEvent<HTMLDivElement>) => {
     controlKeys(event)
@@ -540,7 +540,7 @@ export default function Palette(props: PaletteProps) {
           className="h-14 min-w-0 text-title max-sm:text-base pointer-coarse:text-base"
         />
         <PaletteCancel />
-        {/* Ten inventories arrive one by one over a second or two. A sweep
+        {/* The inventories arrive one by one. A sweep
             along the input's own edge says the list is still growing without
             a spinner competing with the results for the eye. */}
         {loading.length > 0 && <Sweep track={false} className="absolute inset-x-0 bottom-0 h-px" />}

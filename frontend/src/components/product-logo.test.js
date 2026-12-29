@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
   ProductGlyph,
@@ -28,6 +28,7 @@ import {
   variableProduct,
   webhookProduct,
 } from "./product-logo"
+import { providerLogo } from "./vms/shared"
 
 const PUBLIC = join(import.meta.dir, "../../public")
 
@@ -37,6 +38,45 @@ const seen = (id) => {
   if (id !== undefined) returned.add(id)
   return id
 }
+
+test("VM providers have local product marks and unknown hypervisors keep the fallback", () => {
+  const marks = {
+    libvirt: "qemu",
+    proxmox: "proxmox",
+    virtualbox: "virtualbox",
+    incus: "incus",
+    lxd: "lxd",
+    multipass: "ubuntu",
+    xen: "xen",
+    vmware: "vmware",
+    aws: "aws",
+    gce: "google-cloud",
+    azure: "azure",
+    digitalocean: "digitalocean",
+    hetzner: "hetzner",
+    linode: "linode",
+    vultr: "vultr",
+    oci: "oracle",
+    scaleway: "scaleway",
+    upcloud: "upcloud",
+  }
+  for (const [provider, product] of Object.entries(marks)) {
+    const id = seen(providerLogo(provider))
+    expect(id).toBe(product)
+    const src = ProductGlyph({ id })?.props.src
+    expect(src).toBe(`/logos/${product}.svg`)
+    const svg = readFileSync(join(PUBLIC, src), "utf8")
+    // Incus clips its paths to shapes in the same file. No logo should
+    // execute code, load another image or depend on a remote font.
+    expect(svg).not.toMatch(
+      /<!(?:DOCTYPE|ENTITY)|<(?:script|foreignObject|image|animate|text|font)\b|\bon\w+\s*=|@(?:font-face|import)|javascript:/i,
+    )
+    expect(svg).not.toMatch(/\bhref\s*=\s*["'](?!#)|url\((?!#)/i)
+  }
+  for (const provider of ["standalone", "docker", "constructor", "__proto__", ""]) {
+    expect(providerLogo(provider)).toBeUndefined()
+  }
+})
 
 describe("hostProduct", () => {
   test("a forge is read from any shape of its address", () => {
