@@ -168,6 +168,7 @@ export function useRunActions(
             title="Rename saved run"
             label="Saved run name"
             initial={run.name}
+            requireChange
             validate={diagnosticNameProblem}
             verb="Save name"
             hint={
@@ -176,7 +177,6 @@ export function useRunActions(
               </span>
             }
             onSubmit={async (name) => {
-              if (name === run.name) return
               await patch(`/network/diagnostics/${id}`, { name })
               notify.success("Run name saved")
               onChanged()

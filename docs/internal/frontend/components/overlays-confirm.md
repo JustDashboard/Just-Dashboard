@@ -218,7 +218,9 @@ options); `usePrompt()` returns `{ prompt, dialog }` for a caller that asks impe
   new folder lands at), `placeholder`, `initial`, `verb` (required, one word), `facts` (what the
   name is given to), `message` (a second field), `validate` (a refusal said under the field),
   `onSubmit(value, message)`, `refusal` (the title of a server's refusal), `selectBasename`,
-  `mono`.
+  `mono`, `requireChange`. On a rename, `requireChange` keeps both Enter and the button
+  inactive until the trimmed name differs from the original. A suggested name for a new
+  item can be accepted as given.
 - **States.** A refusal from `validate` is the field's error, and the verb is disabled; a throw from
   `onSubmit` keeps the dialog open with the reason in a `Notice` above the field, so the name can be
   changed and sent again. Enter submits; the verb is the form's submit button.

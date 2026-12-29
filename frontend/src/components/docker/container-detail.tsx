@@ -419,6 +419,7 @@ function ContainerHead({
           title: "Rename container",
           label: "Name",
           initial: detail.name,
+          requireChange: true,
           verb: "Rename",
           mono: true,
           hint: stack ? (
@@ -427,12 +428,7 @@ function ContainerHead({
               old name back. Edit the compose file to keep a new one.
             </span>
           ) : undefined,
-          validate: (name) =>
-            !name.trim()
-              ? "A container needs a name."
-              : name === detail.name
-                ? "That is its name now."
-                : undefined,
+          validate: (name) => (!name.trim() ? "A container needs a name." : undefined),
           onSubmit: async (name) => {
             await post(`/docker/containers/${detail.id}/rename`, { name })
             notify.success(`Renamed to ${name}`)

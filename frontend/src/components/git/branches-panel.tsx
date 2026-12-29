@@ -630,15 +630,9 @@ function BranchPrompt({
       title={`${upstream ? "Set upstream for" : "Rename"} ${branch.name}`}
       label={upstream ? "Upstream branch" : "New name"}
       initial={initial}
+      requireChange
       placeholder={upstream ? "origin/main" : undefined}
       hint={upstream ? "Fetch first if the remote branch is new." : undefined}
-      validate={(value) =>
-        initial && value.trim() === initial
-          ? upstream
-            ? "Already tracking this branch."
-            : "Choose a different name."
-          : undefined
-      }
       verb={upstream ? "Set upstream" : "Rename"}
       onSubmit={onSubmit}
     />

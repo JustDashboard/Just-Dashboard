@@ -143,6 +143,7 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
           title="Rename passkey"
           label="Name"
           initial={renaming.name}
+          requireChange
           facts={[{ label: "Signs in at", value: renaming.rpId, mono: true }]}
           validate={(value) => (value.length > 64 ? "Use at most 64 characters." : undefined)}
           verb="Save"
