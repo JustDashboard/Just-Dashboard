@@ -196,6 +196,8 @@ A reader who may not change an account sees its attributes
 as words. The Grants count includes each object with an explicit grant once, excluding
 ownership and defaults for future objects.
 Narrow matrices keep every level in a selector, with the full account and scope in SQL review.
+If the preview omits the statement list or sends unreadable entries, the review shows the
+error and keeps Apply disabled. Cancel returns to the staged changes so the operator can retry.
 On a phone **Grants by level** fills the screen. Within Columns, the table choice stays beside
 its field.
 

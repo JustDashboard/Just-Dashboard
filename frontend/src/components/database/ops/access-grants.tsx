@@ -1010,6 +1010,16 @@ function GrantsReview({
           const answer = await post<DbPrivilegeResult>(path(one), one.body, {
             query: { preview: 1 },
           })
+          // A missing preview must leave the draft available and Apply disabled.
+          // An explicit empty list is valid when there is no statement to run.
+          if (
+            !Array.isArray(answer?.statements) ||
+            answer.statements.some((statement) => typeof statement !== "string")
+          ) {
+            throw new Error(
+              "The server did not return a list of statements. Cancel and review again.",
+            )
+          }
           return {
             planned: one,
             statements: answer.statements,

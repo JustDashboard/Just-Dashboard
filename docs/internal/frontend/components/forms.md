@@ -387,8 +387,10 @@ rules in the question about Defaults without adding them to the bar's Save.
 **A settings view can hold its save bar at its own foot.** A database account
 (`database/ops/access-account.tsx`, `access-redis-account.tsx`) keeps its `SaveBarProvider`
 `inline` within the view that owns the draft. Staged grants use a sticky `FloatingBar` named
-*Pending grants* in their own view. It joins the stack while visible. *Review…* opens the
-server's statements for inspection before anything is sent.
+*Pending grants* in their own view. It joins the stack while visible. *Review…* requests the
+server's statements for inspection before applying changes. The floating bar announces its
+headline and note through a polite status, or uses the supplied `announce` message. A modal
+review hides the covered actions from screen readers until it closes.
 sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
 and save bar together in the space left by the view list. The provider inside `SettingsColumn`
 is `inline` so the bar stays under the fields as the list gives way to the picker.

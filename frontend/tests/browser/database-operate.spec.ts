@@ -3493,7 +3493,14 @@ test.describe("staged grants on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 640 } })
 
   test("a full-screen grants review hides pending actions until Cancel", async ({ page }) => {
-    const server = await mockOperate(page)
+    const server = await mockOperate(page, {
+      answers: {
+        "POST 1/server/roles/reporting/privileges": {
+          preview: true,
+          statements: ['GRANT UPDATE ON TABLE "public"."orders" TO "reporting"'],
+        },
+      },
+    })
     await visit(page, "/databases/1/access/reporting")
     await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
     const bar = pending(page)
@@ -3501,12 +3508,30 @@ test.describe("staged grants on a phone", () => {
     const review = bar.getByRole("button", { name: "Review…" })
     await review.tap()
     const screen = page.getByRole("dialog", { name: "Change what reporting holds" })
-    await expect(screen).toBeVisible()
+    await expect(screen).toContainText('GRANT UPDATE ON TABLE "public"."orders" TO "reporting"')
     await expect(bar).toHaveCount(0)
     await screen.getByRole("button", { name: "Cancel" }).tap()
     await expect(screen).toHaveCount(0)
     await expect(review).toBeVisible()
     await expect(bar.getByRole("status")).toContainText("1 change not applied")
+    expect(server.sent.every((request) => request.query === "?preview=1")).toBe(true)
+  })
+
+  test("a missing grants preview keeps Apply disabled and the draft intact", async ({ page }) => {
+    const server = await mockOperate(page, {
+      answers: { "POST 1/server/roles/reporting/privileges": { preview: true } },
+    })
+    await visit(page, "/databases/1/access/reporting")
+    const update = matrix(page).getByRole("button", { name: "UPDATE on orders" })
+    await update.tap()
+    await pending(page).getByRole("button", { name: "Review…" }).tap()
+    const screen = page.getByRole("dialog", { name: "Change what reporting holds" })
+    await expect(screen).toContainText("The server did not return a list of statements.")
+    await expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled()
+    await screen.getByRole("button", { name: "Cancel" }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(update).toHaveAttribute("aria-pressed", "true")
+    await expect(pending(page)).toContainText("1 change not applied")
     expect(server.sent.every((request) => request.query === "?preview=1")).toBe(true)
   })
 
