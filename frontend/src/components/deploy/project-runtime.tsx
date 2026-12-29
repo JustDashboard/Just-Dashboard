@@ -942,6 +942,8 @@ function ServiceCard({
   const memory = container && <MemoryReading compact stat={stat} container={container} />
   const failing = wantsFailureReading(service.state)
   const below = !wide || (ports.length > 0 && !portsInline) || failing
+  // The container id has its own copy action directly below the service link.
+  const showsCopy = widest && container != null
 
   return (
     <ChoiceRow
@@ -949,8 +951,17 @@ function ServiceCard({
       href={`/docker/containers/${service.containerId}`}
       busy={Boolean(run)}
       index={index}
+      className={showsCopy ? "py-2" : undefined}
       leading={<ProductLogo id={product} size="sm" />}
-      title={name}
+      title={
+        showsCopy ? (
+          <span className="block min-h-[24px] content-center truncate pointer-coarse:min-h-[44px]">
+            {name}
+          </span>
+        ) : (
+          name
+        )
+      }
       description={
         portsInline ? (
           <span className="flex min-w-0 items-center gap-3">

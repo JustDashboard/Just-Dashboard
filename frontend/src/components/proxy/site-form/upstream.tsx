@@ -132,6 +132,10 @@ const POOL_METHODS: { value: PoolMethod; label: string }[] = [
   { value: "random", label: "Random" },
 ]
 
+// When the options wrap, the next line must start below the checkbox's full press area.
+const POOL_OPTION =
+  "flex min-h-[24px] items-center gap-2 text-hint text-muted-foreground pointer-coarse:min-h-[44px]"
+
 const RETRY_CONDITIONS: { value: RetryCondition; label: string }[] = [
   { value: "error", label: "Connection error" },
   { value: "timeout", label: "Timeout" },
@@ -282,7 +286,7 @@ export function PoolField({
             </SiteField>
           </FieldRow>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <label className="flex items-center gap-2 text-hint text-muted-foreground">
+            <label className={POOL_OPTION}>
               <Checkbox
                 checked={server.backup ?? false}
                 disabled={noBackup}
@@ -290,7 +294,7 @@ export function PoolField({
               />
               Backup: used only while the others are unavailable
             </label>
-            <label className="flex items-center gap-2 text-hint text-muted-foreground">
+            <label className={POOL_OPTION}>
               <Checkbox
                 checked={server.down ?? false}
                 onCheckedChange={(v) => update(i, { down: Boolean(v) || undefined })}
@@ -315,15 +319,13 @@ export function PoolField({
         {noBackup && " A backup server needs round robin or least connections."}
       </FormNote>
       <SiteField
+        group
         label="Retry on the next server after"
         tip="Nothing ticked never retries. nginx does not retry a POST, PUT or DELETE unless told to, since the first server may have acted on it."
       >
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {RETRY_CONDITIONS.map((c) => (
-            <label
-              key={c.value}
-              className="flex items-center gap-2 text-hint text-muted-foreground"
-            >
+            <label key={c.value} className={POOL_OPTION}>
               <Checkbox
                 checked={retry.includes(c.value)}
                 onCheckedChange={(v) => toggleRetry(c.value, Boolean(v))}

@@ -383,8 +383,20 @@ test.describe("the whole list, and the whole request", () => {
   })
 })
 
-test.describe("landscape request controls", () => {
+test.describe("touch request controls", () => {
   test.use({ hasTouch: true, viewport: PHONE })
+
+  test("active filter chips leave the time controls and export a full tap", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    await page.goto(
+      "/deploy/7/logs?view=requests&path=%2Fhealth&client=192.0.2.9&host=api.example.test&agent=Example&referer=docs.example.test",
+    )
+    const download = page.getByRole("link", { name: "Export", exact: true })
+    await expectPressBox(download)
+    await expectPressBox(page.getByRole("button", { name: /^Time window: / }))
+    await expectPressBox(page.getByRole("button", { name: "Took", exact: true }))
+    await expectPressBox(page.getByRole("button", { name: "Live", exact: true }))
+  })
 
   test("filters, rows and the inspector stay usable on a rotated phone", async ({ page }) => {
     await mockProject(page)

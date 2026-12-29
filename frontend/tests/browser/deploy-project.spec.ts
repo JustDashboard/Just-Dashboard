@@ -114,6 +114,27 @@ test("the website preview is a desktop-width page shrunk into one tile that open
   await expect(page).toHaveURL(/\/deploy\/7$/)
 })
 
+for (const hasTouch of [false, true]) {
+  test.describe(`wide runtime on ${hasTouch ? "touch" : "mouse"}`, () => {
+    test.use({ hasTouch, viewport: { width: 1720, height: 1000 } })
+
+    test("the service link and the copyable container id have separate targets", async ({
+      page,
+    }) => {
+      await mockProject(page, { showcase: true })
+      await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
+      await page.goto("/deploy/7/runtime")
+      const list = page.getByRole("list", { name: "Runtime services" })
+      const size = hasTouch ? 44 : 24
+      await expectPressBox(list.getByRole("button", { name: /^Copy c0ffee/ }), size)
+      await expectPressBox(
+        list.getByRole("link", { name: "api-production-r20", exact: true }),
+        size,
+      )
+    })
+  })
+}
+
 test("runtime services link to the exact Docker containers and stacks", async ({
   page,
 }, testInfo) => {

@@ -995,7 +995,7 @@ function RequestFilterBar({
 
       <div
         className={cn(
-          "ml-auto flex items-center gap-1.5 @max-2xs/requests:flex-none",
+          "ml-auto flex items-center gap-1.5 @max-2xs/requests:flex-none pointer-coarse:min-h-[44px]",
           shortTouch ? "shrink-0" : "max-sm:basis-full max-sm:overflow-x-auto",
         )}
       >
@@ -1069,7 +1069,7 @@ function RequestFilterBar({
           <Button
             size="sm"
             variant="outline"
-            className="shrink-0 px-2.5 font-normal max-sm:px-3"
+            className="shrink-0 px-2.5 font-normal max-sm:px-3 pointer-coarse:min-w-[44px]"
             asChild
           >
             <a
@@ -1088,7 +1088,7 @@ function RequestFilterBar({
             variant="outline"
             disabled
             aria-label="Export"
-            className="shrink-0 px-2.5 font-normal max-sm:px-3"
+            className="shrink-0 px-2.5 font-normal max-sm:px-3 pointer-coarse:min-w-[44px]"
           >
             <Download className="size-3.5 text-muted-foreground" />
             <span className="text-body max-sm:hidden">Export</span>

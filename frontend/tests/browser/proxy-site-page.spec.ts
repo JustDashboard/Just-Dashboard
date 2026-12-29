@@ -3,7 +3,7 @@ import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page } from "@playwright/test"
 import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
-import { expectPressBox } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -525,6 +525,25 @@ test("a pooled site keeps a single protocol and disables the upstream Host choic
 
 test.describe("touch site settings", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
+
+  test("wrapped server choices leave the retry help and each checkbox a full tap", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockProxy(page, { included: true })
+    await inStep(page)
+    await page.goto("/proxy/sites/app.example.com?tab=settings")
+    const servers = page.getByRole("radiogroup", { name: "How many servers" })
+    await servers.getByRole("radio", { name: "Several servers" }).tap()
+    const backup = page.getByRole("checkbox", { name: /^Backup:/ }).first()
+    await backup.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(backup)
+    await expectPressBox(page.getByRole("checkbox", { name: /^Down:/ }).first())
+    const retry = page.getByRole("group", { name: "Retry on the next server after" })
+    await retry.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(retry.getByRole("button", { name: "What this setting does" }))
+    await expectPressBoxes(retry.getByRole("checkbox"))
+  })
 
   test("access choices keep their own targets and retain the certificate warning", async ({
     page,
