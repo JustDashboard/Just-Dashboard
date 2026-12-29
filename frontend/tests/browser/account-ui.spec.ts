@@ -194,6 +194,35 @@ async function mockAccount(page: Page, auth = session(false)) {
   })
 }
 
+test("leaving the profile protects a local edit until the operator discards it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockAccount(page)
+  const writes: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "PATCH") writes.push(request.url())
+  })
+  await page.goto("/account")
+  const name = page.getByLabel("Name", { exact: true })
+  const sessions = page.getByRole("link", { name: "All sessions" })
+  await name.fill("New profile name")
+  await expect(page.getByRole("region", { name: "Save changes" })).toBeVisible()
+  await sessions.click()
+  const question = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(question).toContainText("Profile")
+  const keep = question.getByRole("button", { name: "Keep editing" })
+  await expect(keep).toBeFocused()
+  await keep.click()
+  await expect(name).toHaveValue("New profile name")
+  await sessions.click()
+  await question.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/account\/sessions$/)
+  await page.goBack()
+  await expect(name).toHaveValue(me.displayName)
+  expect(writes).toEqual([])
+})
+
 test("the profile keeps the account name and role legible at enlarged text sizes", async ({
   page,
 }) => {

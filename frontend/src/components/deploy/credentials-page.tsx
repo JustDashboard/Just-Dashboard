@@ -844,6 +844,7 @@ function CredentialCard({
       ))}
       {projects.length > shown.length && (
         <VerbMenu
+          phoneTitle={`Projects using ${credential.name}`}
           trigger={
             <Button
               size="xs"
@@ -1141,7 +1142,7 @@ function CredentialForm({
       </FormSection>
 
       <FormSection title="Secret">
-        <SecretField
+        <CredentialSecretField
           draft={draft}
           onChange={onChange}
           host={host}
@@ -1171,7 +1172,7 @@ function KindGlyph({ kind }: { kind: DeploymentCredentialKind }) {
  * a key names its format on its first line, so the field names it and warns
  * on the public half. A key can also be read from its file.
  */
-function SecretField({
+function CredentialSecretField({
   draft,
   onChange,
   host,

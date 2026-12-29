@@ -38,7 +38,7 @@ const NO_LOGIN = "/usr/sbin/nologin"
 export function AccountSettings() {
   const { user } = useAccount()
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <div data-slot="account-settings" className="settings-column animate-rise pb-(--form-foot)">
         <FormSections>
           <ProfileForm

@@ -106,6 +106,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle="Servers"
         side={collapsed ? "right" : "bottom"}
         align="start"
         sideOffset={6}
@@ -117,8 +118,13 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
             : "w-(--radix-dropdown-menu-trigger-width) [--menu-min:--spacing(60)]",
         )}
       >
-        <div className="flex min-w-0 items-center justify-between gap-3 px-2 pt-2 pb-1.5">
-          <DropdownMenuLabel className="truncate p-0 text-title font-semibold tracking-normal text-foreground normal-case">
+        <div
+          className={cn(
+            "flex min-w-0 items-center justify-between gap-3 px-2 pt-2 pb-1.5",
+            !troubled && "phone-screen:hidden",
+          )}
+        >
+          <DropdownMenuLabel className="truncate p-0 text-title font-semibold tracking-normal text-foreground normal-case phone-screen:hidden">
             Servers
           </DropdownMenuLabel>
           {troubled && (

@@ -542,7 +542,7 @@ test.describe("DNS", () => {
     await expect(
       page.getByRole("main").getByRole("button", { name: /Connect|Inspect|Refresh/ }),
     ).toHaveCount(0)
-    await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
+    await expect(page.getByRole("link", { name: /^Admin :3000 for AdGuard Home/ })).toBeVisible()
 
     await page.getByRole("button", { name: "DNS actions" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Refresh"])
@@ -569,7 +569,7 @@ test.describe("DNS", () => {
   }) => {
     await open(page, "/network/dns?tab=services")
     // The ad-blocker's own page is a link on the address this browser used.
-    await expect(page.getByRole("link", { name: /^Open :3000/ })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /^Admin :3000 for AdGuard Home/ })).toHaveAttribute(
       "href",
       "http://127.0.0.1:3000",
     )
@@ -1037,7 +1037,7 @@ test.describe("DNS", () => {
     for (const address of ["1.1.1.1", "MagicDNS"]) {
       const row = chain.getByRole("listitem").filter({ hasText: address })
       const marker = row.getByText("in use")
-      await expectTextFits(marker)
+      await expectTextFits(marker, { scroll: true })
       expect(await marker.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(
         320,
       )

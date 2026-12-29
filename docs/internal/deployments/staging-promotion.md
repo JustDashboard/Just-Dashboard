@@ -265,9 +265,10 @@ Redeploy, restart, stop, start, rollback and promotion stay available; staging s
 ## UI
 
 The project's pages read one environment at a time: `ProjectProvider` keeps the choice for the tab
-(`deploy.<id>.environment`, `?env=staging|production` on arrival), reads `GET /deploy/{id}/environments`,
+(`deploy.<id>.environment`, with `?env=staging|production` taking precedence on each navigation), reads `GET /deploy/{id}/environments`,
 and asks the summary, runs, operations and the environment-scoped reads for staging's id while staging is
-chosen; settings drafts are keyed per environment (`useDraftScope`). The header draws
+chosen. Settings drafts are keyed per environment (`useDraftScope`). The switch replaces an
+explicit environment in the current address so reload keeps the selection. The header draws
 `EnvironmentSwitch` (Production | Staging) once staging exists, and on staging a Promote button beside
 the command. The verbs (`project-verbs.tsx`) add **Add staging environment…** to production's Project
 group, **Promote to production…** to staging's, **Remove staging…** to staging's danger group, and in a

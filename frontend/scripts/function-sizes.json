@@ -36,7 +36,7 @@
       "TableView": 625
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 893
+      "Configure": 883
     },
     "src/components/deploy/new-project/step-project.tsx": {
       "StepProject": 987
@@ -69,7 +69,7 @@
       "GitHubPanel": 601
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 986
+      "RepoWorkspace": 974
     },
     "src/components/github/list-page.tsx": {
       "GitHubListPage": 578
@@ -81,7 +81,7 @@
       "IssueDialogBody": 736
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 520
+      "ConfigEditorBody": 517
     },
     "src/components/proxy/site-form.tsx": {
       "SiteFormBody": 1719

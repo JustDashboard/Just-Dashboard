@@ -10,6 +10,7 @@ import {
   mockContainerPage,
 } from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { rowHeights } from "./row-heights"
 import { risen, stillFrame } from "./risen"
 
@@ -627,6 +628,19 @@ test("on a phone the container's page is one pane with no rail", async ({ page }
   await expect(page.locator("[data-slot=container-rail]")).toHaveCount(0)
   // The one command is its icon on a phone, and the line is one row.
   await expect(page.getByRole("button", { name: "Restart", exact: true })).toBeVisible()
+
+  const more = page.getByRole("button", { name: /2 proxy sites forward to port 5678\/tcp/ })
+  await more.click()
+  const sites = page.getByRole("dialog", { name: "Proxy sites for port 5678/tcp" })
+  await expectPhoneScreen(sites, "task", 390, 844)
+  await expect(sites.getByRole("link")).toHaveCount(2)
+  await expect(sites.getByRole("link", { name: /hooks\.example\.test/ })).toHaveAttribute(
+    "href",
+    "/proxy/sites/hooks.example.test",
+  )
+  const back = await expectPhoneBack(sites, "Close")
+  await back.click()
+  await expect(more).toBeFocused()
 })
 
 // The line reads its exit by the container's own event log once that is read,

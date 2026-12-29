@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneBack } from "./phone-screen"
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { certs, json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
 import {
@@ -945,6 +946,11 @@ test("importing under a name in use asks to replace it, keeps the old pair, and 
 
 test("editing the name after an inspection asks to inspect again", async ({ page }) => {
   await mockProxy(page, { included: true })
+  const imports: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/certificates/import")
+      imports.push(request.method())
+  })
   await page.route("**/api/v1/certificates/import/inspect", (route) =>
     json(route, {
       name: "shop",
@@ -968,6 +974,16 @@ test("editing the name after an inspection asks to inspect again", async ({ page
   await dialog.getByRole("button", { name: "Inspect" }).click()
   await expect(dialog.getByRole("button", { name: "Replace it" })).toBeVisible()
   await dialog.getByRole("button", { name: "Back" }).click()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await dialog.getByRole("button", { name: "Inspect" }).click()
+  await expect(dialog.getByRole("button", { name: "Replace it" })).toBeDisabled()
+  const back = await expectPhoneBack(dialog)
+  await back.click()
+  await expect(dialog.getByLabel("Name")).toHaveValue("shop")
+  await expect(dialog.getByLabel("Certificate")).toHaveValue("cert")
+  await expect(dialog.getByLabel("Private key")).toHaveValue("key")
+  expect(imports).toEqual([])
   await dialog.getByLabel("Name").fill("shop-2")
   await expect(dialog.getByRole("button", { name: "Inspect" })).toBeVisible()
   await expect(dialog.getByText("shop is already imported")).toHaveCount(0)
@@ -1031,13 +1047,12 @@ test("a deployment domain Caddy renews says so, with no days left and no certifi
   await expect(page.getByRole("menuitem", { name: "Open the certificate" })).toHaveCount(0)
 })
 
-test("the runtime page's domain row says Caddy renews it, and fits at every width", async ({
-  page,
-}) => {
-  await mockProject(page, { operations: caddyOperations })
-  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
-
-  for (const width of [390, 1280, 1600]) {
+for (const width of [390, 1280, 1600]) {
+  test(`the runtime page's domain row says Caddy renews it, and fits at ${width}px`, async ({
+    page,
+  }) => {
+    await mockProject(page, { operations: caddyOperations })
+    await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/deploy/7/runtime")
     const domains = page.getByRole("list", { name: "Deployment domains" })
@@ -1058,8 +1073,8 @@ test("the runtime page's domain row says Caddy renews it, and fits at every widt
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
-  }
-})
+  })
+}
 
 /** A host whose certbot.timer is active and whose last run failed on app.example.com. */
 async function mockFailingRenewal(page: Page, overrides: Record<string, unknown> = {}) {
@@ -1207,7 +1222,7 @@ test("Run now starts the timer's service, holds every certbot verb while it runs
   const before = reads
 
   await page.getByRole("button", { name: "Run now", exact: true }).click()
-  expect(runs).toHaveLength(1)
+  await expect.poll(() => runs.length).toBe(1)
   await expect(page.getByText("Running…", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Run now", exact: true })).toBeDisabled()
   const lineages = page.getByRole("list", { name: "certbot lineages" })

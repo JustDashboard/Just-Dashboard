@@ -20,7 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
-import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
+import { SiteField, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const CORS_METHODS: CORSMethod[] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
@@ -150,7 +150,7 @@ export function HeadersSection({
                   onChange={(origins) => setCors({ origins })}
                   hint="Scheme and host, with a port if not the default, and no path. * alone allows any origin, without credentials."
                 />
-                <Field label="Methods">
+                <SiteField label="Methods">
                   <div className="flex flex-wrap gap-x-4 gap-y-2">
                     {CORS_METHODS.map((method) => (
                       <label
@@ -173,7 +173,7 @@ export function HeadersSection({
                       </label>
                     ))}
                   </div>
-                </Field>
+                </SiteField>
                 <SiteListField
                   id="site-cors-headers"
                   label="Allowed request headers"
@@ -246,7 +246,7 @@ export function HeadersSection({
           {permissions.length > 0 && (
             <div className="grid gap-2 sm:grid-cols-2">
               {features.map((feature) => (
-                <Field key={feature} label={feature} htmlFor={`site-permission-${feature}`}>
+                <SiteField key={feature} label={feature} htmlFor={`site-permission-${feature}`}>
                   <Select
                     value={permissions.find((rule) => rule.feature === feature)?.allow ?? "unset"}
                     onValueChange={(v) =>
@@ -262,13 +262,13 @@ export function HeadersSection({
                       </SelectItem>
                     ))}
                   </Select>
-                </Field>
+                </SiteField>
               ))}
             </div>
           )}
         </OptionRow>
       </OptionList>
-      <Field
+      <SiteField
         label="X-Frame-Options"
         htmlFor="site-frame-options"
         tip="Whether other sites may show this one in a frame. A CSP's frame-ancestors, where set, is what current browsers follow."
@@ -287,7 +287,7 @@ export function HeadersSection({
           <SelectItem value="sameorigin">SAMEORIGIN: only this site</SelectItem>
           <SelectItem value="deny">DENY: never in a frame</SelectItem>
         </Select>
-      </Field>
+      </SiteField>
       <HeaderListField
         id="site-response-headers"
         label="Response headers"
@@ -355,7 +355,7 @@ export function HeaderListField({
     })
   }
   return (
-    <Field label={label} htmlFor={id} tip={hint} error={error}>
+    <SiteField label={label} htmlFor={id} tip={hint} error={error}>
       <div className="@container/headers min-w-0 space-y-2">
         {values.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -384,7 +384,7 @@ export function HeaderListField({
           </div>
         )}
         {!disabled && (
-          <div className="grid grid-cols-main-end items-center gap-2 @md/headers:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-1 items-center gap-2 @3xs/headers:grid-cols-main-end @md/headers:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <Input
               ref={nameField}
               id={id}
@@ -419,6 +419,7 @@ export function HeaderListField({
               type="button"
               size="sm"
               variant="outline"
+              className="@max-3xs/headers:justify-self-end"
               onClick={add}
               disabled={!name.trim()}
               aria-label={`Add to ${label.toLowerCase()}`}
@@ -428,6 +429,6 @@ export function HeaderListField({
           </div>
         )}
       </div>
-    </Field>
+    </SiteField>
   )
 }

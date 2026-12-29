@@ -16,7 +16,12 @@ a pane is shown.
 No other viewport widths. In code, `lib/breakpoints.ts` exports `BREAKPOINTS` (in rem, as
 Tailwind writes them), `breakpointQuery`, `useBreakpoint("lg")` (from that width up) and
 `useBelow("sm")`, so nothing writes `useMediaQuery("(min-width: …px)")` by hand.
-`useIsPhone()` in `hooks/use-mobile.ts` is the one phone: below `sm`. `useIsMobile(shellRem)` tracks the sidebar drawer below `xl` or when the shell has less than 80rem after text grows. Use `useIsPhone` for a phone.
+`useIsPhone()` in `hooks/use-mobile.ts` means below `sm`. `useIsMobile(shellRem)` tracks the sidebar drawer below `xl` or when the shell has less than 80rem after text grows.
+
+When opening a screen, use `usePhoneScreen()` and the matching `phone-screen:` variant.
+This includes a phone turned sideways (coarse pointer and less than 30rem tall). Keep the
+query in `PHONE_SCREEN` and the variant in `globals.css` together. The [overlay](../components/overlays-confirm.md#the-phone)
+owns the safe edges and keyboard. The page underneath keeps its place.
 
 ## Container queries
 

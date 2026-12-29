@@ -1,3 +1,4 @@
+import { expectPhoneScreen } from "./phone-screen"
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
@@ -1285,6 +1286,35 @@ function documentReads(page: Page) {
   return read
 }
 
+test("switching databases on a phone asks before leaving a staged edit", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { sent } = await mockEditor(page)
+  await page.goto(ITEMS)
+  await editCard(page, 0, "name", "Staged")
+  const switcher = page.getByRole("button", { name: /Switch database/ })
+  const picker = page.getByRole("dialog", { name: "Switch database", exact: true })
+  const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+  const choose = async (name: string) => {
+    await switcher.click()
+    await picker.getByRole("option", { name: new RegExp(name) }).click()
+    await expect(picker).toHaveCount(0)
+  }
+  await choose("shop")
+  await expect(guard).toHaveCount(0)
+  await expect(bar(page)).toContainText("1 change")
+  await choose("blog")
+  await expect(guard).toContainText("Leaving the table editor")
+  const keep = guard.getByRole("button", { name: "Keep editing" })
+  await expect(keep).toBeFocused()
+  await keep.click()
+  await expect(page).toHaveURL(ITEMS)
+  await expect(card(page, 0)).toContainText("Staged")
+  await choose("blog")
+  await guard.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/databases\/2\/data(?:\?|$)/)
+  expect(sent.changes).toEqual([])
+})
+
 test("on a phone, choosing a table in the rail keeps the page, and staged edits are asked about", async ({
   page,
 }) => {
@@ -1643,16 +1673,69 @@ test("incoming references link to the rows and table without a trailing arrow", 
   await expect(reference.locator("> svg:last-child")).toHaveCount(0)
 })
 
-test("a foreign key is chosen from the rows it can point at", async ({ page }) => {
-  const { sent } = await mockEditor(page, {
-    details: {
-      items: {
-        foreignKeys: [
-          { name: "items_qty_fkey", columns: ["qty"], refTable: "other", refColumns: ["id"] },
-        ],
-      },
-    },
+const foreignKeyDetails = {
+  items: {
+    foreignKeys: [
+      { name: "items_qty_fkey", columns: ["qty"], refTable: "other", refColumns: ["id"] },
+    ],
+  },
+}
+
+test.describe("phone foreign keys", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Back returns from the referenced row and its picker without staging a change", async ({
+    page,
+  }) => {
+    const { sent } = await mockEditor(page, { details: foreignKeyDetails })
+    // The table switch gives Back a real destination under the open detail.
+    await page.goto(`${DATA}?schema=public&table=other`)
+    await showPane(page, "Tables")
+    await page.getByRole("link", { name: /^items/ }).tap()
+    await expect.poll(() => where(page)).toBe(ITEMS)
+    await card(page, 0).tap()
+    const quantity = field(page, "qty")
+    const peek = quantity.getByRole("button", { name: "Peek at other" })
+    await peek.tap()
+    const detail = page.getByRole("dialog", { name: "Row in other", exact: true })
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByText("Row in other", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText("Item 2")
+    await expect(detail.getByRole("link", { name: "Open the row" })).toHaveAttribute(
+      "href",
+      /table=other/,
+    )
+    await page.evaluate(() => history.back())
+    await expect(peek).toBeFocused()
+    await expect.poll(() => where(page)).toBe(ITEMS)
+
+    const choose = quantity.getByRole("button", { name: "Choose", exact: true })
+    await choose.tap()
+    const picker = page.getByRole("dialog", { name: "Choose from other", exact: true })
+    await expectPhoneScreen(picker, "task", 390, 844)
+    await expect(picker.getByText("Choose from other", { exact: true })).toHaveCount(1)
+    const find = picker.getByRole("textbox", { name: "Find a row of other" })
+    const first = picker.getByRole("option").first()
+    await expect(first).toContainText("Item 2")
+    await find.fill("41")
+    await expect(first).toContainText("Item 41")
+    await picker.locator("[data-screen-close]").tap()
+    await expect(choose).toBeFocused()
+    await expect(quantity.getByRole("textbox")).toHaveValue("2")
+    expect(sent.changes).toEqual([])
+
+    await choose.tap()
+    await expect(first).toContainText("Item 2")
+    await find.fill("41")
+    await expect(first).toContainText("Item 41")
+    await first.tap()
+    await expect(quantity.getByRole("textbox")).toHaveValue("41")
+    expect(applied(sent)).toEqual([])
   })
+})
+
+test("a foreign key is chosen from the rows it can point at", async ({ page }) => {
+  const { sent } = await mockEditor(page, { details: foreignKeyDetails })
   await page.goto(ITEMS)
   await cell(page, 0, 1).click()
   await page.keyboard.press("Space")
@@ -2439,8 +2522,17 @@ test.describe("touch JSON fields", () => {
     await mode.scrollIntoViewIfNeeded()
     await expectPressBox(mode)
     await expectPressBox(collapse)
-    const size = (await mode.boundingBox())!
-    await mode.tap({ position: { x: size.width / 2, y: size.height - 1 } })
+    await expect(mode).toBeEnabled()
+    // A locator tap starts inside the border. Check and tap the same last
+    // pixel of the outer box in viewport coordinates.
+    const box = (await mode.boundingBox())!
+    const x = Math.floor(box.x + box.width / 2)
+    const y = Math.ceil(box.y + box.height) - 1
+    expect(
+      await mode.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x, y }),
+    ).toBe(true)
+    await page.touchscreen.tap(x, y)
+    await expect(mode).toBeChecked()
     await expect(collapse).toBeVisible()
     await expect(tree).toContainText("9007199254740993")
     const actions = (name: string) =>
@@ -2696,8 +2788,13 @@ test.describe("touch database pager", () => {
     const switcher = page.getByRole("button", { name: /Switch database/ })
     await expect(switcher).toBeInViewport({ ratio: 1 })
     await switcher.tap()
-    await expect(page.getByPlaceholder("Find a database")).toBeVisible()
+    const picker = page.getByRole("dialog", { name: "Switch database", exact: true })
+    await expectPhoneScreen(picker, "task", 320, 770)
+    const find = picker.getByPlaceholder("Find a database")
+    await expect(find).toBeFocused()
+    await expect(find).toBeInViewport({ ratio: 1 })
     await page.keyboard.press("Escape")
+    await expect(switcher).toBeFocused()
     await expect(card(page, 0)).toBeInViewport({ ratio: 1 })
     await expectPressBoxes(paneBar(page).getByRole("button"))
     const first = card(page, 0)
@@ -2921,3 +3018,69 @@ test.describe("short touch Data", () => {
     )
   })
 })
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "Review from a row card" : "Review from a grid cell", () => {
+    test.use({
+      hasTouch: phone,
+      viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    })
+
+    test("Review them previews only the edited row and Cancel returns to items", async ({
+      page,
+    }) => {
+      const { sent } = await mockEditor(page)
+      await page.goto(ITEMS)
+      if (phone) await editCard(page, 1, "name", "Renamed")
+      else await edit(page, 1, 1, "Renamed")
+      await expect(bar(page)).toContainText("1 change — 1 edited")
+      if (phone) await showPane(page, "Tables")
+      const other = page.getByRole("link", { name: /^other/ })
+      if (phone) await other.tap()
+      else await other.click()
+
+      const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+      await expect(guard).toContainText("Opening other")
+      await expect(guard.getByRole("button", { name: "Keep editing" })).toBeFocused()
+      expect(sent.changes).toEqual([])
+      const show = guard.getByRole("button", { name: "Review them" })
+      if (phone) {
+        await expectPressBox(show)
+        await show.tap()
+      } else await show.press("Enter")
+
+      const review = page.getByRole("dialog", { name: "Apply 1 change to items" })
+      await expect(review).toContainText("UPDATE statement 1;")
+      await expect(guard).toBeHidden()
+      await expect(review.locator(":focus")).toHaveCount(1)
+      await expect(review.getByRole("button", { name: "Apply", exact: true })).toBeEnabled()
+      expect(sent.changes).toEqual([
+        {
+          schema: "public",
+          table: "items",
+          dryRun: true,
+          changes: [
+            { op: "update", key: { id: "2", name: "Item 2" }, values: { name: "Renamed" } },
+          ],
+        },
+      ])
+
+      const cancel = review.getByRole("button", { name: "Cancel" })
+      if (phone) await cancel.tap()
+      else await cancel.click()
+      await expect(review).toBeHidden()
+      await expect.poll(() => where(page)).toBe(ITEMS)
+      await expect(title(page)).toContainText("items")
+      await expect(bar(page)).toContainText("1 change — 1 edited")
+      if (phone) {
+        await expect(card(page, 1)).toBeFocused()
+        await expect(card(page, 1)).toContainText("Renamed")
+      } else {
+        await expect.poll(() => inGrid(page)).toBe(true)
+        await expect(cell(page, 1, 1)).toContainText("Renamed")
+      }
+      expect(sent.browse.some((url) => url.searchParams.get("table") === "other")).toBe(false)
+      expect(applied(sent)).toEqual([])
+    })
+  })
+}

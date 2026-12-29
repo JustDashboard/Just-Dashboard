@@ -173,7 +173,7 @@ function Routing() {
 
   const failed = !data && routing.error
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <Page rise>
         <PageContext title="Routing" />
         <RoutingIdentity

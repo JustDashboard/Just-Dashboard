@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
+import { useFocusReturn } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get } from "@/lib/api"
 import {
@@ -81,6 +82,9 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
   // session opened through Just Hub: such a session is not offered it.
   const hub = useHubSession()
   const [screen, setScreen] = useState<Screen>()
+  // The review replaces the draft sheet. Remember the page control across
+  // both so closing the review never targets the discarded submit button.
+  const returnFromSetup = useFocusReturn(screen?.kind === "provision" || screen?.kind === "setup")
   // Derived while rendering from the last request handled, so a handoff opens
   // its panel without an effect.
   const [handled, setHandled] = useState<number>()
@@ -267,6 +271,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
           open
           onOpenChange={(open) => !open && close()}
           title="Retained owned DNS setup"
+          onCloseAutoFocus={returnFromSetup}
           description="Private native DNS inventory and retained reviews."
           size="xl"
           initialFocus="body"

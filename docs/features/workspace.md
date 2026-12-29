@@ -16,6 +16,8 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 ## Files and Git
 
 - A file manager with search, previews, Monaco and image editors
+- In the full file editor, opening **History** for the same file keeps your edits. If you
+  follow a link or use **Search** to leave with changes, **Cancel** keeps the file open.
 - Every file keeps its earlier versions: each save through the dashboard, and each backup that holds it, with a diff and a restore; an edit made in a shell between two saves is caught and labelled at the next one
 - Folders and files that know the server: a container's volume, a site's root, a Git checkout with its uncommitted changes, a deployment's source, a database's data, and whether a backup covers it, each linked to its page
 - Markdown shown rendered, CSV as a table; quick thumbnails for every photo, a gallery with a slideshow, and audio that plays as a queue while you browse
@@ -30,8 +32,9 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - Use **Stage** or **Unstage** beside a file. In its menu, **Discard** removes only unstaged edits and **Delete** removes an untracked file. Both ask first.
 - GitHub, GitLab and Gitea pull requests and Actions logs, with the screenshots and videos a pull request embeds drawn in place
 - Review a file draft and return to the same place in the editor. Save with Ctrl+S or ⌘S. The file menu holds History, Blame and Discard draft.
+- Back keeps your conflict result in this tab. Reopen the same version of the conflict to continue editing or choose **Discard draft** to restore the original text. Reloading the tab or signing out clears the draft.
 - GitHub, GitLab and Gitea keep your review draft while you switch between the conversation and changed files. The merge dialog shows the source, target and commit.
-- **Push and open** compares the checked-out branch with its GitHub target before pushing. For GitLab and Gitea, push the branch before using **Open request**.
+- **Push and open** compares the checked-out branch with its GitHub target. If either local revision or the push destination changes, check the branches again without losing your draft. For GitLab and Gitea, push the branch before using **Open request**.
 - On a phone, the bottom bar switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
 
 ## GitHub
@@ -39,12 +42,17 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 **Local Git** is the checkouts on this server; **GitHub** is the repositories on GitHub, through an
 App the dashboard sets up for itself and each person's own GitHub sign-in ([how to connect it](../guides/github.md)).
 
+If you connected several GitHub accounts, tap your login on a phone to open the full-screen
+account list. Switching accounts keeps the current view, such as **Pull requests**.
+
 - Your profile, **Recently pushed** repositories, GitHub's green contribution calendar with your streaks, your open pull requests, the reviews asked of you, the issues assigned to you and your public activity
 - Every pull request and issue you opened, are assigned, are asked to review or are mentioned in, across every repository, open or closed; one in a repository listed here opens on its page, ready to merge or close
 - Every repository your accounts and organisations reach as a card with its language's logo, stars, forks and open issues, what the App was given on each installation, counts of public and private, search, filters by owner, language, visibility and archived, and sorting
 - New repositories with a README, a .gitignore template and a licence, under your account or an organisation
 - A page per repository: an Overview of its recent commits with how each one's checks stand, open pull requests, README, its checkout on this server and languages in GitHub's colours, branches with their protection and rules, commits, pull requests with reviews and checks (merge, close, reopen), issues with labels, Actions (run a workflow with its inputs, re-run, cancel), its access (your role, what is held from you and why, collaborators and invitations), and its settings (a rename takes this server's checkouts with it), archiving, visibility and deletion
-- A settings draft stays available across repository views. On a small screen you can scroll past the repository name and use **Show older** above **Save** and **Discard**.
+- A settings draft stays available across repository views. If a dashboard link or **Search**
+  would leave the repository, choose **Keep editing** to stay. On a small screen you can
+  scroll past the repository name and use **Show older** above **Save** and **Discard**.
 - Every control checks your role on the repository and what the App was granted, and says which is missing when it is off
 - Clone to server copies a repository into a Git root with a read-only token for that repository alone, and opens it in Local Git when it lands
 

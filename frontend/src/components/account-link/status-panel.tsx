@@ -195,21 +195,14 @@ export function Keys({
   )
 }
 
-export function LinkSync({
-  site,
-  onSync,
-}: {
-  site: string
-  onSync: () => Promise<AccountLinkStatus>
-}) {
+/** The site sends a heartbeat and the hub a report. Each interprets its own reply. */
+export function LinkSync({ onSync }: { onSync: () => Promise<void> }) {
   const [syncing, setSyncing] = useState(false)
 
   const sync = async () => {
     setSyncing(true)
     try {
-      const next = await onSync()
-      if (next.link?.lastError) notify.error(`Could not reach ${site}`, next.link.lastError)
-      else notify.success(`Heartbeat sent to ${site}`)
+      await onSync()
     } catch (err) {
       notify.error("Could not sync", errorMessage(err))
     } finally {

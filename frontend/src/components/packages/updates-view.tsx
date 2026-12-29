@@ -29,7 +29,7 @@ import type { InstalledPackage, UpdateReport } from "@/lib/types"
 export function RebootStatus({ packages = [] }: { packages?: string[] }) {
   const { can } = useAuth()
   return (
-    <Popover>
+    <Popover phoneTitle="Reboot required">
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -46,7 +46,7 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
         className="flex w-80 flex-col gap-3"
       >
         <PopoverHeader>
-          <PopoverTitle>Reboot required</PopoverTitle>
+          <PopoverTitle className="in-[[data-screen-content]]:hidden">Reboot required</PopoverTitle>
           <PopoverDescription>
             Restart the server manually to finish applying these updates.
           </PopoverDescription>

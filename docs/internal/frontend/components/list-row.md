@@ -78,7 +78,9 @@ factor. It starts at one and doubles when the root font reaches 32px.
   ([`states.md`](states.md)).
 - **Current.** `current`, above.
 - **Never open.** A row does not grow in any state (D11, [`../patterns/rows-never-grow.md`](../patterns/rows-never-grow.md)).
-  Details go in a popover off the row or on the item's page.
+  `RowPopover` opens a sample or a step's facts beside its row at a desk. Its title
+  and return control stay in place while the sample scrolls. An item can also have
+  a page of its own.
 
 ## Row actions
 
@@ -101,12 +103,14 @@ Three answers to *where are this row's controls*, one API each:
 where needed and the next action. A short finding and its remedy share a line when both fit.
 The text can wrap, and the action moves below it before the label is squeezed. A remedy
 uses a named button or link without an arrow. The evidence (the measured detail, the advice
-and the caller's `extra`: a log sample, a link to copy) opens in a **popover** off the title, which
-carries a chevron. It was an accordion, and Traffic's errors grew a log sample under each row.
+and the caller's `extra`, such as a log sample or a link to copy) opens from the title’s chevron.
+A phone gives it a full **Finding details** screen with Back. At a desk it opens in a popover.
 
 - `anchor(id)` gives each row an `id` to link to; `defaultOpen` names the linked finding, whose row is
   `current` and whose popover stands open.
-- An action with `reveal: true` opens the evidence popover.
+- An action with `reveal: true` opens the same evidence.
+- `showLevel` prints the severity beside the source, as in nginx lint. The title and the
+  visible label share one accessible description. Leave severity out of `meta`.
 - `emphasize` gives the first remedy the command face, for an attention list.
 
 ## Neighbours
@@ -126,6 +130,12 @@ height loading and loaded (D11). It replaced the wired pictures those four pages
 14 Dec 2026 (issue #721).
 
 ## The phone
+
+`RowPopover` uses a full screen for the request chart, plan steps, ranked values, folded
+runs and container event samples. Pass the title and the name of the return action,
+such as *Back to the plan*. The screen supplies the heading, one leading Back button
+and the scroll area. Closing returns focus to the opener. Returning from a run's History
+reopens the sample at the selected run and its previous scroll position.
 
 Ordinary rows keep one line of title and one of subtitle. `FindingList` lets a plain finding
 wrap to show its full text. When a finding has evidence, a summary or metadata, move its

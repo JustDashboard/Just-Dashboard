@@ -51,8 +51,10 @@ export function InventoryToolbar({
     <ListToolbar
       className="@container/inventory"
       search={
+        // Each inventory's Workspace keeps both the search and the choice
+        // on Escape during a bulk run. An explicit clear still changes the list.
         <SearchInput
-          clearable
+          clearable="button"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           aria-label={label}

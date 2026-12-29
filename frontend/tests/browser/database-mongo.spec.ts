@@ -4,6 +4,7 @@ import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
@@ -2454,9 +2455,37 @@ test.describe("performance", () => {
     await expect(slow).toHaveCount(1)
     await expect(slow).toContainText(`query ${DB}.orders`)
     await expect(slow).toContainText("1.8 s")
-    await slow.getByRole("button").click()
+    const operation = slow.getByRole("button")
+    await operation.click()
     await expect(page.getByText('{"find":"orders","filter":{"status":"paid"}}')).toBeVisible()
     await expect(page.getByText("sorted in memory")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(operation).toBeFocused()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await operation.click()
+    const detail = page.getByRole("dialog", { name: "Slow operation", exact: true })
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByText("Slow operation", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText('{"find":"orders","filter":{"status":"paid"}}')
+    await expect(detail).toContainText("sorted in memory")
+    await detail.locator("[data-screen-close]").click()
+    await expect(operation).toBeFocused()
+  })
+
+  test("the phone profiler switches databases without writing settings", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const mongo = await mockMongo(page)
+    await page.goto(`${PERFORMANCE}?view=slow`)
+    const database = page.getByRole("combobox", { name: "Database whose profiler is shown" })
+    await expect(database).toContainText(DB)
+    await database.click()
+    const choices = page.getByRole("dialog", { name: "Profiler database" })
+    await expect(choices).toHaveAttribute("data-phone-screen", "destinations")
+    await choices.getByRole("option", { name: "reporting", exact: true }).click()
+    await expect(page).toHaveURL(/[?&]db=reporting(?:&|$)/)
+    await expect(page.getByText("The profiler of reporting is off")).toBeVisible()
+    expect(mongo.asked("PUT /mongo/profiler")).toHaveLength(0)
   })
 
   test("the profiler is an administrator's to set, and says what its two settings reach", async ({

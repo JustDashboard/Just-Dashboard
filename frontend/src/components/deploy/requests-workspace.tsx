@@ -1116,7 +1116,7 @@ function PhoneRequestFilters({
     .filter(Boolean)
     .join(" · ")
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Request filters" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           size="sm"
@@ -1183,6 +1183,7 @@ function TookFilter({
   }
   return (
     <Popover
+      phoneTitle="Request duration"
       open={open}
       onOpenChange={(next) => {
         if (next) {

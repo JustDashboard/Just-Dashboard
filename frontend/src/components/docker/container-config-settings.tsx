@@ -199,7 +199,7 @@ function Facts({ title, facts }: { title: string; facts: SettingFact[] }) {
  */
 function LabelsButton({ labels }: { labels: [string, string][] }) {
   return (
-    <Popover>
+    <Popover phoneTitle="Labels">
       <PopoverTrigger asChild>
         <Button size="xs" variant="outline">
           Show

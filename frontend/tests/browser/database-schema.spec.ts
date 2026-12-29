@@ -2,6 +2,7 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { choosePageView, openPageViews } from "./page-views"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { stillFrame } from "./risen"
@@ -2365,7 +2366,17 @@ for (const width of [1280, 390]) {
     )
     await page.getByRole("link", { name: "Show every schema" }).click()
     await expect(page).toHaveURL(/[?&]every=1(?:&|$)/)
+    // On a phone the camera starts at a readable size and React Flow
+    // mounts only the visible nodes. Fit must reveal the full graph.
+    if (width === 390) {
+      await expect(page.getByRole("button", { name: "public.orders", exact: true })).toBeVisible()
+      await page.getByRole("button", { name: "Fit", exact: true }).click()
+      await diagramStill(page)
+    }
     await expect(page.locator(".react-flow__node")).toHaveCount(3)
+    for (const table of ["public.orders", "public.customers", "sales.orders"]) {
+      await expect(tableNode(page, table)).toBeVisible()
+    }
   })
 }
 
@@ -2752,12 +2763,21 @@ test.describe("touch schema actions", () => {
       await expectPressBox(trigger)
       await trigger.press("Enter")
       const details = page.getByRole("dialog", { name: "Details of orders" })
+      await expectPhoneScreen(details, "task", width, height)
+      await expect(details.getByText("Details of orders", { exact: true })).toHaveCount(1)
       await expect(details).toContainText(comment)
       const facts = details.locator("[data-slot=facts-line]")
       await expect(facts).toContainText("~9,000 rows")
       await facts.scrollIntoViewIfNeeded()
       await expect(facts).toBeInViewport({ ratio: 1 })
       expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      const close = await expectPhoneBack(details, "Close")
+      await close.tap()
+      await expect(trigger).toBeFocused()
+      await expect(last).toBeInViewport({ ratio: 1 })
+
+      await trigger.tap()
+      await expect(details).toBeVisible()
       await page.keyboard.press("Escape")
       await expect(trigger).toBeFocused()
       await expect(last).toBeInViewport({ ratio: 1 })

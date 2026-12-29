@@ -1,6 +1,7 @@
 "use client"
 
 import { PageViewsWaiting } from "@/components/page-views"
+import { holdNavigation } from "@/lib/link-guard"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -88,7 +89,9 @@ function ConfigurationPage() {
     const url = new URL(window.location.href)
     if (next === "files") url.searchParams.delete("tab")
     else url.searchParams.set("tab", next)
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+    const change = () =>
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+    if (!holdNavigation(url.href, undefined, change)) change()
   }, [])
 
   // The old address of a file's history (`?history=`, which a site's
@@ -265,7 +268,9 @@ function ConfigurationPage() {
         test={configTest}
         onReadAgain={changed}
         onOpenMain={() => tree && openFile(tree.main)}
-        onShowEngine={() => router.push("/proxy")}
+        onShowEngine={() => {
+          if (!holdNavigation("/proxy")) router.push("/proxy")
+        }}
       />
 
       <ViewTabs
@@ -399,24 +404,30 @@ function ConfigIdentity({
           <TextShimmer>Reading the directory…</TextShimmer>
         ) : (
           <>
-            {/* What nginx reads first: an include it cannot follow is the
-                fact that wants action, and a phone shows one line. */}
+            {/* Keep unread files beside the test result even when the state
+                takes the whole first line on a phone. */}
             {counts.broken > 0 && (
-              <Fact className="text-destructive">{plural(counts.broken, "broken link")}</Fact>
+              <Fact priority className="text-destructive">
+                {plural(counts.broken, "broken link")}
+              </Fact>
             )}
             {counts.backups > 0 && (
-              <Fact className="text-warning">{plural(counts.backups, "backup")} read</Fact>
+              <Fact priority className="text-warning">
+                {plural(counts.backups, "backup")} read
+              </Fact>
             )}
-            <Fact product="nginx">
-              <span className="numeric font-medium text-foreground">{counts.read}</span> unique{" "}
-              {counts.read === 1 ? "file" : "files"} read
-              {!tree.includesKnown ? (
-                <span className="font-medium text-warning">, not every include followed</span>
-              ) : counts.unread > 0 ? (
-                `, ${counts.unread} unread`
-              ) : (
-                ", every file"
-              )}
+            <Fact priority product="nginx">
+              <span className="min-w-0 wrap-anywhere">
+                <span className="numeric font-medium text-foreground">{counts.read}</span> unique{" "}
+                {counts.read === 1 ? "file" : "files"} read
+                {!tree.includesKnown ? (
+                  <span className="font-medium text-warning">, not every include followed</span>
+                ) : counts.unread > 0 ? (
+                  `, ${counts.unread} unread`
+                ) : (
+                  ", every file"
+                )}
+              </span>
             </Fact>
             <Fact title="Each link and the file it points to count as separate directory entries.">
               <span className="numeric font-medium text-foreground">{counts.files}</span>{" "}

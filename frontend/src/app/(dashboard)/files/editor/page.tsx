@@ -29,7 +29,7 @@ import { editorHref } from "@/components/files/search"
 import { VersionHistory, type HistoryAgainst } from "@/components/files/version-history"
 import { editorKey, editorSearch, historySearch, sameEditorFile } from "@/components/files/versions"
 import { useAuth } from "@/hooks/use-auth"
-import { CONFIRMED_TRAVERSAL, holdTraversal, isOverlayBack } from "@/hooks/use-phone-overlay"
+import { guardHistory, useUnloadGuard } from "@/hooks/use-route-guard"
 import { useViewState } from "@/lib/view-state"
 import { watchWorkspaceViewport } from "@/lib/workspace-viewport"
 import { guardLinks } from "@/lib/link-guard"
@@ -143,25 +143,11 @@ export default function FileEditorPage() {
     return () => window.removeEventListener("keydown", keyboard, true)
   }, [])
 
+  useUnloadGuard(unsaved)
   useEffect(() => {
-    const navigation = (
-      window as Window & {
-        navigation?: EventTarget & {
-          traverseTo(key: string, options: { info: symbol }): { committed: Promise<unknown> }
-        }
-      }
-    ).navigation
-    const traverse = (event: Event) => {
-      const move = event as Event & {
-        navigationType: string
-        destination: { key: string; url: string }
-        info?: unknown
-      }
-      if (move.defaultPrevented || !move.cancelable || move.navigationType !== "traverse") return
-      if (move.info === CONFIRMED_TRAVERSAL || isOverlayBack(move)) return
-      if (!dirty.current || sameEditorFile(move.destination.url, window.location.href)) return
-      holdTraversal(move)
-      const key = move.destination.key
+    const leaves = (to: URL) => dirty.current && !sameEditorFile(to.href, window.location.href)
+    const links = guardLinks(leaves, requestNavigate)
+    const history = guardHistory(leaves, (resume) => {
       confirm({
         title: "Leave without saving?",
         description: <p>The current file has changes that have not been written to disk.</p>,
@@ -169,29 +155,17 @@ export default function FileEditorPage() {
         action: async () => {
           dirty.current = false
           try {
-            await navigation?.traverseTo(key, { info: CONFIRMED_TRAVERSAL }).committed
+            await resume()
           } catch (error) {
             dirty.current = true
             throw error
           }
         },
       })
-    }
-    const unload = (event: BeforeUnloadEvent) => {
-      if (!dirty.current) return
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    const unguard = guardLinks(
-      (to) => dirty.current && !sameEditorFile(to.href, window.location.href),
-      requestNavigate,
-    )
-    window.addEventListener("beforeunload", unload)
-    navigation?.addEventListener("navigate", traverse)
+    })
     return () => {
-      window.removeEventListener("beforeunload", unload)
-      navigation?.removeEventListener("navigate", traverse)
-      unguard()
+      links()
+      history?.()
     }
   }, [confirm, requestNavigate])
 
@@ -342,16 +316,7 @@ export default function FileEditorPage() {
                   if (next !== path) requestNavigate(editorHref(next, root))
                   else if (history) router.push(editorSearch(params), { scroll: false })
                 }}
-                onConfirm={(request) =>
-                  confirm({
-                    title: request.title,
-                    description: request.body,
-                    confirmLabel: request.confirmLabel,
-                    action: async () => {
-                      await request.run()
-                    },
-                  })
-                }
+                onConfirm={confirm}
                 onChanged={() => setRefresh((v) => v + 1)}
                 refreshTick={refresh}
                 openInFiles={requestNavigate}

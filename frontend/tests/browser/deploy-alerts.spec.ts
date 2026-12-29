@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { json, mockProject, user } from "./deploy-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 
 /**
  * Traffic alerts on Automation settings: rules read as sentences with their
@@ -102,10 +103,23 @@ test.describe("traffic alerts", () => {
     })
     await page.reload()
     const rules = page.getByRole("list", { name: "Alert rules" })
-    await rules.getByRole("button", { name: "1 channel", exact: true }).click()
+    const count = rules.getByRole("button", { name: "1 channel", exact: true })
     const recipients = page.getByRole("dialog", { name: "Alert recipients" })
+    await count.click()
     await expect(recipients.getByRole("listitem")).toHaveText(["Team alerts"])
     await expect(page.getByRole("dialog", { name: "Edit alert" })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(count).toBeFocused()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await count.click()
+    await expectPhoneScreen(recipients, "task", 390, 844)
+    await expect(recipients.getByText("Alert recipients", { exact: true })).toHaveCount(1)
+    await expect(recipients.getByRole("listitem")).toHaveText(["Team alerts"])
+    await expect(page.getByRole("dialog", { name: "Edit alert" })).toHaveCount(0)
+    const close = await expectPhoneBack(recipients, "Close")
+    await close.click()
+    await expect(count).toBeFocused()
   })
 
   test("rules read as sentences, and a new one is added from a form", async ({ page }) => {

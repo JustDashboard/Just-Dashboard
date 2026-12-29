@@ -1,8 +1,10 @@
 import { choosePageView } from "./page-views"
+import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page } from "@playwright/test"
 import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 
@@ -49,9 +51,7 @@ async function inStep(page: Page, read: Record<string, unknown> = {}) {
   )
 }
 
-test("hosted responses keep separate drafts until reset, save or leaving the site", async ({
-  page,
-}) => {
+async function hostedResponses(page: Page) {
   await mockProxy(page, { included: true })
   await inStep(page, { spec: siteSpec({ errorPages: [404, 503], securityTxt: true }) })
   const contents: Record<string, string> = {
@@ -75,8 +75,12 @@ test("hosted responses keep separate drafts until reset, save or leaving the sit
       custom: true,
     })
   })
-  const href = "/proxy/sites/app.example.com?tab=settings&view=headers"
-  await page.goto(href)
+  await page.goto("/proxy/sites")
+  await page.locator('main a[href="/proxy/sites/app.example.com"]').first().click()
+  await choosePageView(page, "Settings")
+  await parts(page).getByRole("link", { name: "Headers & pages" }).click()
+  const held = () =>
+    page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
   const launcher = (name: string) => page.getByRole("button", { name: `Edit ${name}`, exact: true })
   const editor = page.getByRole("dialog", { name: /app\.example\.com/ })
   const lines = editor.locator(".monaco-editor .view-lines")
@@ -88,16 +92,20 @@ test("hosted responses keep separate drafts until reset, save or leaving the sit
   const type = async (value: string) => {
     await lines.click()
     await expect(editor.locator(".monaco-editor.focused")).toBeVisible()
-    await page.keyboard.press("Control+a")
-    await page.keyboard.press("Backspace")
-    await page.keyboard.insertText(value)
+    await replaceEditorDocument(lines, value)
     await expect(editor.getByText(/Unsaved draft/)).toBeVisible()
   }
   const missing = "404 Not found"
   const paused = "503 Unavailable"
+  const preview = editor.locator("iframe")
+  return { open, type, held, launcher, paused, missing, contents, editor, preview, writes, lines }
+}
+
+test("hosted responses keep separate drafts until reset or save", async ({ page }) => {
+  const { open, type, held, launcher, paused, missing, contents, editor, preview, writes, lines } =
+    await hostedResponses(page)
   const draft = "<p>Try tomorrow</p>"
   await open(paused, contents[503])
-  const preview = editor.locator("iframe")
   await expect(preview).toHaveAttribute("sandbox", "")
   expect((await preview.boundingBox())!.x).toBeGreaterThan((await lines.boundingBox())!.x)
   await type(draft)
@@ -123,9 +131,11 @@ test("hosted responses keep separate drafts until reset, save or leaving the sit
   await expect(preview).toHaveAttribute("srcdoc", contents[503])
   await expect(editor.getByRole("button", { name: "Save page" })).toBeDisabled()
   await editor.getByRole("button", { name: "Cancel" }).click()
+  expect(await held()).toBe(true)
   await open(missing, "404 draft")
   await editor.getByRole("button", { name: "Save page" }).click()
   await expect(editor).toBeHidden()
+  await expect.poll(held).toBe(false)
   expect(writes).toEqual([
     { path: "/api/v1/proxy/sites/app.example.com/pages/404", content: "<p>404 draft</p>" },
   ])
@@ -133,6 +143,11 @@ test("hosted responses keep separate drafts until reset, save or leaving the sit
   await open(missing, contents[404])
   await expect(editor.getByRole("button", { name: "Save page" })).toBeDisabled()
   await editor.getByRole("button", { name: "Cancel" }).click()
+})
+
+test("hosted responses wrap long security contacts on a phone", async ({ page }) => {
+  const { open, type, editor, preview, writes } = await hostedResponses(page)
+  await page.setViewportSize({ width: 390, height: 844 })
   await open("security.txt", "Contact:")
   await expect(preview).toHaveCount(0)
   const wrap = editor.getByRole("button", { name: "Wrap lines" })
@@ -143,15 +158,54 @@ test("hosted responses keep separate drafts until reset, save or leaving the sit
   await expect(wrap).toHaveAttribute("aria-pressed", "false")
   await editor.getByRole("button", { name: "Save page" }).click()
   await expect(editor).toBeHidden()
-  expect(writes[1]).toEqual({
+  expect(writes).toHaveLength(1)
+  expect(writes[0]).toEqual({
     path: "/api/v1/proxy/sites/app.example.com/pages/security",
     content: long,
   })
+})
+
+test("hosted responses ask before an unsaved draft leaves its site on a phone", async ({
+  page,
+}) => {
+  const { open, type, held, paused, contents, editor, preview, writes, launcher } =
+    await hostedResponses(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reset = page.getByRole("dialog", { name: "Discard changes?" })
   await open(paused, contents[503])
+  const before = await page.evaluate(() => window.history.length)
   await type("<p>Do not persist</p>")
+  await expect(preview).toHaveAttribute("srcdoc", "<p>Do not persist</p>")
+  await editor.getByRole("button", { name: "Cancel" }).click()
+  await expect(launcher(paused)).toBeFocused()
+  expect(await page.evaluate(() => window.history.length)).toBe(before)
+  await expect(bar(page)).toHaveCount(0)
+  await expect.poll(held).toBe(true)
+  expect(
+    await page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }])),
+  ).not.toContain("Do not persist")
+
+  // The site file is clean. Only the unsaved response needs a decision.
+  const keep = reset.getByRole("button", { name: "Keep editing" })
+  if (await page.evaluate(() => "navigation" in window)) {
+    await page.evaluate(() => window.history.back())
+    await expect(keep).toBeFocused()
+    await expect(reset).toContainText("unsaved response drafts for app.example.com")
+    await keep.click()
+    await expect(page).toHaveURL(/view=headers$/)
+  }
+  await choosePageView(page, "Overview")
+  await expect(reset).toContainText("unsaved response drafts for app.example.com")
+  await keep.click()
+  await expect(page.locator('[data-slot="page-view-menu"]')).toHaveCount(0)
+  await open(paused, "Do not persist")
+  await expect(preview).toHaveAttribute("srcdoc", "<p>Do not persist</p>")
   await editor.getByRole("button", { name: "Cancel" }).click()
   await page.getByRole("link", { name: "Sites", exact: true }).first().click()
+  await reset.getByRole("button", { name: "Discard", exact: true }).click()
   await expect(page).toHaveURL(/\/proxy\/sites$/)
+  await expect.poll(held).toBe(false)
+  expect(writes).toHaveLength(0)
   await page.goBack()
   await expect(page).toHaveURL(/view=headers/)
   await open(paused, contents[503])
@@ -748,6 +802,108 @@ test("from xl a field reached by Tab stops short of the save bar over the page's
 
 test.describe("compact site settings", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test("a section stays open across rotation and Back keeps the draft", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await inStep(page)
+    await page.goto("/proxy/sites/app.example.com?tab=settings")
+    const target = page.getByLabel("Send it to")
+    const draft = "http://127.0.0.1:4000"
+    await target.fill(draft)
+    const trigger = parts(page).getByRole("combobox", { name: "Settings section" })
+    await trigger.tap()
+    const screen = page.getByRole("dialog", { name: "Settings section" })
+    await expectPhoneScreen(screen, "destinations", 390, 844)
+    await page.keyboard.press("ArrowDown")
+    const candidate = screen.getByRole("option", { name: /^HTTPS/ })
+    await expect(candidate).toBeFocused()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await expect(candidate).toBeFocused()
+    await screen.getByRole("button", { name: "Back", exact: true }).tap()
+    await expect(trigger).toBeFocused()
+    await expect(target).toHaveValue(draft)
+    await expect(page).toHaveURL(/\?tab=settings$/)
+    await trigger.tap()
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expectPhoneScreen(screen, "destinations", 390, 844)
+    await screen.getByRole("option", { name: /^Paths/ }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(page).toHaveURL(/\?tab=settings&view=paths$/)
+    await expect(page.getByRole("region", { name: "Unsaved changes" })).toBeVisible()
+    await trigger.tap()
+    await screen.getByRole("option", { name: /^General.*unsaved/ }).tap()
+    await expect(target).toHaveValue(draft)
+  })
+
+  for (const view of ["general", "https", "headers"] as const) {
+    test(`${view} controls clear the phone save bar on scroll and keyboard focus`, async ({
+      page,
+    }) => {
+      await mockProxy(page, { included: true })
+      const writes: string[] = []
+      const checks = ["/api/v1/proxy/sites/preview", "/api/v1/proxy/sites/preflight"]
+      await page.route("**/api/v1/proxy/**", (route) => {
+        const method = route.request().method()
+        const path = new URL(route.request().url()).pathname
+        if (method === "GET" || (method === "POST" && checks.includes(path)))
+          return route.fallback()
+        writes.push(`${method} ${path}`)
+        return route.abort()
+      })
+      // The fixture's file already differs from the preview. Both saves are up before any edit.
+      await page.goto(`/proxy/sites/app.example.com?tab=settings&view=${view}`)
+      const save = bar(page)
+      await expect(save).toContainText("Saving rewrites")
+      await expect(save.getByRole("button", { name: "Save and reload" })).toBeEnabled()
+      const shell = page.locator("[data-workspace-shell-scroll]")
+      const form = page.locator("[data-slot=site-settings]")
+      const help = (id: string) => form.locator(`label[for="${id}"] + [data-slot=explain]`)
+      const [start, ...targets] = {
+        general: [
+          form.getByRole("radio", { name: "An app", exact: true }),
+          form.getByRole("radio", { name: "A redirect", exact: true }),
+        ],
+        https: [
+          form.getByRole("switch", { name: "Send HTTP visitors to HTTPS" }),
+          form.getByRole("switch", { name: "HSTS", exact: true }),
+          help("site-hsts-max-age"),
+        ],
+        headers: [
+          help("site-frame-options"),
+          form.getByRole("combobox", { name: "X-Frame-Options" }),
+          help("site-response-headers"),
+        ],
+      }[view]
+
+      // Expose the row under the floating bar without a locator action scrolling it for us.
+      await shell.evaluate((el) => {
+        el.scrollTop = el.clientHeight / 2
+      })
+      expect(await shell.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      for (const target of targets) await expectPressBox(target)
+      for (const name of ["Save only", "Save and reload"]) {
+        await expectPressBox(save.getByRole("button", { name }))
+      }
+
+      // Approach the same row from above. Within the site type group, focus follows the pick.
+      await shell.evaluate((el) => {
+        el.scrollTop = 0
+      })
+      await start.focus()
+      for (const target of targets) {
+        await page.keyboard.press(view === "general" ? "End" : "Tab")
+        await expect(target).toBeFocused()
+        if (view === "general") await expect(target).toBeChecked()
+        await expectPressBox(target)
+        const box = (await target.boundingBox())!
+        expect(box.y + box.height).toBeLessThanOrEqual((await save.boundingBox())!.y)
+      }
+      expect(await shell.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      expect(writes).toEqual([])
+    })
+  }
+
   test("File names both warnings and returns from a repair to the chosen document and draft", async ({
     page,
   }) => {
@@ -993,3 +1149,154 @@ test("a site deleted from its own page leaves for the list", async ({ page }) =>
   await expect.poll(() => deleted).toBe("/api/v1/proxy/sites/legacy.example.com")
   await expect(page).toHaveURL(/\/proxy\/sites$/)
 })
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "Site detail on a phone" : "Site detail on a desktop", () => {
+    test.use({
+      hasTouch: phone,
+      viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    })
+
+    const press = (control: ReturnType<Page["getByRole"]>) =>
+      phone ? control.tap() : control.click()
+
+    test("File keeps its section while Notes, Changes and Checks show their own evidence", async ({
+      page,
+    }) => {
+      await mockProxy(page, { included: true })
+      const warnings = ["A custom header is present", "The upstream uses a nonstandard port"]
+      await inStep(page, { warnings })
+      await page.route("**/api/v1/proxy/sites/preflight", (route) =>
+        json(route, {
+          checks: [
+            {
+              id: "upstream:" + route.request().postDataJSON().spec.upstream,
+              level: "warning",
+              title: "Check the backend",
+            },
+          ],
+        }),
+      )
+      await page.goto("/proxy/sites/app.example.com")
+      await choosePageView(page, "Settings", true)
+      const selector = parts(page).getByRole("combobox", { name: "Settings section" })
+      const file = parts(page).getByRole("link", { name: phone ? "File · 3 warnings" : "File, 3" })
+      await expect(file).toBeVisible()
+      if (phone) {
+        await selector.tap()
+        await page.getByRole("option", { name: /^File/ }).tap()
+      } else await file.click()
+
+      const address = "/proxy/sites/app.example.com?tab=settings&view=file"
+      const openDocument = async (name: RegExp) => {
+        const tab = page.getByRole("tab", { name })
+        await press(tab)
+        await expect(tab).toHaveAttribute("aria-selected", "true")
+        await expect(page).toHaveURL(address)
+        if (phone) await expect(selector).toContainText("File")
+        else await expect(file).toHaveAttribute("aria-current", "page")
+        await expect(file).toBeVisible()
+      }
+      await openDocument(/^Checks/)
+      const repair = page.getByRole("button", { name: "Edit field for Check the backend" })
+      await expect(repair).toBeVisible()
+      await openDocument(/^Notes/)
+      await expect(page.getByRole("tab", { name: /^Notes/ })).toContainText("2")
+      const notes = page.getByRole("tabpanel", { name: /^Notes/ })
+      await expect(notes.getByRole("listitem")).toHaveText(warnings)
+      await expect(repair).toBeHidden()
+      await openDocument(/^Changes/)
+      await expect(page.getByText("Saving writes the file exactly as it is on disk.")).toBeVisible()
+      await expect(notes).toBeHidden()
+      await openDocument(/^Checks/)
+      await expect(repair).toBeVisible()
+      await expect(bar(page)).toHaveCount(0)
+    })
+
+    test("Notes explains a clean preview without showing a warning count", async ({ page }) => {
+      await mockProxy(page, { included: true })
+      await inStep(page)
+      await page.goto("/proxy/sites/app.example.com?tab=settings&view=file")
+      // Wait for the preview before reading its empty state.
+      await press(page.getByRole("tab", { name: /^Changes/ }))
+      await expect(page.getByText("Saving writes the file exactly as it is on disk.")).toBeVisible()
+      const notes = page.getByRole("tab", { name: "Notes", exact: true })
+      await press(notes)
+      await expect(notes).toHaveAttribute("aria-selected", "true")
+      const panel = page.getByRole("tabpanel", { name: "Notes" })
+      await expect(panel).toContainText(
+        "Every setting here is one this dashboard would have chosen.",
+      )
+      await expect(panel.getByRole("listitem")).toHaveCount(0)
+      await expect(page).toHaveURL("/proxy/sites/app.example.com?tab=settings&view=file")
+    })
+
+    test("Disable keeps the failed reload output with this site and returns focus to its menu", async ({
+      page,
+    }) => {
+      await mockProxy(page, { included: true })
+      const problem = 'unknown directive "foo" in /etc/nginx/nginx.conf:60'
+      const raw =
+        "nginx: [emerg] " +
+        problem +
+        "\nnginx: configuration file /etc/nginx/nginx.conf test failed"
+      const requests: unknown[] = []
+      await page.route("**/api/v1/proxy/vhosts", (route) =>
+        json(route, [{ ...app, enabled: requests.length === 0 }]),
+      )
+      await page.route("**/api/v1/proxy/vhosts/app.example.com/enabled", (route) => {
+        requests.push(route.request().postDataJSON())
+        return json(route, {
+          name: app.name,
+          enabled: false,
+          reloaded: false,
+          reloadError: "nginx -t failed: " + problem,
+          reload: {
+            validation: {
+              valid: false,
+              command: "nginx -t",
+              output: raw,
+              diagnostics: [],
+              warnings: 0,
+            },
+            reloaded: false,
+            output: "",
+          },
+        })
+      })
+      await page.goto("/proxy/sites/app.example.com")
+      const menu = identity(page).getByRole("button", { name: "More actions for app.example.com" })
+      await press(menu)
+      await press(page.getByRole("menuitem", { name: "Disable" }))
+      const confirm = page.getByRole("dialog", { name: "Disable app.example.com" })
+      await expect(confirm).toBeVisible()
+      expect(requests).toEqual([])
+      await press(confirm.getByRole("button", { name: "Disable and reload" }))
+      await expect(confirm).toBeHidden()
+
+      const toast = page
+        .locator("[data-sonner-toast]")
+        .filter({ hasText: "app.example.com disabled, not reloaded" })
+      await expect(toast).toContainText(
+        "If nginx is running, it still serves it until a reload succeeds.",
+      )
+      await expect(toast).toContainText(problem)
+      const show = toast.getByRole("button", { name: "Show nginx output" })
+      if (phone) await show.tap()
+      else await show.press("Enter")
+      const output = page.getByRole("dialog", { name: "nginx output — app.example.com" })
+      await expect(output).toContainText(raw)
+      await expect(toast).toHaveCount(0)
+      await expect(output.locator(":focus")).toHaveCount(1)
+      await expect(output.getByRole("button", { name: "Copy output" })).toBeInViewport()
+      await expect(output.getByRole("button", { name: "Test again" })).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await expect(output).toBeHidden()
+      await expect(menu).toBeFocused()
+      await expect(page).toHaveURL("/proxy/sites/app.example.com")
+      await press(menu)
+      await expect(page.getByRole("menuitem", { name: "Enable" })).toBeVisible()
+      expect(requests).toEqual([{ enabled: false, reload: true }])
+    })
+  })
+}

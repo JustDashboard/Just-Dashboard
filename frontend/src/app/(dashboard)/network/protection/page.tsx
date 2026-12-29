@@ -29,6 +29,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos, hasProductLogo } from "@/components/product-logo"
+import { SettingsExit } from "@/components/settings/save-bar"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
@@ -202,6 +203,7 @@ export default function NetworkProtectionPage() {
   return (
     <Page rise>
       <PageContext title="Protection" />
+      <SettingsExit edits={staged > 0 ? ["Kernel protections"] : []} />
       <div className="flex min-w-0 flex-col gap-6">
         <IdentityHeader
           label="About protection"

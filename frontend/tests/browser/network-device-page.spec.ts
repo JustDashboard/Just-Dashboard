@@ -219,6 +219,37 @@ for (const width of [1280, 390]) {
       await expect(page).toHaveURL(/\/network\/interfaces$/)
     })
 
+    test("device Settings keeps its draft and guards leaving from Traffic", async ({ page }) => {
+      const mutations: Mutation[] = []
+      await mockNetwork(page, mutations)
+      await page.goto("/network/interfaces/vlan30?tab=settings")
+      const mtu = device(page).getByRole("textbox", { name: "MTU", exact: true })
+      await mtu.fill("1400")
+      await expect(saveBar(page)).toContainText("1 unsaved change")
+      await choosePageView(page, "Traffic")
+      await expect(mtu).toBeHidden()
+      await expect(saveBar(page)).toHaveCount(0)
+      // A hidden form must not handle the window's Save shortcut.
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new KeyboardEvent("keydown", { ctrlKey: true, key: "s", cancelable: true }),
+          ),
+        ),
+      ).toBe(true)
+      const back = page.getByRole("link", { name: "Interfaces", exact: true }).first()
+      await back.click()
+      const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+      await expect(leave).toContainText("MTU")
+      await leave.getByRole("button", { name: "Keep editing" }).click()
+      await choosePageView(page, "Settings")
+      await expect(mtu).toHaveValue("1400")
+      await saveBar(page).getByRole("button", { name: "Discard" }).click()
+      await back.click()
+      await expect(page).toHaveURL(/\/network\/interfaces$/)
+      expect(mutations).toEqual([])
+    })
+
     test("a device's line stands in one place while the devices are read", async ({ page }) => {
       await mockNetwork(page)
       const release = await hold(page, "/network/links", links)
@@ -340,17 +371,19 @@ for (const width of [1280, 390]) {
       expect(await top(rows.nth(1))).toBe(second)
     })
 
-    test("the page is one pane that never scrolls sideways, on every view", async ({ page }) => {
-      await mockNetwork(page, [], { overrides: { "/audit/": trail } })
-      for (const tab of ["", "addresses", "ports", "settings", "history"]) {
+    for (const tab of ["", "addresses", "ports", "settings", "history"]) {
+      test(`the ${tab || "traffic"} view stays in one pane without scrolling sideways`, async ({
+        page,
+      }) => {
+        await mockNetwork(page, [], { overrides: { "/audit/": trail } })
         await page.goto(`/network/interfaces/jd-lab${tab ? `?tab=${tab}` : ""}`)
         await loaded(page)
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
           `${tab || "traffic"} at ${width}`,
         ).toBe(true)
-      }
-    })
+      })
+    }
   })
 }
 

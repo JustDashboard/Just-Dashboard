@@ -16,9 +16,13 @@ environment list load together. The header makes room for the selected environme
 commands become available. Below 52rem of page width the switch has its own line. Changing
 environment from the keyboard restores focus to the selection when the new readings arrive.
 The Settings shortcut carries its query to General, including a linked `?env=staging`.
+An explicit environment follows the address even when Back or a link changes only the
+query. The environment switch updates an existing `env` parameter in place, keeping
+other filters and the fragment. A plain project link keeps the tab's last choice.
 Below 16rem, project cards make space for the failure rate and the run stage on separate
-lines while keeping the cards the same height. The **In progress** list keeps
-the timer below Cancel. The project, environment and stage have the full width beneath them.
+lines while keeping the cards the same height. In the narrow **In progress** list the
+timer sits at the end of the stage line, leaving Cancel beside the project. Below 16rem
+the name, environment, stage and timer each have the row's full width.
 The project's **Overview** uses the same layout for its active run, allowing more lines for
 the source, author and progress. Below 24rem the website preview puts the address above
 the **Desktop** and **Phone** controls. Long hostnames wrap below 16rem. The tab remembers the
@@ -261,8 +265,9 @@ from. On a deployment's Domains settings a switch row under the list, *<zone> ad
 `<slug>.<handle>.<zone>` through the save Add domain uses and removes it as the menu's Remove does
 (into the draft, for the save bar); it is not drawn while every name is served through Cloudflare
 Tunnel, and a name under the address holds its Tunnel segment off. A name under a handle this
-server no longer holds leads its line of readings with a warning *Detached* that opens a popover —
-what it means, **Remove**, and the way to Settings › Connect — so the row keeps its height. Whether
+server no longer holds leads its line of readings with a warning *Detached*. It opens **Detached
+domain** on a phone and a popover on wider screens. Both explain the warning and offer
+**Remove** and the way to Settings › Connect. The row keeps its height. Whether
 a name is detached is decided in one place, `appDomainStateOf` (`lib/app-domain.ts`): the backend's
 `appDomain` mark on the observed route first, the server's own address state otherwise
 (`tests/browser/app-domain-deploy.spec.ts`).
@@ -300,6 +305,11 @@ which never leaves a separator at a line's end.
 
 ## A deployment's project pages in more detail
 
+On a phone, **Compare with live** on a data copy, the list of domains on Overview and
+a recorded step in a stack each open a full screen. At a desk the details open beside
+the row. Closing the comparison returns to the copy's actions. Closing **Domains** or
+**Step details** returns to the button that opened it.
+
 Version deployment, promotion and rollback reviews name the project and target environment.
 The in-place restore dialog names the database and recovery point before opening Backups for
 the final confirmation. Domain page editors keep unsaved edits separately by response path
@@ -335,6 +345,8 @@ console (`run-steps.tsx`).
 
 On Credentials, each saved credential links to the first three projects that use it, with any
 others in a menu (`credentials-page.tsx`). Each link and the menu have 44px on touch screens.
+The editor uses `CredentialSecretField` for a token, registry secret or private key.
+It checks the issuer or key format before submission.
 The host and username wrap in full. If the usage figures no longer fit beside them they
 move to the next line. In a narrow column the kind stacks above the project marks.
 On phones the usage count can wrap beside the marks. The credential picker keeps a separate
@@ -363,6 +375,10 @@ It shows each attempt, including retry details and failures. Both lists omit *ac
 delivered 2xx responses. Recent messages and daily counts group retries by run and event or by
 `alertDeliveryId` for queued alerts. Each explicit test stands alone (`components/alerts/delivery.ts`).
 
+The schedule's **Timezone** field opens **Time zone** on a full screen on a phone.
+Search by city or region and press Enter to set the zone. Closing without choosing keeps
+the previous zone. Both paths return to the field with the schedule draft intact.
+
 Notification, schedule and webhook history sheets (`history-sheet.tsx`) open on the heading, leaving
 commands one Tab away. They share loading, retry, stale readings and dated groups. Webhooks and
 notification attempts use the local day. A scheduled run stays with its firing in the schedule's
@@ -376,6 +392,11 @@ in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* ope
 (`${{server.NAME}}` or `${{project.NAME}}`), type, last change and readers by project and environment.
 Each project links to its Variables page. *Not live yet* marks a pending change on the row and
 identifies the readers still using the earlier value.
+
+The readers of a shared variable, a drain's delivery record and a secret store's status
+or readers open in a popover at a desk and on a full screen on a phone. Closing returns
+focus to the count or state that opened it. Reading the details and closing them leave
+the row's editor closed. A shared secret stays hidden.
 
 **Copy reference** always copies the reference, even with the value visible. Below 20.625rem
 of available list width it joins the existing row menu to leave more room for the key. Readers

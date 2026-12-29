@@ -1,3 +1,4 @@
+import { expectPhoneScreen } from "./phone-screen"
 import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView } from "./page-views"
 import {
@@ -350,6 +351,12 @@ test("a staged draft survives a switch of view, and the strip and the table say 
   await expect(passwords).toContainText("staged")
   // The table reads what sshd runs, not the draft.
   await expect(passwords).toContainText("accepted")
+
+  await line(page).getByRole("link", { name: "Add a key" }).click()
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(leave).toContainText("sshd settings")
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await expect(page).toHaveURL(/\/security\/ssh$/)
 
   await views(page)
     .getByRole("tab", { name: /^Settings/ })
@@ -780,6 +787,21 @@ for (const width of [1280, 1720, 2000]) {
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("the phone section index hands focus to the chosen heading", async ({ page }) => {
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    await index(page).tap()
+    const menu = page.getByRole("menu", { name: "Sections of sshd's settings" })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    await entry(page, "Access").tap()
+    await expect(menu).toHaveCount(0)
+    await expect(
+      page.locator("#ssh-section-access").getByRole("heading", { name: "Access", exact: true }),
+    ).toBeFocused()
+    await expect(index(page)).toContainText("Access")
+  })
 
   test("every view is one pane and nothing scrolls sideways", async ({ page }) => {
     await mock(page, [], { overrides: { "/ssh-sessions": sessions } })

@@ -555,7 +555,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
   const latest = storeLatest(store)
   const previous = latest === store.test ? store.lastRead : store.test
   return (
-    <Popover>
+    <Popover phoneTitle={`Connection status for ${store.name}`}>
       <PopoverTrigger
         aria-label={`${word.label}: how ${store.name} last answered`}
         className="hit-area flex rounded-sm underline-offset-4 focus-ring hover:underline data-[state=open]:underline"
@@ -610,7 +610,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
   if (store.usedBy.length === 0) return <span className={shape}>Not read</span>
   const count = `Read by ${store.usedBy.length}`
   return (
-    <Popover>
+    <Popover phoneTitle={`Readers of ${store.name}`}>
       <PopoverTrigger
         aria-label={`${count} ${store.usedBy.length === 1 ? "variable" : "variables"} · ${store.name}`}
         className={cn(

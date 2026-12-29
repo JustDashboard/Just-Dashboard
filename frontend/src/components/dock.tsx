@@ -350,7 +350,7 @@ function DockFrame({
   // current task. Keep the same links and controls in the app strip.
   if (compact) {
     return createPortal(
-      <Popover key={pathname}>
+      <Popover phoneTitle={label} key={pathname}>
         <PopoverTrigger asChild>
           <IconAction label={label} size="icon" className="size-11 text-brand">
             {icon}

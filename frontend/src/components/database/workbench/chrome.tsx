@@ -193,6 +193,9 @@ function FrameHead({
 }) {
   const { conn, summary, engine, status, readOnly, href } = useDatabase()
   const labelled = Boolean(conn.environment?.trim()) || readOnly
+  // A second line can cost a whole row on a rotated phone. Let the engine
+  // details yield space to the name and state. Protection keeps its own line.
+  const inlineFacts = compact && !labelled
   const facts = connectionFacts(conn, engine, summary)
   return (
     <div
@@ -206,7 +209,8 @@ function FrameHead({
       <div
         className={cn(
           "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs:compact-toolbar @4xl:flex",
-          "@max-xl/short-db:compact-toolbar @max-xl/short-db:py-0.5",
+          "@max-xl/short-db:compact-toolbar",
+          inlineFacts ? "@max-xl/short-db:py-0" : "@max-xl/short-db:py-0.5",
           compact && "@max-md/short-db:flex @md:flex",
         )}
       >
@@ -240,7 +244,13 @@ function FrameHead({
               compact && "@max-md/short-db:hidden @md:@max-3xl:hidden",
             )}
           />
-          <div className="min-w-0 shrink @max-2xs:contents">
+          <div
+            className={cn(
+              "min-w-0 shrink @max-2xs:contents",
+              inlineFacts &&
+                "@max-xl/short-db:flex @max-xl/short-db:items-center @max-xl/short-db:gap-2",
+            )}
+          >
             {/* Whether it answers stands beside the name, so the line under
                 them has the block's whole width for the two words a
                 workbench must not lose on a phone. */}
@@ -258,7 +268,7 @@ function FrameHead({
             </div>
             {/* What it is for comes before what it is: "production" and
                 "protected" stay, and the facts after them give way first. */}
-            <div className="flex min-w-0 items-center text-micro text-muted-foreground @max-2xs:col-span-2">
+            <div className="flex min-w-0 shrink-[1000] items-center text-micro text-muted-foreground @max-2xs:col-span-2">
               {labelled && (
                 <span
                   data-slot="database-labels"

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { GridSquare, Plus, SidebarRightOpen, Table } from "@/components/icons"
 import { usePanelSize } from "@/lib/panel-size"
 import { useMemoryState, useViewState } from "@/lib/view-state"
@@ -28,7 +28,8 @@ import {
   type Flight,
 } from "@/components/database/data/address"
 import { focusAfterDialog } from "@/components/database/data/focus"
-import { LeaveGuard, useLinkGuard, useUnloadGuard } from "@/components/database/data/guard"
+import { LeaveGuard } from "@/components/database/data/guard"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { ImportDialog } from "@/components/database/data/import-dialog"
 import { SchemaLanding } from "@/components/database/data/landing"
 import { ROW_GROUPS } from "@/components/database/data/kinds"
@@ -111,7 +112,6 @@ type Pending = { heading: string; run: () => void }
 export function SqlData() {
   const { id, engine, selection, param, select: selectUnkept, href, goto, readOnly } = useDatabase()
   const { can } = useAuth()
-  const router = useRouter()
   const select = useAddress(selectUnkept, param)
 
   // The columns are laid out by the width of the frame they share, not the
@@ -244,14 +244,7 @@ export function SqlData() {
     toRows()
   }
   useUnloadGuard(dirty)
-  useLinkGuard(
-    dirty,
-    useCallback(
-      (target: string) =>
-        setPending({ heading: "Leaving the table editor", run: () => router.push(target) }),
-      [router],
-    ),
-  )
+  useRouteGuard(dirty, (run) => setPending({ heading: "Leaving the table editor", run }))
 
   /* ------------------------------------------- what the rail knows of sets */
 

@@ -393,7 +393,9 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addStyleTag({ content: "html{font-size:200% !important}" })
   await expectTextFits(binding)
-  await expect(identity.getByText("ubuntu", { exact: true })).toBeVisible()
+  const user = identity.getByText("ubuntu", { exact: true })
+  await expect(user).toBeVisible()
+  await expectTextFits(user)
 })
 
 test("a database is coloured by who can connect, and counted once however it is bound", async ({
@@ -733,7 +735,10 @@ test("a failed poll keeps the rows and says they are the last list that arrived"
 })
 
 test("refreshing can be paused, resumed at once, and asked for", async ({ page }) => {
-  await page.clock.install()
+  // Keep the age of the reading independent of the time taken to open the menu.
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1000))
   await mockProxy(page, { included: true })
   let requests = 0
   await page.route("**/api/v1/ports", async (route) => {

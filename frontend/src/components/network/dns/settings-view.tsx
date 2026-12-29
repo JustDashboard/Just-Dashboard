@@ -67,7 +67,7 @@ export function SettingsView({
       : `systemd-resolved is not running here; ${owner?.name ?? resolvConf.managedBy ?? "something else"} decides ${resolvConf.path}, so the upstreams are changed there rather than on this page. ${owner?.handoff ?? ""}`.trim()
     : undefined
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       {/* The room at the foot is the save bar's, so it never lies over the last field. */}
       <div className="settings-column space-y-8 pb-(--form-foot)">
         {outcome && <ResolverOutcomeNote outcome={outcome} />}

@@ -108,6 +108,7 @@ export function TimeWindow({
 
   return (
     <Popover
+      phoneTitle="Time window"
       open={open}
       onOpenChange={(next) => {
         if (next) {

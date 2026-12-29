@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectPhoneBack } from "./phone-screen"
+import { editorKey } from "./editor-key"
 
 const now = "2026-09-22T12:00:00Z"
 const sha = "a".repeat(40)
@@ -60,6 +62,7 @@ async function fixture(
     cleanupFailed?: boolean
     twoProjects?: boolean
     pullState?: () => string
+    conflictVersion?: () => string
   } = {},
 ) {
   const requests: Request[] = []
@@ -259,7 +262,7 @@ async function fixture(
         case "/git/conflict":
           response = {
             file: "a.txt",
-            version: "conflict0",
+            version: opts.conflictVersion?.() ?? "conflict0",
             operation: "merge",
             editable: true,
             base: { present: true, content: "one\n", binary: false },
@@ -1901,7 +1904,7 @@ test("inline file drafts survive another preview and retain their opened revisio
   await page.getByRole("button", { name: "a.txt", exact: true }).click()
   await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
   await page.locator(".monaco-editor").click()
-  await page.keyboard.press("Control+End")
+  await page.keyboard.press(editorKey("End"))
   await page.keyboard.insertText("UNSAVED DRAFT")
   await page
     .locator("[data-slot=git-preview]")
@@ -2000,8 +2003,10 @@ test("a split editor keeps its cursor and undo stack across review and saves the
   await page.getByRole("button", { name: "a.txt", exact: true }).click()
   const pane = page.locator("[data-slot=git-preview]")
   const editor = pane.locator(".monaco-editor")
+  const save = pane.getByRole("button", { name: "Save", exact: true })
   await editor.click()
-  await page.keyboard.press("Control+End")
+  await page.keyboard.press(editorKey("End"))
+  await expect(editor.locator(".view-lines")).toContainText("line 179")
   await page.keyboard.insertText(" revised")
   const input = editor.locator(":focus")
   const title = pane.locator("[title='a.txt']")
@@ -2014,18 +2019,71 @@ test("a split editor keeps its cursor and undo stack across review and saves the
   await pane.getByRole("button", { name: "Edit draft" }).click()
   await expect(editor).toContainText("line 179")
   await expect(input).toHaveCount(1)
-  await page.keyboard.press("Control+z")
-  await expect(pane.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await page.keyboard.press(editorKey("Z"))
+  await expect(save).toBeDisabled()
   await page.keyboard.insertText(" checked")
-  await page.keyboard.press("Control+s")
+  await expect(save).toBeEnabled()
+  await page.keyboard.press(editorKey("S"))
   await expect
     .poll(() => saved)
     .toEqual([{ path: "/srv/app/a.txt", content: content + " checked", expectedRevision: "first" }])
-  await expect(pane.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await expect(save).toBeDisabled()
 })
 
 test.describe("Git preview on touch", () => {
   test.use({ hasTouch: true, isMobile: true })
+
+  test("Back keeps a conflict result for the same revision until discarded", async ({ page }) => {
+    let version = "first"
+    const seen = await fixture(page, false, "conflict", { conflictVersion: () => version })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    const file = page.getByRole("button", { name: "a.txt", exact: true }).last()
+    const pane = page.locator("[data-slot=git-preview]")
+    const editor = pane.locator(".monaco-editor")
+    const back = pane.getByRole("button", { name: "Back to the list" })
+    const discard = pane.getByRole("button", { name: "Discard draft", exact: true })
+    const held = () =>
+      page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
+
+    await file.tap()
+    await expect(editor).toBeVisible({ timeout: 20_000 })
+    await editor.tap()
+    await page.keyboard.press(editorKey("Home"))
+    await page.keyboard.insertText("MERGED_DRAFT")
+    await expect(discard).toBeVisible()
+    await back.tap()
+    await expect(file).toBeVisible()
+    expect(await held()).toBe(true)
+    expect(
+      await page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }])),
+    ).not.toContain("MERGED_DRAFT")
+
+    await file.tap()
+    await expect(editor).toContainText("MERGED_DRAFT")
+    await discard.tap()
+    const question = page.getByRole("dialog", { name: "Discard conflict result" })
+    await expect(question).toContainText("a.txt")
+    await page.keyboard.press("Escape")
+    await expect(question).toBeHidden()
+    await expect(editor).toContainText("MERGED_DRAFT")
+    await discard.tap()
+    await question.getByRole("button", { name: "Discard", exact: true }).tap()
+    await expect(editor).not.toContainText("MERGED_DRAFT")
+    await expect(discard).toHaveCount(0)
+    await expect.poll(held).toBe(false)
+
+    await pane.getByRole("button", { name: "Use incoming", exact: true }).tap()
+    await expect(discard).toBeVisible()
+    await back.tap()
+    await expect(file).toBeVisible()
+    version = "second"
+    await file.tap()
+    await expect(editor).toContainText("HEAD")
+    await expect(discard).toHaveCount(0)
+    await expect.poll(held).toBe(false)
+    expect(seen.filter((request) => request.path.startsWith("/git/conflict/"))).toEqual([])
+  })
 
   test("a draft stays reachable with the keyboard up and Back returns through blame to Files", async ({
     page,
@@ -2058,7 +2116,7 @@ test.describe("Git preview on touch", () => {
     const pane = page.locator("[data-slot=git-preview]")
     const editor = pane.locator(".monaco-editor")
     await editor.tap()
-    await page.keyboard.press("Control+End")
+    await page.keyboard.press(editorKey("End"))
     await page.keyboard.insertText("keep me")
     const back = pane.getByRole("button", { name: "Back to the list" })
     const save = pane.getByRole("button", { name: "Save", exact: true })
@@ -2223,6 +2281,7 @@ test("a pull request waits for the current comparison and never pushes an empty 
   page,
 }) => {
   const seen = await fixture(page, false, "github")
+  const refreshed = "c".repeat(40)
   const pushes = () => seen.filter((r) => r.path === "/git/github/pulls" && !!r.body.head)
   const remote = (name: string) => ({
     ...branch,
@@ -2253,7 +2312,7 @@ test("a pull request waits for the current comparison and never pushes an empty 
       json: {
         base,
         head: "main",
-        headSha: sha,
+        headSha: checks >= 3 ? refreshed : sha,
         baseSha: tip,
         ahead: base === "origin/topic" ? 2 : 0,
         files: 1,
@@ -2284,10 +2343,59 @@ test("a pull request waits for the current comparison and never pushes an empty 
   release()
   await expect(dialog).toContainText("2 commits")
   await dialog.getByRole("switch", { name: "Open as a draft" }).click()
+  // The comparison can become stale while the title is being written.
+  // Rechecking must read the branches again without replaying the push.
+  let refused = 0
+  await page.route(/\/api\/v1\/git\/github\/pulls\?/, (route) => {
+    if (route.request().method() !== "POST" || refused === 2) return route.fallback()
+    refused++
+    return route.fulfill({
+      status: 400,
+      json: { error: { code: "bad_request", message: "The comparison changed." } },
+    })
+  })
+  await submit.click()
+  await expect(dialog).toContainText("The comparison changed.")
+  await expect(submit).toBeDisabled()
+  await dialog.getByRole("button", { name: "Check branches again" }).click()
+  await expect.poll(() => checks).toBe(3)
+  await expect(submit).toBeEnabled()
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("Add caching")
+  await expect(dialog.getByRole("switch", { name: "Open as a draft" })).toBeChecked()
+  expect(refused).toBe(1)
+  expect(pushes()).toHaveLength(0)
+  // Choosing a different target starts a fresh comparison. A refusal
+  // for the old pair must not disable that new result.
+  await submit.click()
+  await expect(dialog).toContainText("The comparison changed.")
+  await select.click()
+  await page.getByRole("option", { name: "release" }).click()
+  await expect(dialog).toContainText("No new commits")
+  await expect(dialog.getByRole("button", { name: "Check branches again" })).toHaveCount(0)
+  await select.click()
+  await page.getByRole("option", { name: "topic" }).click()
+  await expect.poll(() => checks).toBe(4)
+  await expect(submit).toBeEnabled()
+  expect(refused).toBe(2)
+  expect(pushes()).toHaveLength(0)
   await submit.click()
   await expect
     .poll(() => pushes().map((r) => r.body))
-    .toEqual([{ head: "main", base: "topic", title: "Add caching", body: "", draft: true }])
+    .toEqual([
+      {
+        head: "main",
+        base: "topic",
+        title: "Add caching",
+        body: "",
+        draft: true,
+        review: {
+          repository: "https://github.com/acme/app",
+          baseRef: "origin/topic",
+          baseSha: previous,
+          headSha: refreshed,
+        },
+      },
+    ])
 })
 
 for (const issue of ["missing target", "read only", "fork"] as const) {
@@ -2354,7 +2462,12 @@ for (const issue of ["missing target", "read only", "fork"] as const) {
         await submit.click()
         await expect
           .poll(() => pushes()[0]?.body)
-          .toMatchObject({ head: "main", base: "main", headOwner: "ada" })
+          .toMatchObject({
+            head: "main",
+            base: "main",
+            headOwner: "ada",
+            review: { baseRef: "origin/main", baseSha: previous, headSha: sha },
+          })
       } else {
         await expect(dialog).toContainText(
           issue === "missing target" ? "no other target" : "cannot push",
@@ -2387,17 +2500,41 @@ for (const kind of ["gitlab", "gitea"] as const) {
       await dialog.getByRole("textbox", { name: "Request target branch" }).fill("main")
       await dialog.getByRole("textbox", { name: "Request source branch" }).fill(" feature ")
       await expect(dialog).toContainText("feature into main")
+      const requests = () => seen.filter((r) => r.path === "/git/forge/requests" && r.body.head)
+      const title = dialog.getByRole("textbox", { name: "Request title" })
+      const description = dialog.getByRole("textbox", { name: "Request description" })
+      for (const [label, value, valid] of [
+        ["title", "é".repeat(128), "  Propose a change  "],
+        ["source branch", "a".repeat(256), " feature "],
+        ["target branch", "é".repeat(128), "main"],
+      ]) {
+        const field = dialog.getByRole("textbox", { name: "Request " + label })
+        await field.fill(value)
+        await expect(field).toHaveValue(value)
+        await expect(field).toHaveAttribute("aria-invalid", "true")
+        await expect(field).toHaveAccessibleDescription(
+          "Use at most 255 UTF-8 bytes for the " + label + ".",
+        )
+        await expect(send).toBeDisabled()
+        await title.press("Enter")
+        expect(requests()).toHaveLength(0)
+        await field.fill(valid)
+        await expect(send).toBeEnabled()
+      }
+      await description.fill(" Keep the spaces. ")
       await dialog.getByRole("switch", { name: "Open as a draft" }).click()
       await send.click()
       await expect
-        .poll(() => seen.find((r) => r.path === "/git/forge/requests" && r.body.head)?.body)
-        .toEqual({
-          head: "feature",
-          base: "main",
-          title: "Propose a change",
-          body: "",
-          draft: true,
-        })
+        .poll(() => requests().map((r) => r.body))
+        .toEqual([
+          {
+            head: "feature",
+            base: "main",
+            title: "Propose a change",
+            body: " Keep the spaces. ",
+            draft: true,
+          },
+        ])
       expect(seen.some((r) => r.path === "/git/push")).toBe(false)
     },
   )
@@ -2480,6 +2617,16 @@ test.describe("GitHub CLI sign-in on touch", () => {
     const fallback = dialog.getByRole("button", { name: "Use a token instead" })
     await fallback.tap()
     const token = dialog.getByLabel("Personal access token")
+    const host = dialog.locator("#gh-host")
+    await host.fill("git.example.test")
+    await token.fill("clear-on-back")
+    const back = await expectPhoneBack(dialog)
+    await back.tap()
+    await expect(dialog.getByRole("button", { name: "Get a one-time code" })).toBeVisible()
+    await expect(token).toHaveCount(0)
+    await fallback.tap()
+    await expect(host).toHaveValue("git.example.test")
+    await expect(token).toHaveValue("")
     await token.fill("discard-this-input")
     await cancel.tap()
     await signIn.tap()
@@ -2526,3 +2673,132 @@ test("sign-in keeps commit identity visible until Close and returns to the accou
   await dialog.getByRole("button", { name: "Close", exact: true }).last().click()
   await expect(page.getByRole("button", { name: /^(GitHub account )?ada$/ })).toBeFocused()
 })
+
+for (const touch of [false, true]) {
+  test.describe(`Git commit and patch actions on ${touch ? "a phone" : "desktop"}`, () => {
+    test.use({ hasTouch: touch, isMobile: touch })
+
+    test("the history row and preview name the same revision when branching and tagging", async ({
+      page,
+    }) => {
+      await fixture(page)
+      if (touch) await page.setViewportSize({ width: 390, height: 844 })
+      // A tip-only log cannot distinguish using HEAD from using the selected commit.
+      const older = {
+        ...commit,
+        sha: previous,
+        short: previous.slice(0, 7),
+        subject: "Earlier revision",
+      }
+      await page.route(/\/api\/v1\/git\/log\?/, (route) =>
+        route.fulfill({ json: [{ ...commit, parents: [previous] }, older] }),
+      )
+      await page.route(/\/api\/v1\/git\/commit\?/, (route) =>
+        new URL(route.request().url()).searchParams.get("ref") === previous
+          ? route.fulfill({ json: { ...older, changes: [change] } })
+          : route.fallback(),
+      )
+      const writes: string[] = []
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname
+        if (path.startsWith("/api/v1/git/") && request.method() !== "GET") writes.push(path)
+      })
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      if (touch) {
+        await page
+          .getByRole("navigation", { name: "Repository", exact: true })
+          .getByRole("button", { name: "History" })
+          .tap()
+      } else {
+        await page.getByRole("tab", { name: "History", exact: true }).click()
+      }
+      const pick = page.getByRole("button", { name: /Earlier revision/ })
+      const row = page.getByRole("listitem").filter({ has: pick })
+      const preview = page.locator("[data-slot=git-preview]")
+      for (const entry of [row, preview]) {
+        if (entry === preview) {
+          const detail = page.waitForRequest(/\/api\/v1\/git\/commit\?/)
+          if (touch) await pick.tap()
+          else await pick.click()
+          const query = new URL((await detail).url()).searchParams
+          expect(query.get("path")).toBe(repo.path)
+          expect(query.get("ref")).toBe(previous)
+          await expect(preview.getByText(older.subject, { exact: true })).toBeVisible()
+          await expect(preview.getByText(older.short, { exact: true })).toBeVisible()
+        }
+        const menu = entry.getByRole("button", { name: "More actions", exact: true })
+        for (const branch of [true, false]) {
+          const branchAction = entry === row ? "Branch from here" : "Branch here"
+          const name = branch ? branchAction : "Tag this commit"
+          if (touch) await menu.tap()
+          else await menu.click()
+          await page.getByRole("menuitem", { name, exact: true }).click()
+          const dialog = page.getByRole("dialog", {
+            name: branch ? "Branch from this commit" : "Tag this commit",
+            exact: true,
+          })
+          await expect(dialog.getByText(branch ? "from" : "at", { exact: true })).toBeVisible()
+          await expect(dialog.getByText(older.short, { exact: true })).toBeVisible()
+          const field = dialog.getByRole("textbox", {
+            name: branch ? "Branch name" : "Tag name",
+            exact: true,
+          })
+          await expect(field).toBeFocused()
+          await field.fill(branch ? "fix/earlier" : "v1.0.1")
+          if (!branch) await dialog.getByRole("textbox", { name: "Message" }).fill("Reviewed")
+          await expect(
+            dialog.getByRole("button", { name: branch ? "Create and switch" : "Create tag" }),
+          ).toBeEnabled()
+          await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+          await expect(dialog).toHaveCount(0)
+          await expect(menu).toBeFocused()
+          expect(writes).toEqual([])
+        }
+      }
+    })
+
+    test("a prepared patch belongs to the selected source and commit", async ({ page }) => {
+      const seen = await fixture(page)
+      if (touch) await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      await openAction(page, "Patch exchange")
+      const preview = page.locator("[data-slot=git-preview]")
+      const source = preview.getByRole("combobox", { name: "Patch source" })
+      const prepare = preview.getByRole("button", { name: "Prepare patch" })
+      const download = preview.getByRole("button", { name: "Download patch" })
+      const exportRequests = () => seen.filter((request) => request.path === "/git/patch/export")
+      const prepareFor = async (mode: string, ref?: string) => {
+        const count = exportRequests().length
+        await expect(download).toHaveCount(0)
+        await prepare.click()
+        await expect(download).toBeVisible()
+        const sent = exportRequests()
+        expect(sent).toHaveLength(count + 1)
+        expect(sent[count].query.get("path")).toBe(repo.path)
+        expect(sent[count].query.get("mode")).toBe(mode)
+        if (ref) expect(sent[count].query.get("ref")).toBe(ref)
+      }
+      await expect(source).toContainText("Staged changes")
+      await prepareFor("staged")
+      await source.click()
+      await page.getByRole("option", { name: "Unstaged tracked changes" }).click()
+      await expect(source).toContainText("Unstaged tracked changes")
+      await prepareFor("working")
+      await source.click()
+      await page.getByRole("option", { name: "One commit" }).click()
+      await expect(source).toContainText("One commit")
+      const ref = preview.getByRole("textbox", { name: "Patch commit" })
+      await expect(ref).toHaveValue("HEAD")
+      await prepareFor("commit", "HEAD")
+      await ref.fill(" ")
+      await expect(download).toHaveCount(0)
+      await expect(prepare).toBeDisabled()
+      await ref.fill(previous)
+      await prepareFor("commit", previous)
+      const file = page.waitForEvent("download")
+      await download.click()
+      expect((await file).suggestedFilename()).toBe("changes.patch")
+      expect(exportRequests()).toHaveLength(4)
+    })
+  })
+}

@@ -1143,34 +1143,40 @@ test("returning to a drawing waits for departing saves and keeps the acknowledge
   expect(board.puts.at(-1)?.revision).toBe(2)
 })
 
-test("the library is kept on the server, and a pack from the library site is added through it", async ({
-  page,
-}) => {
-  const board = await mockBoards(page)
-  const pack = "https://libraries.excalidraw.com/libraries/ops/racks.excalidrawlib"
-  const prompts: string[] = []
-  page.on("dialog", (dialog) => {
-    prompts.push(dialog.message())
-    void dialog.accept()
-  })
-  // The library site sends the pack back in the address; the token is
-  // another editor's, so this one asks before adding it.
-  await page.goto(`/excalidraw/1#addLibrary=${encodeURIComponent(pack)}&token=another-tab`)
-  await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
-  await expect.poll(() => board.fetched).toEqual([pack])
-  await expect.poll(() => board.library.revision).toBe(1)
-  expect(prompts).toHaveLength(1)
-  expect(board.library.libraryItems).toEqual([expect.objectContaining({ id: "rack" })])
-  // The hand-off leaves no trace, or a reload would add the pack again.
-  expect(new URL(page.url()).hash).toBe("")
+for (const width of [390, 1440]) {
+  test.describe(`Library import at ${width}px`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390 })
 
-  await page.reload()
-  await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
-  // Fixed wait for a non-event: the pack is not fetched again on a reload.
-  await page.waitForTimeout(1500)
-  expect(board.fetched).toHaveLength(1)
-  expect(board.library.revision).toBe(1)
-})
+    test("the library is kept on the server, and a pack from the library site is added through it", async ({
+      page,
+    }) => {
+      const board = await mockBoards(page)
+      const pack = "https://libraries.excalidraw.com/libraries/ops/racks.excalidrawlib"
+      const prompts: string[] = []
+      page.on("dialog", (dialog) => {
+        prompts.push(dialog.message())
+        void dialog.accept()
+      })
+      // The library site sends the pack back in the address; the token is
+      // another editor's, so this one asks before adding it.
+      await page.goto(`/excalidraw/1#addLibrary=${encodeURIComponent(pack)}&token=another-tab`)
+      await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
+      await expect.poll(() => board.fetched).toEqual([pack])
+      await expect.poll(() => board.library.revision).toBe(1)
+      expect(prompts).toHaveLength(1)
+      expect(board.library.libraryItems).toEqual([expect.objectContaining({ id: "rack" })])
+      // The hand-off leaves no trace, or a reload would add the pack again.
+      expect(new URL(page.url()).hash).toBe("")
+
+      await page.reload()
+      await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
+      // Fixed wait for a non-event: the pack is not fetched again on a reload.
+      await page.waitForTimeout(1500)
+      expect(board.fetched).toHaveLength(1)
+      expect(board.library.revision).toBe(1)
+    })
+  })
+}
 
 test("editors on one drawing see each other's changes and save by merging them", async ({
   page,

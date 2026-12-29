@@ -9,6 +9,7 @@ import { relativeTime } from "@/lib/format"
 import {
   atTestOrigin,
   connectTarget,
+  exchangeFailure,
   hubHost,
   hubLabel,
   idleReason,
@@ -30,17 +31,12 @@ import { useAuth } from "@/hooks/use-auth"
 import { useHubLink, useShellHub } from "@/hooks/use-hub-link"
 import { Policy } from "@/components/account-link/policy"
 import { SharedFields } from "@/components/account-link/shared-fields"
-import { Keys, ScopeSection } from "@/components/account-link/status-panel"
+import { Keys, LinkSync, ScopeSection } from "@/components/account-link/status-panel"
 import { ConnectPanel, MachineFact, WaitingPanel } from "@/components/hub-link/connect-panel"
 import { SignInPanel } from "@/components/hub-link/sign-in-panel"
 import { CapabilitiesPanel } from "@/components/hub-link/capabilities-panel"
 import { ScriptsPanel } from "@/components/hub-link/scripts-panel"
-import {
-  HubActivity,
-  HubLinkSync,
-  HubLinkMenu,
-  HubNotices,
-} from "@/components/hub-link/status-panel"
+import { HubActivity, HubLinkMenu, HubNotices } from "@/components/hub-link/status-panel"
 import { LinkTile } from "@/components/account-link/marks"
 import { LinkingDisabled } from "@/components/account-link/approval"
 import { IdentityHeader } from "@/components/identity-header"
@@ -170,6 +166,16 @@ export default function HubLinkPage() {
   const url = status.hubUrl ?? request?.hubUrl
   const linkKey = `${auth?.user?.id}:${url}:${link?.serverId}:${link?.linkedAt}`
   const host = hubHost(url)
+  const sync = async () => {
+    const next = await hub.sync()
+    const failure = next.admin?.link?.lastError
+    if (next.reachable === false)
+      notify.error(
+        `Report not sent to ${host}`,
+        failure ? exchangeFailure(failure, host).message : undefined,
+      )
+    else notify.success(`Report sent to ${host}`)
+  }
   const prefill = connectTarget(params.get("connect"), admin?.testOrigin)
   const invited = prefill ? hubHost(prefill) : undefined
   const address = typed ?? prefill
@@ -225,9 +231,7 @@ export default function HubLinkPage() {
           )
         }
         facts={hubFacts(status)}
-        command={
-          linked && admin && !stopped ? <HubLinkSync host={host} onSync={hub.sync} /> : undefined
-        }
+        command={linked && admin && !stopped ? <LinkSync onSync={sync} /> : undefined}
         menu={
           linked && admin ? (
             <HubLinkMenu

@@ -947,7 +947,7 @@ function ImageExport({
   )
   if (!touch) return fields
   return (
-    <Popover>
+    <Popover phoneTitle="Export image">
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline">
           {format.slice(6).toUpperCase()}

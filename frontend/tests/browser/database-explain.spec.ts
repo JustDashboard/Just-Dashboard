@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 
 /**
@@ -326,6 +327,8 @@ test("a measured plan says where the time went and which estimates were far off"
   const offset = await tree(page).evaluate((el) => el.scrollTop)
   await page.keyboard.press("Enter")
   const join = page.getByRole("dialog", { name: "Hash Join" })
+  await expect(join).toHaveAttribute("data-slot", "popover-content")
+  await expect(join.locator("[data-slot=row-popover]")).toBeVisible()
   await expect(join).toContainText("Hash Cond: (o.customer_id = c.id)")
   await expect(join).toContainText("Time in this step17 ms · 28%")
   await expect(join).toContainText("With the steps under it50 ms · 85%")
@@ -453,23 +456,32 @@ test.describe("with a touch screen", () => {
     const child = tree(page).getByRole("button", { name: /long_table_name/ })
     await join.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectPressBox(join)
-    const position = (await child.boundingBox())!.y
+    const childRow = tree(page).locator('[data-plan-step="0.0.0.0"]')
+    const position = (await childRow.boundingBox())!.y
     await join.tap()
     const detail = page.getByRole("dialog", { name: "Hash Join" })
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByRole("heading", { name: "Hash Join" })).toBeVisible()
     await expect(detail).toContainText("Hash Cond")
-    expect((await child.boundingBox())!.y).toBeCloseTo(position, 0)
-    await detail.getByRole("button", { name: "Back to the plan" }).tap()
+    expect((await childRow.boundingBox())!.y).toBeCloseTo(position, 0)
+    const back = detail.getByRole("button", { name: "Back to the plan", exact: true })
+    await expect(back).toHaveAttribute("data-screen-close", "")
+    await expectPressBox(back)
+    await back.tap()
     await expect(join).toBeFocused()
+    expect((await childRow.boundingBox())!.y).toBeCloseTo(position, 0)
 
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     await child.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectPressBox(child)
     await child.tap()
     const facts = page.getByRole("dialog", { name: "Seq Scan" })
+    await expectPhoneScreen(facts, "task", 390, 844)
     await expect(facts).toContainText(table)
     await expect(facts).toContainText("Never ran")
     await expect(facts).toContainText("Cost")
-    expect(await facts.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const body = facts.locator("[data-screen-content]")
+    expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await facts.getByRole("button", { name: "Back to the plan" }).tap()
     await expect(child).toBeFocused()
   })

@@ -40,14 +40,14 @@ An Escape in a page search clears its filter where supported and returns to the 
 Audit keeps its shortcuts and new-arrival controls in the trail toolbar, preserving the reading
 page's opening on its figures rather than adding a context header.
 
-On a phone, **Search** opens from the top strip or the sidebar drawer. Cancel and
+On a phone, **Search** opens from the top strip or the navigation screen. Cancel and
 [Back where supported](../components/overlays-confirm.md#the-phone) return focus to the button
 that opened it, even in a browser where a tap leaves focus elsewhere. Ctrl/⌘+K remembers the
-control that held focus. From the drawer, Back closes search first and the drawer on the next
-press. Choosing a destination closes both, even when only the query changes. Opening either
-adds no history entry. Search and ordinary links ask the same question before leaving unsaved
-work in the file editor, database grid, database account or proxy site settings. A link that opens
-another tab or downloads a file leaves the current editor in place.
+control that held focus. From navigation, Back closes search first, then retraces any
+groups the reader opened. Choosing a destination closes both, even when only the query changes. Opening either
+adds no history entry. Search and ordinary links give the editor the same chance to
+[ask before leaving](#drafts-and-navigation-failures). A link that opens another tab or
+downloads a file leaves the current editor in place.
 
 Page-wide keys go through `useShortcuts` (`hooks/use-shortcuts.ts`): written as the help prints
 them, guarded by `isTypingTarget` and `keyOwnedElsewhere` (`lib/keys.ts`). The proxy section's `t`,
@@ -65,7 +65,7 @@ focus is in it.
 | Docker overview | ↑ and ↓, Home and End walk the container cards and then the project cards (each card's name is a workspace item), and a name's first letters find one; Enter opens it. The activity rows are links Tab reaches, and no key walks them. The table of every container is the Containers page's: the palette's **This page** group opens it narrowed to the failing containers. Refresh reads the containers, stacks, disk figures and events. |
 | Docker containers | Returning from a detail restores the list's focused container and the sheet's scroll position (the list scrolls with the page since 0.9.2, its heading held to the top). A row's stop is its name; from `xl` the box that chooses it comes before. Escape in the search, with words in it, clears the words first; elsewhere it lets go of the chosen containers first, then the search, the project and the state, and while a bulk verb runs it lets go of nothing, in the search either (a search or filter changed by hand mid-run is a new list, and lets go of the choice, its failures included). On the bar of chosen containers (drawn outside the page's element) Escape lets go of them too. The bar's verbs are in the palette's This page group while any are chosen and no verb is running. When the bar closes, or a run ends with it still up, and the keyboard is on nothing (it was on the bar, or the palette or a dialog whose opener has gone), it goes to the bar's verb again if something failed (to Clear where that verb reaches nothing now), else to the first chosen container still listed, or after a Remove to the box that chooses everything shown; where the list has gone (a Remove that emptied it, then or with the socket's next frame), to the empty state's action, the search, or the page's first control. That watch ends with the page: a container opened from the list at once is not handed the list's landing. Name typing selects a container. |
 | Docker volumes | A row opens the volume's page (`/docker/volumes/<name>`); `?volume=` redirects to it. Rows support keyboard movement and name typing; Enter opens the page. Escape in the search clears what was typed; elsewhere it lets go of a bulk choice first (from `xl`), then clears the search, then the holder chosen from the menu, then the chip, and does nothing while a bulk delete runs. Pointing at Reclaim with a mouse, or reaching it with the keyboard, washes the rows it would delete (a tap does not, and a button taken away takes its wash with it). A volume new since the last read rises once; container state changes update the rows in place from the containers socket. A volume's page is the whole page since 0.9.22, with no rail and no walk; its open view is in the address as `?tab=` (replaced, not pushed). |
-| Database account | `/databases/<id>/access/<account>` has `?tab=` for its view, replaced rather than pushed. Back returns to the Access list with the tab’s search. The list's chip is in the list's own address and is carried by the way back. While grants are staged or a setting is edited, a link out, another account and a reload ask first; the browser's Back cannot be asked. |
+| Database account | `/databases/<id>/access/<account>` replaces `?tab=` for a view. The page's Back link returns to the Access list with its search and chip. With unsaved edits, leaving the page follows the [draft checks](#drafts-and-navigation-failures). |
 | Docker stacks | A stack is one card that opens its page; nothing unfolds under it, and a stack's containers are rows on that page. The stack list is read again the moment the containers socket reports a container whose state or health changed, so a card updates in place rather than up to fifteen seconds later. Escape clears the search, then the stack the band narrowed to, then the state chip. Back returns to the filtered stack list. |
 | Docker images | The list (since 0.9.22 a grid read as a table, its heading held to the top) has the shared row navigation and place memory; a row's name is a link to the image's page (`/docker/images/<id>`, the id's 64 hex digits) and Enter on it opens it; from `xl` the box that chooses the row comes before it. `?image=` from an older link lands on that page. Escape in the search, with words in it, clears the words first; elsewhere it lets go of the chosen images first, then the search, the registry answer chosen in the menu or the verdict, and the use chip, and while a bulk verb runs it lets go of nothing. The bar's Pull and Remove are in the palette's This page group while any image is chosen, as Show images with an update is while there is one. Refresh reads the images, the disk figures and the containers; it does not ask the registries again, which Check now does. A pulled image rises once into the list. On an image's page `?tab=layers\|configuration` names the open view (the Overview is not said) and is replaced, not pushed; `?tab=history` from an older link opens Layers with every step listed and `?tab=containers` the Overview. Since 0.9.22 it has no rail and no walk: the list is the back line's way. In Layers a step's row name is its keyboard stop and Enter or a press reads that step beside the list (on a phone, as a page with the way back). On a phone focus moves to Back, then returns to the selected step. Escape clears a nonempty Layers or Inspect filter. A reference in the address (`ghcr.io%2Facme%2Fapi%3Amain`, one escaped segment) is resolved and replaced by the image's own address. |
 | A GitHub repository's Pull requests and Issues | The list beside the one read: ↑ and ↓, Home and End walk the rows from a row (the page's `Workspace` takes no row keys), and Enter reads one beside the list (`?pull=` / `?issue=`, pushed, so Back steps back through what was read). The state and label the list is filtered by are in the address too (`?state=`, `?label=`), replaced, and left behind with the view. Below `lg` there is no bar: the list is the page, and a row opens the one read as a page of its own with `PaneBack`, which takes the keyboard; the back arrow gives it back to that row, and is the browser's Back only when the list is the step under it (`components/github/repo/list-workbench.tsx`). |
@@ -110,6 +110,22 @@ can still describe the previous folder while native history is moving. Run
 `JD_BROWSER_BASE_URL` selects that worktree's loopback server.
 
 ## Drafts and navigation failures
+
+Each editor decides which destinations would drop its draft.
+`useRouteGuard` (`hooks/use-route-guard.ts`) checks ordinary links and, by default, asks
+when the path changes within the dashboard. A command that opens a page must call
+`holdNavigation` (`lib/link-guard.ts`) before changing the address, as Search and the
+database connection switcher do. If it returns true, the editor holds the destination.
+Pass the action as the third argument to resume a specific operation, such as replacing
+the current view in nginx Configuration.
+
+Back and Forward can ask the same question when the browser lets the page cancel a move
+within the current document through the Navigation API. A phone screen that owns Back
+gets the first step. On confirmation, `guardHistory` returns to the chosen entry by key,
+preserving forward history even when two entries share an address. For a reload,
+closing the tab or leaving the document, `useUnloadGuard` requests the browser's own
+warning. The browser decides whether to show it. These checks do not retain a draft
+after its editor unmounts.
 
 Editor-owned board Back and resource-link navigation drains every dirty snapshot through
 acknowledgement; further edits during a save must also be acknowledged before those controls leave. Failed save/duplicate attempts retain the workspace and

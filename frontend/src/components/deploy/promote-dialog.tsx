@@ -169,10 +169,12 @@ export function PromoteDialog({
     : step === "review" && number !== undefined
       ? `Promote staging release #${number}`
       : "Promote to production"
+  const previous = step === "review" && !reviewFirst ? () => !busy && setStep("choose") : undefined
   return (
     <Modal
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
+      onBack={previous}
       title={title}
       description={
         preview
@@ -183,8 +185,13 @@ export function PromoteDialog({
       initialFocus={step === "review" ? "body" : "first"}
       footer={
         <>
-          {step === "review" && !reviewFirst && (
-            <Button variant="outline" onClick={() => setStep("choose")} disabled={busy}>
+          {previous && (
+            <Button
+              variant="outline"
+              className="phone-screen:hidden"
+              onClick={previous}
+              disabled={busy}
+            >
               Back
             </Button>
           )}

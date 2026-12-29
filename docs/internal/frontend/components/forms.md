@@ -323,9 +323,17 @@ re-checking an untouched Source means saving an edit to it. The game server's se
 same bar, and hold its Save while a value is outside its declared range; so does Account → Workspace,
 whose purposes and rail switches are one draft of the sidebar, and the profile, whose display name
 and sign-in name are a draft beside the rail's card drawn from it (the picture still applies the
-moment it is chosen). Each form keeps its draft keyed on
-a digest of its own saved value (`useSettingDraft`): every save writes a new revision of the whole
-configuration, and a draft keyed on the revision was thrown away by a save of the section beside it.
+moment it is chosen). A deployment form keys its draft on a digest of its own saved value
+(`useSettingDraft`). Saving a neighbouring section writes a new revision of the whole
+configuration, so the revision alone would throw away the draft.
+
+**Ask once before leaving a draft.** A `SaveBarProvider` with `guard="page"` asks
+when leaving the page. Use `guard="view"` if changing the `tab` also drops the draft.
+`guardEdits` accepts the names of sections with their own commands, so the one question
+covers those edits too. The bar's Save and Discard still act only on registered forms.
+A mounted view with `showBar={false}` keeps its guard while disabling its bar and shortcuts.
+Where the view unmounts and the page keeps the draft, put `SettingsExit` on the page
+with the changed section names in `edits`. Leave the provider's guard off in that case.
 
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
@@ -361,6 +369,20 @@ writes each head's facts; a key it does not know lands in a last section), `Segm
 choice, the file's own key on the label's hover and in the folded file view, what a changed field
 was at the far end of its own label line so an edit moves nothing, and *Applies when the server
 restarts* on the save bar (`SettingApplies` `"restart"`).
+
+**Ask before leaving a draft that lives only on the page.** On a `SaveBarProvider` that stays
+mounted with its forms, `guard="page"` asks when the path changes. The question names the
+forms with unsaved edits. *Keep editing* has focus. *Discard and go on* continues to the
+chosen destination without saving. Switching views within the page can keep the same draft.
+Use `guard="view"` when changing `?tab=` also removes the form, as in nginx Configuration.
+Pass the view change through [`holdNavigation`](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+before replacing the address. Neither guard stores field values.
+
+Keep one question at the level that owns the edits. A database account, for example,
+can have staged grants as well as edits in its Settings. The account asks for both, so
+its inline provider leaves `guard` unset. When a page stages changes separately from
+the forms on its save bar, `guardEdits` takes their labels. Firewall includes staged
+rules in the question about Defaults without adding them to the bar's Save.
 
 **A settings view can hold its save bar at its own foot.** A database account
 (`database/ops/access-account.tsx`, `access-redis-account.tsx`) keeps its `SaveBarProvider`

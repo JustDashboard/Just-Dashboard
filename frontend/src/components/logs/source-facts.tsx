@@ -195,7 +195,7 @@ function sourceFacts(source: ServiceLogSource, hasSize: boolean, full: boolean) 
  * and the facts that would have taken a second line are one press away. */
 export function SourceLabel({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <Popover>
+    <Popover phoneTitle="Source details">
       <PopoverTrigger asChild>
         <button
           type="button"

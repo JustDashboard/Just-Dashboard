@@ -397,7 +397,7 @@ Two curves, four durations and four animations; `prefers-reduced-motion` and `da
 | `--duration-slow` | `300ms` | `duration-slow` | a sheet sliding, a cross-fade |
 | `--duration-fill` | `500ms` | `duration-fill` | a meter or bar filling to its new reading |
 | `--animate-breathe` | `jd-breathe 2.6s var(--ease-standard) infinite` | `animate-breathe` |  |
-| `--animate-rise` | `jd-rise var(--duration-base) var(--ease-arrive) both` | `animate-rise` |  |
+| `--animate-rise` | `jd-rise var(--duration-base) var(--ease-arrive) backwards` | `animate-rise` |  |
 | `--animate-sweep` | `jd-sweep 1.4s var(--ease-standard) infinite` | `animate-sweep` |  |
 | `--animate-drill` | `jd-drill var(--duration-base) var(--ease-arrive) both` | `animate-drill` |  |
 

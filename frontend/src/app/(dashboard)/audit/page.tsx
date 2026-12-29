@@ -66,14 +66,15 @@ const CHIPS = ["signin", "docker", "deploy", "database", "files", "terminal", "g
 type AuditPage = { entries: AuditEntry[]; total: number }
 
 /**
- * The line of facts as one block. On a phone it wraps to three lines, so it
- * holds that room there from the start and the strip under it does not move
- * when the day's read lands.
+ * A sign-in can take the next line on a tablet or beside the desktop rail.
+ * The loading and settled blocks reserve the same room for it, so the day
+ * strip does not move as the trail arrives.
  */
-const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-14"
+const FACT_ROOM = "max-sm:min-h-14 sm:@max-5xl/audit:min-h-9"
+const FACTS = `flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 ${FACT_ROOM}`
 
 /** The same room once the facts are read: a `FactLine` lays itself out. */
-const FACT_LINE = "max-sm:min-h-14 [&>span]:gap-y-1"
+const FACT_LINE = `${FACT_ROOM} [&>span]:gap-y-1`
 
 const hostOf = (state: MetricsState) => state.host
 
@@ -291,7 +292,7 @@ export default function AuditPage() {
 
         {/* The line and the day under it are one block: what happened, then
             when. Both stand at their final height before the day is read. */}
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="@container/audit flex min-w-0 flex-col gap-4">
           <AuditIdentity
             day={day.data}
             reading={reading}
@@ -796,7 +797,7 @@ function EntryButton({
   children: React.ReactNode
 }) {
   return (
-    <Popover>
+    <Popover phoneTitle="Audit entry">
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -809,8 +810,6 @@ function EntryButton({
           {children}
         </button>
       </PopoverTrigger>
-      {/* Kept off the window's edge: on a phone the entry is as wide as the
-          screen allows, and a card flush with both sides reads as a sheet. */}
       <PopoverContent align="start" collisionPadding={12} className="w-[26rem]">
         <EntryDetail entry={entry} />
       </PopoverContent>

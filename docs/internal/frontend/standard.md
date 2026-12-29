@@ -29,6 +29,7 @@ below) and let the operator decide; it is never a defect.
 | Decision | What it means | Held by |
 | --- | --- | --- |
 | **One mode** | Dark only. No light palette, no theme switch. | convention |
+| **A phone opens a screen** (29 Dec 2026) | Navigation, search, page and section pickers, forms and detail panels fill the visible screen, including in landscape. Keep the title, one way back and the task together. Return to the previous step or the place that opened it. Keep draft checks and respect the keyboard and safe edges. Brief confirmations, row commands, hints and single-field choices stay close to their context. | [Phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts`, `phone-overlays.spec.ts`, `page-views.spec.ts`, `network-egress.spec.ts` |
 | **Three inks** | `text-foreground`, `text-muted-foreground` and `text-faint`. Faint has a 4.5:1 floor. Text is never faded with opacity. | spec `design-system.spec.ts` (*faded secondary text keeps 4.5:1*, *no page fades its words with opacity*); lint `ink-opacity` |
 | **Colours are tokens** | Every colour is named once, on `:root` in `app/globals.css`. | lint `hardcoded-palette`, `tone-tint`, `colour-var` |
 | **Nothing lifts** | A surface separates by a step of ground and a border. Shadows only on popovers, menus, dialogs and the floating bars. A block is plain unless it can say why it needs an edge. A control's face carries a hairline border (`--border`, stepping to `--border-strong` on hover) and one subtle lit pixel along its top (`--edge`), no drop shadow. | convention |

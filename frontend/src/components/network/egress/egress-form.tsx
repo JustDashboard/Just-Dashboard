@@ -48,6 +48,7 @@ export function EgressGroupForm({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [step, setStep] = useState<EgressStep | "review">("members")
+  const [fromReview, setFromReview] = useState(false)
   const [reviewed, setReviewed] = useState(Boolean(editing))
   const [tried, setTried] = useState(false)
   const top = useRef<HTMLDivElement>(null)
@@ -60,7 +61,8 @@ export function EgressGroupForm({
     close: () => onOpenChange(false),
   })
 
-  const move = (next: EgressStep | "review", field?: string) => {
+  const move = (next: EgressStep | "review", field?: string, origin?: "review-edit") => {
+    setFromReview(origin === "review-edit" || Boolean(field && fromReview))
     setStep(next)
     setTried(Boolean(field))
     setError(undefined)
@@ -101,10 +103,12 @@ export function EgressGroupForm({
     }
   }
   const devices = links.filter((l) => l.role !== "container" && l.name !== "lo")
+  const previous = index > 0 ? () => !busy && move(STEPS[index - 1].key) : undefined
   return (
     <Modal
       open={open}
       onOpenChange={(next) => !next && dismiss()}
+      onBack={fromReview ? () => !busy && move("review") : previous}
       title={editing ? `Edit ${editing.name}` : "New egress group"}
       description="Candidate next hops for selected traffic, measured through their own paths"
       size="lg"
@@ -119,8 +123,9 @@ export function EgressGroupForm({
               {index > 0 && (
                 <Button
                   variant="outline"
+                  className="phone-screen:hidden"
                   disabled={busy}
-                  onClick={() => move(STEPS[index - 1].key)}
+                  onClick={previous}
                 >
                   Back
                 </Button>
@@ -146,7 +151,7 @@ export function EgressGroupForm({
           ref={top}
           role="group"
           aria-label={`Step ${index + 1} of ${STEPS.length}, ${STEPS[index].label}`}
-          className="min-w-0 space-y-3 outline-none"
+          className="min-w-0 space-y-3 outline-none phone-screen:scroll-mt-3"
         >
           <FlowSteps steps={[...STEPS]} current={index} />
           <FlowPanelHeader title={STEPS[index].question} className="p-0" />
@@ -159,7 +164,12 @@ export function EgressGroupForm({
           </div>
         )}
         {step === "review" ? (
-          <EgressReview draft={draft} editing={Boolean(editing)} busy={busy} change={move} />
+          <EgressReview
+            draft={draft}
+            editing={Boolean(editing)}
+            busy={busy}
+            change={(next) => move(next, undefined, "review-edit")}
+          />
         ) : (
           <EgressFields
             step={step}

@@ -102,6 +102,7 @@ export function ProfilerView({
   const listed = database && !names.includes(database) ? [database, ...names] : names
   const chooser = (
     <Select
+      phoneTitle="Profiler database"
       value={database}
       onValueChange={(db) => select({ db })}
       size="sm"
@@ -290,7 +291,11 @@ export function ProfilerView({
                     data-state={shown ? "selected" : undefined}
                   >
                     <TableCell className="max-w-96">
-                      <Popover open={shown} onOpenChange={(next) => setOpen(next ? key : null)}>
+                      <Popover
+                        phoneTitle="Slow operation"
+                        open={shown}
+                        onOpenChange={(next) => setOpen(next ? key : null)}
+                      >
                         <PopoverTrigger asChild>
                           <button
                             type="button"
@@ -347,7 +352,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
   const who = entry.appName || entry.user
   return (
     <div className="space-y-2 text-xs">
-      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap">
+      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {entry.command}
         {entry.commandTruncated ? "…" : ""}
       </Well>

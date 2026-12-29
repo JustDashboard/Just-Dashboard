@@ -4,6 +4,7 @@ import { head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
+import { editorKey } from "./editor-key"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -292,6 +293,7 @@ async function mockWork(page: Page, options: WorkMock = {}) {
     exports: [] as Record<string, unknown>[],
     status: [] as URL[],
     search: [] as URL[],
+    searchKeys: [] as string[],
     browse: [] as URL[],
     outline: [] as URL[],
     orm: [] as Record<string, unknown>[],
@@ -413,6 +415,7 @@ async function mockWork(page: Page, options: WorkMock = {}) {
     }
     if (rest === "/table") {
       const table = url.searchParams.get("table") ?? ""
+      if (new URL(page.url()).pathname.endsWith("/search")) sent.searchKeys.push(table)
       return json(route, {
         schema: outline.schema,
         name: table,
@@ -667,15 +670,6 @@ async function mockWork(page: Page, options: WorkMock = {}) {
 
 const editor = (page: Page) => page.locator("[data-slot=sql-editor] .monaco-editor").first()
 
-// Monaco picks its shortcuts from the emulated browser. Playwright resolves
-// ControlOrMeta on the host, which can be Linux even for Desktop Safari.
-function editorKey(key: "Enter" | "Shift+Enter" | "Home" | "End" | "Shift+End" | "S" | "Z") {
-  const mac = test.info().project.use.userAgent?.includes("Macintosh")
-  if (key === "Home") return mac ? "Meta+ArrowUp" : "Control+Home"
-  if (key === "End") return mac ? "Meta+ArrowDown" : "Control+End"
-  if (key === "Shift+End") return mac ? "Meta+Shift+ArrowRight" : "Shift+End"
-  return `${mac ? "Meta" : "Control"}+${key}`
-}
 const commands = (page: Page) => page.locator("[data-slot=query-commands]")
 const results = (page: Page) => page.locator("[data-slot=query-results]")
 const runButton = (page: Page) => commands(page).getByRole("button", { name: "Run", exact: true })
@@ -1418,14 +1412,17 @@ test("a search is asked once, drawn by table with the value marked, and each row
   )
 
   // Narrowing to one table reads nothing again.
-  await page
+  const audit = page
     .getByRole("group", { name: "Narrow to one table" })
     .getByRole("button", { name: /audit_log/ })
-    .click()
+  await audit.click()
   await expect(groups).toHaveCount(1)
   expect(sent.search).toHaveLength(1)
   await expect(summary).toContainText("1 not read")
-  await groups.first().getByRole("link", { name: "Every row of audit_log that matches" }).click()
+  const everyAudit = groups
+    .first()
+    .getByRole("link", { name: "Every row of audit_log that matches" })
+  await everyAudit.click()
   await expect(page).toHaveURL(/\/databases\/1\/data/)
   const narrowed = new URL(page.url()).searchParams
   expect(narrowed.get("schema")).toBe("public")
@@ -1435,6 +1432,9 @@ test("a search is asked once, drawn by table with the value marked, and each row
   ])
   await page.goBack()
   await expect(groups).toHaveCount(1)
+  await expect(audit).toHaveAttribute("aria-pressed", "true")
+  await expect(everyAudit).toBeFocused()
+  expect([...sent.searchKeys].sort()).toEqual(["audit_log", "customers"])
   expect(sent.search).toHaveLength(1)
 
   await page
@@ -1448,15 +1448,20 @@ test("a search is asked once, drawn by table with the value marked, and each row
   await expect(page).toHaveURL(/\/databases\/1\/data/)
   await page.goBack()
   await expect(groups.first()).toBeVisible()
+  await expect(link).toBeFocused()
+  expect([...sent.searchKeys].sort()).toEqual(["audit_log", "customers"])
   expect(sent.search).toHaveLength(1)
 
   // Another scope is another question.
+  await audit.click()
+  await expect(groups).toHaveCount(1)
   await page
     .getByRole("group", { name: "Which schema is read" })
     .getByRole("button", { name: "Every schema" })
     .click()
   await expect.poll(() => sent.search.length).toBe(2)
   expect(sent.search[1].searchParams.get("schema")).toBeNull()
+  await expect(groups).toHaveCount(2)
 })
 
 for (const hasTouch of [true, false]) {

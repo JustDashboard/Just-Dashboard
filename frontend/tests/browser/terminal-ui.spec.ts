@@ -1527,6 +1527,67 @@ test.describe("terminal splits", () => {
   })
 })
 
+test.describe("terminal window tabs on touch screens", () => {
+  const portrait = { width: 430, height: 932 }
+  test.use({ viewport: portrait, hasTouch: true, isMobile: true })
+
+  test("each window and Close stays in reach after rotation", async ({ page }) => {
+    const { strip, creates, errors } = await terminalFixture(page, "dom")
+    const button = (name: string) => strip.getByRole("button", { name, exact: true })
+    const first = button("window-a")
+    const second = button("window-b")
+    const closeFirst = button("Close window window-a")
+    const closeSecond = button("Close window window-b")
+    const left = page.getByRole("button", { name: "Scroll tabs left" })
+    const right = page.getByRole("button", { name: "Scroll tabs right" })
+
+    await expect(left).toBeDisabled()
+    await expectPressBoxes(first)
+    await expectPressBoxes(closeFirst)
+    // Measure before tapping. Playwright could otherwise scroll a clipped control into view.
+    for (const [arrow, tab, close, id] of [
+      [right, second, closeSecond, "window-b"],
+      [left, first, closeFirst, "window-a"],
+    ] as const) {
+      await expect(arrow).toBeEnabled()
+      await expectPressBoxes(arrow)
+      await arrow.tap()
+      await expectPressBoxes(tab)
+      await tab.tap()
+      await expect(tab).toHaveAttribute("aria-current", "page")
+      await expect(terminalPane(page, id).locator(".xterm-helper-textarea")).toBeFocused()
+      await expectPressBoxes(close)
+    }
+
+    // Let Tab reveal the next control, including the one beyond the scrollport.
+    await first.focus()
+    await expect(first).toBeFocused()
+    for (const next of [closeFirst, second, closeSecond]) {
+      await page.keyboard.press("Tab")
+      await expect(next).toBeFocused()
+      await expectPressBoxes(next)
+    }
+    await page.keyboard.press("Shift+Tab")
+    await expect(second).toBeFocused()
+    await page.setViewportSize({ width: 932, height: 430 })
+    await expect(right).toHaveCount(0)
+    await expect(second).toBeFocused()
+    await expectPressBoxes(strip.getByRole("button"))
+
+    // Shrinking the strip must not strand keyboard focus behind the reappearing arrow.
+    await page.setViewportSize(portrait)
+    await expect(right).toBeVisible()
+    await expect(second).toBeFocused()
+    await expectPressBoxes(second)
+    await page.keyboard.press("Enter")
+    await expect(second).toHaveAttribute("aria-current", "page")
+    await expect(terminalPane(page, "window-b").locator(".xterm-helper-textarea")).toBeFocused()
+    await expectPressBoxes(closeSecond)
+    expect(creates).toEqual([])
+    expect(errors).toEqual([])
+  })
+})
+
 test.describe("terminal shortcuts on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
 

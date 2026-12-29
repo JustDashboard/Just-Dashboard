@@ -382,7 +382,7 @@ export function KeyPane({
       ) : kind === "stream" ? (
         <StreamEditor {...editor} />
       ) : kind === "json" ? (
-        <JsonEditor {...editor} />
+        <JsonEditor key={`${target.id}:${editor.meta.db}:${canWrite}`} {...editor} />
       ) : (
         <EmptyState
           mark={<EngineMark engine={engine} />}

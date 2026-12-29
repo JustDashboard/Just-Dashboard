@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { answer, forbidden, json, mockAudit, trail, type Entry } from "./audit-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
@@ -102,7 +103,7 @@ test("the opening stands where it will before the day and the trail are read", a
       return json(route, answer(entries, url))
     },
   })
-  for (const width of [1280, 390]) {
+  for (const width of [1440, 1280, 820, 390]) {
     let release!: () => void
     gate = new Promise<void>((resolve) => {
       release = resolve
@@ -518,16 +519,19 @@ test.describe("on a phone", () => {
     await action.scrollIntoViewIfNeeded()
     await expectPressBox(action)
     await action.tap()
-    const entry = page.getByRole("dialog")
+    const entry = page.getByRole("dialog", { name: "Audit entry", exact: true })
+    await expectPhoneScreen(entry, "task", 390, 844)
+    await expect(entry.getByText("Audit entry", { exact: true })).toHaveCount(1)
     await expect(entry).toContainText("PUT /api/v1/files/write")
     await expect(entry).toContainText("key ci-deploy")
     await expect(entry).toContainText(
       "/etc/nginx/sites-available/a-rather-long-name-for-a-site-configuration.example.test.conf",
     )
-    const box = await entry.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390)
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    const back = entry.locator("[data-screen-close]")
+    await expectPressBox(back)
+    await back.tap()
+    await expect(action).toBeFocused()
   })
 
   test("an assistant action through the Hub keeps both attributions", async ({ page }) => {

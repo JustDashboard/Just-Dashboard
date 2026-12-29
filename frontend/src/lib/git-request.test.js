@@ -1,5 +1,24 @@
 import { describe, expect, test } from "bun:test"
-import { comparisonProblem, forgeRequestProblem, githubRequestPlan } from "./git-request"
+import {
+  comparisonProblem,
+  forgeFieldError,
+  forgeRequestProblem,
+  githubRequestPlan,
+} from "./git-request"
+
+test("published branch and title limits follow the UTF-8 request, including the fork owner", () => {
+  const edge = "é".repeat(127) + "x"
+  for (const field of ["title", "head", "base"]) {
+    expect(forgeFieldError(field, "  " + edge + "  ")).toBeUndefined()
+    expect(forgeFieldError(field, edge + "x")).toContain("255 UTF-8 bytes")
+  }
+  const fork = "ada:" + "é".repeat(125) + "x"
+  expect(forgeFieldError("head", fork)).toBeUndefined()
+  expect(forgeFieldError("head", fork + "x")).toContain("source branch")
+  const body = "😀".repeat(15000)
+  expect(forgeFieldError("body", body)).toBeUndefined()
+  expect(forgeFieldError("body", body + " ")).toContain("60,000 UTF-8 bytes")
+})
 
 const repo = {
   nameWithOwner: "acme/app",
@@ -103,6 +122,8 @@ describe("the branches a pull request can actually use", () => {
       { base: "release" },
       { headSha: "ab1" },
       { baseSha: "cc0" },
+      { headSha: undefined },
+      { baseSha: undefined },
     ]) {
       expect(check(changed)).toContain("changed")
     }

@@ -280,39 +280,58 @@ function PackageProperties({ item }: { item: InstalledPackage }) {
   )
 }
 
-/** Properties take the size's place beside the name, leaving the full line for versions. */
+/** A version pair needs its own line. With just one version, keep the
+ * essential mark there so long kernel package names can use the title. */
 function PackageCards({ packages }: { packages: InstalledPackage[] }) {
   return (
     <ChoiceList aria-label="Installed packages">
-      {packages.map((p) => (
-        <ChoiceRow
-          key={p.name}
-          workspaceItem={{ id: p.name, name: p.name }}
-          leading={
-            <span className="relative flex">
-              <PackageMark name={p.name} section={p.section} />
-              {p.upgradable && <StatusDot tone={p.security ? "warning" : "notice"} corner />}
-            </span>
-          }
-          title={
-            <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="min-w-0 font-mono wrap-anywhere whitespace-normal" title={p.summary}>
-                {p.name}
+      {packages.map((p) => {
+        const besideVersion = p.essential && !p.security && !p.upgradable
+        const versions = (
+          <PackageVersions from={p.version} to={p.upgradable} security={p.security} />
+        )
+        return (
+          <ChoiceRow
+            key={p.name}
+            workspaceItem={{ id: p.name, name: p.name }}
+            leading={
+              <span className="relative flex">
+                <PackageMark name={p.name} section={p.section} />
+                {p.upgradable && <StatusDot tone={p.security ? "warning" : "notice"} corner />}
               </span>
-              {p.security || p.essential ? (
-                <PackageProperties item={p} />
-              ) : p.size ? (
-                <span className="numeric shrink-0 text-hint font-normal text-muted-foreground">
-                  {bytes(p.size)}
+            }
+            title={
+              <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span
+                  className="min-w-0 font-mono wrap-anywhere whitespace-normal"
+                  title={p.summary}
+                >
+                  {p.name}
                 </span>
-              ) : null}
-            </span>
-          }
-          verb={p.name}
-          description={<PackageVersions from={p.version} to={p.upgradable} security={p.security} />}
-          href={packageHref(p.name)}
-        />
-      ))}
+                {besideVersion ? null : p.security || p.essential ? (
+                  <PackageProperties item={p} />
+                ) : p.size ? (
+                  <span className="numeric shrink-0 text-hint font-normal text-muted-foreground">
+                    {bytes(p.size)}
+                  </span>
+                ) : null}
+              </span>
+            }
+            verb={p.name}
+            description={
+              besideVersion ? (
+                <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  {versions}
+                  <PackageProperties item={p} />
+                </span>
+              ) : (
+                versions
+              )
+            }
+            href={packageHref(p.name)}
+          />
+        )
+      })}
     </ChoiceList>
   )
 }

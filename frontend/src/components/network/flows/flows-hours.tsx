@@ -116,7 +116,7 @@ export function FlowsHours({ day, data }: { day: string; data?: FlowReport }) {
                     {reading.truncatedSources} capped · {reading.omittedSources} omitted sources ·{" "}
                     {reading.discardedIntervals} skipped intervals
                   </span>
-                  <Popover>
+                  <Popover phoneTitle="Retained observer gaps">
                     <PopoverTrigger asChild>
                       <Button size="xs" variant="ghost" className="ml-auto shrink-0">
                         Retained observer gaps

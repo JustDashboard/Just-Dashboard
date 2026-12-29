@@ -29,6 +29,8 @@ export type Finding = {
   /** The consequence to read before opening the measured evidence. */
   summary?: string
   advice?: string
+  /** Print the severity beside the source when the reader is triaging a list. */
+  showLevel?: boolean
   meta?: React.ReactNode
   action?: FindingAction
   extra?: React.ReactNode
@@ -48,7 +50,7 @@ const LEVEL_WORD: Record<Finding["level"], string> = {
 
 /**
  * A list of findings: each a `Row` holding the problem, its consequence and
- * the next action, with the evidence in a popover off its title.
+ * the next action. The title opens a page of evidence on a phone and a popover at a desk.
  *
  * It was an accordion, and every finding opened its evidence under itself —
  * on Traffic's errors a log sample a dozen lines long pushed the list under
@@ -127,13 +129,25 @@ function FindingRow({
   const showSummary = Boolean(summary) && summary !== finding.title
   const showDetail = Boolean(finding.detail) && finding.detail !== finding.title
   const evidence = showDetail || finding.advice || finding.extra
-  const simple = !evidence && !showSummary && !finding.meta
+  const simple = !evidence && !showSummary && !finding.meta && !finding.showLevel
+  const level = (
+    <span
+      id={`${words}-level`}
+      className={cn(
+        !finding.showLevel ? "sr-only" : "font-medium",
+        finding.showLevel && finding.level === "critical" && "text-destructive",
+        finding.showLevel && finding.level === "warning" && "text-warning",
+      )}
+    >
+      {LEVEL_WORD[finding.level]}
+    </span>
+  )
   const dot = (
     <span className="flex h-5 shrink-0 items-center">
       <StatusDot tone={LEVEL_TONE[finding.level]} />
     </span>
   )
-  const actions = (finding.meta || finding.action) && (
+  const actions = (finding.showLevel || finding.meta || finding.action) && (
     <span
       className={cn(
         // A wrapped remedy starts under the words, past the dot.
@@ -141,8 +155,9 @@ function FindingRow({
         !simple && "basis-full @xl/finding:basis-auto @xl/finding:pl-0",
       )}
     >
-      {finding.meta && (
-        <span className="flex min-w-0 items-center gap-1 text-hint text-muted-foreground">
+      {(finding.showLevel || finding.meta) && (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
+          {finding.showLevel && level}
           {finding.meta}
         </span>
       )}
@@ -157,9 +172,7 @@ function FindingRow({
   )
   const heading = (
     <>
-      <span id={`${words}-level`} className="sr-only">
-        {LEVEL_WORD[finding.level]}
-      </span>
+      {!finding.showLevel && level}
       {evidence ? (
         <PopoverTrigger asChild>
           <button
@@ -184,7 +197,11 @@ function FindingRow({
     </>
   )
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      phoneTitle={evidence ? "Finding details" : undefined}
+    >
       <Row
         id={id}
         data-finding={finding.id}
@@ -227,10 +244,6 @@ function FindingRow({
       {evidence && (
         <PopoverContent
           align="start"
-          // On a phone the popover is the screen's width: without a gutter it
-          // stood flush against both edges with its border and corners cut
-          // off, and nothing held a tall one to the screen's height. Where it
-          // has room (a desk) neither changes where it stands.
           collisionPadding={8}
           aria-label={finding.title}
           className="w-md space-y-2 text-body leading-relaxed text-muted-foreground"

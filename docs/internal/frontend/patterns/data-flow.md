@@ -280,7 +280,10 @@ are dated evidence, not proof of current attachment ownership.
   mounted while fetching its new ranking; response-local focus metadata keeps the footer truthful
   during that read. `components/procs/inspection-order.ts` holds row order during pointer or focus
   inspection across the Processes lists without freezing values or retaining exited processes.
-  Services and Live Processes use `useBreakpoint("xl")` to mount one layout. On lists over 40 rows,
+  Services and Live Processes use `useBreakpoint("xl")` to mount one layout. Live Processes
+  also checks for 59rem in its panel. That includes room for the ranked Disk or Network column
+  even while CPU leads, so a change of rank keeps the table and focus in place. At larger text
+  sizes a panel with less room uses the same stacked rows as a phone. On lists over 40 rows,
   React can paint the first 20 before finishing the rest. The full result determines matches,
   ordering, counts and meter scales from the start. Subsequent readings keep the list mounted.
   The names and primary controls stay in the document for search, keyboard traversal and place restoration.

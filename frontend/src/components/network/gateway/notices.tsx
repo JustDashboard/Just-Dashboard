@@ -98,8 +98,10 @@ export function useAdmissionRepair(view: GatewayView | undefined, onRefresh: () 
 export function PolicyEvidence({
   view,
   onRepair,
+  children,
 }: {
   view: GatewayView
+  children: React.ReactNode
   /** Offered where an owned rule is absent and the reader may put it back. */
   onRepair?: () => void
 }) {
@@ -108,21 +110,24 @@ export function PolicyEvidence({
   const chains = admission.chains?.filter((chain) => chain.needed) ?? []
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} phoneTitle="Policy evidence">
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Chains, ${state.label}, policy evidence`}
-          className="-mx-1 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 focus-ring transition-colors hover:bg-row-hover"
+          className={cn(
+            "inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-sm text-left focus-ring transition-colors hover:bg-row-hover",
+            hitAreaClasses,
+          )}
         >
           Chains
-          <Status tone={state.tone} label={state.label} />
+          <Status tone={state.tone} label={state.label} className="min-w-0 whitespace-normal" />
+          <span className="sr-only">Policy evidence</span>
           <Information aria-hidden className="size-3.5 shrink-0 text-faint" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[26rem] space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-medium">Policy evidence</p>
+      <PopoverContent align="start" className="w-[26rem] space-y-4 wrap-anywhere">
+        <div className="flex flex-wrap items-center justify-between gap-3 phone-screen:not-has-[button]:hidden">
+          <p className="text-sm font-medium phone-screen:hidden">Policy evidence</p>
           {onRepair && (
             <Button
               type="button"
@@ -138,10 +143,11 @@ export function PolicyEvidence({
             </Button>
           )}
         </div>
+        <div className="space-y-1 text-hint text-muted-foreground">{children}</div>
         {chains.length > 0 && (
           <dl
             aria-label="Admission chains"
-            className="grid grid-cols-start-main gap-x-4 gap-y-1.5 text-hint"
+            className="grid grid-cols-start-main gap-x-4 gap-y-1.5 text-hint phone-screen:grid-cols-1"
           >
             {chains.map((chain) => (
               <div key={`${chain.family}:${chain.chain}`} className="contents">
@@ -152,6 +158,7 @@ export function PolicyEvidence({
                   <Status
                     tone={chain.status === "present" ? "running" : "warning"}
                     label={chain.status === "present" ? "Owned rule present" : chain.status}
+                    className="whitespace-normal"
                   />
                   {chain.reason && (
                     <span className="block text-muted-foreground">{chain.reason}</span>
@@ -175,7 +182,7 @@ export function PolicyEvidence({
         {Boolean(capability.layers?.length) && (
           <details className="text-hint text-muted-foreground">
             <summary className="cursor-pointer focus-ring">Checked policy layers</summary>
-            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto phone-screen:max-h-none">
               {capability.layers?.map((layer, index) => (
                 <li key={index}>
                   <span className="font-mono">
@@ -232,7 +239,7 @@ export function EntryEvidence({
 }) {
   const state = entryState(enabled, readiness, flow)
   return (
-    <Popover>
+    <Popover phoneTitle="Entry evidence">
       <PopoverTrigger asChild>
         <button
           type="button"

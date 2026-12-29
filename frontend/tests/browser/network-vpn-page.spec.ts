@@ -185,13 +185,15 @@ for (const width of [1280, 390]) {
 test.describe("VPN on a small phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 800 } })
 
-  test("only the tapped subnet is withdrawn and Keep restores the same draft", async ({ page }) => {
-    const mutations: Mutation[] = []
-    await openMaturity(page, mutations)
-    await page.goto("/network/vpn?tab=tailscale")
-    const routes = page.getByRole("list", { name: "Offered subnet routes" })
-    const prefixes = ["10.0.4.0/24", "192.168.60.0/24"]
-    for (const width of [320, 360, 390, 430, 820]) {
+  for (const width of [320, 360, 390, 430, 820]) {
+    test(`only the tapped subnet is withdrawn and Keep restores the same draft at ${width}px`, async ({
+      page,
+    }) => {
+      const mutations: Mutation[] = []
+      await openMaturity(page, mutations)
+      await page.goto("/network/vpn?tab=tailscale")
+      const routes = page.getByRole("list", { name: "Offered subnet routes" })
+      const prefixes = ["10.0.4.0/24", "192.168.60.0/24"]
       await page.setViewportSize({ width, height: 830 })
       await routes.evaluate((list) => list.scrollIntoView({ block: "center" }))
       for (const prefix of prefixes) {
@@ -209,9 +211,9 @@ test.describe("VPN on a small phone", () => {
         await expect(stop).toBeVisible()
         await expect(page.getByRole("region", { name: "Save changes" })).toHaveCount(0)
       }
-    }
-    expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
-  })
+      expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
+    })
+  }
 
   test("a direct refresh reads VPN without opening the tunnel's menu", async ({ page }) => {
     const mutations: Mutation[] = []

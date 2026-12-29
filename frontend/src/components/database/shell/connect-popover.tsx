@@ -30,7 +30,7 @@ export function ConnectPopover({ className }: { className?: string }) {
   const { admin } = useDatabases()
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Connect" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline" className={className}>
           <Linked className="size-3.5" />

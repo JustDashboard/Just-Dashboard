@@ -12,13 +12,18 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
 - Open the overview menu to see how old the readings are. If a source timed out, **Refresh** names it and lets you try again.
 - Every site's requests read as one record, and every error log grouped by what went wrong
 - Create a site or duplicate one in three steps. Choose what it serves, set up routing and review the configuration before saving
+- On a phone, **Pick from running services** opens a search screen. Pick a service to
+  fill the upstream, or close it to return to the draft.
 - A site's Overview shows whether the proxy is enabled and whether a check reached its upstream.
   A missing local listener alone leaves the upstream status unknown
 - Under **Settings**, use **File** to review changes and warnings. When a check names a field,
   **Edit field** takes you to it. Back returns to the checks with your changes intact
-- In **Headers & pages**, closing a response editor keeps that response's draft in memory while
-  you remain in the site's settings. **Reset draft** discards it after confirmation. Save the
-  response before leaving or refreshing the page
+- In **Headers & pages**, closing a response editor keeps its draft in memory while you stay in
+  the site's settings. Use **Save page** for each response, even if you have saved the site.
+  **Reset draft** discards just that response's edits after confirmation
+- If you switch views, follow a link or use **Search** with unsaved site or response edits,
+  choose **Keep editing** to stay. The same choice protects changes in **Configuration → Settings**
+  for nginx. Back and Forward can ask where your browser supports it. Save before refreshing
 - Sites written as ordinary config, with a builder for auth and access rules
 - In **Sites**, choose **Review** beside the leftover route count to see which domains and files
   belong to deleted or archived deployments. Administrators confirm **Remove route** or **Remove all**
@@ -34,6 +39,9 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
 - **Files** groups the public downloads for a certificate. Administrators can choose **Export key…**
   from the certificate's menu when a matching private key is available
 - A live TLS report, streams, ports and per-site traffic
+- In **Streams**, administrators can choose **Test** on a row. On a narrow list the
+  results open separately. **View test result** returns to the last reading without
+  repeating the test. A wider list shows the result in the traffic column.
 - Alerts on renewals and certificate drift. Open **Rule coverage** under **Rules** to see what the alerts watch
 
 <table>

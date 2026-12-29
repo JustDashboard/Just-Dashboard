@@ -1,7 +1,5 @@
 "use client"
 
-import { useEffect } from "react"
-import { guardLinks } from "@/lib/link-guard"
 import { FormFact } from "@/components/form"
 import { DiscardDialog } from "@/components/discard-guard"
 import { DialogSubject } from "@/components/modal"
@@ -65,36 +63,4 @@ export function LeaveGuard({
       database; going on throws them away.
     </DiscardDialog>
   )
-}
-
-/** The browser's own question before a reload or a closed tab loses staged edits. */
-export function useUnloadGuard(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return
-    const ask = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-    }
-    window.addEventListener("beforeunload", ask)
-    return () => window.removeEventListener("beforeunload", ask)
-  }, [dirty])
-}
-
-/**
- * Catches a press on a link that leads out of the table editor while edits
- * are staged, before the router acts on it, and hands the address over so the
- * reader can be asked first.
- *
- * The App Router cannot be told to wait: once a link's own handler has run
- * the page is gone. A capture listener on the document runs before it. Links
- * that stay on this page — another table, a foreign key — are not caught here:
- * they change the address, and the editor asks when it sees that.
- */
-export function useLinkGuard(active: boolean, onLeave: (href: string) => void) {
-  useEffect(() => {
-    if (!active) return
-    return guardLinks(
-      (to) => to.origin === window.location.origin && to.pathname !== window.location.pathname,
-      onLeave,
-    )
-  }, [active, onLeave])
 }

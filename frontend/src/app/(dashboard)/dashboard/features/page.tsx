@@ -55,7 +55,7 @@ export default function FeaturesPage() {
           facts={defaults.error ? <Fact>Your account</Fact> : undefined}
         />
       )}
-      <SaveBarProvider>
+      <SaveBarProvider guard="page">
         {defaults.data ? (
           <Editor initial={defaults.data} />
         ) : defaults.error ? (

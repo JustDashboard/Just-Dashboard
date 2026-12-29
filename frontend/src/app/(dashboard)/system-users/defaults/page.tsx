@@ -85,7 +85,7 @@ function Defaults() {
         back={{ href: "/system-users", label: "System users" }}
         title="Account defaults"
       />
-      <SaveBarProvider>
+      <SaveBarProvider guard="page">
         <IdentityHeader
           mark={platformProduct(host?.platform)}
           fallback={SettingsSliders}

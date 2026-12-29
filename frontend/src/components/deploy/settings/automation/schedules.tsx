@@ -1075,7 +1075,7 @@ function TimezonePicker({
   // every keystroke in the sheet is lag a phone feels.
   const list = useMemo(() => zones().map((zone) => ({ zone, offset: zoneOffset(zone) })), [])
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Time zone" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           id={id}

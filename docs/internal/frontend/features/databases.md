@@ -47,8 +47,16 @@ Performance across all engines, MongoDB Access (Users and Roles), and the accoun
 session and table detail pages use `ViewTabs pageViews`. The view list stands beside the content
 when the desktop has room for both. A View picker replaces it on narrower pages. A single view
 needs neither control. The address keeps the same `?view=` or `?tab=` and account edits in another
-view remain staged. A link or dashboard Search result that leaves an account or table editor with
-staged changes asks first. Settings forms are centred in the available space.
+view remain staged. Settings forms are centred in the available space.
+
+With unsaved edits, the SQL table editor, SQL and Redis accounts and each database
+Settings page ask before leaving through an ordinary link, dashboard Search or
+**Switch database**. [Back and Forward](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+can ask where the browser supports it. The account owns the question across its views.
+Each Settings page uses `SaveBarProvider guard="page"` in `ops/settings-frame.tsx`.
+If the address selects another table or different rows, the editor keeps showing the
+rows with staged changes until the reader decides. *Keep editing* restores the selection.
+*Review them* opens the staged changes (`data/index.tsx`).
 
 While the fleet is first being read, the unfiltered control center holds its final vertical shape
 with the protection block's loading lines, a disabled filter bar and full-height saved connection
@@ -61,7 +69,10 @@ by ID. A return visit can reuse the last fleet reading for up to five minutes wh
 enough databases or repeated engines to warrant them (the table it could be laid across as, and
 its picture of what the databases feed, went in 0.8.6). The card menu offers work pages for
 answering databases and **Connect…** for saved connections that can be opened. The dialog
-(`fleet/connect-dialog.tsx`) and the database header's popover share `connect/connect-details.tsx`.
+(`fleet/connect-dialog.tsx`) and **Connect** in the database header share `connect/connect-details.tsx`.
+Both open a full screen on a phone. **Switch database** keeps the current connection and
+table when it is dismissed or the same connection is chosen. Choosing a different connection
+checks for staged edits before leaving, just as a link does.
 Each opening starts masked. Only the example format is remembered. Only an administrator can
 request a password. A late reply cannot reveal or copy a password after closing, changing the
 login or switching between the direct endpoint and a pooler.
@@ -179,10 +190,14 @@ Settings (its attributes on one save bar, sending only what changed); a key–va
 (the rule as the server holds it, and its commands, keys and channels) and Settings (the form that
 rewrites it); a document user has just its roles. The name is one segment of the path,
 written once and read back from the path (`ops/account-address.ts`), and a MySQL host or a document
-user's database is `?host=`. The page asks before it is left over unsaved work, and a reader who
-may not change an account is shown its attributes as words rather than as switches. Grants counts
-each object with an explicit grant once, excluding ownership and defaults for future objects.
+user's database is `?host=`. Changing the host can leave a MySQL account even when
+the name stays the same. The account guard checks the host as well as the path.
+A reader who may not change an account sees its attributes
+as words. The Grants count includes each object with an explicit grant once, excluding
+ownership and defaults for future objects.
 Narrow matrices keep every level in a selector, with the full account and scope in SQL review.
+On a phone **Grants by level** fills the screen. Within Columns, the table choice stays beside
+its field.
 
 Backups opens
 on two lines (`ops/backups-lines.tsx`: the schedule with the way to change it, and the directory
@@ -211,7 +226,9 @@ Alerts opens on the rules
 as cards of one height, with when this server last read the database and the channels they tell on
 the head's line (`ops/alerts-rows.tsx`: the kind's tile, the rule's name over its condition, and
 where it stands in a column of its own with the reading against its line as a small mark; the status
-opens what the server read, the card opens the rule's form). *Recent alerts* shows each rule,
+opens what the server read, the card opens the rule's form). On a phone the status opens
+the reading on its own screen. Closing it returns focus to that rule's status.
+*Recent alerts* shows each rule,
 whether it fired or resolved, when and how many channels were reached, are pending or failed.
 Names and conditions wrap beside the status. Failed deliveries show the error inline.
 For other messages the details button opens the full text. An administrator adds a rule for
@@ -352,6 +369,12 @@ its count is the list's. Command rows show the selected ranking and failures, wi
 unreported count distinct from zero. Closing a detail returns to that reading in the same
 order. Wide panels keep their comparison columns.
 
+In MongoDB Slow operations, **Profiler database** opens a full screen on a phone.
+Choosing a database updates `?db=` and reads its profiler settings and operations.
+Opening a recorded operation shows its command, plan and costs beside the row on a wide
+screen or on a **Slow operation** screen on a phone.
+The target of an individual MongoDB command stays a field in the command form.
+
 The Tables view fits columns to its available width (`ops/performance-storage.ts`). With the
 sidebar in a drawer, a 1152px window gives the table more room than a 1280px window with
 the sidebar open. Below 560px of table space each table becomes a list item.
@@ -398,15 +421,22 @@ reference keeps the prompt, transcript position and numbered database.
 
 On short touch screens Data and Schema keep actions beside the database when the header
 has 28rem or the screen reaches `sm`. From `sm` up, if enlarged text leaves less than
-36rem in the workbench, the header, rail controls and grid use tighter spacing. Icon
-buttons keep their accessible names and column menus stay clear of the first row.
+36rem in the workbench, the header, rail controls and grid use tighter spacing. The
+engine details fit beside the database name and state where space allows. Environment
+and protection labels keep their own line. SQL Data keeps the table tabs and filter
+controls at least 44px tall. Icon buttons keep their accessible names and column
+menus stay clear of the first row.
 When the columns fit side by side and the pane bar disappears, the workbench itself
 keeps the last rail and grid controls above the home indicator. Diagram handles that
 inset inside its canvas.
-In Schema, **Details** holds the table comment, figures and size breakdown. The reading
-can scroll with its controls if a warning or the keyboard takes space. In SQL Data,
-Query results and MongoDB Documents, the compact `DataGrid` keeps 108px for its column
-header and rows on touch screens. Its header has 44px for each menu plus the bottom rule,
+In Schema, short touch screens put the table comment, figures and size breakdown in
+**Details**. The reading fills the screen and scrolls independently of the columns.
+Closing it returns focus to **Details** without moving the list. On wider, taller screens
+the figures stay inline. The reading can scroll with its controls if a warning or the
+keyboard takes space. In SQL Data,
+Query results and MongoDB Documents, the compact `DataGrid` reserves at least 108px
+on touch screens and grows to fit the column header and two rows as text enlarges.
+Its header has 44px for each menu plus the bottom rule,
 36px in all with a mouse at normal size. At larger text sizes the grid raises its row
 and header heights as needed for the text. It uses those same heights for paging,
 autoscroll and revealing the selected cell. The touch layout leaves at least 96px per
@@ -425,6 +455,10 @@ scroll horizontally. Refreshing or revisiting a page of row cards keeps its scro
 A new page starts at its first row. Changing the filters, sort order or page size resets
 these positions when the new rows arrive. Below 18rem the SQL commands and result tabs
 use tighter spacing. The tabs scroll horizontally beside **Export**.
+
+In SQL Data, **Peek at** reads the row a foreign key points to. **Choose** searches the
+referenced table and stages the key of the selected row. Each opens a full screen on
+a phone. Back returns to the field without changing the key.
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,
@@ -544,6 +578,15 @@ and Copy value work on read-only documents. Engine capabilities and permissions 
 edits are available. MongoDB edits remain staged until Update. Enter on Cancel leaves the
 editor without staging a change.
 
+RedisJSON **Text** keeps the twelve most recently edited paths per connection in tab
+memory (`redis/keys/json-editor.tsx`). The logical database, key bytes and path identify
+each draft. Back and opening the key again restore the most recent draft for that key.
+Reading another path leaves the first draft available. Revert or a successful save clears
+only that draft. A later edit survives an outstanding write. Reopening the key waits for
+that write to finish before reading its value. A reader without write access sees only the
+stored value. Reload, sign-out or an account switch drops the drafts. Draft text stays
+out of the address and Web Storage.
+
 Redis hash, set and sorted set editors use `redis/keys/use-member-editor.ts` for the
 current page, filter and draft. Sets and sorted sets also share `set-members.tsx`.
 Each Redis type owns its commands. A field or member’s original bytes identify its
@@ -563,7 +606,8 @@ take their own line. The filename and actions take at least 32px with a mouse an
 The details take at least 20px even without an origin tag. `database-operate.spec.ts` checks
 that recovery stays in place.
 Long names keep their suffix. The name opens the full filename and note, who took the dump,
-the tool and duration. *Download* stays visible for roles with `service.control`. The `⋯`
+the tool and duration. On a phone **Backup details** fills the screen. Viewers can open
+it from the filename too. *Download* stays visible for roles with `service.control`. The `⋯`
 menu offers *Restore* and *Delete* when permitted. Protected connections
 allow dumps but hide *Restore* and *Copy database*. *Restore a dump* shows the
 source above a single-choice grid of destinations when there is a choice. Restoring over existing
@@ -601,7 +645,10 @@ In narrow results the table name wraps beside its count and *Every match* moves 
 The summary counts the rows shown and the tables it could not read, with their names in a popover.
 A truncated search says *Partial results* for a broad scan or *More matches available* when
 only the displayed rows of selected tables were capped. Each table's *Every match* opens the
-full results.
+full results. Narrowing the results to one table only changes what is shown. Back from
+*Every match* or a row restores that choice, scroll position and link focus. The last answer
+and completed key lookups stay in memory for that connection so Back needs no second scan.
+A new answer starts with every matching table visible.
 
 **Implementation:** `components/database/`; backend in
 [`../backend/databases.md`](../../backend/databases.md) Adding a database can limit its container from

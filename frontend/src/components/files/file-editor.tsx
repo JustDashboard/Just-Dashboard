@@ -223,6 +223,7 @@ function FileEditorPanel({
   const canEdit = can("file.write")
   const name = path?.split("/").pop() ?? "file"
   const review = reviewing && file ? unifiedDiff(file.content, draft, name) : undefined
+  const reviewingSheet = !destination && reviewing && file && !file.binary
 
   const save = useCallback(
     async (target?: string) => {
@@ -338,10 +339,7 @@ function FileEditorPanel({
   // Escape, the overlay, the X — comes through here, so one guard covers them
   // all rather than one per affordance.
   const requestClose = (open: boolean) => {
-    if (open || !dirty) {
-      onOpenChange(open)
-      return
-    }
+    if (open || !dirty) return onOpenChange(open)
     confirm({
       title: "Close without saving?",
       description: (
@@ -359,6 +357,8 @@ function FileEditorPanel({
       destination={destination}
       open={path !== null}
       onOpenChange={requestClose}
+      onBack={reviewingSheet ? () => !saving && setReviewing(false) : undefined}
+      backLabel="Back to editing"
       size="xl"
       // The whole window, for the file that is the afternoon's work: a
       // sheet that leaves a strip of the listing showing is right for a
@@ -449,6 +449,7 @@ function FileEditorPanel({
               <Toggle
                 label={reviewing ? "Back to editing" : "Review the changes before saving"}
                 active={reviewing}
+                className={reviewingSheet ? "phone-screen:hidden" : undefined}
                 onClick={() => setReviewing((v) => !v)}
               >
                 <ArrowLeftRight className="size-3.5" />
@@ -660,7 +661,7 @@ function FileMode({
   )
   if (!touch) return controls
   return (
-    <Popover>
+    <Popover phoneTitle="File mode">
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline">
           Mode <span className="font-mono @max-xs/editor:sr-only">{saved}</span>
@@ -723,12 +724,14 @@ function nameLanguage(path: string) {
 
 function Toggle({
   label,
+  className,
   active,
   disabled,
   onClick,
   children,
 }: {
   label: string
+  className?: string
   active?: boolean
   disabled?: boolean
   onClick: () => void
@@ -738,7 +741,7 @@ function Toggle({
     <IconAction
       label={label}
       aria-pressed={active}
-      className={cn(!active && "text-muted-foreground")}
+      className={cn(!active && "text-muted-foreground", className)}
       onClick={onClick}
       disabled={disabled}
     >
@@ -816,7 +819,7 @@ function SaveAsButton({
   )
   if (!touch) return open ? fields : trigger
   return (
-    <Popover open={open} onOpenChange={changeOpen}>
+    <Popover phoneTitle="Save as" open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent align="end" aria-label="Save as" className="w-fit">
         {fields}

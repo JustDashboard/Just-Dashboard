@@ -12,11 +12,12 @@ import { useAuth } from "@/hooks/use-auth"
 import { CodeEditor } from "@/components/code-editor"
 import { useStackOccupant } from "@/components/dock"
 import { IconAction } from "@/components/icon-action"
+import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { FileTree, type ConfirmRequest } from "@/components/files/file-tree"
+import { FileTree } from "@/components/files/file-tree"
 import { DiffView } from "@/components/diff-view"
 import { GitTools } from "@/components/terminal/git-tools"
 import { ViewControl } from "@/components/tabs"
@@ -33,11 +34,9 @@ export type ToolsTab = "files" | "git"
  *
  * It owns the git detection and status polls once for both tabs — the tree
  * borrows the status to badge changed files, and the git tab reads it as the
- * list of what changed — and it owns every surface that would otherwise be a
- * portalled dialog: the file viewer/editor and the confirm. They are drawn
- * *inside* this panel so the whole thing keeps working when the workspace is
- * in the browser's real fullscreen, where a portal to document.body renders
- * outside the fullscreen element and vanishes.
+ * list of what changed. The file editor lives in the panel so a visit to
+ * the shell keeps its draft. Confirmations follow the workspace into
+ * browser fullscreen through the shared portal.
  *
  * The second tab is the repository the shell is in: its diff first, then the
  * two moves made from a shell's directory — switching branch and checking out
@@ -77,10 +76,12 @@ export function WorkspaceTools({
     if (edit === undefined || !overlay) return closeFile()
     setConfirm({
       title: "Discard unsaved changes?",
-      body: <span className="font-mono wrap-anywhere">{overlay.path}</span>,
+      description: <span className="font-mono wrap-anywhere">{overlay.path}</span>,
       confirmLabel: "Discard changes",
-      danger: true,
-      run: closeFile,
+      action: async () => {
+        closeFile()
+        return "reported"
+      },
     })
   }
 
@@ -236,7 +237,11 @@ export function WorkspaceTools({
         )}
       </div>
 
-      {confirm && <InlineConfirm request={confirm} onClose={() => setConfirm(null)} />}
+      <ConfirmDialog
+        role="alertdialog"
+        request={visible ? confirm : null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+      />
     </Pane>
   )
 }
@@ -506,70 +511,6 @@ function InlineFile({
             </div>
           </div>
         )}
-      </div>
-    </div>
-  )
-}
-
-/**
- * The confirm surface for the destructive things in this panel — deleting a
- * file, discarding a change. Non-portalled on purpose (fullscreen), and a plain
- * yes/no, with the file's name shown in the body as the thing being
- * confirmed. Keep Enter local to the focused button. The shell might have
- * focus beside this panel, or this panel might be put away entirely.
- */
-function InlineConfirm({ request, onClose }: { request: ConfirmRequest; onClose: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const opener = useRef<HTMLElement | null>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    opener.current = document.activeElement as HTMLElement | null
-    cancel.current?.focus()
-  }, [])
-  const dismiss = () => {
-    onClose()
-    opener.current?.focus()
-  }
-  const runIt = async () => {
-    setBusy(true)
-    try {
-      await request.run()
-      onClose()
-    } catch (err) {
-      notify.error("That did not go through", err)
-      setBusy(false)
-    }
-  }
-  return (
-    <div
-      role="alertdialog"
-      aria-label={request.title}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy) {
-          event.stopPropagation()
-          dismiss()
-        }
-      }}
-      className="absolute inset-0 z-pane flex overflow-y-auto bg-background/70 p-3 backdrop-blur-sm"
-    >
-      <div className="m-auto w-full max-w-sm rounded-xl border bg-card p-4 shadow-lg">
-        <p className="text-body font-medium">{request.title}</p>
-        {request.body && (
-          <div className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{request.body}</div>
-        )}
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button ref={cancel} size="sm" variant="ghost" onClick={dismiss} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant={request.danger ? "destructive" : "default"}
-            onClick={runIt}
-            pending={busy}
-          >
-            {request.confirmLabel ?? "Confirm"}
-          </Button>
-        </div>
       </div>
     </div>
   )

@@ -5,6 +5,7 @@ import { errorMessage, get, post } from "@/lib/api"
 import type { GitConflict, GitResult } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { CodeEditor } from "@/components/code-editor"
+import { useConflictResult } from "@/components/git/draft-guard"
 import { PreviewHeader } from "@/components/git/preview-header"
 import type { PreviewContext } from "@/components/git/preview-panel"
 import { ErrorState, Notice } from "@/components/state"
@@ -59,7 +60,7 @@ function ConflictEditor({
   onReload: () => void
 }) {
   const [side, setSide] = useState<"ours" | "theirs" | "base">("ours")
-  const [result, setResult] = useState(conflict.result)
+  const { result, setResult, resolved } = useConflictResult(ctx.repoPath, conflict)
   const [error, setError] = useState<string>()
   const version = conflict[side]
   const canEdit = ctx.canControl && ctx.canWrite && conflict.editable
@@ -73,6 +74,7 @@ function ConflictEditor({
           { query: { path: ctx.repoPath } },
         ),
       )
+      resolved()
       onClose()
     } catch (err) {
       setError(errorMessage(err))
@@ -100,6 +102,7 @@ function ConflictEditor({
             { query: { path: ctx.repoPath }, confirm },
           ),
         )
+        resolved()
         onClose()
       },
     })
@@ -155,6 +158,29 @@ function ConflictEditor({
       </ViewTabs>
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-hairline px-3 py-2">
         <span className="eyebrow min-w-0 flex-1">Result</span>
+        {canEdit && result !== conflict.result && (
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={!!ctx.busy}
+            onClick={() =>
+              ctx.confirm({
+                title: "Discard conflict result",
+                description: (
+                  <p>
+                    Restore the original conflict text for{" "}
+                    <span className="font-mono break-all">{conflict.file}</span>. This leaves the
+                    file on disk unchanged.
+                  </p>
+                ),
+                confirmLabel: "Discard",
+                action: async () => setResult(conflict.result),
+              })
+            }
+          >
+            Discard draft
+          </Button>
+        )}
         {canEdit && (
           <>
             <Button
@@ -188,7 +214,7 @@ function ConflictEditor({
         <div className="min-h-48 flex-1">
           <CodeEditor
             className="h-full"
-            value={result}
+            value={canEdit ? result : conflict.result}
             onChange={setResult}
             readOnly={!canEdit || !!ctx.busy}
           />

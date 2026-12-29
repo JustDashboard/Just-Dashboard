@@ -71,7 +71,7 @@ export function ConfigSettingsView({
   const report = settings.error ? undefined : settings.data
 
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="view">
       <div className="settings-column space-y-8 pb-(--form-foot)">
         {refusal ? (
           <RefusedConfig

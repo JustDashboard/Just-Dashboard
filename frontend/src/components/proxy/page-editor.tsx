@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { notify } from "@/lib/toast"
 import { get, put } from "@/lib/api"
 import type { SitePage, SitePageName } from "@/lib/types"
@@ -30,7 +30,15 @@ type PageDraft = { original: string; content: string }
 
 /** Owned by one site or deployment environment, never by browser storage. */
 export function usePageDrafts() {
-  return useRef(new Map<string, PageDraft>())
+  const buffer = useRef(new Map<string, PageDraft>())
+  const [dirty, setDirty] = useState(false)
+  // Only the first edit and the last save or reset change the owner's guard.
+  const remember = useCallback((path: string, draft?: PageDraft) => {
+    if (draft) buffer.current.set(path, draft)
+    else buffer.current.delete(path)
+    setDirty(buffer.current.size > 0)
+  }, [])
+  return { buffer, remember, dirty }
 }
 
 type EditorProps = {
@@ -67,12 +75,13 @@ function ResponseEditor({
   site,
   page,
   path,
-  drafts,
+  drafts: { buffer, remember },
   server = "nginx",
 }: EditorProps & { path: string; drafts: ReturnType<typeof usePageDrafts> }) {
   const [read, setRead] = useState<SitePage | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [content, setContent] = useState("")
+  const [previewRevision, setPreviewRevision] = useState(0)
   const [changed, setChanged] = useState(false)
   const [saving, setSaving] = useState(false)
   const [resetting, setResetting] = useState(false)
@@ -88,8 +97,8 @@ function ResponseEditor({
     get<SitePage>(path, undefined, controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return
-        const draft = drafts.current.get(path)
-        if (draft?.content === response.content) drafts.current.delete(path)
+        const draft = buffer.current.get(path)
+        if (draft?.content === response.content) remember(path)
         setRead(response)
         setContent(draft?.content ?? response.content)
         setChanged(!!draft && draft.original !== response.content)
@@ -99,18 +108,19 @@ function ResponseEditor({
         if (!controller.signal.aborted) setError(err)
       })
     return () => controller.abort()
-  }, [open, path, reads, drafts])
+  }, [open, path, reads, buffer, remember])
 
   const edit = (value: string) => {
     if (!read || saving) return
     if (value === read.content) {
-      drafts.current.delete(path)
+      remember(path)
       setChanged(false)
     } else {
-      const original = drafts.current.get(path)?.original ?? read.content
-      drafts.current.set(path, { original, content: value })
+      const original = buffer.current.get(path)?.original ?? read.content
+      remember(path, { original, content: value })
     }
     setContent(value)
+    if (!text && value !== content) setPreviewRevision((version) => version + 1)
   }
 
   const save = async () => {
@@ -118,7 +128,7 @@ function ResponseEditor({
     setSaving(true)
     try {
       await put<SitePage>(path, { content })
-      drafts.current.delete(path)
+      remember(path)
       notify.success(`${PAGE_LABEL[page]} saved`)
       onOpenChange(false)
     } catch (err) {
@@ -207,8 +217,11 @@ function ResponseEditor({
               </Pane>
               {!text && (
                 <Pane className="h-[clamp(12rem,45dvh,28rem)]">
-                  {/* No sandbox grants. The response is untrusted HTML. */}
+                  {/* Replacing srcdoc on a live frame adds an entry to the
+                      tab's history for each edit. Each untrusted revision
+                      gets a fresh frame with no sandbox grants. */}
                   <iframe
+                    key={previewRevision}
                     title={`Preview of ${PAGE_LABEL[page]}`}
                     sandbox=""
                     srcDoc={content}

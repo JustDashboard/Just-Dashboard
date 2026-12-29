@@ -17,6 +17,21 @@ import { scrollBehavior } from "@/lib/motion"
  */
 const EDGE = "size-6 shrink-0 text-muted-foreground after:inset-0 pointer-coarse:size-11"
 
+// Native tabbing only promises to expose part of a control. Show the
+// focused tab and its Close together, even when rotation brings the
+// arrows back. Manual scrolling of the rest of the strip stays independent.
+function revealWindow(strip: HTMLElement) {
+  const focus = document.activeElement
+  if (!(focus instanceof HTMLElement) || !strip.contains(focus) || !focus.matches(":focus-visible"))
+    return
+  const tab = focus.closest<HTMLElement>("[data-window]")
+  const target = tab && tab.offsetWidth <= strip.clientWidth ? tab : focus
+  const view = strip.getBoundingClientRect()
+  const box = target.getBoundingClientRect()
+  if (box.left < view.left) strip.scrollLeft -= Math.ceil(view.left - box.left)
+  else if (box.right > view.right) strip.scrollLeft += Math.ceil(box.right - view.right)
+}
+
 /** Compact direct-PTY windows for the terminal title bar. */
 export function WindowStrip({
   windows,
@@ -75,7 +90,10 @@ export function WindowStrip({
       event.preventDefault()
       el.scrollLeft += event.deltaY
     }
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(() => {
+      revealWindow(el)
+      measure()
+    })
     observer.observe(el)
     for (const tab of el.children) observer.observe(tab)
     el.addEventListener("scroll", measure, { passive: true })
@@ -110,6 +128,7 @@ export function WindowStrip({
       )}
       <div
         ref={scrollerRef}
+        onFocusCapture={(event) => revealWindow(event.currentTarget)}
         className="flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
         style={{ maskImage: mask }}
         aria-label="Terminal windows"

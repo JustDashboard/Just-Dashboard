@@ -13,6 +13,11 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - **Package actions → Operations** shows running and completed jobs, including upgrades requested by a connected Just Hub with permission to install updates.
 - In **System users**, open an account and select an SSH key’s name or **No label** to inspect its fingerprint, file and restrictions. The key’s menu holds **Copy public key** and any changes you can make. **Give to other accounts** shows the fingerprint before you choose recipients. If some copies fail, only those accounts stay selected for retry.
 - An audit log of every change and the panel's own settings
+- On a phone, tap **Groups and defaults** in **System users** to choose **Groups** or
+  **Account defaults** from a full-screen list.
+- In **System users**, you can move between views of an account or group with edits in
+  progress. If a link or **Search** would leave the page, **Keep editing** lets you stay.
+  This also works in **Account defaults**
 - Address, certificate, allowlist and ports applied with automatic rollback
 - One-click self-update with signed release tags, digest-pinned prebuilt images, release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
 
@@ -24,6 +29,9 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - [Server migration](../guides/install.md#review-one-service-at-a-time) in Settings lets operators revisit each service, review port conflicts and recovery options, then verify it after working in the owning tool
 - [Found on this server](../guides/install.md#installing-alongside-existing-services) lets new operators inspect existing containers, Compose projects, databases, proxies and ports before choosing where to start
 - **Dashboard settings → Features** lets a local administrator choose defaults for new accounts and turn background file indexing on or off
+- With unsaved changes in **Profile**, **Workspace**, **Features** or the new password
+  fields in **Security**, a link or **Search** asks before you leave. **Discard and go on**
+  opens your destination without saving
 - Optionally linked to your just-dashboard.com account, at a scope you choose, to see this server from the site ([what it sends](../guides/linking-and-usage.md))
 - [Approve local scripts for Just Hub](../guides/linking-and-usage.md#approving-a-local-script-for-just-hub) by exact revision. The original administrator reviews the source and execution limits here. Hub can request an approved check and see how it ended.
 - Optionally connected to a Just Hub on your own tailnet, at a scope you choose, beside or instead of that link: the sidebar then switches between your servers, Ctrl K finds them, and the tab names the server ([how](../guides/linking-and-usage.md#connecting-to-just-hub)); where the operator turns it on, each account can choose to be signed in from the hub ([what that costs](../guides/linking-and-usage.md#signing-in-from-just-hub)); anything a hub may ask beyond its scope, such as system updates or SSH keys, is a switch of its own on Dashboard settings → Hub, off until an administrator turns it on

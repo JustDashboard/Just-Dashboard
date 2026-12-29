@@ -69,15 +69,16 @@ plus the top safe area. Below 18rem of strip width or on a touch screen under 30
 compact spacing keeps that height even with enlarged text. Search, the drawer toggle and
 the linked server switcher have targets at least 44px tall. The compact strip keeps the product
 mark 28px tall. The version follows the text size when it fits, and below 18rem it stays available
-to screen readers. Inside the
-drawer the top, bottom and leading insets keep the controls clear of the screen edges. The
-leading inset is added to the rail width, leaving a strip of backdrop. The header, navigation,
-notices and account scroll together within the visible height, even when the keyboard pans
-the drawer in landscape.
+to screen readers. On a phone the strip opens a full navigation screen. The controls clear
+all four safe edges, including when turned sideways. The header, navigation, notices and
+account scroll together within the visible height, even when the keyboard pans the screen.
+On wider displays the drawer adds the leading inset to the rail width and leaves a strip
+of backdrop. The permanent rail keeps its width.
 
 Choosing a destination closes the drawer, including a link to the current page. Changing panels
 within it leaves it open. Dismissal returns focus to the opener unless the destination already
-claimed focus. On supported phones Back closes the top layer first. See
+claimed focus. On supported phones Back leaves an open account or server screen first,
+then retraces groups opened in navigation, then returns to the page. See
 [phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts` and `hub-link.spec.ts`.
 
 ### Links to a section
@@ -481,7 +482,7 @@ offers *Open in Just Hub*.
   server's row reads *First report due*, and the shell reads the status every three seconds until the
   report has gone rather than every fifteen. Every address is checked again in the
   browser (`openable`: `https`, or loopback `http` for the test origin) before it becomes a link. On a
-  phone the strip's wordmark is the same trigger and menu.
+  phone the strip's wordmark and navigation open the same full-screen server list.
 - **Servers in the palette** — a scope after Recent, offered only on a linked server
   (`searchScopes(hubLinked)`; unlinked, `server:` is plain text again). Each server is a result with its
   state and where it opens, found by name or address, its preview saying who listed it (*Just Hub
@@ -531,7 +532,9 @@ neighbour's preview. Nothing moved to another section. `nav.test.js` holds the r
 and, for `system.admin`, Users — drawn three times from the one array: `ACCOUNT_SECTION`, which is that list as a
 panel the rail drills into once you are inside `/account`; the palette's Account group; and the menu on
 the rail's foot. Its button is a row like the rail's, 48px and unframed under a hairline, with a
-circular picture, display name and role on the rows' glyph line, and no chevron. Above the card the menu is exactly the card's width (Radix's trigger width),
+circular picture, display name and role on the rows' glyph line, and no chevron. On a phone
+the account opens a full screen with Back at its head. On a wider display, above the card
+the menu is exactly the card's width (Radix's trigger width),
 so it reads as the card opening rather than a panel overhanging the rail. It
 opens with a small picture, display name, sign-in name and a role `Tag`, then the six pages
 (Security carries a `Status` for two-factor) and a separate neutral Sign out row. It grows out of the
@@ -559,7 +562,8 @@ the shortcut in keycaps for the reader's platform — ⌘K on Apple keyboards, C
 holding both: a control is named by the words it shows, and inside the button the caps were words
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
 and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
-On a phone **Cancel** restores focus to the button that opened search. Back, where supported,
+On a phone search fills the visible screen. **Cancel** restores focus to the button that
+opened search. Back, where supported,
 returns from search to the drawer before dismissing the drawer. Picking a result closes both
 layers even when only the query changes. Before opening a result or starting a chat about the
 current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).

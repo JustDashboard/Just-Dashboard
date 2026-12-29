@@ -602,12 +602,12 @@ export default function Palette(props: PaletteProps) {
         className={cn(
           // Above a landscape keyboard, keep a group label and one result
           // together. The scopes and footer can scroll past the search field.
-          "grid min-h-0 sm:h-[min(56svh,28rem)] pointer-coarse:min-h-24",
+          "grid min-h-0 sm:h-[min(56svh,28rem)] pointer-coarse:min-h-24 phone-screen:flex-1 phone-screen:auto-rows-fr",
           active && "lg:grid-cols-[minmax(0,1fr)_19rem]",
         )}
       >
         <CommandList
-          className="max-h-[min(58svh,30rem)] min-h-0 scroll-py-2 py-1.5 sm:max-h-none"
+          className="max-h-[min(58svh,30rem)] min-h-0 scroll-py-2 py-1.5 sm:max-h-none phone-screen:max-h-none"
           aria-label="Search results"
         >
           {visible.length === 0 && (

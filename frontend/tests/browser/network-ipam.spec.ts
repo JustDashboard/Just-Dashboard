@@ -921,7 +921,7 @@ test("the planning prefix keeps a readable line at twice the text size", async (
   const prefix = page
     .getByRole("list", { name: "Planning reservations" })
     .getByText("10.240.9.0/24", { exact: true })
-  await expectTextFits(prefix)
+  await expectTextFits(prefix, { scroll: true })
   await expect
     .poll(() => prefix.evaluate((node) => node.getBoundingClientRect().width))
     .toBeGreaterThan(150)

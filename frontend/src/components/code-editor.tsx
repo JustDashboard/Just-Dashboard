@@ -137,6 +137,9 @@ export function CodeEditor({
         value={value}
         onChange={(v) => onChange?.(v ?? "")}
         onMount={(editor, monaco) => {
+          // The React wrapper creates Monaco under display:none, then shows it.
+          // Measure now so the first wrap and reveal use the visible pane.
+          editor.layout()
           mountedRef.current = { editor, monaco }
           onReady?.({
             run: (action) => {

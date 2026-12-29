@@ -985,7 +985,7 @@ function DomainRow({
               it, so the list never grows under a row (PGD-26). The mark takes
               the warning ink while the sign-in is incomplete. */}
           {protection && (
-            <Popover open={asking} onOpenChange={setAsking}>
+            <Popover phoneTitle={`Password for ${host}`} open={asking} onOpenChange={setAsking}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -1062,7 +1062,11 @@ function DomainRow({
             </Popover>
           )}
           {domain.redirectTo && (
-            <Popover open={routeOpen} onOpenChange={onRouteOpen}>
+            <Popover
+              phoneTitle={`Redirect from ${host}`}
+              open={routeOpen}
+              onOpenChange={onRouteOpen}
+            >
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -1147,7 +1151,7 @@ function DomainRow({
           {/* A name under a handle this server no longer holds does not resolve, so it leads
               the line, and what to do about it is a layer over the row, never a band under it. */}
           {appDomain === "detached" && (
-            <Popover open={explaining} onOpenChange={setExplaining}>
+            <Popover phoneTitle="Detached domain" open={explaining} onOpenChange={setExplaining}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -2003,19 +2007,15 @@ function RouteRulesForm({
             disabled={!canAdmin}
           />
         )}
-        {/* Two narrow header inputs can each show as little as one letter.
-            Give both fields a line and let the saved pairs wrap too. */}
-        <div className="@container/headers @max-3xs/headers:[&_[data-slot=tag]]:max-w-full @max-3xs/headers:[&_[data-slot=tag]]:wrap-anywhere @max-3xs/headers:[&_[data-slot=tag]]:whitespace-normal @max-3xs/headers:[&_div:has(>input)]:flex-col @max-3xs/headers:[&_div:has(>input)]:items-end">
-          <HeaderListField
-            id="route-response-headers"
-            label="Response headers"
-            values={rules.responseHeaders}
-            onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
-            hint="Set on every answer, replacing a header of the same name the application sends."
-            error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
-            disabled={!canAdmin}
-          />
-        </div>
+        <HeaderListField
+          id="route-response-headers"
+          label="Response headers"
+          values={rules.responseHeaders}
+          onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
+          hint="Set on every answer, replacing a header of the same name the application sends."
+          error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
+          disabled={!canAdmin}
+        />
       </SettingSection>
     </SettingForm>
   )

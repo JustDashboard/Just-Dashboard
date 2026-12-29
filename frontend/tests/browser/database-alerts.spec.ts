@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -407,8 +408,14 @@ test.describe("database alerts on a phone", () => {
     await risen(page)
     const box = (await status.boundingBox())!
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 19)
-    await expect(reading(page, "Disk filling up")).toContainText("92% of the volume")
+    const detail = reading(page, "Disk filling up")
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByText("What Disk filling up read", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText("92% of the volume")
     await expect(page.getByRole("dialog")).toHaveCount(1)
+    const close = await expectPhoneBack(detail, "Close")
+    await close.tap()
+    await expect(status).toBeFocused()
   })
 })
 

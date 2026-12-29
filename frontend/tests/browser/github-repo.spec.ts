@@ -13,6 +13,7 @@ import {
 } from "./github-repo-fixture"
 import { risen, stillFrame } from "./risen"
 import { watchGitPane } from "./git-layout"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -1180,6 +1181,16 @@ test.describe("the views", () => {
     const foot = (await bar.boundingBox())!
     expect(Math.abs(foot.y + foot.height - 844)).toBeLessThan(2)
     await oneHeight(branchList.getByRole("listitem"))
+
+    const shield = branchList.getByRole("button", { name: "Protection of main" })
+    await shield.click()
+    const rules = page.getByRole("dialog", { name: "Protection of main" })
+    await expectPhoneScreen(rules, "task", 390, 844)
+    await expect(rules).toContainText("1 approving review before merging")
+    await expect(rules).toContainText("Checks must pass: build, test")
+    await rules.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(shield).toBeFocused()
+    await expect(commitList).toBeHidden()
 
     await page.getByRole("button", { name: /^release\/2\.4/ }).click()
     await expect(commitList).toContainText("Pin the 2.4 tax tables")

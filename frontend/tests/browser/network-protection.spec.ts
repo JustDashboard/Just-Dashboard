@@ -373,6 +373,30 @@ test("the views are in the address", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
 })
 
+test("leaving Protection from Overview asks once about staged kernel settings", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection?tab=kernel", { mutations })
+  const retries = page.getByLabel("SYN-ACK retries", { exact: true })
+  await retries.fill("3")
+  await page.getByRole("tab", { name: "Overview" }).click()
+  const link = page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", {
+    name: "Interfaces",
+    exact: true,
+  })
+  await link.click()
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(leave).toContainText("Kernel protections")
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await page.getByRole("tab", { name: "Kernel" }).click()
+  await expect(retries).toHaveValue("3")
+  await link.click()
+  await leave.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/network\/interfaces$/)
+  expect(mutations).toEqual([])
+})
+
 test("the kernel's settings are one column of rows at one height, saved by one bar", async ({
   page,
 }) => {

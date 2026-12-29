@@ -112,7 +112,9 @@ export function ExternalChecks({
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            {/* Reserve the divider on the last record as well, so a poll
+                adding one does not change the height of the previous row. */}
+            <TableBody className="[&_tr:last-child]:border-b [&_tr:last-child]:border-transparent">
               {loading && <LoadingRows columns={8} />}
               {checks.map((check) => {
                 const source = sourceOf(check)
@@ -187,7 +189,7 @@ export function ExternalChecks({
                 <li
                   key={check.id}
                   data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex min-h-28 items-center gap-3 px-4 py-2 data-[state=selected]:bg-accent @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
+                  className="flex min-h-28 items-center gap-3 px-4 py-2 last:border-b last:border-transparent data-[state=selected]:bg-accent @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
                 >
                   <button
                     type="button"

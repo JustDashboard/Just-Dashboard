@@ -769,6 +769,7 @@ function AccountPicker({
   return (
     <VerbMenu
       align="start"
+      phoneTitle="Switch account"
       verbs={connections.map((connection) => ({
         key: String(connection.id),
         label: `@${connection.login}${connection.status === "active" ? "" : ` (${connection.status})`}`,
@@ -781,8 +782,7 @@ function AccountPicker({
         <button
           type="button"
           aria-label={`Account @${current.login}, switch account`}
-          // Radix opens on pointer down. Anchor the menu beyond the whole
-          // touch target so releasing a low tap cannot choose its first item.
+          // Keep the facts on one line while giving the login a full press.
           className="inline-flex h-4 items-center gap-1 rounded-sm text-foreground focus-ring hover:underline pointer-coarse:-my-3.5 pointer-coarse:h-11"
         >
           @{current.login}

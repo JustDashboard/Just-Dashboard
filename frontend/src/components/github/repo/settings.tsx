@@ -104,7 +104,7 @@ export function RepoSettings({
 }) {
   const { repo } = useRepo()
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <SettingsColumn>
         {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
         <SettingsForm

@@ -10,12 +10,18 @@ See what the server's links and tunnels carry, what the firewall admits and wher
 
 - Live rates for devices, tunnels and Docker networks. **Paths in use** counts the flows the server is tracking
 - Interfaces, bridges, VLANs, namespaces and routing. In **Routing**, choose IPv4 or IPv6 for the lookup and to see that family's **Policy rules** first. Without a target, **Routes** shows both families
-- Firewall, port forwarding, NAT, rate limits and blocklists. On a phone, switch between **Rules**, **Activity** and **Defaults** without losing edits to the defaults
+- Firewall, port forwarding, NAT, rate limits and blocklists. On a phone, switch between
+  **Rules**, **Activity** and **Defaults** without losing staged rules or edits to the defaults
+- A link or **Search** asks before you leave the firewall with staged rules or changes to
+  **Defaults**. **Keep editing** keeps both. You get the same choice for unsaved changes to
+  forwarding, Tailscale routes, DNS resolvers and host records
 - WireGuard and Tailscale, DNS and ad-blocking. Connected DNS engines show whether access is read-only or allows reviewed changes
 - Egress groups with failover. Review the members, traffic, probes and recovery settings before creation. A new group measures its paths and leaves traffic on its current route until you enable the group
 - Reserve subnets for Docker networks and WireGuard in **Address planning**. **Coverage unknown** warns that an unread allocation may overlap a block shown as free
 - Traffic per device, program and container, plus speed limits and SQM. On a phone, switch the chart between devices to compare the same time window
 - Tap the missed count under **Programs** to see which connections the rates exclude and whether Socket history is recording.
+- On a phone, open an address in **Connections** and tap **…** for a full-screen list of tools.
+  **Reverse lookup** opens the DNS tool with the address filled in.
 - 27 diagnostics, packet captures, connection paths, drift and saved runs, and reachability checks from probe agents you enrol elsewhere. **Save this result** keeps an existing measurement. **Run and save** takes a new one
 
 <table>

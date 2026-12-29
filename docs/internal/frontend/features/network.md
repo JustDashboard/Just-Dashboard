@@ -68,8 +68,10 @@ a list and a page a group: `/network/egress` opens on an identity line (how many
 are used, how many carry traffic, how many switch on their own, members proven) over one card a
 group (the carrying member, how many members are down, how it switches, its verbs in a menu).
 The warning stays with its group when the line wraps. **New egress group** keeps one draft
-through **Members**, **Traffic**, **Probes**, **Recovery** and **Review**. The pinned footer
-moves between steps without writing. Review links back to each section and displays selectors
+through **Members**, **Traffic**, **Probes**, **Recovery** and **Review**. On a phone each
+step fills the screen. Back keeps the values and returns to the previous step, or to Review
+when editing a section from there. The footer stays in reach as space permits. Moving
+between steps never writes. Review links back to each section and displays selectors
 and protected addresses as masked networks. The limit applies to four distinct protected
 networks. Editing preserves the original input. The first invalid field gets focus in its step. Editing an existing group starts at Members and goes straight to
 Review. Only the final action sends the group. A refused request leaves the draft open and
@@ -207,7 +209,9 @@ refused, New blocklist as its command) and one reading line of the connection ta
 (`table-reading.tsx`; the lists and limits are the views' own rows), and has
 three views in the address (`?tab=`): the lists, limits,
 exceptions and trusted addresses as one-height rows, the connection table (administrators), and the
-kernel's protections as a settings column on the shared save bar. On a phone each blocklist shows
+kernel's protections as a settings column on the shared save bar. Staged kernel changes survive
+view switches. Leaving Protection from any view asks before discarding them.
+On a phone each blocklist shows
 its state and network count. Open the editor for packet totals, fetch errors and enforcement
 evidence (`network-protection.spec.ts`). The URL of a preset identifies a Spamhaus or FireHOL
 feed, so a custom list name cannot supply its logo. Protection adds service-profile limits
@@ -273,7 +277,8 @@ through `IdentityFacts`) whose state is the page's verdict and whose one command
   their own line and say **Bytes unavailable** once for native UDP. The owner opens the
   selected socket hour below the rows. Totals keep native counters separate from kernel
   payload observations. The selected socket's heading wraps the full owner name. The
-  24-hour strip also gives retention totals across all days.
+  24-hour strip also gives retention totals across all days. On phones, **Retained observer
+  gaps** fills the screen. Closing it keeps the selected hour.
   Even with no socket rows, stored sampling cycles can take space or a pruning count
   can remain. Show those figures while there is still storage or a count to report.
   The recorder facts link to the kernel observer. The other views lead with
@@ -292,15 +297,18 @@ rather than taking a row above it, and its header starts where its siblings' do.
 backend as netfilter, the filter it drives, says what its log counted as two reading lines,
 refused and rate-limited (`firewall-log-readings.tsx`, each a press that narrows the log), saves
 defaults through the page's save bar with inbound confirmation and preflight, and offers ufw's install where
-there is no firewall. Gateway's line carries the forwarding families, the forwards and NAT in force
-and distinguishes the firewall chain policy from the number of affected enabled entries for
-each address family. Each row carries its own state word. Forward and NAT sheets share
+there is no firewall. Gateway puts the chain policy and warnings before forwarding families
+and counts, so the route to the evidence stays visible on a phone. **Policy evidence** repeats
+the full reading with separate admission warnings for each address family, even when the header
+has room for only the policy. Each row opens the evidence for that entry from its own state word.
+Both readings use a full screen on phones. Forward and NAT sheets share
 interface and address controls. Each describes its own original and proposed effect, with a
 fresh preview required after an edit. On a touch screen the NAT counters have their own press area below **Share a network**
 when the header wraps. Drift puts comparisons before inspection history, with state filters, search and a
 **Comparison scope** picker with counts. A scope that empties on inspection stays selected until
-cleared. The boot unit is one line with its activation behind a press, and the repair plan is
-one-line rows with a checkbox column. Controls on destructive routes are drawn only for an account
+cleared. The boot unit opens **Activation**. The repair plan lists selectable resources and
+opens **Excluded resources** from its count. Both readings fill the screen on a phone and
+preserve the selected repairs. Controls on destructive routes are drawn only for an account
 with that capability, and a reader is drawn none it cannot use. Checked by
 `tests/browser/network-overview-firewall.spec.ts`, `network-gateway.spec.ts` and
 `network-drift.spec.ts`.
@@ -444,6 +452,11 @@ search and Everything switch for this browser tab. The pure
 part (`device-facts.ts`: grouping, state, views, the two ends, a change in words) is
 tested in `bun test src`.
 
+A device keeps Settings mounted after the first visit. Switching views keeps the edits
+in memory, hides the bar and pauses the Settings reads and Save shortcut. Leaving the
+device asks once about any form edits and changes to the native profile. The profile
+keeps its separate Apply and Discard commands.
+
 A device's Settings view adds the administrator-only native persistent profile editor
 (`components/network/interfaces/native-profile.tsx`). It reads the supported existing owner, including
 standalone veth profiles verified by the backend's private reciprocal-peer fences, and retains
@@ -505,6 +518,10 @@ at the size it had last time (`useViewState("network.routing.shape")`). Checked 
 
 ## Network panels
 
+DNS Settings, Routing's Forwarding and VPN's Tailscale offers stay mounted when the
+reader changes views. Each uses the [page guard](../components/forms.md) to ask before
+leaving the page with a changed form, even when another view is visible.
+
 **The Network section** (`app/(dashboard)/network/`, `components/network/`) has eighteen reading
 pages following [`design-system.md`](../design-system.md) §15. Its layout renders the same
 `SecurityState` the Security section does, so every page knows the reader's address and observed
@@ -516,14 +533,19 @@ service state. The pages that moved keep their behaviour:
   Rules waits for that read.
   Below `md`, the bar at the foot switches between **Rules** (including preserved access and
   enforcement), **Activity** (`?tab=activity`, log counts, recent changes for administrators and
-  the log) and **Defaults** (`?tab=defaults`). Drafts survive a pane change and use one save bar.
+  the log) and **Defaults** (`?tab=defaults`). Staged rules and edits to Defaults survive
+  a pane change. Leaving the page through a link or Search asks once about both.
+  Keeping the edits leaves the rules staged and the changed defaults on the save bar.
   `firewall-rules.tsx` shares search (`q`), the action filter (`ruleAction`) and eligibility
   between the table and phone list. The add-rule link uses `action` separately. Phone rows show
   destination, direction, source, action and risks. When the list has less than 16rem, the
   service and port wrap above the verdict and menu. Their `⋯` opens the full match, warnings,
-  available history, permitted actions and any restrictions. The unfiltered list ends with the
-  read-only inbound default. The editor excludes forwarding and interface-bound rules whose
-  scope it cannot preserve. The rule dialog groups policy,
+  available history, permitted actions and any restrictions. **Back** from history returns to
+  the row’s actions. When a sideways phone shows the table, **Rule history** opens directly
+  with **Close**. Recorded requests and the searchable **Application profile** picker also
+  fill the phone screen. Closing the picker preserves the proposed rule.
+  The unfiltered list ends with the read-only inbound default. The editor excludes forwarding
+  and interface-bound rules whose scope it cannot preserve. The rule dialog groups policy,
   destination and source, using source choice cards
   (Tailscale's own mark for a tailnet source) and service marks where the port identifies a product.
   Address-only deny/reject rules can be edited without inventing a destination port. Existing

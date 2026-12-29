@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { CodeEditor } from "@/components/code-editor"
@@ -43,6 +44,8 @@ const CLAMP = 240
 
 type Segment = string | number
 
+type TextDraft = { key: string; path: string; value: string }
+
 /** A change being typed: a value replaced at a path, or one added under it. */
 type Draft = {
   path: string
@@ -65,33 +68,59 @@ type Draft = {
  * matches more than one place there is no single address to write to, and
  * the matches are shown to read.
  */
-export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditorProps) {
+export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyEditorProps) {
   const { target, db, engine, canWrite, canDestroy } = redis
   const menu = useTreeMenu()
-  const [view, setView] = useState<"tree" | "text">("tree")
-  const [path, setPath] = useState("$")
-  const [typedPath, setTypedPath] = useState("$")
-  const read = usePoll((signal) => redisJson(target, name, path, signal), 0, [
-    target.id,
-    target.db,
-    bytesId(name),
-    path,
-    epoch,
-  ])
+  // A document can contain secrets. Like a string, keep only recent edits in tab memory.
+  // The key's own reading already knows the database when the connection omitted it.
+  const key = `${meta.db}:${bytesId(name)}`
+  const [texts, setTexts] = useMemoryState<TextDraft[]>(
+    `databases.${target.id}.redis.jsonDrafts`,
+    [],
+  )
+  const recent = canWrite && texts.find((entry) => entry.key === key)
+  const [view, setView] = useState<"tree" | "text">(recent ? "text" : "tree")
+  const [path, setPath] = useState(recent ? recent.path : "$")
+  const [typedPath, setTypedPath] = useState(path)
+  // Back can reopen the key before its previous editor finishes saving. A mounted
+  // editor keeps its text while the write runs. A new one waits for the next read.
+  const [writes, setWrites] = useMemoryState<TextDraft[]>(
+    `databases.${target.id}.redis.jsonWrites`,
+    [],
+  )
+  const writing = writes.some((entry) => entry.key === key)
+  const [revision, setRevision] = useState(0)
+  const read = usePoll(
+    (signal) => redisJson(target, name, path, signal),
+    0,
+    [target.id, target.db, bytesId(name), path, epoch, revision],
+    { enabled: !writing },
+  )
   const [draft, setDraft] = useState<Draft | null>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState("")
-  const [text, setText] = useState<string | null>(null)
 
   const matches = read.data?.matches
   const json = read.data?.info.json
   const single = definitePath(path) && matches?.length === 1
   const root = single ? matches[0] : undefined
-  const editable = canWrite && single
+  const editable = canWrite && single && read.data?.info.db === meta.db
   const whole = root ? printJsonDoc(root, 2) : ""
-  const shownText = text ?? whole
-  const dirty = text !== null && text !== whole
+  const here = (entry: TextDraft) => entry.key === key && entry.path === path
+  const text = editable ? texts.find(here) : undefined
+  const shownText = text?.value ?? whole
+  const dirty = shownText !== whole
+  const setText = (value: string) => {
+    if (!editable) return
+    setTexts((held) => {
+      const rest = held.filter((entry) => !here(entry))
+      // During a save even the old server value can be a new edit.
+      return value === whole && !writing ? rest : [{ key, path, value }, ...rest.slice(0, 11)]
+    })
+  }
+  // A late save can only release the exact draft that it sent.
+  const discardText = () => setTexts((held) => held.filter((entry) => entry !== text))
 
   const written = () => {
     read.refresh()
@@ -107,7 +136,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
   const typed = draft ? parseJsonDoc(draft.text) : null
 
   const save = async () => {
-    if (!draft || !typed) return
+    if (!editable || !draft || !typed || busy) return
     setBusy(true)
     setRefused("")
     try {
@@ -142,20 +171,24 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
   }
 
   const saveText = async () => {
-    if (!dirty || busy) return
+    if (!editable || !text || !dirty || busy || writing) return
     if (!parseJsonDoc(shownText)) {
       notify.error("Not saved", undefined, { description: "The text is not valid JSON." })
       return
     }
     setBusy(true)
+    setWrites((held) => [...held, text])
     try {
       await redisWrite(target, { key: name, type: "json", path, value: shownText })
-      setText(null)
-      written()
+      // Invalidate the pre-save reading even if the new read fails.
+      setRevision((value) => value + 1)
+      discardText()
+      onChanged()
       notify.success("Document saved")
     } catch (err) {
       notify.error("Could not save the document", err)
     } finally {
+      setWrites((held) => held.filter((entry) => entry !== text))
       setBusy(false)
     }
   }
@@ -216,7 +249,6 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
           className="flex items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault()
-            setText(null)
             setPath(typedPath.trim() || "$")
           }}
         >
@@ -241,7 +273,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         {dirty && (
           <>
             <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
-            <Button size="xs" variant="ghost" disabled={busy} onClick={() => setText(null)}>
+            <Button size="xs" variant="ghost" disabled={busy} onClick={discardText}>
               Revert
             </Button>
           </>
@@ -294,6 +326,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         />
       ) : view === "text" && single ? (
         <CodeEditor
+          key={path}
           className="min-h-0 flex-1"
           language="json"
           value={shownText}
@@ -331,7 +364,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         </span>
       </PaneFooter>
 
-      {draft && (
+      {editable && draft && (
         <MemberDialog
           open={open}
           onOpenChange={setOpen}

@@ -52,8 +52,10 @@ credentials saved ·", PGP-01).
 - `Fact({ product?, mono?, title?, dotted?, priority?, className, children })`: `product` draws that
   product's glyph before the words, `mono` sets a literal from the host (a path, an address) in
   mono, and `dotted` keeps the dot on a fact that may be written first and drawn later.
-  In a project-style `IdentityHeader` below 16rem wide, `priority` keeps one fact on its own
-  line and hides the secondary facts. Use it for a listening address or an access restriction.
+  In a project-style `IdentityHeader` on a phone, `priority` keeps essential facts together,
+  moving them below the state as a group when needed and hiding secondary facts. Below 16rem
+  of header width they always get their own line. Use this for a socket address and account,
+  an access restriction, or the result of reading configuration files.
   Wider headers and ordinary fact lines keep their usual order.
 - `facts(list)` turns data into `Fact`s, leaving out the empty entries:
   `<FactLine>{facts([count && \`${count} sites\`, tls])}</FactLine>`.

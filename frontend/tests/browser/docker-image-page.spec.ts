@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { openPageViews } from "./page-views"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { expectToolFrame } from "./detail-frame"
 import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
@@ -919,6 +920,15 @@ test.describe("on a touch phone", () => {
     expect(
       await column.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth),
     ).toBeLessThanOrEqual(1)
+
+    const show = section(page, "Labels").getByRole("button", { name: "Show 1 label" })
+    await show.tap()
+    const labels = page.getByRole("dialog", { name: "Labels", exact: true })
+    await expectPhoneScreen(labels, "task", 390, 844)
+    await expect(labels.getByRole("list")).toContainText("NGINX Docker Maintainers")
+    const back = await expectPhoneBack(labels, "Close")
+    await back.tap()
+    await expect(show).toBeFocused()
   })
 })
 

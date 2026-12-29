@@ -283,6 +283,7 @@ export function VerbMenu({
   align,
   side,
   label = "More actions",
+  phoneTitle,
   modal,
   trigger,
   variant = "ghost",
@@ -294,6 +295,8 @@ export function VerbMenu({
   /** A short toolbar can leave more room beside its trigger than above or below it. */
   side?: "top" | "right" | "bottom" | "left"
   label?: string
+  /** A list of destinations fills the phone. Row commands stay beside their trigger. */
+  phoneTitle?: string
   /** Set false when a verb opens an inline field that takes focus during the press. */
   modal?: boolean
   /** A named trigger instead of the ellipsis, for a menu that stands alone in a header. */
@@ -320,6 +323,7 @@ export function VerbMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle={phoneTitle}
         align={align ?? "end"}
         side={side}
         className={cn("[--menu-min:--spacing(44)]", contentClassName)}

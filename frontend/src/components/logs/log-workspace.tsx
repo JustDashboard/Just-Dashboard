@@ -807,6 +807,7 @@ function LogModes({
         {back}
         {props.leading}
         <Select
+          phoneTitle="Log mode"
           value={mode}
           onValueChange={onChange}
           size="sm"
@@ -890,7 +891,7 @@ function HistoryChart({
   if (!compact) return chart
   if (short) {
     return (
-      <Popover>
+      <Popover phoneTitle="Timeline">
         <PopoverTrigger asChild>
           <Button size="sm" variant="ghost" className="h-11">
             Timeline

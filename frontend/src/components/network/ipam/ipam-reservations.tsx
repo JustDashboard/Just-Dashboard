@@ -85,7 +85,11 @@ export function IPAMReservations({
         ) : reservations.length === 0 ? (
           <EmptyNote>No planning reservations.</EmptyNote>
         ) : (
-          <ChoiceList ref={ref} aria-label="Planning reservations">
+          <ChoiceList
+            ref={ref}
+            aria-label="Planning reservations"
+            className={!wide ? "grid auto-rows-fr gap-2 space-y-0 [&>li]:grid" : undefined}
+          >
             {reservations.map((row) => {
               const link = reservationLink(row)
               const creates = row.owner === "docker_network" ? "Docker" : "WireGuard"
@@ -131,6 +135,7 @@ export function IPAMReservations({
               return (
                 <ChoiceRow
                   key={row.id}
+                  className={!wide ? "h-full" : undefined}
                   leading={
                     <ProductLogo
                       id={OWNER_PRODUCT[row.owner]}

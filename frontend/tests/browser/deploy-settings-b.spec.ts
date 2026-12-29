@@ -15,6 +15,7 @@ import {
   steps,
 } from "./deploy-fixture"
 import { stillFrame } from "./risen"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 
 /**
@@ -1717,6 +1718,37 @@ test.describe("Automation", () => {
     await expect(page.getByText("Deploy hook", { exact: true })).toHaveCount(0)
   })
 
+  test("a phone keeps the schedule draft while searching time zones", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockProject(page)
+    await page.goto("/deploy/7/settings/automation")
+    await page.getByRole("button", { name: "Add schedule", exact: true }).first().click()
+    const sheet = page.getByRole("dialog", { name: "Add schedule" })
+    const name = sheet.getByRole("textbox", { name: "Name" })
+    await name.fill("Evening report")
+    const zone = sheet.getByRole("combobox", { name: "Timezone" })
+    const before = await zone.textContent()
+    await zone.click()
+    const picker = page.getByRole("dialog", { name: "Time zone" })
+    await expectPhoneScreen(picker, "task", 390, 844)
+    const search = picker.getByPlaceholder("Search zones…")
+    await expect(search).toBeFocused()
+    await search.fill("Tokyo")
+    await expect(picker.getByRole("option", { name: /Asia\/Tokyo/ })).toBeVisible()
+    const close = await expectPhoneBack(picker, "Close")
+    await close.click()
+    await expect(zone).toBeFocused()
+    expect(await zone.textContent()).toBe(before)
+
+    await zone.press("Enter")
+    await search.fill("Paris")
+    await expect(picker.getByRole("option", { name: /Europe\/Paris/ })).toBeVisible()
+    await search.press("Enter")
+    await expect(zone).toBeFocused()
+    await expect(zone).toContainText("Europe/Paris")
+    await expect(name).toHaveValue("Evening report")
+  })
+
   test("creating a schedule with a backup action can be viewed, paused and removed", async ({
     page,
   }) => {
@@ -2731,3 +2763,97 @@ test.describe("Password protection", () => {
     expect((puts[2].domains as Record<string, unknown>[])[0]).not.toHaveProperty("protection")
   })
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`Preview variable links at ${width}px`, () => {
+    const touch = width === 390
+    test.use({ hasTouch: touch, viewport: { width, height: touch ? 844 : 900 } })
+    const query = "variable=LAB_MODE&scope=build&value=demo&without=runtime"
+
+    for (const detail of [false, true]) {
+      const area = detail ? "Preview" : "Automation"
+      test(`${area} ignores variable remedies even after Variables opens`, async ({ page }) => {
+        await mockProject(page)
+        const writes: string[] = []
+        let reads = 0
+        // The fixture supplies production (12). Preview #51 has its own environment (52).
+        await page.route("**/api/v1/deploy/7/**", async (route) => {
+          const request = route.request()
+          const path = new URL(request.url()).pathname
+          if (request.method() !== "GET") {
+            writes.push(request.method() + " " + path)
+            return route.abort()
+          }
+          if (path !== "/api/v1/deploy/7/environments/52/configuration") return route.fallback()
+          reads++
+          return json(route, {
+            revision: 1,
+            build: { method: "recipe", recipe: "node" },
+            variables: [],
+            pending: { pending: false, desiredRevision: 1, changes: [] },
+          })
+        })
+        const path = "/deploy/7/settings/automation" + (detail ? "/previews/51" : "")
+        const address = path + "?" + query
+        await page.goto(address)
+        const owner = detail
+          ? page.getByRole("region", { name: "About pr-42" })
+          : page.getByRole("list", { name: "Preview environments" })
+        const variables = owner.getByRole("button", { name: "Variables", exact: true })
+        await expect(variables).toBeVisible()
+        await expect(page.getByRole("dialog")).toHaveCount(0)
+        await expect(page).toHaveURL(address)
+        expect(reads).toBe(0)
+        if (touch) await variables.tap()
+        else await variables.click()
+
+        const sheet = page.getByRole("dialog", { name: "Preview 42 variables" })
+        await expect(sheet.getByLabel("Variable name", { exact: true })).toHaveValue("")
+        await expect(sheet.getByLabel("Value", { exact: true })).toHaveValue("")
+        await expect(sheet.getByRole("switch", { name: /^Build/ })).not.toBeChecked()
+        await expect(sheet.getByRole("switch", { name: /^Runtime/ })).toBeChecked()
+        await expect(sheet.getByRole("switch", { name: /^Release task/ })).not.toBeChecked()
+        await expect(sheet.getByRole("button", { name: "Add variable", exact: true })).toBeVisible()
+        await expect(page.getByRole("dialog")).toHaveCount(1)
+        expect(reads).toBeGreaterThan(0)
+        await page.keyboard.press("Escape")
+        await expect(sheet).toBeHidden()
+        await expect(page).toHaveURL(address)
+        expect(writes).toEqual([])
+      })
+    }
+
+    test("only Variables consumes the remedy and applies scopes to a draft", async ({ page }) => {
+      await mockProject(page, { showcase: true })
+      const writes: string[] = []
+      await page.route("**/api/v1/deploy/7/**", async (route) => {
+        const request = route.request()
+        if (request.method() === "GET") return route.fallback()
+        writes.push(request.method() + " " + new URL(request.url()).pathname)
+        return route.abort()
+      })
+      const path = "/deploy/7/settings/variables"
+      await page.goto(path + "?" + query)
+      const add = page.getByRole("dialog", { name: "Add variable" })
+      await expect(add.getByLabel("Variable name", { exact: true })).toHaveValue("LAB_MODE")
+      await expect(add.getByLabel("Value", { exact: true })).toHaveValue("demo")
+      await expect(add.getByRole("switch", { name: /^Build/ })).toBeChecked()
+      await expect(add.getByRole("switch", { name: /^Runtime/ })).not.toBeChecked()
+      await expect(page).toHaveURL(path)
+      await add.getByRole("button", { name: "Cancel" }).click()
+      await expect(add).toBeHidden()
+
+      // LOG_LEVEL starts with runtime only. An existing variable ignores the suggested value.
+      await page.goto(path + "?" + query.replace("LAB_MODE", "LOG_LEVEL"))
+      const edit = page.getByRole("dialog", { name: "Edit variable" })
+      await expect(edit.getByText("LOG_LEVEL", { exact: true })).toBeVisible()
+      await expect(edit.getByLabel("Value", { exact: true })).toHaveValue("")
+      await expect(edit.getByRole("switch", { name: /^Build/ })).toBeChecked()
+      await expect(edit.getByRole("switch", { name: /^Runtime/ })).not.toBeChecked()
+      await expect(page).toHaveURL(path)
+      await edit.getByRole("button", { name: "Cancel" }).click()
+      await expect(edit).toBeHidden()
+      expect(writes).toEqual([])
+    })
+  })
+}

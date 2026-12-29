@@ -17,7 +17,7 @@ import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PAGE_LABEL, PageEditor, type usePageDrafts } from "@/components/proxy/page-editor"
-import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
+import { SiteField, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const ERROR_CODES: ErrorPageCode[] = [404, 502, 503, 504]
 
@@ -197,7 +197,7 @@ export function PagesSection({
       </OptionList>
       {maintenance && (
         <>
-          <Field
+          <SiteField
             label="Retry after"
             htmlFor="site-retry-after"
             tip="Seconds clients and crawlers are told to wait. 0 sends no Retry-After."
@@ -209,7 +209,7 @@ export function PagesSection({
               onChange={(e) => setMaintenance({ retryAfter: Number(e.target.value) || 0 })}
               className="font-mono text-xs"
             />
-          </Field>
+          </SiteField>
           <SiteListField
             id="site-bypass"
             label="Let these addresses past"

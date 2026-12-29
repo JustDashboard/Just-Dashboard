@@ -192,11 +192,12 @@ installed version with the check's verdict beside it, the GitHub repository and 
 and how far behind it is as the facts, *Check now* and a brand-faced *Update to …* at the far end),
 what the update needs said first as a line each under it (that it wants something done by hand, with
 *Read the notes* going to that release's own note; that the checkout carries uncommitted edits the
-update keeps, with *Show* listing them in a popover), the current or last upgrade, and the release
+update keeps, with *Show* listing them), the current or last upgrade, and the release
 history as a searchable timeline. A build between releases shows its commit after the version.
 Below 16rem of header width the commit can take its own line and the product name remains
-available to screen readers. On a phone the install directory appears inside *Show* alongside
-the changed paths. Wider screens show it in the notice. Upgrade progress includes the pre-update
+available to screen readers. *Show* opens **Local changes** on a full screen on a phone
+and in a popover at a desk. Below `sm`, the install directory appears alongside the
+changed paths. From `sm` it stays in the notice. Upgrade progress includes the pre-update
 database copy path or the reason the copy failed. A successful upgrade can still carry that warning.
 The building phase covers both pulling verified images and compiling locally. The sidebar and
 Version page describe this as image preparation until the restart.
@@ -272,6 +273,8 @@ section heading explains what hiding a feature keeps available.
 A local administrator can set defaults for new accounts,
 control background file indexing and open package searches for optional host tools. The scope
 picker labels **My workspace** when available. Other accounts see that label as the section title.
+The scope stays fixed while the form holds edits. Opening another page through a link or
+Search asks before discarding them, including the link to the detailed Workspace editor.
 The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
 
 ## `/dashboard/migration`
@@ -352,6 +355,8 @@ first, laid out as the Hub's — the site's J on a 40px tile, the site as its na
 the link's state beside the name (said once, not again among the facts), who the server is linked
 to, at which scope and when and by whom (or its own key fingerprint while it is not), and once
 linked **Sync now** at its far end with **Unlink** in the identity’s action menu.
+Both pages use `LinkSync` for the pending button and request errors. Each page still
+interprets its own reply, so the site reports its heartbeat and the hub reports delivery.
 The two Activity sections share their marks
 (`account-link/marks.tsx`: `commandMark`, `COMMAND_STATUS`, `ACTIVITY_ROW`); the keys, the policy
 and the shared fields are `DetailList`s. What this server reads is said in words under *What this
@@ -540,6 +545,11 @@ Routes: `/account`, `/account/security`, `/account/sessions`, `/account/keys`, `
 Open the account pages from the footer menu or command palette. Inside Account, the rail
 lists the same destinations. **Dashboard users** requires `system.admin`.
 
+Profile, Workspace and the password form in Security use the
+[page guard](../components/forms.md) while the save bar holds edits. The password form
+counts a new password or its confirmation. Typing just the current password leaves the
+bar closed. Only the destination goes to the guard. Passwords stay in the form.
+
 **Workspace** lets the operator revisit the first-run choices. It starts with
 the number of visible sections and active purposes. *Ask me again* opens `/welcome`.
 Purpose cards toggle groups of sections. **Route the network** is experimental.
@@ -695,9 +705,11 @@ session's id in the tooltip, which is the `sessionId` of the `hub.signin` row th
 webhook's and the dashboard's own marks for machines) with its address as the network it is on, the
 action with the mark of the section it touched and its namespace in a lane hue that is never green
 (a refused change must not read as one that went through), the target with any detail after it, and the
-outcome's code in its family's colour. The action is the row's button and the keyboard's place on
-it: it opens the entry whole in a popover (`entry-detail.tsx`), with the method and path in the
-request log's hues, the key's record or the session's id, and whatever a one-line cell cut short.
+outcome's code in its family's colour. The action is the row's button and its keyboard stop.
+It opens the full entry (`entry-detail.tsx`) beside the row on a wide screen or on its own
+screen on a phone. The entry shows the method and path in the request log's hues, the key's
+record or the session's id, and whatever a one-line cell cut short. Closing it returns focus
+to the action.
 Below `2xl` a row that came through a key or a session says that in place of its address's digits.
 The records scroll with the page. In the table the column headings stay pinned to the top while
 the records pass underneath. The table has no second vertical scrollbar.
@@ -714,6 +726,10 @@ unit-tested); checked by `tests/browser/audit-ui.spec.ts` (fixture in `audit-fix
 `tests/browser/system-ui.spec.ts`
 
 ## `/assistant`
+
+On a phone an administrator can press the model name to open **Choose a model** on a
+full screen. Closing the search without choosing keeps the current model and any unsent
+prompt. The model choice applies to the whole installation.
 
 A chat about the whole server beside every chat the person has had, grouped by what each is about
 (the server, each deployment, each connection). Chat and Settings use the shared view list or
@@ -767,7 +783,9 @@ targets when the phone rotates. Folder names and the menus between them each hav
 to press with a mouse and 44px on touch screens, including short names such as `/` in Details.
 The path shares the tabs' edge fade where more folders
 can be scrolled into view. An empty folder offers **Upload files** to writers.
-Quick Open keeps **Cancel** in the search header and results above the keyboard.
+On a phone the folder list at a path segment and Quick Open each fill the visible screen.
+Back leaves the folder unchanged. Quick Open keeps **Cancel** in the search header and
+results above the keyboard.
 Below 16rem, **Clear** and **Cancel** move under the input. In Details, the folder colour
 swatches share one tab stop and the arrow keys move the choice. Each swatch keeps a 44px
 touch target as the group wraps.
@@ -883,8 +901,9 @@ or picking a dashboard Search result that leaves the file asks before discarding
 On touch screens the tree gives each entry and each adjacent action a separate 44px target.
 The editor and Terminal use the same tree, including its folder controls.
 
-On touch screens below `lg`, **Mode** and **Save as** open their fields in popovers.
-When space is tight the popover fields take a full line. The editor keeps the file name,
+On phones **Mode**, **Save as** and **Export image** each open a screen. Other touch
+screens below `lg` use popovers. When space is tight the fields take a full line.
+The editor keeps the file name,
 commands and **Save** within reach as text grows.
 **Open full editor** carries the edited image and its original revision from the sheet.
 The sheet stops accepting edits and saves while the page opens. If the original has changed
@@ -911,7 +930,10 @@ machine is read only after a press that says it is fetching. The editor stays mo
 keyed without the history's keys (`editorKey` in `versions.ts`), so a draft outlives the history; the
 page's leave guards let the same file's history addresses by (`sameEditorFile`). Below `lg` the bar's
 stops become Files, Versions and Compare. The details pane's **Versions** line (`versions-detail.tsx`)
-says how many there are and when the file last changed, or why none are kept, and links here
+says how many there are and when the file last changed, or why none are kept, and links here.
+The full editor asks before leaving a file with edits through a link, Search or
+[supported Back and Forward moves](../patterns/keyboard-and-place.md#drafts-and-navigation-failures).
+*Cancel* keeps the file open.
 
 **Implementation:** files/editor page and shared `components/files/` editors; checked by
 `tests/browser/files-ui.spec.ts`, `tests/browser/files-editing.spec.ts` and
@@ -951,6 +973,12 @@ Back or Escape from an inspected revision returns to the line, graph or comparis
 that opened it. In the graph, focus returns to the chosen commit even if the graph
 finished drawing while its revision was open. On a phone, leaving the file returns to the same tree.
 
+The **Result** of a Git conflict stays in tab memory across Back, Escape and visits to
+other checkouts. Only the same checkout, file and conflict version can restore it.
+**Discard draft** asks before restoring the original conflict text. Successful resolution,
+a fresh status that no longer lists the conflict, or sign-out clears the draft. The browser
+may warn before a reload, which clears outstanding edits.
+
 In **Worktrees**, the branch, full checkout path and state precede **Open** and
 the checkout menu. Terminal and removal actions follow their own permissions.
 Removal keeps the branch. A checkout with known changes needs **Delete** and its
@@ -969,13 +997,18 @@ the local copy of GitHub's default branch is available, that copy supplies the
 comparison. **Push and open** waits for a non-empty comparison of the selected
 refs at the listed commits. A changed branch, a missing target or a failed
 read keeps the draft and offers a recheck. For a fork, the source owner and
-the upstream repository appear together. The server checks the owner and
-push permission again before publishing the branch.
+the upstream repository appear together. The server checks the owner,
+push permission, push destination and the reviewed local commits again before
+publishing the branch. After a refusal, **Check branches again** refreshes the
+comparison without repeating the push or throwing away the title and draft.
 
 GitLab and Gitea share the description, draft switch and footer. **Open request**
 uses branches already on the provider. The provider checks that both exist.
 Gitea can identify a fork's source as `owner:branch`. A draft on either provider
-adds the draft prefix to the title.
+adds the draft prefix to the title. The form checks the same UTF-8 byte limits
+as the provider route before sending. Each trimmed branch name, including a
+fork owner, and the trimmed title can use 255 bytes each. The description
+keeps its whitespace and can use 60,000 bytes.
 
 The shelf and checkout use one project picker for **Test this pull request**.
 Each choice names the project and production environment. The test dialog
@@ -1053,9 +1086,16 @@ Changing a filter replaces the stream. The old connection can finish closing wit
 Pause away from the new one. Resizing the pane keeps the latest line visible while following.
 If you scrolled back to read an earlier line, **Jump to the end** resumes following.
 
-Below `md`, **Log** and **Sources** share the bar at the foot. Press the source name for its
-details. Export, mode, time window and search stay in the pane. **Filters** counts active choices
-and opens a sheet for levels, lens shortcuts, fields, units and search options. **View** holds
+Below `md`, **Log** and **Sources** share the bar at the foot. On a phone, pressing the
+source name opens **Source details** on a full screen. Closing it keeps the filter and
+the stream's paused or live state. Export, mode, time window and search stay in the pane.
+On phones **Log mode** opens
+a full screen for switching views. Service logs with several sources open their source list
+the same way. **Read as** keeps its choices beside the field.
+**Filters** counts active choices and opens a full screen on a phone for levels, lens
+shortcuts, fields, units and search options. In the journal, **Unit** opens **Find a unit**
+on its own screen. Search by name or description. Closing returns to Filters with the
+same selection. Choosing a different unit opens its journal. **View** holds
 time and display choices, **Copy all lines** and **Clear lines**. On phones, both this workbench
 and stack logs wrap lines by default and fold History's **Timeline**. An explicit **Wrap** choice
 applies across panes.
@@ -1063,7 +1103,8 @@ On short landscape touch screens below `lg` the same two panes share a bar. From
 wide, the bar fits the labels beside their icons in 44px.
 The source name and Export stay above a single row for mode, time window, search and
 filters. Counts and Jump sit beside the stream or search state. History's **Timeline**
-opens on demand. From `md` the search options stay inline.
+opens on its own screen so zooming the chart leaves room for the lines on return.
+From `md` the search options stay inline.
 On a touch screen the regular expression and case controls each have 44px of space beside
 the search field, including when the full toolbar is visible on a tablet.
 The source rail toggle also has its own 44px beside the first view.
@@ -1115,7 +1156,7 @@ split matters — the pane is reused by the compose runner and knows nothing abo
 
 - **Initial focus.** Opening a terminal gives the prompt the keyboard if focus is still on
   the opening link or tab, or no control holds it. A late connection leaves focus in a search
-  field, menu or settings popover. A reconnect has no opening control to take focus from.
+  field, menu or **Terminal settings**. A reconnect has no opening control to take focus from.
   The selected window still reports itself to the server.
 - **It can be read.** Screen reader mode (xterm's `screenReaderMode`) is a switch in the settings
   and a button that is the stop before each terminal, drawn only under the keyboard. It is off by
@@ -1214,7 +1255,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   working-directory/shell title.
   A tab reads as a rail row does: the program mark, the label, then the activity mark beside the close.
   Below 24rem of terminal width the space between marks shrinks before the label gives up
-  its last letters. The close target keeps its size.
+  its last letters. The close target keeps its size. Moving focus to a window or its close
+  control brings the pair into view. When the strip resizes or the phone rotates, keep
+  the focused window visible, or the selected one when focus is elsewhere.
   Close appears under the pointer (`rowReveal`), the way a browser's does; the active tab keeps it
   visible. There is no rename (double-click only selects) or colour action. Each standalone window or
   split group has one tab, owned by the group's original window; split children do not add tabs.
@@ -1286,6 +1329,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   closes a clean file. Escape from the diff returns to the editor. Closing a dirty file asks
   before discarding and focuses Cancel. Enter applies only to the focused button inside that
   confirmation, so input to the shell cannot discard an edit.
+  The Terminal, Git and full editor file trees share `ConfirmRequest` and `ConfirmDialog` for removal.
+  The tree reports the result once and keeps the undo action for a move to Trash. Terminal
+  announces the question as an alert dialog and starts on Cancel.
   **Open in Files** in the Git and Terminal trees is a link, so a reader can open the folder in a
   new tab. In the full editor, the same action checks for unsaved changes before leaving.
   The second tab is **Git** (`git-tools.tsx`): the repository the shell is in. A strip names the

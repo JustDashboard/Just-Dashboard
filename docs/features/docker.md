@@ -12,8 +12,13 @@ Every container, stack, image, volume and network on the server, with what each 
 - Containers, stacks, images, volumes, networks and events, each a page. In the compact Containers, Stacks, Images and Volumes lists, use **Sort** to choose a column and select it again to reverse the order. Open **⋯** beside an item for its commands. Switching to compact rows clears any bulk selection.
 - A link such as `/docker/containers?status=running` opens the matching state. The list remembers your filters when you return from a container. **Clear** removes them, including the state in the link.
 - Open the **+** count beside a container's ports to see the remaining bindings, who can reach them and any available links or sharing controls.
+- On a phone, tap **+** beside ports, proxy sites or a network member’s aliases to open the list
+  full screen. **Back** returns you to the row. Container and image labels open the same way
+  from **Configuration**.
 - Create from a template, a pasted `docker run` or a form
 - **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed. On a long compact timeline, **Jump to events** takes you to the search field and filters while keeping the selected container.
+- On a phone, open a restart loop’s event count to read the full sequence. In a container’s
+  **Logs → Events**, **Last lines** shows the minute of output before its last exit.
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
 - **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
 - **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.

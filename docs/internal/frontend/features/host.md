@@ -356,7 +356,8 @@ rows aligned. When the list has less than 16rem, Containers, Stacks and Volumes 
 below the mark and menu. This keeps the part that distinguishes two names visible. Readings can
 wrap and loading rows reserve the same space for the menu. Below `sm` each inventory puts the
 main group of filters and its counts in one
-**Filters** radio menu. The other filters stay independent.
+**Filters** radio menu. The second filter and Sort stay independent. Clear resets the
+filters while keeping the current sort.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events share the same
 identity line (`docker-identity.tsx`). The overview pairs the Docker mark with the engine
@@ -747,7 +748,9 @@ Configuration share the same panel position. Members and Configuration fill the 
   head's, so the strip does not repeat it. With no matches, Clear filter restores the list and
   returns focus to the search field. Then the members as a table that
   is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
-  one line a row, 48px in every state — stopped, unread, its names still on their way). With at least 43.5rem in the pane the
+  one line a row, 48px in every state — stopped, unread, its names still on their way).
+  A phone keeps the two-line layout when turned, keeping the list of names open with its
+  return button in place. On larger screens with at least 43.5rem in the pane the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
   ingress** only where true), Address (open the address for the full IPv6 and IPv4 values), Answers to (Docker 25's
   `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
@@ -814,7 +817,8 @@ and `docker-network-maturity.spec.ts`
 
 Packages uses the reading register. The distribution, update or reboot status, package count,
 installed size and index age share the project identity line. **Reboot required** opens the list of
-affected packages and a link to Terminal for accounts that can use it. Restarting is manual.
+affected packages and a link to Terminal for accounts that can use it. The list opens beside
+the status on a wide screen and fills the screen on a phone. Restarting is manual.
 **Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
 confirmed upgrades and **Operations** for opening past and running jobs, including the actor
 that started each one. Selecting a job brings its console into view even from deep in the
@@ -832,7 +836,9 @@ order when returning from a package.
   view on return. It uses a sticky table heading at 1024px and up where the list has at least 46rem,
   with package links, versions, size
   and, where there is room, security and essential labels. On smaller screens those labels take
-  the place of size beside the package name. Both Installed and Updates cards show the current
+  the place of size. A security fix or version pair keeps its labels beside the package name.
+  A lone installed version shares its line with **Essential** to leave room for long names.
+  Both Installed and Updates cards show the current
   and proposed versions together when available (`PackageVersions` in `marks.tsx`).
 - **Updates** puts security fixes first, with **Security** beside the name and the archive
   visible from `md`. The section offers confirmed security and full upgrades when permitted.
@@ -1132,7 +1138,12 @@ phones when the program is known), name, schedule in words, kind and
 countdown, six until Show all, pointing at a row lighting its blocks across the day; the kinds as
 chips that count and narrow, and under the list what the chart cannot draw — work later in the week,
 at boot only, switched off, and package cron lines left to systemd. A timer's later runs are read
-off its calendar only where it has no random delay. Then one account's cron jobs as a table of the
+off its calendar only where it has no random delay.
+
+On a phone **Crontab account** opens a full screen. Choosing an account changes the jobs and
+the forecast. Back returns to the same account. The weekday choice stays in the job form.
+
+The account's cron table shows the
 job (the program's mark, the note or program as its name, the command under it), the schedule in
 words over its expression, and the next run as a countdown over its clock time, per-job
 enable/disable/edit/remove and the enabled and disabled counted as chips, an empty crontab saying
@@ -1236,6 +1247,11 @@ account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard
 of time, narrowed by chips; an account with nothing on record is drawn as itself with one sentence.
 The account uses the full width with a link back to System users. A system account is read-only
 until `Allow changes` is pressed.
+
+Settings stays mounted across the account's views. An ordinary link or Search that leaves
+the page asks about any unsaved forms, even from Overview. The same [page guard](../components/forms.md)
+protects **Account defaults** and a group's membership, name and number. The group's
+views share one draft.
 
 Press an SSH key's name or **No label** to inspect its full fingerprint, source file when known,
 weak-key warning and restrictions. The read-only details include source ranges, the forced command,
@@ -1781,7 +1797,9 @@ that does something.
     that file into File as a draft opened on its diff — asking first where it would replace an unsaved
     edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
     (0.9.22): the rail's hashes say when the file changed. A record made from outside the roots says
-    its file is withheld;
+    its file is withheld. In a single pane, opening a record moves focus to its back arrow.
+    The arrow and a supported phone Back gesture return to the selected deployment.
+    With both panes visible, focus stays on the rail.
   - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.22), the container's own
     (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
     counting the hour's disruptions in amber. Output's source picker is **All services**

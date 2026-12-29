@@ -305,7 +305,9 @@ function SystemUsers() {
             </Link>
           </Button>
         }
-        menu={<VerbMenu verbs={menu} label="Groups and defaults" />}
+        menu={
+          <VerbMenu verbs={menu} label="Groups and defaults" phoneTitle="Groups and defaults" />
+        }
       />
 
       {!data && !error && expected.findings > 0 && (

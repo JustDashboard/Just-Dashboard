@@ -1,6 +1,7 @@
 import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView } from "./page-views"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectNetworkDetail } from "./network-detail"
 import { expectTextFits } from "./text-fit"
 import { expect, test, type Locator, type Page } from "@playwright/test"
@@ -980,7 +981,7 @@ test.describe("a group's page", () => {
     await expectNetworkDetail(page, "group", "Egress groups")
     await page.goto("/network/egress/vpn%20clients?tab=decisions")
     await expect(header(page)).toContainText("vpn clients")
-    await expect(page.getByText("Nothing has been decided yet.")).toBeVisible()
+    await expect(page.locator('[data-slot="empty-state"]')).toContainText("No decisions yet")
   })
 
   test("the way back shows the complete group list", async ({ page }) => {
@@ -1100,6 +1101,7 @@ test.describe("the group on a touch screen", () => {
   for (const [width, height] of [
     [320, 690],
     [390, 844],
+    [430, 932],
     [844, 390],
   ]) {
     test(`the egress review keeps all five sections and draft values at ${width}`, async ({
@@ -1111,6 +1113,14 @@ test.describe("the group on a touch screen", () => {
       await page.getByRole("button", { name: "New group" }).click()
       const form = page.getByRole("dialog", { name: "New egress group" })
       const next = form.getByRole("button", { name: "Continue" })
+      await expectPhoneScreen(form, "task", width, height)
+      const back = form.getByRole("button", { name: "Back", exact: true })
+      const step = async (name: string) => {
+        await expect(form.getByRole("group", { name, exact: true })).toBeVisible()
+        await expectPhoneScreen(form, "task", width, height)
+      }
+      await step("Step 1 of 5, Members")
+      await expectPressBox(form.locator("[data-slot=dialog-close]"))
       await expect(next).toBeInViewport({ ratio: 1 })
       await form.locator("#egress-name").fill("uplinks")
       for (const i of [0, 1]) {
@@ -1118,11 +1128,14 @@ test.describe("the group on a touch screen", () => {
         await form.locator(`#egress-m${i}-gw`).fill(`192.0.2.${i + 1}`)
       }
       await next.click()
+      await step("Step 2 of 5, Traffic")
+      await expectPressBox(back)
       await form.locator("#egress-policy").click()
       await page.getByRole("option", { name: "Source or destination" }).click()
       await form.locator("#egress-from").fill("10.4.5.6/16")
       await form.locator("#egress-protected").fill("192.0.2.22, 192.0.2.22/32")
       await next.click()
+      await step("Step 3 of 5, Probes")
       await form.locator("#egress-p0-target").fill("9.9.9.9")
       await form.locator("#egress-t-timeoutMillis").fill("99")
       await next.click()
@@ -1130,10 +1143,20 @@ test.describe("the group on a touch screen", () => {
       await expect(form.locator("#egress-t-timeoutMillis")).toBeInViewport({ ratio: 1 })
       await form.locator("#egress-t-timeoutMillis").fill("700")
       await next.click()
-      await form.getByRole("button", { name: "Back", exact: true }).click()
+      await step("Step 4 of 5, Recovery")
+      await expectPressBox(back)
+      await back.tap()
       await expect(form.locator("#egress-p0-target")).toHaveValue("9.9.9.9")
       await next.click()
       await form.getByRole("button", { name: "Review", exact: true }).click()
+      await step("Step 5 of 5, Review")
+      await back.tap()
+      await step("Step 4 of 5, Recovery")
+      await back.tap()
+      await step("Step 3 of 5, Probes")
+      await expect(form.locator("#egress-p0-target")).toHaveValue("9.9.9.9")
+      await form.getByRole("button", { name: "Review", exact: true }).click()
+      await step("Step 5 of 5, Review")
       for (const value of [
         "via 192.0.2.1 on eth0",
         "via 192.0.2.2 on eth1",
@@ -1152,7 +1175,9 @@ test.describe("the group on a touch screen", () => {
           await expect(form.locator("#egress-protected")).toHaveValue("192.0.2.22, 192.0.2.22/32")
         }
         await expect(form.getByRole("button", { name: "Create group" })).toHaveCount(0)
-        await form.getByRole("button", { name: "Review", exact: true }).click()
+        if (label === "members" || label === "probes") await back.tap()
+        else await form.getByRole("button", { name: "Review", exact: true }).click()
+        await step("Step 5 of 5, Review")
       }
       const create = form.getByRole("button", { name: "Create group" })
       await expect(create).toBeInViewport({ ratio: 1 })
@@ -1160,6 +1185,44 @@ test.describe("the group on a touch screen", () => {
       expect(mutations.filter((m) => m.path === "/network/egress")).toEqual([])
     })
   }
+
+  test("rotation and device Back keep the egress draft and the prior page", async ({ page }) => {
+    test.skip(!(await page.evaluate(() => "navigation" in window)), "requires the Navigation API")
+    const mutations: Mutation[] = []
+    await openGroup(page, "vpn clients", mutations)
+    await (await expectNetworkDetail(page, "group", "Egress groups")).tap()
+    const opener = page.getByRole("button", { name: "New group" })
+    await opener.tap()
+    const form = page.getByRole("dialog", { name: "New egress group" })
+    const name = form.locator("#egress-name")
+    await name.fill("edge-routes")
+    for (const i of [0, 1]) {
+      await form.locator(`#egress-m${i}-dev`).fill(`eth${i}`)
+      await form.locator(`#egress-m${i}-gw`).fill(`192.0.2.${i + 1}`)
+    }
+    await form.getByRole("button", { name: "Continue" }).tap()
+    await expect(form.locator("#egress-policy")).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expectPhoneScreen(form, "task", 390, 844)
+    await page.evaluate(() => window.history.back())
+    await expect(name).toHaveValue("edge-routes")
+    await expect(page).toHaveURL(/\/network\/egress$/)
+    await page.evaluate(() => window.history.back())
+    const discard = page.getByRole("dialog", { name: "Discard changes?" })
+    const keep = discard.getByRole("button", { name: "Cancel", exact: true })
+    await expect(keep).toBeFocused()
+    await expect(discard).toHaveAttribute("data-variant", "alert")
+    await expect(discard).not.toHaveAttribute("data-phone-screen")
+    await keep.tap()
+    await expect(name).toHaveValue("edge-routes")
+    await form.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await discard.getByRole("button", { name: "Discard", exact: true }).tap()
+    await expect(form).toHaveCount(0)
+    await expect(opener).toBeFocused()
+    await page.goBack()
+    await expect(header(page)).toContainText("vpn clients")
+    expect(mutations.filter((m) => m.path === "/network/egress")).toEqual([])
+  })
 
   test("a down member leaves the group name readable at twice the text size", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 770 })
@@ -1298,3 +1361,62 @@ test("the list keeps every subject operable at twice the text size", async ({ pa
   await doubleNetworkText(page)
   await expectNetworkSubjects(page)
 })
+
+for (const width of [320, 1280]) {
+  test.describe(`Egress progress at ${width}px`, () => {
+    test.use({ hasTouch: width === 320, viewport: { width, height: 800 } })
+
+    test("editing each reviewed section keeps one draft and identifies the current step", async ({
+      page,
+    }) => {
+      const mutations: Mutation[] = []
+      await openGroup(page, "vpn clients", mutations, { tab: "decisions" })
+      await (await menu(page)).getByRole("menuitem", { name: "Edit", exact: true }).click()
+      const form = page.getByRole("dialog", { name: "Edit vpn clients" })
+      const labels = ["Members", "Traffic", "Probes", "Recovery", "Review"]
+      const progress = form.getByRole("list", { name: "Progress" })
+      const review = form.getByRole("button", { name: "Review", exact: true })
+      const save = form.getByRole("button", { name: "Save", exact: true })
+      const checkStep = async (index: number) => {
+        const step = form.getByRole("group", { name: `Step ${index + 1} of 5, ${labels[index]}` })
+        await expect(step).toBeVisible()
+        await expect(progress.getByRole("listitem")).toHaveText(labels)
+        await expect(progress.locator('[aria-current="step"]')).toHaveText([labels[index]])
+        await expect(progress.locator("button, a, [tabindex]")).toHaveCount(0)
+        await expect(progress).toBeInViewport({ ratio: 1 })
+        if (width === 320) {
+          await expect(step.getByText(`${index + 1} of 5`, { exact: true })).toBeInViewport()
+        }
+        expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      }
+
+      await checkStep(0)
+      await review.click()
+      await checkStep(4)
+      for (const [index, label] of labels.slice(0, 4).entries()) {
+        await form.getByRole("button", { name: "Edit " + label.toLowerCase() }).click()
+        await checkStep(index)
+        await expect(save).toHaveCount(0)
+        if (label === "Members") await form.locator("#egress-m0-name").fill("office-a")
+        if (label === "Traffic") await form.locator("#egress-from").fill("10.8.1.22/24")
+        if (label === "Probes") await form.locator("#egress-p0-target").fill("192.0.2.53")
+        if (label === "Recovery") {
+          await form.getByLabel("Failback", { exact: true }).click()
+          await page.getByRole("option", { name: "By hand" }).click()
+        }
+        await expect(review).toBeInViewport({ ratio: 1 })
+        await review.click()
+        await checkStep(4)
+      }
+      for (const value of [
+        "office-a",
+        "Traffic from 10.8.1.0/24",
+        "192.0.2.53",
+        "Manual failback.",
+      ])
+        await expect(form).toContainText(value)
+      await expect(save).toBeInViewport({ ratio: 1 })
+      expect(mutations).toEqual([])
+    })
+  })
+}

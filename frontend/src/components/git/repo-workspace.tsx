@@ -43,7 +43,7 @@ import { useGitHubAccount } from "@/hooks/use-github"
 import { useAuth } from "@/hooks/use-auth"
 import { workspaceTab } from "@/hooks/use-query-selection"
 import { useConfirm } from "@/components/confirm-dialog"
-import { FileTree, type ConfirmRequest as TreeConfirmRequest } from "@/components/files/file-tree"
+import { FileTree } from "@/components/files/file-tree"
 import { SourceBranch, SourceCommit, SourceFork } from "@/components/git/glyphs"
 import { branchLabel, CommitAuthors } from "@/components/git/marks"
 import { AheadBehind } from "@/components/git/ahead-behind"
@@ -179,9 +179,6 @@ export function RepoWorkspace({
     `git.repo.${repo.path}.drafts`,
     {},
   )
-  useEffect(() => {
-    guardGitDrafts(repo.path, Object.keys(fileDrafts).length > 0)
-  }, [repo.path, fileDrafts])
   const [historyFile, setHistoryFile] = useState<string>()
   const [remotesOpen, setRemotesOpen] = useState(false)
   const [identityOpen, setIdentityOpen] = useState(false)
@@ -200,6 +197,9 @@ export function RepoWorkspace({
     12000,
     [repo.path],
   )
+  useEffect(() => {
+    guardGitDrafts(repo.path, Object.keys(fileDrafts).length > 0, status.data)
+  }, [repo.path, fileDrafts, status.data])
   const stashes = usePoll(
     (signal) => get<GitStash[]>("/git/stashes", { path: repo.path }, signal),
     0,
@@ -246,18 +246,6 @@ export function RepoWorkspace({
     for (const f of status.data?.files ?? []) map[`${repo.path.replace(/\/$/, "")}/${f.path}`] = f
     return map
   }, [repo.path, status.data])
-
-  // The tree speaks the fullscreen-safe ConfirmRequest shape; here it just maps
-  // onto the same confirmation dialog everything else uses.
-  const treeConfirm = (req: TreeConfirmRequest) =>
-    confirm({
-      title: req.title,
-      description: req.body,
-      confirmLabel: req.confirmLabel,
-      action: async () => {
-        await req.run()
-      },
-    })
 
   const branch = head.detached ? "" : head.branch
   const activeKey = previewKey(preview)
@@ -854,7 +842,7 @@ export function RepoWorkspace({
                   canDelete={canDestruct}
                   activeFile={preview?.kind === "file" ? preview.path : undefined}
                   onOpenFile={(path) => setPreview({ kind: "file", path })}
-                  onConfirm={treeConfirm}
+                  onConfirm={confirm}
                   onChanged={() => status.refresh()}
                   openInFiles="link"
                 />

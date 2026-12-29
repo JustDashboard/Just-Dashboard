@@ -1,14 +1,21 @@
-type LinkGuard = (to: URL, link?: HTMLAnchorElement) => boolean
+type LinkGuard = (to: URL, link?: HTMLAnchorElement, proceed?: () => void) => boolean
 const guards = new Set<LinkGuard>()
+
+// A guarded click stops in capture, before a navigation screen can run
+// its link handler. Dismissing the question should reveal the editor.
+export const NAVIGATION_HELD = "jd:navigation-held"
 
 // Search opens its results through the router. Give the editor the same
 // chance to ask about a draft as it gets on a regular link, before either
 // path starts the navigation.
-export function holdNavigation(href: string, link?: HTMLAnchorElement) {
+export function holdNavigation(href: string, link?: HTMLAnchorElement, proceed?: () => void) {
   if (!guards.size) return false
   const to = new URL(href, window.location.href)
   for (const guard of guards) {
-    if (guard(to, link)) return true
+    if (guard(to, link, proceed)) {
+      window.dispatchEvent(new Event(NAVIGATION_HELD))
+      return true
+    }
   }
   return false
 }
@@ -26,11 +33,11 @@ function intercept(event: MouseEvent) {
   event.stopImmediatePropagation()
 }
 
-export function guardLinks(leaves: LinkGuard, ask: (href: string) => void) {
-  const guard: LinkGuard = (to, link) => {
+export function guardLinks(leaves: LinkGuard, ask: (href: string, proceed?: () => void) => void) {
+  const guard: LinkGuard = (to, link, proceed) => {
     if (!leaves(to, link)) return false
     const local = to.origin === window.location.origin && !to.pathname.startsWith("//")
-    ask(local ? `${to.pathname}${to.search}${to.hash}` : to.href)
+    ask(local ? `${to.pathname}${to.search}${to.hash}` : to.href, proceed)
     return true
   }
   if (!guards.size) document.addEventListener("click", intercept, true)

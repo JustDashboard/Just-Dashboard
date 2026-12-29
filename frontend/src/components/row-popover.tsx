@@ -38,20 +38,23 @@ export function RowPopover({
     onOpenChange?.(next)
   }
   return (
-    <Popover open={open ?? own} onOpenChange={change}>
+    <Popover open={open ?? own} onOpenChange={change} phoneTitle={title} phoneBackLabel={back}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align="end"
         aria-label={title}
         onInteractOutside={onInteractOutside}
         onOpenAutoFocus={onOpenAutoFocus}
-        className={cn("overflow-hidden p-0", wide ? "w-[44rem]" : "w-[28rem]")}
+        className={cn(
+          "overflow-hidden p-0 data-[screen-content]:overflow-visible",
+          wide ? "w-[44rem]" : "w-[28rem]",
+        )}
       >
         <div
           data-slot="row-popover"
-          className="flex max-h-[min(28rem,calc(var(--radix-popover-content-available-height)-2px))] flex-col"
+          className="flex max-h-[min(28rem,calc(var(--radix-popover-content-available-height)-2px))] flex-col in-[[data-screen-content]]:max-h-none"
         >
-          <div className="flex shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1 pl-3">
+          <div className="flex shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1 pl-3 in-[[data-screen-content]]:hidden">
             <span className="min-w-0 flex-1 truncate text-body font-medium">{title}</span>
             <IconAction
               label={back}
@@ -61,7 +64,9 @@ export function RowPopover({
               <Cross />
             </IconAction>
           </div>
-          <div className="min-h-0 overflow-auto overscroll-contain">{children}</div>
+          <div className="min-h-0 overflow-auto overscroll-contain in-[[data-screen-content]]:overflow-visible">
+            {children}
+          </div>
         </div>
       </PopoverContent>
     </Popover>

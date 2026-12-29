@@ -137,16 +137,24 @@ export function RollbackDialog({
     }
   }
 
+  const previous =
+    step === "review" && !initialReleaseId ? () => !busy && setStep("choose") : undefined
   return (
     <Modal
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
+      onBack={previous}
       title={step === "review" && release ? `Roll back to release #${release.number}` : "Roll back"}
       description="Choose a retained release and review what moves before rolling back."
       footer={
         <>
-          {step === "review" && !initialReleaseId && (
-            <Button variant="outline" onClick={() => setStep("choose")} disabled={busy}>
+          {previous && (
+            <Button
+              variant="outline"
+              className="phone-screen:hidden"
+              onClick={previous}
+              disabled={busy}
+            >
               Back
             </Button>
           )}

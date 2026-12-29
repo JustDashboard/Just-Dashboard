@@ -7,11 +7,17 @@ context menus they are drawn into; and the selects, from the same menu styles.
 `DANGER_AT_REST` (`components/verbs.tsx`); `ui/dropdown-menu`, `ui/context-menu`, `ui/select`,
 `ui/menu-styles.ts`, `MenuItemText`, `useCollisionPadding`.
 
-For menus and selects, leave 8px inside the device’s safe area. Popovers and tips use
+For anchored menus and selects, leave 8px inside the device’s safe area. Popovers and tips use
 their own gap inside the same edges. `useCollisionPadding` in `lib/portal-container.ts`
 adds the four insets from the root stylesheet and updates on rotation. A portal is
 positioned against the viewport, outside the body’s padding. Keep the height and width
 within the space Radix reports, including for a submenu beside a cutout.
+
+For a list of destinations, give `DropdownMenuContent` or `VerbMenu` a `phoneTitle`. Its
+[phone screen](overlays-confirm.md#the-phone) keeps the list's keyboard behaviour
+and adds Back as the first item. Use menu items for every action that the arrow keys
+must reach. A press on a phone completes before the list opens so releasing the
+pointer cannot choose a row underneath it. A click without a pointer works too.
 
 A touch select scrolls natively. Keep the scroll arrows for fine pointers. When either
 arrow mounts, Radix can move the list back to the focused option during a swipe. Check
@@ -66,7 +72,8 @@ use [`Segments`](tabs-chips-segments.md). A command belongs in a verb menu.
   (`default` or `sm`), `className`, `style` and ARIA attributes on `Select`. The button takes
   its label, descriptions and invalid state from [`Field`](forms.md). Outside a field, or in
   `Field group`, name each control. `align` (`start` by default, or `end`) and
-  `contentClassName` apply to the menu.
+  `contentClassName` apply to the menu. A section selector can take `phoneTitle` so
+  it stays open as a full screen through rotation. Leave it out for field choices.
 
 ## The verb
 
@@ -186,11 +193,16 @@ Otherwise the closing menu can dismiss the new one on the very press that opened
 Files spec pauses the exit after **Show hidden files**, reopens the folder menu and checks
 that **New folder here** still puts focus in the name field.
 
-`PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
+An anchored `PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
 measures the room on the chosen side of the trigger. The surface fits that width and height
 and scrolls inside when needed. Callers set the width they want and leave the limits there.
 The short form of `Explain` uses the same height limit. Only the words scroll, leaving
 the arrow visible.
+
+On a phone, reading a record or searching a list takes a full task screen. Use
+[`Popover phoneTitle`](overlays-confirm.md) and let its body scroll. Keep a short
+explanation, an immediate command or a choice in a single field by the trigger.
+The body of a screen and its Back control both respect the row's propagation guard.
 
 A link item is handed the item's role and keys through
 `asChild`. A checked verb is `menuitemcheckbox` with `aria-checked`.

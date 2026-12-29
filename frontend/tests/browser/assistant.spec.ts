@@ -11,6 +11,7 @@ import {
   user,
 } from "./deploy-fixture"
 import { openPageViews } from "./page-views"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
@@ -1115,6 +1116,27 @@ async function holdFirstAnswer(page: Page) {
 test.describe("Assistant prompt by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 700 } })
 
+  test("closing model search keeps the current model and unsent prompt", async ({ page }) => {
+    const { activated } = await mockAssistant(page, [])
+    await page.goto("/deploy/7/assistant")
+    const prompt = chat(page).getByRole("textbox", { name: "Ask the assistant" })
+    await prompt.fill("Compare the last two releases")
+    const model = chat(page).getByRole("button", { name: "Model: Claude Opus 5.5" })
+    await model.tap()
+    const screen = page.getByRole("dialog", { name: "Choose a model" })
+    await expectPhoneScreen(screen, "task", 320, 700)
+    const search = screen.getByPlaceholder("Find a model")
+    await expect(search).toBeFocused()
+    await search.fill("haiku")
+    await expect(screen.getByRole("option", { name: "Claude Haiku 5.5" })).toBeVisible()
+    await expect(screen.getByRole("option", { name: "Claude Opus 5.5" })).toHaveCount(0)
+    const close = await expectPhoneBack(screen, "Close")
+    await close.tap()
+    await expect(model).toBeFocused()
+    await expect(prompt).toHaveValue("Compare the last two releases")
+    expect(activated).toEqual([])
+  })
+
   test("a held desktop leaves Ask reachable while the phone changes tasks", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockAssistant(page, [[start, { type: "text", text: "Three errors." }, done()]])
@@ -2197,7 +2219,7 @@ test("what it saves with its panel closed is read back, and Deploy keeps it", as
   await expect.poll(turns).toBe(2)
   // Back to the form while it answers: the answer goes on without its panel.
   await panel.getByRole("button", { name: "Back to the form" }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toBeHidden()
   assistantSaves(9090)
   await send(
     1,
@@ -2516,7 +2538,7 @@ test("the panel closed and opened again while its first save is out asks its que
   const panel = page.locator("[data-slot='setup-assistant']")
   await offer.click()
   await panel.getByRole("button", { name: "Back to the form" }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toBeHidden()
   await offer.click()
   await expect(panel).toBeVisible()
   release()
@@ -2642,10 +2664,60 @@ test("on a phone handing it over is the whole screen, with the way back", async 
   await page.locator("[data-slot='setup-assistant-offer']").click()
   const panel = page.locator("[data-slot='setup-assistant']")
   await expect(panel).toContainText("Press Deploy when you are ready.")
+  await expectPhoneScreen(panel, "task", 390, 844)
   await expect(panel.getByRole("textbox", { name: "Ask the assistant" })).toBeInViewport()
   await panel.getByRole("button", { name: "Back to the form" }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toBeHidden()
   await expect(page.locator("[data-slot='setup-assistant-offer']")).toBeVisible()
+})
+
+test.describe("setup conversation on a touch phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Back keeps an unsent question and Review returns to the form", async ({ page }) => {
+    await mockSetup(page, configured)
+    await page.goto("/deploy/new?draft=setup-draft")
+    const offer = page.locator("[data-slot='setup-assistant-offer']")
+    await expect(offer).toBeVisible()
+    await offer.tap()
+    const panel = page.getByRole("dialog", { name: "The assistant setting this up" })
+    await expectPhoneScreen(panel, "task", 390, 844)
+    await expect(panel).toContainText("Press Deploy when you are ready.")
+    const back = panel.getByRole("button", { name: "Back to the form" })
+    await expectPressBox(back)
+    expect((await back.boundingBox())!.x).toBeLessThan(16)
+    const prompt = panel.getByRole("textbox", { name: "Ask the assistant" })
+    const question = "unsent question in this tab"
+    // Once the assistant's last edit has returned the draft to Review,
+    // put a same-document step behind the conversation.
+    await page.evaluate(() => {
+      location.hash = "plan"
+    })
+    await prompt.fill(question)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(panel, "task", 844, 390)
+    await expect(prompt).toHaveValue(question)
+    await expect(prompt).toBeInViewport({ ratio: 1 })
+    await page.evaluate(() => history.back())
+    await expect(panel).toBeHidden()
+    await expect(page).toHaveURL(/#plan$/)
+    await expect(offer).toBeFocused()
+    expect(
+      await page.evaluate(
+        (text) =>
+          JSON.stringify([location.href, history.state, sessionStorage, localStorage]).includes(
+            text,
+          ),
+        question,
+      ),
+    ).toBe(false)
+    await offer.tap()
+    await expect(prompt).toHaveValue(question)
+    await panel.getByRole("button", { name: "Review and deploy" }).tap()
+    await expect(panel).toBeHidden()
+    await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /Deploy$/ }).first()).toBeVisible()
+  })
 })
 
 /* ------------------------------------------------------------ the terminal */

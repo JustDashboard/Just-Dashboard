@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneBack } from "./phone-screen"
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { availability, json, mockProxy, user, vhosts } from "./proxy-fixtures"
@@ -2070,12 +2071,21 @@ test("the configuration page and its editor's diff fit a phone", async ({ page }
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
   await watchConfigFiles(page)
+  const saves: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/v1/proxy/config")
+      saves.push(request.url())
+  })
   await page.goto("/proxy/config")
   await page.getByRole("button", { name: "Edit sites-available/app.example.com" }).click()
   const editor = page.getByRole("dialog", { name: /app\.example\.com/ })
   await typeInEditor(page, editor, "# phone")
-  await editor.getByRole("button", { name: "Save only" }).click()
-  await expect(editor.getByRole("button", { name: "Back to editing" })).toBeInViewport()
+  await expect(page).toHaveURL(/[?&]file=/)
+  const file = page.url()
+  const review = editor.getByRole("button", { name: "Save only", exact: true })
+  await review.click()
+  const back = await expectPhoneBack(editor, "Back to editing")
+  await expect(back).toBeInViewport()
   await expect(editor).toBeInViewport({ ratio: 1 })
   const wide = await editor.evaluate((element) =>
     [element, ...element.querySelectorAll(".overflow-y-auto")].some(
@@ -2083,6 +2093,21 @@ test("the configuration page and its editor's diff fit a phone", async ({ page }
     ),
   )
   expect(wide).toBe(false)
+  await back.click()
+  const code = editor.locator(".monaco-editor.focused")
+  await expect(code).toBeVisible()
+  await page.keyboard.insertText("-kept")
+  await expect(code.locator(".view-lines")).toContainText("# phone-kept")
+
+  if (await page.evaluate(() => "navigation" in window)) {
+    await review.click()
+    await expect(back).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(code).toBeVisible()
+    await expect(code.locator(".view-lines")).toContainText("# phone-kept")
+  }
+  await expect(page).toHaveURL(file)
+  expect(saves).toEqual([])
 })
 
 test("raw config drafts survive Back and Forward with an unload guard while closed", async ({

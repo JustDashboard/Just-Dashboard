@@ -245,7 +245,7 @@ function SignaturesTable({
 function RulePopover({ sid, signature }: { sid: number; signature: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={`Rule ${sid}`} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="xs" variant="ghost" className="font-mono" aria-label={`Rule ${sid}`}>
           {sid}
@@ -300,7 +300,7 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
           {!rule.enabled && <> · disabled in its file</>}
         </span>
       </div>
-      <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-hint break-all whitespace-pre-wrap">
+      <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-hint break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {rule.text}
       </pre>
       <span className="font-mono text-hint wrap-anywhere text-muted-foreground select-text">

@@ -1,5 +1,6 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
@@ -1153,11 +1154,15 @@ test("the version page fits a phone, its two commands on the line's first row", 
   await expect(notices.getByText("1 uncommitted change")).toBeVisible()
   await expect(notices.getByText(/kept by the update/)).toBeVisible()
   await expect(notices.getByText("/opt/just-dashboard", { exact: true })).toBeHidden()
-  await notices.getByRole("button", { name: "Show" }).click()
-  const files = page.getByRole("dialog")
+  const show = notices.getByRole("button", { name: "Show" })
+  await show.click()
+  const files = page.getByRole("dialog", { name: "Local changes" })
+  await expectPhoneScreen(files, "task", 390, 844)
+  await expectPhoneBack(files, "Close")
   await expect(files.getByText("/opt/just-dashboard", { exact: true })).toBeVisible()
   await expect(files.getByText("M Caddyfile")).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(show).toBeFocused()
   expect(await scrollsSideways(page)).toBe(false)
   await page.screenshot({ path: "test-results/dashboard-version-390.png", fullPage: true })
 })

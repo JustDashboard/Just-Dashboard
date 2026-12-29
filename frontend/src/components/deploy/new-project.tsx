@@ -536,7 +536,7 @@ function UnfinishedSetups({
   onDiscard: (id: string) => Promise<void>
 }) {
   return (
-    <Popover>
+    <Popover phoneTitle="Unfinished setups">
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" aria-label={`Unfinished setups ${drafts.length}`}>
           <Clock className="size-4" />
@@ -557,12 +557,12 @@ function UnfinishedSetups({
           resume?.focus()
         }}
       >
-        <h2 className="px-1 text-title leading-tight font-medium tracking-tight">
+        <h2 className="px-1 text-title leading-tight font-medium tracking-tight phone-screen:hidden">
           Unfinished setups
         </h2>
         <ChoiceList
           aria-label="Unfinished setups"
-          className="max-h-[min(20rem,50dvh)] overflow-y-auto"
+          className="max-h-[min(20rem,50dvh)] overflow-y-auto phone-screen:max-h-none phone-screen:overflow-visible"
         >
           {drafts.map((entry) => (
             <ChoiceRow

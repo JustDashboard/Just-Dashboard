@@ -182,7 +182,7 @@ function TableSummary({ data, compact }: { data?: DbTableDetail; compact?: boole
   }
   if (!data) return null
   return (
-    <Popover>
+    <Popover phoneTitle={`Details of ${data.name}`}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost">
           Details

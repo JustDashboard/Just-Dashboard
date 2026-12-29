@@ -164,7 +164,7 @@ function FeedRow({
  */
 function FoldedEvents({ events }: { events: DockerEvent[] }) {
   return (
-    <Popover>
+    <Popover phoneTitle={`The ${events.length} events`}>
       <PopoverTrigger asChild>
         <Button
           size="xs"
@@ -180,7 +180,7 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
         aria-label={`The ${events.length} events`}
         className="flex w-96 flex-col p-0"
       >
-        <ul className="max-h-80 overflow-y-auto px-3 py-2">
+        <ul className="max-h-80 overflow-y-auto px-3 py-2 in-[[data-screen-content]]:max-h-none">
           {events.map((member) => (
             <li
               key={eventKey(member)}

@@ -713,6 +713,7 @@ function GrantLevelPicker({
     <div ref={frame} className="min-w-0">
       {width < levels.length * 8 ? (
         <Select
+          phoneTitle="Grants by level"
           aria-label="Grants by level"
           value={current}
           className="w-full"

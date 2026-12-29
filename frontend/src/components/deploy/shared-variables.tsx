@@ -607,7 +607,7 @@ function SharedReaders({
 }) {
   const count = variable.usedBy.length ? `Read by ${variable.usedBy.length}` : "Not read"
   return (
-    <Popover>
+    <Popover phoneTitle={`Details for ${variable.name}`}>
       <PopoverTrigger
         aria-label={`${count}, details for ${variable.name}`}
         className={cn(

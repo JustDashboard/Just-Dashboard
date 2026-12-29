@@ -121,8 +121,9 @@ the end of the field that read as the `/` shortcut and a letter "B". Now:
   unit, the window, Options, and on a request record Took, Live and Export, are outline controls at the
   field's height, a pressed one on the accent ground.
 - **The window is one control** (`logs/time-window.tsx`): its trigger always names what is on screen —
-  *Live* with the socket's dot, a preset, or the span — and its popover holds the tail, six presets one
-  press each, and a span typed as two times with one Apply. A preset picked on the stream opens History
+  *Live* with the socket's dot, a preset, or the span. **Time window** opens a screen on a phone
+  and a popover elsewhere. It holds the tail, six presets one press each, and a span typed
+  as two times with one Apply. A preset picked on the stream opens History
   over it.
 - **Every narrowing is in one row**, and stays in sight: Options' settings as chips that clear them, the
   level chips (a dot in each level's swatch, an error count red and a warning amber), Fields, the quick

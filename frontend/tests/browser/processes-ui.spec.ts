@@ -1111,10 +1111,15 @@ test("one resource control ranks the picture and the table, and the users are ch
   const picture = page.locator("[data-slot='activity']")
   await expect(picture.getByText("Disk, disk wait is holding work up")).toBeVisible()
   await expect.poll(() => drawn.at(-1)?.get("by")).toBe("disk")
+  const table = page.getByRole("table").filter({ has: page.getByRole("row", { name: /nginx/ }) })
+  await expect(table.getByRole("columnheader", { name: "Disk I/O" })).toBeVisible()
+  const original = await table.elementHandle()
 
   await resource.getByRole("radio", { name: "Memory" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("memory")
   await expect.poll(() => drawn.at(-1)?.get("by")).toBe("memory")
+  await expect(table).toBeVisible()
+  expect(await original?.evaluate((node) => node.isConnected)).toBe(true)
   // Said once, beside the control: the table's footer keeps its count.
   await expect(picture.getByText(/holding work up/)).toHaveCount(0)
   await expect(page.getByText(/sorted by/)).toHaveCount(0)
@@ -2592,7 +2597,16 @@ test.describe("with no hover available", () => {
     const jobs = page.locator('[aria-label="Job state"]').getByRole("button", { name: /^All/ })
     await jobs.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectPressBox(jobs)
-    await expectPressBox(page.getByLabel("Crontab account"))
+    const account = page.getByRole("combobox", { name: "Crontab account" })
+    await expectPressBox(account)
+    await account.tap()
+    const accounts = page.getByRole("dialog", { name: "Crontab account" })
+    await expect(accounts).toHaveAttribute("data-phone-screen", "destinations")
+    await expect(accounts.getByRole("option", { name: "deploy", exact: true })).toBeVisible()
+    await accounts.getByRole("button", { name: "Back", exact: true }).tap()
+    await expect(account).toBeFocused()
+    await expect(account).toHaveText("root")
+    await expect(jobs).toBeVisible()
   })
 
   test("refresh and pause share the host row and leave the first PID in view", async ({ page }) => {
@@ -3662,9 +3676,7 @@ for (const [label, size, gpuMemory] of [
 // A wide window with enlarged type can leave a smaller sheet than a phone.
 // Check the actual cells, since an overflow:auto wrapper hides a collapsed
 // first column from a document-wide overflow check.
-test("process inspections compare columns when they fit and keep every value on a narrow sheet", async ({
-  page,
-}) => {
+async function processInspections(page: Page) {
   await mockHost(page)
   const read = inspectFor(processes[0])
   const remote = "[2001:db8:ffff:1234:abcd:5678:ffff:ffff]:65535"
@@ -3673,14 +3685,6 @@ test("process inspections compare columns when they fit and keep every value on 
   read.limits[0].hard = ""
   await page.route("**/api/v1/processes/4021/inspect", (route) => json(route, read))
   await page.setViewportSize({ width: 1440, height: 960 })
-  await page.goto("/processes/4021?tab=threads")
-  const threads = page.getByRole("table", { name: "Threads", exact: true })
-  await expect(threads.getByRole("columnheader", { name: "Processor time" })).toHaveAttribute(
-    "aria-sort",
-    "descending",
-  )
-  await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "table-row")
-
   async function fits(name: string) {
     const table = page.getByRole("table", { name, exact: true })
     await expect(table).toBeVisible()
@@ -3723,6 +3727,21 @@ test("process inspections compare columns when they fit and keep every value on 
     }
   }
 
+  return { read, remote, compact }
+}
+
+test("process inspections compare threads and keep file details at phone widths", async ({
+  page,
+}) => {
+  const { read, compact } = await processInspections(page)
+  await page.goto("/processes/4021?tab=threads")
+  const threads = page.getByRole("table", { name: "Threads", exact: true })
+  await expect(threads.getByRole("columnheader", { name: "Processor time" })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  )
+  await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "table-row")
+
   await compact("Threads")
   await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "grid")
   const thread = threads.locator("tbody tr").first()
@@ -3730,6 +3749,14 @@ test("process inspections compare columns when they fit and keep every value on 
   await expect(thread.getByText("Last CPU")).toBeVisible()
   await choosePageView(page, /Files/)
   await compact("Open descriptors")
+})
+
+test("process inspections keep both socket addresses and limits at phone widths", async ({
+  page,
+}) => {
+  const { remote, compact } = await processInspections(page)
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto("/processes/4021?tab=files")
   await choosePageView(page, /Network/)
   await compact("Listening sockets", "Connections")
   const connection = page.getByRole("table", { name: "Connections" }).locator("tbody tr").first()

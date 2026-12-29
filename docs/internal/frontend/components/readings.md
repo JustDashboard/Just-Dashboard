@@ -60,6 +60,11 @@ have a line of `1.375em`, with the hint's space held even when it is empty. Keep
 content such as the Overview's core bars within the text height. Give an unavailable value
 a reason in `NoReading` (“No reading yet”, “Not running”).
 
+Use `wrap` for a complete value or hint that needs several lines. The value and hint then
+grow beyond their usual minimum without clipping a link's focus ring. Where each entry
+has a separate link, as in the database backup schedules, leave a full touch target in
+the row for each link. A single command for the entire reading belongs in `action`.
+
 **Phone.** The meter hides below `sm`. Use `<ReadingLines reflow>` when enlarged type leaves
 less than `16rem` for the group and the operator needs the full value. The mark and name
 share one line. The reading, its detail and any separate action can each wrap across the

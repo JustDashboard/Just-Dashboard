@@ -734,14 +734,14 @@ export function TableWorkbench({
     // The strip lays itself out by its own width, not the window's: the rail
     // and the row panel beside it decide how much of the window it has. With
     // room it is one line, and the name gives way — down to a floor, never to
-    // nothing — before anything else does. Without, the views take a second
-    // line under the name.
+    // nothing — before the views take a second line under the name.
     <ObjectHead
+      className="@max-xl/short-db:compact-toolbar"
       mark={<KindGlyph kind={kind} />}
       prefix={schema || undefined}
       name={table}
       kind={kind !== "table" ? <Tag>{word}</Tag> : undefined}
-      identityClassName="@max-stack/object:max-w-[calc(100%-13.5rem)]"
+      identityClassName="@max-stack/object:max-w-[calc(100%-13.5rem)] @max-xl/short-db:py-0"
       views={
         !missing && (
           <ViewTabList

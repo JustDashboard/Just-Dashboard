@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Segments } from "@/components/segments"
-import { Field } from "@/components/proxy/site-form/fields"
+import { SiteField } from "@/components/proxy/site-form/fields"
 
 /** The Host header and how nginx talks to an HTTPS upstream. */
 export function UpstreamAdvanced({
@@ -39,7 +39,7 @@ export function UpstreamAdvanced({
       facts={facts.length > 0 ? facts.join(" · ") : undefined}
     >
       <div className="space-y-3 pt-2">
-        <Field
+        <SiteField
           label="Host header"
           htmlFor="site-host-header"
           tip="What the application is told it was asked for. Most applications want the visitor's."
@@ -55,9 +55,9 @@ export function UpstreamAdvanced({
             ]}
             onChange={(v) => set("hostHeader", v === "visitor" ? undefined : v)}
           />
-        </Field>
+        </SiteField>
         {host === "custom" && (
-          <Field label="Host" htmlFor="site-host-value">
+          <SiteField label="Host" htmlFor="site-host-value">
             <Input
               id="site-host-value"
               value={spec.hostHeaderValue ?? ""}
@@ -65,7 +65,7 @@ export function UpstreamAdvanced({
               placeholder="app.internal"
               className="font-mono text-xs"
             />
-          </Field>
+          </SiteField>
         )}
         {!https && (
           <FormNote>
@@ -85,7 +85,7 @@ export function UpstreamAdvanced({
             checked={spec.upstreamVerify ?? false}
             onCheckedChange={(v) => set("upstreamVerify", v)}
           >
-            <Field
+            <SiteField
               label="CA file"
               htmlFor="site-upstream-ca"
               tip="Empty checks against the system's CAs."
@@ -97,11 +97,11 @@ export function UpstreamAdvanced({
                 placeholder="/etc/ssl/certs/ca-certificates.crt"
                 className="font-mono text-xs"
               />
-            </Field>
+            </SiteField>
           </OptionRow>
         </OptionList>
         {(spec.upstreamSni || spec.upstreamVerify) && (
-          <Field
+          <SiteField
             label="TLS name"
             htmlFor="site-upstream-name"
             hint={
@@ -117,7 +117,7 @@ export function UpstreamAdvanced({
               placeholder="api.example.com"
               className="font-mono text-xs"
             />
-          </Field>
+          </SiteField>
         )}
       </div>
     </Disclosure>
@@ -187,7 +187,7 @@ export function PoolField({
   return (
     <div className="space-y-3">
       <FieldRow>
-        <Field label="Balancing" htmlFor="site-pool-method">
+        <SiteField label="Balancing" htmlFor="site-pool-method">
           <Select
             value={method || "round_robin"}
             onValueChange={(v) => {
@@ -210,8 +210,8 @@ export function PoolField({
               </SelectItem>
             ))}
           </Select>
-        </Field>
-        <Field label="Spoken to over" htmlFor="site-pool-scheme">
+        </SiteField>
+        <SiteField label="Spoken to over" htmlFor="site-pool-scheme">
           <Segments
             id="site-pool-scheme"
             fill
@@ -222,7 +222,7 @@ export function PoolField({
             ]}
             onChange={(v) => set("scheme", v === "https" ? "https" : undefined)}
           />
-        </Field>
+        </SiteField>
       </FieldRow>
       {pool.servers.map((server, i) => (
         <Group key={i} className="space-y-2">
@@ -250,7 +250,7 @@ export function PoolField({
             </IconAction>
           </div>
           <FieldRow columns={3}>
-            <Field label="Weight" htmlFor={`site-pool-${i}-weight`}>
+            <SiteField label="Weight" htmlFor={`site-pool-${i}-weight`}>
               <Input
                 id={`site-pool-${i}-weight`}
                 value={server.weight ? String(server.weight) : ""}
@@ -259,8 +259,8 @@ export function PoolField({
                 onChange={(e) => update(i, { weight: count(e.target.value) })}
                 className="font-mono text-xs"
               />
-            </Field>
-            <Field label="Max fails" htmlFor={`site-pool-${i}-fails`}>
+            </SiteField>
+            <SiteField label="Max fails" htmlFor={`site-pool-${i}-fails`}>
               <Input
                 id={`site-pool-${i}-fails`}
                 value={server.maxFails ? String(server.maxFails) : ""}
@@ -269,8 +269,8 @@ export function PoolField({
                 onChange={(e) => update(i, { maxFails: count(e.target.value) })}
                 className="font-mono text-xs"
               />
-            </Field>
-            <Field label="Fail timeout" htmlFor={`site-pool-${i}-timeout`}>
+            </SiteField>
+            <SiteField label="Fail timeout" htmlFor={`site-pool-${i}-timeout`}>
               <Input
                 id={`site-pool-${i}-timeout`}
                 value={server.failTimeout ? String(server.failTimeout) : ""}
@@ -279,7 +279,7 @@ export function PoolField({
                 onChange={(e) => update(i, { failTimeout: count(e.target.value) })}
                 className="font-mono text-xs"
               />
-            </Field>
+            </SiteField>
           </FieldRow>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <label className="flex items-center gap-2 text-hint text-muted-foreground">
@@ -314,7 +314,7 @@ export function PoolField({
         probes the servers in between.
         {noBackup && " A backup server needs round robin or least connections."}
       </FormNote>
-      <Field
+      <SiteField
         label="Retry on the next server after"
         tip="Nothing ticked never retries. nginx does not retry a POST, PUT or DELETE unless told to, since the first server may have acted on it."
       >
@@ -332,9 +332,9 @@ export function PoolField({
             </label>
           ))}
         </div>
-      </Field>
+      </SiteField>
       <FieldRow>
-        <Field
+        <SiteField
           label="Tries"
           htmlFor="site-pool-tries"
           tip="Servers one request may try, the first included. Empty is no cap."
@@ -347,8 +347,8 @@ export function PoolField({
             onChange={(e) => set("tries", count(e.target.value))}
             className="font-mono text-xs"
           />
-        </Field>
-        <Field
+        </SiteField>
+        <SiteField
           label="Kept-open connections"
           htmlFor="site-pool-keepalive"
           tip="Idle connections each nginx worker keeps to the servers. Empty opens one per request."
@@ -361,7 +361,7 @@ export function PoolField({
             onChange={(e) => set("keepalive", count(e.target.value))}
             className="font-mono text-xs"
           />
-        </Field>
+        </SiteField>
       </FieldRow>
     </div>
   )

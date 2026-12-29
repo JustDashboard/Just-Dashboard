@@ -11,7 +11,9 @@ import {
   useState,
 } from "react"
 import { FloatingBar, SaveKey } from "@/components/floating-bar"
+import { DiscardDialog } from "@/components/discard-guard"
 import { useFocusTrail } from "@/hooks/use-focus-return"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { Button } from "@/components/ui/button"
 import { appliesLine, pendingLine, type SettingApplies } from "@/components/settings/save-bar-words"
 
@@ -109,11 +111,53 @@ function sameEntry(a: EntryState | undefined, b: EntryState) {
   )
 }
 
+/** Put the question with the owner of the draft. A page that holds edits across
+ * views can outlive the view that draws the bar. Pass section names only. */
+export function SettingsExit({ edits, view = false }: { edits: string[]; view?: boolean }) {
+  const [leaving, setLeaving] = useState<() => void>()
+  const active = edits.length > 0
+  useUnloadGuard(active)
+  useRouteGuard(
+    active,
+    (go) => setLeaving(() => go),
+    (to) => {
+      const here = new URL(window.location.href)
+      return (
+        to.origin === here.origin &&
+        (to.pathname !== here.pathname ||
+          (view && to.searchParams.get("tab") !== here.searchParams.get("tab")))
+      )
+    },
+  )
+  return (
+    <DiscardDialog
+      open={leaving !== undefined}
+      title="Unsaved changes"
+      discard="Discard and go on"
+      onStay={() => setLeaving(undefined)}
+      onDiscard={() => {
+        setLeaving(undefined)
+        leaving?.()
+      }}
+    >
+      Leaving discards the unsaved edits to {edits.join(", ")}.
+    </DiscardDialog>
+  )
+}
+
 export function SaveBarProvider({
   children,
   inline,
+  guard,
+  guardEdits = [],
+  showBar = true,
 }: {
   children: React.ReactNode
+  guard?: "page" | "view"
+  /** Other edited sections covered by the question. Save and Discard remain their own. */
+  guardEdits?: string[]
+  /** Keep the leave guard on a retained view while its bar and shortcuts are hidden. */
+  showBar?: boolean
   /**
    * The bar holds to the foot of the column it is in rather than floating
    * over the content area: for a settings column that shares the area with
@@ -161,7 +205,7 @@ export function SaveBarProvider({
   }, [])
 
   const saveAll = useCallback(async () => {
-    if (phaseRef.current === "saving") return
+    if (!showBar || phaseRef.current === "saving") return
     const dirty = Object.entries(latest.current).filter(([, entry]) => entry.dirty)
     if (dirty.length === 0 || dirty.some(([, entry]) => entry.invalid)) return
     phaseRef.current = "saving"
@@ -176,7 +220,7 @@ export function SaveBarProvider({
       if (!ok) everyone = false
     }
     setPhase(everyone ? "saved" : "idle")
-  }, [])
+  }, [showBar])
 
   useEffect(() => {
     if (phase !== "saved") return
@@ -189,17 +233,30 @@ export function SaveBarProvider({
   return (
     <SaveBarContext.Provider value={value}>
       {children}
-      <SaveBar
-        entries={entries}
-        phase={phase}
-        saved={saved}
-        inline={inline}
-        onSave={() => void saveAll()}
-        onDiscard={() => {
-          for (const [id, entry] of Object.entries(entries))
-            if (entry.dirty) actions.current.get(id)?.current.discard?.()
-        }}
-      />
+      {guard && (
+        <SettingsExit
+          view={guard === "view"}
+          edits={[
+            ...Object.values(entries)
+              .filter((entry) => entry.dirty)
+              .map((entry) => entry.name),
+            ...guardEdits,
+          ]}
+        />
+      )}
+      {showBar && (
+        <SaveBar
+          entries={entries}
+          phase={phase}
+          saved={saved}
+          inline={inline}
+          onSave={() => void saveAll()}
+          onDiscard={() => {
+            for (const [id, entry] of Object.entries(entries))
+              if (entry.dirty) actions.current.get(id)?.current.discard?.()
+          }}
+        />
+      )}
     </SaveBarContext.Provider>
   )
 }

@@ -266,10 +266,12 @@ function PortsView() {
   const live = shared.data as Reading<SeenListener[]> | undefined
   const [paused, setPaused] = useState(false)
   const [held, setHeld] = useState<Reading<SeenListener[]>>()
-  // A refresh is under way until a new reading or a new failure answers it.
-  const [asked, setAsked] = useState<{ at?: number; error?: Error } | null>(null)
+  // Two replies can share a clock tick. The reading itself identifies a new
+  // answer, including a refresh just after resuming a paused list.
+  const [asked, setAsked] = useState<{ reading?: typeof live; error?: Error } | null>(null)
   const refreshing =
-    asked !== null && asked.at === live?.at && asked.error === shared.error && !paused
+    asked !== null && asked.reading === live && asked.error === shared.error && !paused
+  if (asked && !refreshing) setAsked(null)
   const data = paused ? (held ?? live) : live
   const error = paused ? undefined : shared.error
   const meta = usePoll((signal) => get<PortsMeta>("/ports/meta", undefined, signal), 0)
@@ -367,8 +369,9 @@ function PortsView() {
     setOnlyNew(false)
   }
   const refreshNow = () => {
-    setAsked({ at: live?.at, error: shared.error })
+    setAsked({ reading: live, error: shared.error })
     setPaused(false)
+    setHeld(undefined)
     shared.refresh()
     firewall.refresh()
   }

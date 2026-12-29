@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react"
 import { get, post } from "@/lib/api"
-import { comparisonProblem, githubRequestPlan } from "@/lib/git-request"
+import { comparisonProblem, forgeFieldError, githubRequestPlan } from "@/lib/git-request"
 import { notify } from "@/lib/toast"
 import type { GitBranch, GitComparison, GitHubRepo, GitPullRequest, GitRemote } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -17,34 +17,45 @@ import { Textarea } from "@/components/ui/textarea"
 export function RequestDialog({
   open,
   onClose,
-  pushes = false,
+  comparison,
   ready,
+  onRecheck,
   onSubmit,
   children,
 }: {
   open: boolean
   onClose: () => void
-  pushes?: boolean
+  comparison?: GitComparison
   ready: boolean
+  onRecheck?: () => void
   onSubmit: (values: { title: string; body: string; draft: boolean }) => Promise<void>
   children: ReactNode
 }) {
   const id = useId()
+  const pushes = !!onRecheck
   const [title, setTitle] = useState("")
   const [body, setBody] = useState("")
   const [draft, setDraft] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<Error>()
-  const allowed = ready && !!title.trim() && !busy
+  // The draft can survive a target change. A rejection belongs only to the
+  // comparison that was submitted, even if we later return to that target.
+  const [refusal, setRefusal] = useState<{ error: Error; comparison?: GitComparison }>()
+  const error = refusal?.comparison === comparison ? refusal?.error : undefined
+  const titleError = pushes ? undefined : forgeFieldError("title", title)
+  const bodyError = pushes ? undefined : forgeFieldError("body", body)
+  // Even a failed provider request can follow a successful push. Read the
+  // comparison again without resubmitting or clearing the operator's draft.
+  const allowed =
+    ready && !!title.trim() && !titleError && !bodyError && !busy && !(error && onRecheck)
   const close = () => {
     if (busy) return
-    setError(undefined)
+    setRefusal(undefined)
     onClose()
   }
   const submit = async () => {
     if (!allowed) return
     setBusy(true)
-    setError(undefined)
+    setRefusal(undefined)
     try {
       await onSubmit({ title: title.trim(), body, draft })
       setTitle("")
@@ -52,7 +63,7 @@ export function RequestDialog({
       setDraft(false)
       onClose()
     } catch (err) {
-      setError(err as Error)
+      setRefusal({ error: err as Error, comparison })
     } finally {
       setBusy(false)
     }
@@ -83,23 +94,42 @@ export function RequestDialog({
       >
         <fieldset disabled={busy} className="min-w-0 space-y-3">
           {children}
-          {error && <ErrorState error={error} />}
-          <Field label="Title">
+          {error && (
+            <div className="space-y-2">
+              <ErrorState error={error} />
+              {onRecheck && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setRefusal(undefined)
+                    onRecheck()
+                  }}
+                >
+                  Check branches again
+                </Button>
+              )}
+            </div>
+          )}
+          <Field label="Title" error={titleError}>
             <Input
               aria-label={pushes ? undefined : "Request title"}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              maxLength={pushes ? undefined : 255}
               placeholder="What does this change?"
               required
             />
           </Field>
-          <Field label="Description" hint="What a reviewer needs to know. Markdown works.">
+          <Field
+            label="Description"
+            hint="What a reviewer needs to know. Markdown works."
+            error={bodyError}
+          >
             <Textarea
               aria-label={pushes ? undefined : "Request description"}
               rows={4}
               value={body}
-              maxLength={pushes ? undefined : 60000}
               onChange={(e) => setBody(e.target.value)}
               className="text-body"
             />
@@ -185,13 +215,25 @@ export function CreatePullDialog({
         setChosen(undefined)
         onOpenChange(false)
       }}
-      pushes
+      comparison={result}
+      onRecheck={refresh}
       ready={ready}
       onSubmit={async (values) => {
-        if (!ready || !target || !head) return
+        if (!ready || !target || !head || !plan || !result) return
         const pr = await post<GitPullRequest>(
           "/git/github/pulls",
-          { ...values, base: target.name, head: head.name, headOwner: plan?.headOwner },
+          {
+            ...values,
+            base: target.name,
+            head: head.name,
+            headOwner: plan.headOwner,
+            review: {
+              repository: plan.repo.url,
+              baseRef: target.ref,
+              baseSha: result.baseSha,
+              headSha: result.headSha,
+            },
+          },
           { query },
         )
         notify.success("Pull request opened", { description: pr.url })

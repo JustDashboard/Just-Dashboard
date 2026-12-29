@@ -498,7 +498,7 @@ function FieldsPopover({
   }, [open, lens, lines, facets])
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Filter by field" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <FilterChip selected={active > 0} aria-expanded={open}>
           Fields

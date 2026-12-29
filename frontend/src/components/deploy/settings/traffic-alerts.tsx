@@ -363,7 +363,7 @@ function AlertRules({
 function RuleRecipients({ channels }: { channels: NotificationChannel[] }) {
   if (!channels.length) return <span className="text-hint text-warning">Nobody is told</span>
   return (
-    <Popover>
+    <Popover phoneTitle="Alert recipients">
       <PopoverTrigger asChild>
         <Button type="button" variant="link" size="xs" className="h-auto px-0">
           {plural(channels.length, "channel")}

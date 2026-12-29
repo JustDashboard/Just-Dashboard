@@ -144,6 +144,7 @@ export function CronJobsPanel({
           actions={
             <>
               <Select
+                phoneTitle="Crontab account"
                 value={user}
                 onValueChange={onUserChange}
                 size="sm"

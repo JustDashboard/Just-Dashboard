@@ -564,7 +564,7 @@ function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; w
   ]
   if (drain.headerNames.length > 0) facts.push(["Sends", `${drain.headerNames.join(", ")}, sealed`])
   return (
-    <Popover>
+    <Popover phoneTitle={`Delivery to ${drain.name}`}>
       <PopoverTrigger className="hit-area flex min-w-0 flex-col gap-2 rounded-sm text-left text-hint text-muted-foreground underline-offset-4 focus-ring hover:underline data-[state=open]:underline">
         <span className="flex w-full items-center justify-between gap-3 sm:w-60">
           <Status tone={word.tone} label={word.label} />

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { deploymentRequests, json, mockProject, user } from "./deploy-fixture"
 
@@ -476,9 +477,13 @@ test.describe("enlarged project logs", () => {
     await expectPressBox(last)
     await last.tap()
     const sample = page.getByRole("dialog", { name: /Last lines/ })
-    await expect(sample).toBeInViewport()
-    await expect(last).toHaveAttribute("aria-expanded", "true")
-    await sample.getByRole("button", { name: "Back to events" }).tap()
+    await expectPhoneScreen(sample, "task", 320, 770)
+    // The opener is outside the modal's accessibility tree while it is open.
+    const opener = page.locator(`[aria-controls="${await sample.getAttribute("id")}"]`)
+    await expect(opener).toHaveAttribute("aria-expanded", "true")
+    const back = sample.getByRole("button", { name: "Back to events" })
+    await expectPressBox(back)
+    await back.tap()
     await expect(last).toHaveAttribute("aria-expanded", "false")
     await expect(last).toBeFocused()
   })

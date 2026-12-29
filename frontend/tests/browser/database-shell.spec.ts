@@ -315,7 +315,12 @@ test("two changes to the address made by one press both land", async ({ page }) 
 test("empty query logs say which window is empty once and keep the server log's availability", async ({
   page,
 }) => {
-  await mockDatabases(page)
+  await mockDatabases(page, {
+    logSources: {
+      sources: [],
+      reason: "This server runs on another machine, so its log is not here.",
+    },
+  })
   await page.route(/\/databases\/1\/statements\?/, (route) =>
     route.fulfill({ json: { supported: true, statements: [], totalMs: 0 } }),
   )
@@ -355,6 +360,13 @@ test("on a phone a server's log is the screen's width, its views on a bar at the
           rotated: false,
           primary: true,
         },
+        {
+          id: "file:/var/log/postgresql/postgresql-17-main.log",
+          label: "postgresql-17-main.log",
+          kind: "app",
+          lens: "postgres",
+          rotated: false,
+        },
       ],
     },
   })
@@ -378,6 +390,16 @@ test("on a phone a server's log is the screen's width, its views on a bar at the
   await bar.getByRole("button", { name: "Queries" }).click()
   await expect(page).toHaveURL(/view=queries/)
   await expect(bar.getByRole("button", { name: "Queries" })).toHaveAttribute("aria-current", "page")
+
+  const source = page.getByRole("combobox", { name: "Server log" })
+  await source.click()
+  const sources = page.getByRole("dialog", { name: "Server log" })
+  await expect(sources).toHaveAttribute("data-phone-screen", "destinations")
+  await sources.getByRole("option", { name: "postgresql-17-main.log", exact: true }).click()
+  await expect(source).toContainText("postgresql-17-main.log")
+  await expect(page).toHaveURL(/source=file%3A%2Fvar%2Flog%2Fpostgresql/)
+  await expect(page).toHaveURL(/view=queries/)
+  await expect(bar.getByRole("button", { name: "Runs" })).toHaveCount(0)
 })
 
 test("the switcher groups by engine, reads a stopped server as stopped and keeps the place on the one already open", async ({

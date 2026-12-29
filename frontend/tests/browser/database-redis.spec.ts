@@ -1,3 +1,4 @@
+import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
@@ -43,6 +44,8 @@ type FakeKey = {
   pending?: unknown[]
   /** A JSON document, as text. */
   json?: string
+  /** Non-root matches as raw JSON, preserving the document's digits. */
+  jsonPaths?: Record<string, string>
   /** How many it really holds, where that is more than the rows given. */
   length?: number
 }
@@ -413,10 +416,12 @@ async function mockRedis(page: Page, options: RedisMock = {}) {
       }
       if (key.type === "ReJSON-RL") {
         // As the server sends it: the document is part of the answer's own text.
+        const at = query.get("path") ?? "$"
+        const match = at === "$" ? key.json : key.jsonPaths?.[at]
         return route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: `{"key":${JSON.stringify(named())},"db":${db},"type":"ReJSON-RL","ttl":-1,"pttl":-1,"length":0,"rows":[],"json":{"path":"$","matches":[${key.json}],"bytes":${key.json?.length ?? 0}},"cursor":"0","done":true}`,
+          body: `{"key":${JSON.stringify(named())},"db":${base.db},"type":"ReJSON-RL","ttl":-1,"pttl":-1,"length":0,"rows":[],"json":{"path":${JSON.stringify(at)},"matches":[${match ?? ""}],"bytes":${match?.length ?? 0}},"cursor":"0","done":true}`,
         })
       }
       if (key.type === "stream") {
@@ -2735,6 +2740,131 @@ test.describe("touch key list", () => {
       await expectPressBox(list.getByRole("button", { name: "Open key-159", exact: true }))
     }
   })
+})
+
+async function writeJsonText(page: Page, value: string) {
+  const lines = pane(page).locator(".monaco-editor .view-lines")
+  await replaceEditorDocument(lines, value)
+  await expect(pane(page).getByText("Unsaved changes", { exact: true })).toBeVisible()
+}
+
+for (const width of [390, 1280]) {
+  test.describe(`RedisJSON Text at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390 })
+
+    test("Back restores the edited key and path, and Revert leaves other drafts alone", async ({
+      page,
+    }) => {
+      const redis = await mockRedis(page, {
+        db: 3,
+        features: { json: true },
+        keys: {
+          profile: { type: "ReJSON-RL", json: '{"tag":"old"}', jsonPaths: { "$.tag": '"old"' } },
+          other: { type: "ReJSON-RL", json: '{"tag":"separate"}' },
+        },
+      })
+      await page.goto(`${KEYS}?key=profile`)
+      const key = pane(page)
+      const lines = key.locator(".monaco-editor .view-lines")
+      const dirty = key.getByText("Unsaved changes", { exact: true })
+      const path = key.getByRole("textbox", { name: "Path", exact: true })
+
+      await key.getByRole("button", { name: "Text", exact: true }).click()
+      await expect(lines).toContainText("old")
+      const root = '{"tag":"redisjson-draft-root"}'
+      await writeJsonText(page, root)
+      await path.fill("$.tag")
+      await path.press("Enter")
+      await expect(lines).toHaveText('"old"')
+      await expect(dirty).toHaveCount(0)
+      await writeJsonText(page, '"redisjson-draft-tag"')
+      await path.press("Enter")
+      await expect(lines).toContainText("redisjson-draft-tag")
+
+      if (width === 390) await showPane(page, "Keys")
+      await rail(page).getByRole("button", { name: "Open other", exact: true }).click()
+      await expect(key.locator("[data-slot=redis-json-tree]")).toContainText("separate")
+      await expect(dirty).toHaveCount(0)
+      await key.getByRole("button", { name: "Text", exact: true }).click()
+      await expect(lines).toContainText("separate")
+      await writeJsonText(page, '"redisjson-draft-other"')
+      await page.goBack()
+      await expect(path).toHaveValue("$.tag")
+      await expect(lines).toContainText("redisjson-draft-tag")
+      await expect(dirty).toBeVisible()
+      expect(redis.asked("/keys/value")).toHaveLength(0)
+      expect(
+        await page.evaluate(() =>
+          [location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(
+            (value) => value.includes("redisjson-draft-"),
+          ),
+        ),
+      ).toBe(false)
+
+      await key.getByRole("button", { name: "Revert", exact: true }).click()
+      await expect(lines).toHaveText('"old"')
+      await path.fill("$")
+      await path.press("Enter")
+      await expect(lines).toHaveText(root)
+      const save = key.getByRole("button", { name: "Save", exact: true })
+      await save.click()
+      await expect(dirty).toHaveCount(0)
+      await expect(lines).toContainText("redisjson-draft-root")
+      await expect(save).toBeDisabled()
+      expect(redis.asked("/keys/value").map((call) => call.body)).toEqual([
+        { key: "profile", type: "json", path: "$", value: root },
+      ])
+      await page.goForward()
+      await expect(lines).toContainText("redisjson-draft-other")
+      await expect(dirty).toBeVisible()
+    })
+  })
+}
+
+test("RedisJSON Text waits for a pending save on Back and keeps the later edit", async ({
+  page,
+}) => {
+  const redis = await mockRedis(page, {
+    features: { json: true },
+    keys: {
+      profile: { type: "ReJSON-RL", json: '"original"' },
+      other: { type: "ReJSON-RL", json: '"separate"' },
+    },
+  })
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/databases/4/keys/value*", async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto(`${KEYS}?key=profile`)
+  const key = pane(page)
+  const lines = key.locator(".monaco-editor .view-lines")
+  await key.getByRole("button", { name: "Text", exact: true }).click()
+  await expect(lines).toHaveText('"original"')
+  await writeJsonText(page, '"submitted"')
+  const reads = () =>
+    redis.asked("/keys/members").filter((call) => call.query.get("key") === "profile")
+  const before = reads().length
+  try {
+    const writing = page.waitForRequest("**/api/v1/databases/4/keys/value*")
+    await key.getByRole("button", { name: "Save", exact: true }).click()
+    await writing
+    await writeJsonText(page, '"later"')
+    await rail(page).getByRole("button", { name: "Open other", exact: true }).click()
+    await expect(key.locator("[data-slot=redis-json-tree]")).toContainText("separate")
+    await page.goBack()
+    await expect(key.getByRole("textbox", { name: "Path", exact: true })).toBeVisible()
+    expect(reads()).toHaveLength(before)
+  } finally {
+    release()
+  }
+  await expect(lines).toHaveText('"later"')
+  expect(redis.asked("/keys/value").map((call) => call.body)).toEqual([
+    { key: "profile", type: "json", path: "$", value: '"submitted"' },
+  ])
+  await key.getByRole("button", { name: "Revert", exact: true }).click()
+  await expect(lines).toHaveText('"submitted"')
 })
 
 test.describe("touch JSON documents", () => {

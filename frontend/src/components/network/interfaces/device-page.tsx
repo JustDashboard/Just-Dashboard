@@ -6,6 +6,7 @@ import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
+import { holdNavigation } from "@/lib/link-guard"
 import { NetworkDevice } from "@/components/icons"
 import type { NetworkLink } from "@/lib/types"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
@@ -48,12 +49,15 @@ export function DevicePage() {
   const { can } = useAuth()
   const admin = can("system.admin")
   const name = decodeSegment(params.name)
-  const [tab, setTab] = useDetailTab(DEVICE_TABS)
+  const [tab, setTab, opened] = useDetailTab(DEVICE_TABS, { keepMounted: true })
   const { links, live, devices } = useDevices()
   const link = devices?.find((l) => l.name === name)
   // A namespace a device leads into is a page of its own (`namespace-page`).
   const openNamespace = useCallback(
-    (kind: "named" | "container", target: string) => router.push(namespaceHref(kind, target)),
+    (kind: "named" | "container", target: string) => {
+      const href = namespaceHref(kind, target)
+      if (!holdNavigation(href)) router.push(href)
+    },
     [router],
   )
 
@@ -119,6 +123,7 @@ export function DevicePage() {
           points={live.series[link.name]}
           admin={admin}
           tab={tab}
+          settingsOpened={opened.has("settings")}
           setTab={setTab}
           onChanged={links.refresh}
           onOpenNamespace={openNamespace}
@@ -135,6 +140,7 @@ function DeviceViews({
   points,
   admin,
   tab,
+  settingsOpened,
   setTab,
   onChanged,
   onOpenNamespace,
@@ -144,6 +150,7 @@ function DeviceViews({
   points: React.ComponentProps<typeof DeviceTraffic>["points"]
   admin: boolean
   tab: DeviceTab
+  settingsOpened: boolean
   setTab: (tab: string) => void
   onChanged: () => void
   onOpenNamespace: (kind: "named" | "container", name: string) => void
@@ -180,8 +187,20 @@ function DeviceViews({
       <TabsContent value="ports">
         {shown === "ports" && <DevicePorts link={link} links={links} />}
       </TabsContent>
-      <TabsContent value="settings">
-        {shown === "settings" && <DeviceSettings link={link} links={links} onChanged={onChanged} />}
+      <TabsContent
+        value="settings"
+        forceMount
+        hidden={shown !== "settings"}
+        className="data-[state=inactive]:hidden"
+      >
+        {settingsOpened && (
+          <DeviceSettings
+            active={shown === "settings"}
+            link={link}
+            links={links}
+            onChanged={onChanged}
+          />
+        )}
       </TabsContent>
       <TabsContent value="history">
         {shown === "history" && <DeviceHistory name={link.name} history={history} />}

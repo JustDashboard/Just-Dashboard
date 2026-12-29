@@ -1,3 +1,5 @@
+import { expectPhoneScreen } from "./phone-screen"
+import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
@@ -2093,10 +2095,10 @@ test("a test origin is said out loud", async ({ page }) => {
 test.describe("the linked phone shell", () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  for (const [width, height] of [
-    [390, 844],
-    [844, 390],
-    [820, 1000],
+  for (const { width, height, phone } of [
+    { width: 390, height: 844, phone: true },
+    { width: 844, height: 390, phone: true },
+    { width: 820, height: 1000, phone: false },
   ]) {
     test(`the strip and drawer open the same touch-sized server menu at ${width}×${height}`, async ({
       page,
@@ -2111,7 +2113,17 @@ test.describe("the linked phone shell", () => {
       await strip.tap()
       const menu = servers(page)
       const items = menu.getByRole("menuitem")
-      await expect(items).toHaveCount(4)
+      const back = menu.getByRole("menuitem", { name: "Back", exact: true })
+      // The same four destinations follow the phone's leading Back control.
+      await expect(items).toHaveCount(phone ? 5 : 4)
+      if (phone) {
+        await expectPhoneScreen(menu, "destinations", width, height)
+        await expect(items.first()).toHaveAccessibleName("Back")
+        await expectPressBox(back)
+      } else {
+        await expect(back).toHaveCount(0)
+        expect((await menu.boundingBox())!.width).toBeLessThan(width)
+      }
       const heights = await items.evaluateAll((rows) => rows.map((row) => row.clientHeight))
       for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
       await expect(menu).toBeInViewport({ ratio: 1 })
@@ -2120,13 +2132,21 @@ test.describe("the linked phone shell", () => {
       expect(box.x + box.width).toBeLessThanOrEqual(width)
       await page.keyboard.press("Escape")
       await expect(menu).toHaveCount(0)
+      await expect(strip).toBeFocused()
       expect(await scrollsSideways(page)).toBe(false)
 
       await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
       const trigger = rail(page).locator("[data-slot=server-switcher]")
       await expect(trigger).toHaveCSS("height", "44px")
       await trigger.tap()
-      await expect(items).toHaveCount(4)
+      await expect(items).toHaveCount(phone ? 5 : 4)
+      if (phone) {
+        await expectPhoneScreen(menu, "destinations", width, height)
+        await back.tap()
+        await expect(menu).toHaveCount(0)
+        await expect(trigger).toBeFocused()
+        await trigger.tap()
+      }
       await menu.locator("[data-self]").tap()
       await expect(page).toHaveURL(/\/$/)
       await expect(rail(page)).toHaveCount(0)

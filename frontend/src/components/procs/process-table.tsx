@@ -809,9 +809,9 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
   // host's total, a column of 2% processes is a column of empty tracks.
   const heaviest = rows.reduce((top, p) => Math.max(top, p.rss), 0)
   const initial = useInitialRows(rows)
-  const [measure, fits] = useComparisonTable(
-    rest.resource === "disk" || rest.resource === "network" ? 63 : 56,
-  )
+  // Allow for the ranked Disk or Network reading even while Automatic
+  // has CPU first. A change of rank must not replace the table mid-read.
+  const [measure, fits] = useComparisonTable(59)
   const wide = useBreakpoint("xl") && fits
   return (
     <div ref={measure} className="min-w-0">
@@ -819,11 +819,13 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
         <Table className="table-fixed" containerClassName="@container/processes max-h-rail">
           <TableHeader className={stickyTableHeader}>
             <TableRow>
-              <TableHead className="w-24">PID</TableHead>
+              <TableHead className="w-22 @5xl/processes:w-24">PID</TableHead>
               <TableHead>Process</TableHead>
               {/* When Network joins the other readings, let the text columns
                 share the space so the process keeps room for its mark and name. */}
-              <TableHead className={cn("w-40", rest.network && "@6xl/processes:w-1/10")}>
+              <TableHead
+                className={cn("w-30 @5xl/processes:w-40", rest.network && "@6xl/processes:w-1/10")}
+              >
                 Owner
               </TableHead>
               <TableHead className={cn("w-1/12", EXTRA_COLUMN)}>User</TableHead>

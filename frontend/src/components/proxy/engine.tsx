@@ -861,7 +861,7 @@ export function ModulesFact({
   return (
     <>
       {" "}
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover phoneTitle="nginx modules" open={open} onOpenChange={setOpen}>
         {/* When it wraps below the version, keep its press area clear of the routes link. */}
         <PopoverTrigger className="hit-area rounded-sm align-middle text-xs font-medium whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline max-sm:min-h-8 sm:ml-1 @max-3xs/identity:max-w-full @max-3xs/identity:text-left @max-3xs/identity:whitespace-normal">
           {plural(missing, "module")} missing
@@ -870,7 +870,7 @@ export function ModulesFact({
           <ChevronDown aria-hidden className="ml-0.5 inline size-3 align-[-0.1em]" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-3">
-          <p className="eyebrow mb-2">nginx modules</p>
+          <p className="eyebrow mb-2 phone-screen:hidden">nginx modules</p>
           <ul aria-label="nginx modules" className="space-y-1.5 text-xs">
             {chips.map((chip) => (
               <li

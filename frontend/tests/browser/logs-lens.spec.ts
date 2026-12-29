@@ -1,7 +1,8 @@
-import { expect, test, type WebSocketRoute } from "@playwright/test"
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
-import { PG, mockLensLogs, type LensMocks } from "./logs-lens-fixture"
+import { PG, mockLensLogs, sources, type LensMocks } from "./logs-lens-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -148,7 +149,7 @@ test.describe("the touch log workbench", () => {
     }
   })
 
-  test("short touch Logs keeps the latest lines and the controls in reach", async ({ page }) => {
+  async function shortStream(page: Page) {
     await page.setViewportSize({ width: 568, height: 320 })
     await mockLensLogs(page, (socket) => {
       socket.send(
@@ -162,13 +163,17 @@ test.describe("the touch log workbench", () => {
     await page.goto(pgLog)
     const lines = page.getByLabel("Log lines")
     const latest = lines.locator("[data-row-key]").last()
+    await expect(latest).toContainText("checkpoint 11")
+    return { lines, latest, mode: page.getByRole("combobox", { name: "Log mode" }) }
+  }
+
+  test("short touch Logs keeps the latest lines and the controls in reach", async ({ page }) => {
+    const { lines, latest, mode } = await shortStream(page)
     const pane = page.getByRole("navigation", { name: "Logs", exact: true })
     const controls = page.getByRole("button", {
       name: /^(Source details for postgresql.*|Export|Time window: Latest lines|Filters|Pause|View)$/,
     })
-    const mode = page.getByRole("combobox", { name: "Log mode" })
     const search = page.getByRole("textbox", { name: "Filter the stream" })
-    await expect(latest).toContainText("checkpoint 11")
     for (const viewport of [
       { width: 568, height: 320 },
       { width: 667, height: 375 },
@@ -194,9 +199,12 @@ test.describe("the touch log workbench", () => {
     await expect(lines.getByText("checkpoint 0", { exact: true })).toBeInViewport()
     await jump.tap()
     await expectPressBox(latest)
+  })
 
-    // The chart can be taller than the remaining pane, so it opens over the lines.
-    await page.setViewportSize({ width: 568, height: 320 })
+  test("short touch Logs opens the timeline on its own screen and returns to the stream", async ({
+    page,
+  }) => {
+    const { latest, mode } = await shortStream(page)
     const window = page.getByRole("button", { name: /^Time window:/ })
     await window.tap()
     await page.getByRole("button", { name: "6 hours", exact: true }).tap()
@@ -204,8 +212,11 @@ test.describe("the touch log workbench", () => {
     const timeline = page.getByRole("button", { name: "Timeline", exact: true })
     await expectPressBox(timeline)
     await timeline.tap()
-    await expect(page.getByRole("dialog", { name: "Timeline" })).toBeInViewport()
+    const chart = page.getByRole("dialog", { name: "Timeline" })
+    await expectPhoneScreen(chart, "task", 568, 320)
+    await expectPressBox(chart.getByRole("button", { name: "Close", exact: true }))
     await page.keyboard.press("Escape")
+    await expect(chart).toBeHidden()
     await window.tap()
     await page.getByRole("button", { name: "Latest lines", exact: true }).tap()
     await expect(mode).toHaveText("Stream")
@@ -237,9 +248,15 @@ test.describe("the touch log workbench", () => {
     await expect(search).toHaveValue("checkpoint")
     await expectPressBox(page.getByRole("button", { name: "Resume", exact: true }))
     expect(mocks.sockets).toHaveLength(before)
-    await page.getByRole("button", { name: /^Source details for postgresql/ }).tap()
-    await expect(page.getByRole("dialog", { name: "Source details" })).toContainText(PG.slice(5))
+    const details = page.getByRole("button", { name: /^Source details for postgresql/ })
+    await details.tap()
+    const source = page.getByRole("dialog", { name: "Source details" })
+    await expectPhoneScreen(source, "task", 568, 320)
+    await expect(source).toContainText(PG.slice(5))
     await page.keyboard.press("Escape")
+    await expect(details).toBeFocused()
+    await expect(search).toHaveValue("checkpoint")
+    expect(mocks.sockets).toHaveLength(before)
     await page.getByRole("button", { name: "Export", exact: true }).tap()
     const download = page.getByRole("link", { name: "Download" })
     await expect(download).toHaveAttribute("href", /\/logs\/download/)
@@ -256,6 +273,41 @@ test.describe("the touch log workbench", () => {
 
 test.describe("the phone log workbench", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("journal unit search returns to Filters or opens the chosen unit", async ({ page }) => {
+    const mocks = await mockLensLogs(page)
+    await page.route("**/api/v1/logs/sources", (route) =>
+      json(route, {
+        ...sources,
+        units: [
+          { name: "cron.service", description: "Scheduler", active: "active" },
+          { name: "nginx.service", description: "Web server", active: "active" },
+        ],
+      }),
+    )
+    await page.goto("/logs?source=journal%3A")
+    const filters = page.getByRole("button", { name: "Filters", exact: true })
+    await filters.tap()
+    const sheet = page.getByRole("dialog", { name: "Filters" })
+    const unit = sheet.getByRole("button", { name: "Unit", exact: true })
+    await unit.tap()
+    const picker = page.getByRole("dialog", { name: "Find a unit" })
+    await expectPhoneScreen(picker, "task", 390, 844)
+    const search = picker.getByPlaceholder("Find a unit…")
+    await expect(search).toBeFocused()
+    await search.fill("cron")
+    const close = await expectPhoneBack(picker, "Close")
+    await close.tap()
+    await expect(unit).toBeFocused()
+    await expect(unit).toHaveText("Every unit")
+
+    await unit.tap()
+    await search.fill("web server")
+    await picker.getByRole("option", { name: /nginx\.service/ }).tap()
+    await expect.poll(() => mocks.sockets.at(-1)?.get("source")).toBe("journal:nginx.service")
+    await filters.tap()
+    await expect(unit).toHaveText("nginx.service")
+  })
 
   test("at 200% text the filter, pane controls and stream remain usable", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 770 })
@@ -308,9 +360,12 @@ test.describe("the phone log workbench", () => {
     const details = page.getByRole("button", { name: /^Source details for postgresql/ })
     await details.tap()
     const source = page.getByRole("dialog", { name: "Source details" })
+    await expectPhoneScreen(source, "task", 390, 844)
     await expect(source).toContainText("/var/log/postgresql/postgresql-16-main.log")
     await expect(source).toContainText("3 rotated")
-    await page.keyboard.press("Escape")
+    const close = await expectPhoneBack(source, "Close")
+    await close.tap()
+    await expect(details).toBeFocused()
 
     const filters = page.getByRole("button", { name: /^Filters\b/ })
     await filters.tap()
@@ -343,7 +398,13 @@ test.describe("the phone log workbench", () => {
       "false",
     )
     await mode.tap()
-    await page.getByRole("option", { name: "Stream", exact: true }).tap()
+    const modes = page.getByRole("dialog", { name: "Log mode" })
+    await expect.poll(() => modes.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 })
+    await modes.getByRole("button", { name: "Back", exact: true }).tap()
+    await expect(mode).toBeFocused()
+    await expect(mode).toHaveText("History")
+    await mode.tap()
+    await modes.getByRole("option", { name: "Stream", exact: true }).tap()
     await expect(message).toBeInViewport()
   })
 })
@@ -1109,13 +1170,13 @@ test.describe("log readings in the available space", () => {
     const y = (await neighbour.boundingBox())!.y
     await read.tap()
     const detail = page.getByRole("dialog", { name: "Pattern" })
+    await expectPhoneScreen(detail, "task", 390, 844)
     await expect(detail).toContainText(pattern)
-    expect(await detail.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    expect((await neighbour.boundingBox())!.y).toBe(y)
     const back = detail.getByRole("button", { name: "Back to the ranking" })
     await expectPressBox(back)
     await back.tap()
     await expect(read).toBeFocused()
+    expect((await neighbour.boundingBox())!.y).toBe(y)
     await apply.tap()
     await expect.poll(() => lineSearches(mocks).at(-1)?.get("regex")).toBe("true")
     expect(lineSearches(mocks).at(-1)?.get("q")).toBe(`\\[warning\\] ${word} .*? \\(literal\\)\\.`)

@@ -74,7 +74,7 @@ export function GroupPage() {
 
   // Keyed, so another group opens with no edit of this one's held.
   return (
-    <SaveBarProvider key={name}>
+    <SaveBarProvider key={name} guard="page">
       <GroupMain
         name={name}
         group={group}

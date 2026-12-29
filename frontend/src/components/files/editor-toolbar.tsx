@@ -3,6 +3,7 @@
 import { useRef } from "react"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useBelow } from "@/lib/breakpoints"
+import { cn } from "@/lib/utils"
 import {
   ArrowLeftRight,
   CodeWrap,
@@ -216,7 +217,7 @@ export function EditorToolbar({
           <IconAction
             label={reviewing ? "Back to editing" : "Review the changes before saving"}
             aria-pressed={reviewing}
-            className={STRIP_SEGMENT}
+            className={cn(STRIP_SEGMENT, reviewing && onOpenFull && "phone-screen:hidden")}
             disabled={!dirty}
             onClick={() => onReview(!reviewing)}
           >

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { carrying, mockCarrying } from "./fixtures/proxy/stream-traffic"
@@ -2163,6 +2164,59 @@ test("a TCP stream traces its connection path on the Network page", async ({ pag
 
 const viewer = { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }
 
+test("a late stream result stays closed until the operator opens it again on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await mockCarrying(page)
+  let calls = 0
+  let finish = () => {}
+  const held = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route("**/api/v1/proxy/streams/test", async (route) => {
+    calls++
+    await held
+    return json(route, {
+      mode: "upstream",
+      protocol: "tcp",
+      address: "10.0.0.5:5432",
+      outcome: "connected",
+      ok: true,
+      ms: 11,
+      detail: "accepted",
+      warnings: ["Review the upstream"],
+    })
+  })
+  await page.goto("/proxy/streams")
+  const menu = page.getByRole("button", { name: "More actions for minecraft" })
+  const report = page.getByRole("dialog", { name: "Test of minecraft", exact: true })
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Test", exact: true }).click()
+  try {
+    await expectPhoneScreen(report, "task", 390, 844)
+    await expect(report.locator('[data-slot="loading-rows"]')).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(report).toHaveCount(0)
+    await expect(menu).toBeFocused()
+  } finally {
+    finish()
+  }
+  await menu.click()
+  const view = page.getByRole("menuitem", { name: "View test result" })
+  await expect(view).toBeVisible()
+  await expect(report).toHaveCount(0)
+  const taken = calls
+  expect(taken).toBeGreaterThan(0)
+  await view.click()
+  await expectPhoneScreen(report, "task", 390, 844)
+  await expect(report).toContainText("Review the upstream")
+  await (await expectPhoneBack(report, "Close")).click()
+  await expect(menu).toBeFocused()
+  expect(calls).toBe(taken)
+})
+
 for (const width of [1280, 390]) {
   test(`every row is one height whatever it holds, and a test's result moves nothing at ${width}`, async ({
     page,
@@ -2200,9 +2254,19 @@ for (const width of [1280, 390]) {
     const before = await box()
     await page.getByRole("button", { name: "More actions for minecraft" }).click()
     await page.getByRole("menuitem", { name: "Test" }).click()
-    if (width >= 640) await expect(first.getByText("Test passed")).toBeVisible()
-    else
-      await expect(page.getByRole("button", { name: "More actions for minecraft" })).toBeEnabled()
+    if (width >= 640) {
+      await expect(first.getByText("Test passed")).toBeVisible()
+      await expect(page.getByRole("dialog", { name: "Test of minecraft" })).toHaveCount(0)
+    } else {
+      const report = page.getByRole("dialog", { name: "Test of minecraft", exact: true })
+      await expectPhoneScreen(report, "task", width, 900)
+      await expect(report).toContainText("Test passed")
+      await expect(report).toContainText("10.0.0.5:5432")
+      await (await expectPhoneBack(report, "Close")).click()
+      const menu = page.getByRole("button", { name: "More actions for minecraft" })
+      await expect(menu).toBeEnabled()
+      await expect(menu).toBeFocused()
+    }
     await risen(page)
     const after = await box()
     expect(Math.abs(after.first!.height - before.first!.height)).toBeLessThan(1)

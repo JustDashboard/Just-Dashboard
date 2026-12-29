@@ -10,6 +10,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { useFocusReturn } from "@/hooks/use-focus-return"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
+import { NAVIGATION_HELD } from "@/lib/link-guard"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -177,6 +178,7 @@ function Sidebar({
   side = "left",
   variant = "sidebar",
   collapsible = "offcanvas",
+  onPhoneBack,
   className,
   children,
   ...props
@@ -184,11 +186,19 @@ function Sidebar({
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
+  /** A panel opened inside navigation gets the first Back. */
+  onPhoneBack?: () => void
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   const drawerOpen = isMobile && openMobile
   const returnFocus = useFocusReturn(drawerOpen)
-  const surface = usePhoneOverlay(drawerOpen, () => setOpenMobile(false))
+  const surface = usePhoneOverlay(drawerOpen, onPhoneBack ?? (() => setOpenMobile(false)))
+  React.useEffect(() => {
+    if (!drawerOpen) return
+    const close = () => setOpenMobile(false)
+    window.addEventListener(NAVIGATION_HELD, close)
+    return () => window.removeEventListener(NAVIGATION_HELD, close)
+  }, [drawerOpen, setOpenMobile])
 
   if (collapsible === "none") {
     return (
@@ -213,11 +223,11 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          data-phone-screen="navigation"
           showCloseButton={false}
           className={cn(
             "top-[var(--overlay-top,env(safe-area-inset-top,0px))] h-[var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] max-w-[calc(100vw-2rem)] bg-sidebar p-0 text-sidebar-foreground",
-            // The fixed sheet escapes the body's inset. Keep the full rail
-            // beside a cutout, with the same strip of backdrop to tap away.
+            // On wider screens the drawer still fits a full rail beside a cutout.
             side === "left"
               ? "w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
               : "w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",

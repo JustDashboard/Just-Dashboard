@@ -38,6 +38,8 @@ export function DiscardDialog({
       open={open}
       onOpenChange={(next) => !next && onStay()}
       size="sm"
+      variant="alert"
+      role="dialog"
       title={title}
       description={description}
       initialFocus={keep}

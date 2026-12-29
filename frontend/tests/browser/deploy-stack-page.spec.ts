@@ -8,6 +8,7 @@ import {
   stackCatalogue,
   stackState,
 } from "./deploy-stack-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -790,6 +791,14 @@ test("the stack page is one column on a phone, with every row one height", async
   )
   expect(new Set(stepHeights).size).toBe(1)
   await page.screenshot({ path: "test-results/deploy-stack-action-390.png", fullPage: true })
+
+  const step = page.locator('li[data-status="done"]').getByRole("button").first()
+  await step.click()
+  const record = page.getByRole("dialog", { name: "Step details" })
+  await expectPhoneScreen(record, "task", 390, 844)
+  await expect(record).toContainText("Checked and unchanged")
+  await record.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(step).toBeFocused()
 })
 
 test("a stack's Overview leads with its address and folds its apps' names behind a press", async ({
@@ -876,11 +885,15 @@ test("a stack's Overview leads with its address and folds its apps' names behind
     true,
   )
   await more.click()
-  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveCount(7)
+  const screen = page.getByRole("dialog", { name: "Domains", exact: true })
+  await expectPhoneScreen(screen, "task", 390, 844)
+  await expect(screen.getByRole("listitem")).toHaveCount(7)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
   await page.screenshot({ path: "test-results/deploy-stack-overview-390.png" })
+  await screen.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(more).toBeFocused()
 })
 
 test("a step on another try says in its record what the last one met", async ({ page }) => {

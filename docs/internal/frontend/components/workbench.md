@@ -168,7 +168,9 @@ message, the palette read from the theme's tokens through a probe (xterm underst
 `CodeEditor` is Monaco on the dashboard's palette, its ground the container's (`.monaco-host`), with
 one schema-aware completion provider per language. Both the editor and the read-only file comparison
 use `EditorLoading` while the browser loads the React component and then Monaco. The same spinner
-and **Loading editor** status stay in place until the text is ready.
+and **Loading editor** status stay in place until the text is ready. Both measure the newly
+visible pane at mount so wrapping and the first line reveal use the available width. Automatic
+layout handles resizing and rotation from there.
 
 Use `loadEditorModule` to import the React controls with the dashboard's versioned local
 assets configured. For the editor API alone, `loadMonaco` shares a single initialization

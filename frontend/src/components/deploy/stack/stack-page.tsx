@@ -656,7 +656,7 @@ function StepLine({ step }: { step: SmartStackStep }) {
     )
   return (
     <li data-status={step.status} className="break-inside-avoid">
-      <Popover>
+      <Popover phoneTitle="Step details">
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -706,7 +706,7 @@ function StepDetail({ step }: { step: SmartStackStep }) {
         </p>
       )}
       {step.log && step.log.length > 0 && (
-        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed whitespace-pre-wrap text-muted-foreground">
+        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground in-[[data-screen-content]]:max-h-none">
           {step.log.join("\n")}
         </pre>
       )}

@@ -1,3 +1,4 @@
+import { expectPhoneScreen } from "./phone-screen"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockNewProject, mockProject } from "./deploy-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
@@ -39,13 +40,45 @@ test.describe("under a finger", () => {
   test("the GitHub account switcher keeps its press box on the single line of facts", async ({
     page,
   }) => {
-    await mockGitHubPage(page)
+    const { calls } = await mockGitHubPage(page)
     await page.goto("/github")
     const account = page.getByRole("button", { name: /Account @mira-dev, switch account/ })
     await expectPressBox(account)
     const box = (await account.boundingBox())!
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 18)
-    await expect(page.getByRole("menu").getByText(/@mira-work/)).toBeVisible()
+    const menu = page.getByRole("menu")
+    await expectPhoneScreen(menu, "destinations", PHONE.width, PHONE.height)
+    await expect(menu.getByRole("menuitemcheckbox", { name: /@mira-dev/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    )
+    const other = menu.getByRole("menuitemcheckbox", { name: /@mira-work/ })
+    await expectPressBox(other)
+    await menu.getByRole("menuitem", { name: "Back", exact: true }).tap()
+    await expect(account).toBeFocused()
+    await expect(page).toHaveURL("/github")
+
+    await choosePageView(page, "Pull requests", true)
+    await expect(page).toHaveURL(/[?&]tab=pulls\b/)
+    await account.tap()
+    await other.tap()
+    await expect(page).toHaveURL("/github?account=2&tab=pulls")
+    await expect(page.locator("[data-slot=github-reconnect]")).toContainText("mira-work")
+    expect(calls.filter((call) => call.path.startsWith("/github/"))).toEqual([])
+  })
+
+  test("System users shows Groups and opens Account defaults on a phone", async ({ page }) => {
+    await mockSystemUsers(page)
+    await page.goto("/system-users")
+    await page.getByRole("button", { name: "Groups and defaults" }).tap()
+    const menu = page.getByRole("menu")
+    await expectPhoneScreen(menu, "destinations", PHONE.width, PHONE.height)
+    await expectPressBox(menu.getByRole("menuitem", { name: "Groups", exact: true }))
+    const defaults = menu.getByRole("menuitem", { name: "Account defaults" })
+    await expectPressBox(defaults)
+    await defaults.tap()
+    await expect(page).toHaveURL("/system-users/defaults")
+    await expect(page.getByLabel("Last for")).toBeVisible()
   })
 
   test("the proxy module list and route verdict keep separate press boxes", async ({ page }) => {
@@ -70,24 +103,29 @@ test.describe("under a finger", () => {
     await expectPressBox(header.getByRole("button", { name: "Other ways to get a certificate" }))
   })
 
-  test("the first and last settings links take a full press, including after rotation", async ({
+  test("the first and last settings destinations take a full press, including after rotation", async ({
     page,
   }) => {
     await mockProxy(page, { included: true })
     await page.goto("/proxy/sites/app.example.com?tab=settings")
     const parts = page.getByRole("navigation", { name: "Parts of the settings" })
-    const links = parts.getByRole("link")
-    await expect(links).toHaveCount(7)
+    const trigger = parts.getByRole("combobox", { name: "Settings section" })
+    await trigger.scrollIntoViewIfNeeded()
+    await expectPressBox(trigger)
+    await trigger.tap()
+    const screen = page.getByRole("dialog", { name: "Settings section" })
+    const choices = screen.getByRole("option")
+    await expect(choices).toHaveCount(7)
     for (const viewport of [PHONE, { width: 667, height: 375 }]) {
       await page.setViewportSize(viewport)
-      for (const link of [links.first(), links.last()]) {
-        await link.scrollIntoViewIfNeeded()
-        await expectPressBox(link)
+      await expectPhoneScreen(screen, "destinations", viewport.width, viewport.height)
+      for (const choice of await choices.all()) {
+        await choice.scrollIntoViewIfNeeded()
+        await expectPressBox(choice)
       }
-      const strip = parts.locator("[data-chip-strip]")
-      expect(await strip.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
     }
-    await links.last().tap()
+    await choices.last().tap()
+    await expect(screen).toHaveCount(0)
     await expect(page).toHaveURL(/view=file$/)
     await choosePageView(page, "Logs", true)
     const mode = page.getByRole("navigation", { name: "Log view" }).getByRole("button").first()
@@ -361,6 +399,9 @@ test.describe("above a phone's home indicator", () => {
     await expectPressBox(open)
     await expect(dock).toHaveCount(0)
     await open.tap()
+    const screen = page.getByRole("dialog", { name: "Remote sessions", exact: true })
+    await expectPhoneScreen(screen, "task", 844, 390)
+    await expectPressBox(screen.getByRole("button", { name: "Close", exact: true }))
     await expectPressBox(dock.getByRole("link", { name: "Open office-pc" }))
     const rect = (await dock.boundingBox())!
     expect(rect.x).toBeGreaterThanOrEqual(20)

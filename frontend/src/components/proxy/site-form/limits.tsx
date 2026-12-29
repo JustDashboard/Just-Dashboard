@@ -19,7 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Segments } from "@/components/segments"
-import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
+import { SiteField, Part, SiteListField } from "@/components/proxy/site-form/fields"
 import { RequestLimitFields } from "@/components/proxy/site-form/locations"
 
 const REAL_IP_HEADERS = ["X-Forwarded-For", "X-Real-IP"]
@@ -137,7 +137,7 @@ export function RealIPSection({
             onChange={(trusted) => set("realIp", { ...realIp, trusted })}
             hint="The load balancer's addresses. The header from anyone else is ignored."
           />
-          <Field
+          <SiteField
             label="Address header"
             htmlFor="site-realip-header"
             tip="With X-Forwarded-For the visitor is the last address that is not one of yours."
@@ -154,7 +154,7 @@ export function RealIPSection({
                 </SelectItem>
               ))}
             </Select>
-          </Field>
+          </SiteField>
         </>
       )}
     </Part>
@@ -274,7 +274,7 @@ export function CachingSection({
         >
           {asset && (
             <div className="space-y-2">
-              <Field
+              <SiteField
                 label="Kept for"
                 htmlFor="site-cache-age"
                 tip="A time in nginx's units: 12h, 30d, 1y."
@@ -286,7 +286,7 @@ export function CachingSection({
                   placeholder="30d"
                   className="font-mono text-xs"
                 />
-              </Field>
+              </SiteField>
               <label className="flex items-center gap-2 text-hint text-muted-foreground">
                 <Checkbox
                   checked={asset.immutable ?? false}
@@ -311,7 +311,7 @@ export function CachingSection({
             {proxy && (
               <div className="space-y-2">
                 <FieldRow>
-                  <Field label="Size on disk" htmlFor="site-cache-size" tip="512m, 2g.">
+                  <SiteField label="Size on disk" htmlFor="site-cache-size" tip="512m, 2g.">
                     <Input
                       id="site-cache-size"
                       value={proxy.maxSize}
@@ -319,8 +319,8 @@ export function CachingSection({
                       placeholder="1g"
                       className="font-mono text-xs"
                     />
-                  </Field>
-                  <Field
+                  </SiteField>
+                  <SiteField
                     label="Kept for"
                     htmlFor="site-cache-valid"
                     tip="When the application's own Cache-Control does not say."
@@ -332,7 +332,7 @@ export function CachingSection({
                       placeholder="10m"
                       className="font-mono text-xs"
                     />
-                  </Field>
+                  </SiteField>
                 </FieldRow>
                 <label className="flex items-center gap-2 text-hint text-muted-foreground">
                   <Checkbox

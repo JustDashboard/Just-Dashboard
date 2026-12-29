@@ -718,3 +718,58 @@ test("closing a single-file editor returns the keyboard to its phone mount", asy
   await expect(file).toBeFocused()
   await expect(file).toBeInViewport()
 })
+
+for (const touch of [false, true]) {
+  test.describe(`Storage links on ${touch ? "a phone" : "desktop"}`, () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+
+    test("the selected mount owns the folder and active file", async ({ page }) => {
+      await mockContainerStorage(page)
+      const listed = new Set<string | null>()
+      page.on("request", (request) => {
+        const url = new URL(request.url())
+        if (url.pathname === "/api/v1/files/list") listed.add(url.searchParams.get("path"))
+      })
+      const root = VOLUME
+      const file = `${root}/notes.md`
+      const item = row(page, file)
+      const folder = `${root}/nodes`
+      // Check requests as well as the final view so a fallback cannot hide a wrong first read.
+      const other = BIND
+      const address = (path: string, child: string) =>
+        `${STORAGE}&${new URLSearchParams({ path, entry: child })}`
+      for (const target of [
+        address(other, `${other}/invoices.csv`),
+        address(folder, `${folder}/package.json`),
+      ]) {
+        listed.clear()
+        await page.goto(target)
+        await expect(item).toBeVisible()
+        await expect(page).toHaveURL(target)
+        expect([...listed]).toEqual([root])
+      }
+
+      // A real child of the current root must still wait for an explicit choice.
+      const here = address(root, file)
+      listed.clear()
+      await page.goto(here)
+      await expect(item).toHaveAttribute("tabindex", "-1")
+      await expect(page).toHaveURL(here)
+      expect([...listed]).toEqual([root])
+      const name = item.locator("[data-file-name]")
+      if (touch) await name.tap()
+      else await name.click()
+      await expect(item).toHaveAttribute("tabindex", "0")
+      const open = row(page, folder).locator("[data-file-name]")
+      if (touch) await open.tap()
+      else await open.dblclick()
+      await expect(row(page, `${folder}/package.json`)).toBeVisible()
+      expect([...listed]).toEqual([root, folder])
+      await expect(page).toHaveURL(here)
+    })
+  })
+}

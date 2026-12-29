@@ -3,6 +3,7 @@ import { expectLogTools } from "./log-tools"
 import { mockHostLogs } from "./host-logs-fixture"
 import { mockHost, installed, inventory, report, user } from "./packages-fixture"
 import { choosePageView, openPageViews } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -118,6 +119,15 @@ for (const width of [1440, 390]) {
       "href",
       "/terminal",
     )
+    if (width === 390) {
+      await expectPhoneScreen(details, "task", width, 844)
+      const titles = details.getByText("Reboot required", { exact: true })
+      await expect(titles.filter({ visible: true })).toHaveCount(1)
+      await details.locator("[data-screen-close]").click()
+      await expect(status).toBeFocused()
+      await status.click()
+      await expect(details).toBeVisible()
+    } else await expect(details).not.toHaveAttribute("data-phone-screen")
     await page.keyboard.press("Escape")
     await expect(status).toBeFocused()
     for (const name of ["Updates", "Add software", "Log", "Installed"]) {
@@ -470,6 +480,11 @@ test("on a phone the line keeps its controls and each package is a card", async 
   await expect(libc.getByText("essential", { exact: true })).toBeVisible()
   await expect(libc).toContainText("2.39-0ubuntu8")
   await expect(libc).not.toContainText("MB")
+  const kernel = cards.filter({ hasText: "linux-image-6.8.0-45-generic" })
+  await expectTextFits(kernel.getByText("linux-image-6.8.0-45-generic", { exact: true }), {
+    scroll: true,
+  })
+  await expectTextFits(kernel.getByText("essential", { exact: true }), { scroll: true })
   await expect(cards.filter({ hasText: "postgresql-16" })).toContainText("45.8 MB")
 
   await choosePageView(page, /^Updates/)

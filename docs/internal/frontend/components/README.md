@@ -172,7 +172,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useStackOccupant`, `useBottomStack`, `stackOffsets`, `STACK_EDGE`, `STACK_GAP`, `StackLayer` (type), `StackOccupant` (type) | [Overlays](overlays-confirm.md) | `components/dock.tsx` | The bottom stack: what floats at the window's foot, measured, so a bar, a dock and a toast never cover one another. | keep |
 | `Explain`, `ExplainEntry` (type), `ExplainProps` (type) | [Overlays](overlays-confirm.md) | `components/explain.tsx` | The one toggletip for an explanation: an ⓘ, a dotted term or a wrapped control. | keep |
 | `ImageLightbox`, `LightboxImage` (type) | [Overlays](overlays-confirm.md) | `components/image-lightbox.tsx` | A picture as large as the window allows, over a dark ground. | keep |
-| `Modal`, `PaletteModal`, `PaletteCancel`, `OverlaySize` (type) | [Overlays](overlays-confirm.md) | `components/modal.tsx` | The centred task surface, the search overlay and its phone Cancel button, and the sizes dialogs and sheets share. | keep |
+| `Modal`, `PaletteModal`, `PaletteCancel`, `OverlaySize` (type) | [Overlays](overlays-confirm.md) | `components/modal.tsx` | Tasks and search fill the phone screen. Wider screens use a centred task or a search palette. Dialogs and sheets share sizes. | keep |
 | `ModalDescription` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | An alert dialog's sentence, drawn in its body and read as its description. | keep |
 | `StageModal`, `STAGE_CONTROL` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | A viewer that takes the whole window on a dark ground (a picture), and a control in its strip. | keep |
 | `DialogSubject` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | What a dialog acts on, as a mark, a name and its facts. | keep |
@@ -182,6 +182,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator` | [Overlays](overlays-confirm.md) | `components/ui/command.tsx` | cmdk's command list, under the command palette. | keep |
 | `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger` | [Overlays](overlays-confirm.md) | `components/ui/dialog.tsx` | Radix dialog, assembled only in `modal.tsx` (and `ui/command`); a page opens a `Modal`. | keep |
 | `DialogBareContent` | [Overlays](overlays-confirm.md) | `components/ui/dialog.tsx` | The dialog's content with no face, for `StageModal`. | keep |
+| `OverlayClose` | [Overlays](overlays-confirm.md#the-phone) | `components/ui/overlay-close.tsx` | The return control that dialogs and sheets share. | keep |
+| `DestinationHeader` | [Overlays](overlays-confirm.md#the-phone) | `components/ui/destination-header.tsx` | A title and Back for full-screen lists of destinations and sections. | keep |
 | `OVERLAY_FORM`, `OVERLAY_BODY`, `OVERLAY_FOOTER` | [Overlays](overlays-confirm.md) | `components/ui/overlay-styles.ts` | Common scroll behavior and command layout for dialogs and sheets. | keep |
 | `OVERLAY_CLOSE`, `OVERLAY_GROUND` | [Overlays](overlays-confirm.md) | `components/ui/overlay-styles.ts` | One close button for dialogs, sheets and toasts, and a dim ground for dialogs and sheets. | keep |
 | `HoverCard`, `HoverCardTrigger`, `HoverCardContent` | [Overlays](overlays-confirm.md) | `components/ui/hover-card.tsx` | A card shown on hover, for a preview a pointer asks for. | keep |
@@ -194,6 +196,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`, `holdTraversal`, `CONFIRMED_TRAVERSAL` | [Overlays](overlays-confirm.md) | `hooks/use-phone-overlay.ts` | Fit the overlay above the keyboard, give the top layer first chance at Back and let page guards resume a confirmed move. | keep |
 | `menuOpener`, `openerOf` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | The one walk from a menu item back to the control that opened its menu, and the control a press came from. | keep |
 | `useFocusTrail` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | A page's fallback for the keyboard when a dialog's opener went with what it did. | keep |
+| `useRouteGuard`, `useUnloadGuard`, `guardHistory` | [Keyboard and place](../patterns/keyboard-and-place.md) | `hooks/use-route-guard.ts` | Ask before closing a page that holds unsaved edits and continue the exact move the reader accepted. | keep |
 | `IconAction`, `RevealGroup` (type) | [Menus](menus.md) | `components/icon-action.tsx` | An icon-only control with a real tooltip label. | keep |
 | `PlainActions`, `RowActions`, `DimActions`, `rowReveal`, `ROW_REVEAL`, `ROW_DIM` | [Menus](menus.md) | `components/icon-action.tsx` | Shared action spacing for always visible, revealed and dimmed controls in a row. | keep |
 | `ContextMenu`, `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuGroup`, `ContextMenuPortal`, `ContextMenuSub`, `ContextMenuSubContent`, `ContextMenuSubTrigger`, `ContextMenuRadioGroup` | [Menus](menus.md) | `components/ui/context-menu.tsx` | The right-click menu, drawn as the dropdown is. | keep |
@@ -224,7 +227,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `DangerRow`, `DangerRows` | [Forms and settings](forms.md) | `components/settings/danger-row.tsx` | One destructive verb in a settings page's danger zone, with its sentence, and the one edge around them all. | keep |
 | `PendingStrip`, `PendingItem` (type) | [Forms and settings](forms.md) | `components/settings/pending-strip.tsx` | What is saved and not in force yet, at the head of a settings column. | keep |
 | `appliesLine`, `namesLine`, `pendingLine`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar-words.ts` | The save bar's second line in words. | keep |
-| `SaveBarProvider`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's floating save bar and its forms. In SSH Settings, `inline` keeps the bar at the foot of the form beneath the Jump to menu. `saveShortcut` in `floating-bar.tsx` supplies the shortcut text. | keep |
+| `SaveBarProvider`, `SettingsExit`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's floating save bar and its forms. Use `SettingsExit` at the draft owner when the bar unmounts between views. `guardEdits` adds section names with separate commands to one leave question. `showBar={false}` keeps the guard and disables the bar and Save shortcut. In SSH Settings, `inline` keeps the bar at the foot of the form beneath the Jump to menu. `saveShortcut` in `floating-bar.tsx` supplies the shortcut text. | keep |
 | `useSaveBarHost` | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | Where the save bar is drawn; `useFloatingBarHost` is. | retired (0.9.0) |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
 | `SettingForm`, `SettingSection`, `settingStatus` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | One form of a settings page, one section, and where a section stands against what is live. | keep |
@@ -284,8 +287,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ResizeHandle` | [Workbench](workbench.md) | `components/resize-handle.tsx` | The grab strip between a side column and the work, by pointer or by keys. | keep |
 | `WorkbenchHeader`, `WorkbenchBack` (type) | [Workbench](workbench.md) | `components/workbench-header.tsx` | A workbench's top strip: the way back (always an arrow), the mark, the name with its state, the tools, one command and the `⋯`. | keep |
 | `XtermPane`, `XtermActions` (type) | [Workbench](workbench.md) | `components/xterm-pane.tsx` | An xterm.js terminal wired to a PTY over a socket. | keep |
-| `useFullscreen` | [Workbench](workbench.md) | `hooks/use-fullscreen.ts` | Full screen, or an immersive overlay where the browser refuses it, with Escape and focus return. | keep |
-| `useIsPhone`, `useIsMobile`, `useMediaQuery` | [Workbench](workbench.md) | `hooks/use-mobile.ts` | A phone, the drawer's width, and any media query, as state. | keep |
+| `useFullscreen`, `inertOthers` | [Workbench](workbench.md) | `hooks/use-fullscreen.ts` | Full screen or an immersive overlay with Escape and focus return. Keep the surface behind a full workspace out of the tab order. | keep |
+| `useIsPhone`, `usePhoneScreen`, `useIsMobile`, `useMediaQuery` | [Phone layout](../foundations/layout-phone.md) | `hooks/use-mobile.ts` | Phone width, phone screens including landscape, the drawer's width and any media query as state. | keep |
 | `useRevealOnWheel` | [Workbench](workbench.md) | `hooks/use-reveal-on-wheel.ts` | The page moves first to bring a partly shown region on screen before the wheel scrolls it. | keep |
 | `ConsoleView`, `ConsoleState` (type), `ConsoleLine` (type) | [Feedback](feedback.md) | `components/console-view.tsx` | A command's output as it runs, for a job or a compose run: the title, the state as a `Status` word spoken when it changes, Stop or Dismiss, and one `log` well that follows the newest line. | keep |
 | `JobConsole`, `useJobConsole`, `RecentJobs` | [Feedback](feedback.md) | `components/job-console.tsx` | Watching an operation that outlives the page, drawn through `ConsoleView`, and the ones that ran recently. | keep |
@@ -568,8 +571,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   without moving the reader's eye (a chip about to be pasted) or where a toast would sit on what was
   copied (a set of recovery codes). The tick controls are `CopyButton`, `CopyAction` and
   `CopyValue`. With `CopyIdentifier` the value itself is the button. See `components/copy.tsx` ([values](values.md#copy)).
-- `components/finding-list.tsx` — `FindingList`, a `RowList` of findings whose evidence opens in a
-  popover off the title. Plain findings share a row with the remedy when it fits.
+- `components/finding-list.tsx` — `FindingList`, a `RowList` of findings whose titles open evidence
+  on a phone screen or in a desktop popover. Plain findings share a row with the remedy when it fits.
   Automatic attention panels, routine settings
   recommendations and navigation attention marks were removed in 0.7.5. Pending-edit marks still
   represent saved changes. Operational error messages and diagnostic evidence remain visible.

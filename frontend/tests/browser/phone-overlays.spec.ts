@@ -5,6 +5,7 @@ import { mockProject } from "./deploy-fixture"
 import { mockProxy } from "./proxy-fixtures"
 import { home, mockViewing, openFolder, text } from "./files-viewing-fixture"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
@@ -64,14 +65,7 @@ test("the keyboard and rotation keep the whole variable field and its commands r
     })
     viewport.dispatchEvent(new Event("resize"))
   })
-  await expect
-    .poll(() =>
-      editor.evaluate((el) => {
-        const box = el.getBoundingClientRect()
-        return [Math.round(box.top), Math.round(box.height)]
-      }),
-    )
-    .toEqual([48, 375])
+  await expectPhoneScreen(editor, "task", 390, 375, 48)
   await expectUsable(value)
   await page.evaluate(() => {
     const viewport = window.visualViewport!
@@ -82,9 +76,13 @@ test("the keyboard and rotation keep the whole variable field and its commands r
   // A keyboard that resizes the layout and a turn into landscape.
   for (const width of [390, 360, 812]) {
     await page.setViewportSize({ width, height: 375 })
+    await expectPhoneScreen(editor, "task", width, 375)
     await expectUsable(value)
-    await expect(editor.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 })
-    await expect(editor.getByRole("button", { name: "Add variable" })).toBeInViewport({ ratio: 1 })
+    for (const name of ["Cancel", "Add variable"]) {
+      const button = editor.getByRole("button", { name, exact: true })
+      await expect(button).toBeInViewport({ ratio: 1 })
+      await expectPressBox(button)
+    }
   }
   await editor.getByRole("button", { name: "Cancel" }).tap()
   await expect(editor).toHaveCount(0)
@@ -229,10 +227,11 @@ test.describe("on a landscape phone", () => {
       })
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect(palette).toHaveCSS("top", "48px")
+    await expectPhoneScreen(palette, "search", 667, 184, 32)
     await expectUsable(input)
     await site.scrollIntoViewIfNeeded()
     await expect(site).toBeInViewport({ ratio: 1 })
+    await expectPressBox(site)
     const box = (await site.boundingBox())!
     expect(box.y).toBeGreaterThanOrEqual(32)
     expect(box.y + box.height).toBeLessThanOrEqual(32 + 184)
@@ -240,7 +239,9 @@ test.describe("on a landscape phone", () => {
     await expect(page).toHaveURL(/\/proxy\/sites\/shop-ingress$/)
   })
 
-  test("the last terminal setting scrolls into reach inside its popover", async ({ page }) => {
+  test("settings keep the last terminal slider usable when the shell connects", async ({
+    page,
+  }) => {
     await mockContainerPage(page)
     // Settings can already be in use when a slow container finally opens its shell.
     let connect!: () => void
@@ -253,7 +254,8 @@ test.describe("on a landscape phone", () => {
     })
     await page.goto(`/docker/containers/${N8N}?tab=shell`)
     await page.getByRole("button", { name: "Terminal settings" }).tap()
-    const settings = page.locator("[data-slot=popover-content]")
+    const settings = page.getByRole("dialog", { name: "Terminal settings" })
+    await expectPhoneScreen(settings, "task", 667, 375)
     const last = settings.getByRole("slider", { name: "Terminal scrollback" })
     await expect(settings).toBeInViewport({ ratio: 1 })
     await expect(settings.getByRole("switch", { name: "Copy on select" })).toBeInViewport({
@@ -291,17 +293,20 @@ test.describe("on a landscape phone", () => {
       })
       viewport.dispatchEvent(new Event("scroll"))
     })
-    // The overlay already subtracts both vertical insets. The notch adds
-    // space alongside the 18rem rail, leaving its usable width intact.
-    await expect(drawer).toHaveCSS("top", "56px")
-    await expect(drawer).toHaveCSS("height", "274px")
-    await expect(drawer).toHaveCSS("width", "332px")
+    await expectPhoneScreen(drawer, "navigation", 667, 318, 36)
+    expect(
+      await drawer.evaluate((el) => [el.clientLeft, el.clientTop, el.clientWidth, el.clientHeight]),
+    ).toEqual([44, 20, 667 - 44, 318 - 20 - 24])
     const head = drawer.getByRole("banner")
     await expect(head).toBeInViewport({ ratio: 1 })
     const search = drawer.getByRole("button", { name: "Search", exact: true })
     await expect(search).toHaveAttribute("aria-keyshortcuts", /K/i)
     await expect(search.locator("..").locator("kbd:visible")).toHaveCount(0)
-    expect((await head.boundingBox())!.x).toBeGreaterThanOrEqual(44)
+    const header = (await head.boundingBox())!
+    expect(header.x).toBeGreaterThanOrEqual(44)
+    expect(header.y).toBeGreaterThanOrEqual(36 + 20)
+    await expectPressBox(search)
+    await expectPressBox(drawer.getByRole("button", { name: "Back to page" }))
     expect(
       await drawer.evaluate(
         (el) =>
@@ -315,13 +320,14 @@ test.describe("on a landscape phone", () => {
     const account = drawer.getByRole("button", { name: /account menu/ })
     await account.scrollIntoViewIfNeeded()
     await expect(account).toBeInViewport({ ratio: 1 })
+    await expectPressBox(account)
     const navigation = (await drawer.getByRole("navigation", { name: "Sidebar" }).boundingBox())!
     const foot = (await account.boundingBox())!
     expect(navigation.y + navigation.height).toBeLessThanOrEqual(foot.y)
     expect(foot.y + foot.height).toBeLessThanOrEqual(36 + 318 - 24)
   })
 
-  test("a centred form and search both clear a cutout on just one side", async ({
+  test("a form and search fill the screen with their controls clear of a cutout on one side", async ({
     page,
     browserName,
   }) => {
@@ -333,18 +339,29 @@ test.describe("on a landscape phone", () => {
     await page.getByRole("button", { name: "More site actions" }).tap()
     await page.getByRole("menuitem", { name: "Import" }).tap()
     const form = page.getByRole("dialog", { name: "Import a site" })
-    await expect(form.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 })
-    await expect
-      .poll(() => form.evaluate((el) => el.getBoundingClientRect().right))
-      .toBeLessThanOrEqual(667 - 44)
-    await form.getByRole("button", { name: "Cancel" }).tap()
+    // Emulation still reports hits under the cutout. Check the actual controls against its edge.
+    const safePress = async (control: Locator) => {
+      await expectPressBox(control)
+      const box = (await control.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(667 - 44)
+    }
+    await expectPhoneScreen(form, "task", 667, 375)
+    expect(await form.evaluate((el) => el.clientWidth)).toBe(667 - 44)
+    const cancel = form.getByRole("button", { name: "Cancel" })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await safePress(form.getByRole("button", { name: "Close", exact: true }))
+    await safePress(form.getByLabel("Site name", { exact: true }))
+    await safePress(cancel)
+    await cancel.tap()
     await expect(form).toHaveCount(0)
     await page.getByRole("banner").getByRole("button", { name: "Search", exact: true }).tap()
     const palette = page.getByRole("dialog", { name: "Command palette" })
-    await expect(palette.getByRole("combobox")).toBeFocused()
-    await expect
-      .poll(() => palette.evaluate((el) => el.getBoundingClientRect().right))
-      .toBeLessThanOrEqual(667 - 44)
+    await expectPhoneScreen(palette, "search", 667, 375)
+    expect(await palette.evaluate((el) => el.clientWidth)).toBe(667 - 44)
+    const input = palette.getByRole("combobox")
+    await expectUsable(input)
+    await safePress(input)
+    await safePress(palette.getByRole("button", { name: "Cancel" }))
   })
 
   test("search keeps the top line and full touch targets while a source recovers", async ({
@@ -365,13 +382,14 @@ test.describe("on a landscape phone", () => {
     const palette = page.getByRole("dialog", { name: "Command palette" })
     const input = palette.getByRole("combobox", { name: "Search dashboard" })
     await input.fill("domain: shop")
-    await expect(palette).toHaveCSS("top", "16px")
+    await expectPhoneScreen(palette, "search", 667, 375)
     await expectUsable(input)
     const scope = palette.getByRole("group", { name: "Search scope" })
     await expect(scope.getByRole("button", { pressed: true })).toHaveCSS("height", "44px")
     const retry = palette.getByRole("button", { name: "Retry unavailable sources" })
     await expect(retry).toBeInViewport({ ratio: 1 })
     await expect(retry).toHaveCSS("height", "44px")
+    await expectPressBox(retry)
     const all = palette.getByRole("button", { name: /Search everything for/ })
     await all.scrollIntoViewIfNeeded()
     await expect(all).toHaveCSS("height", "44px")
@@ -381,6 +399,8 @@ test.describe("on a landscape phone", () => {
     await expect(result).toContainText("shop-ingress")
     await expect(result).toHaveCSS("height", "44px")
     await expect(result).toBeInViewport({ ratio: 1 })
+    await expectPressBox(result)
+    await expectPhoneScreen(palette, "search", 667, 375)
   })
 })
 

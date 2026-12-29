@@ -6,6 +6,10 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 
 <p align="center"><sub><b>Projects</b> — every project, its traffic and its runs</sub></p>
 
+On a phone, tap **…** at the top of **Deployments** to see **Notifications**, **Archived**
+and, for administrators, **Credentials** in a full-screen list. If a credential lists more
+than three projects, tap the **+** count to open one of the remaining projects.
+
 ## Deploy almost anything
 
 - Deploy from a repository, an image, a Compose stack or **157 reviewed templates**, 56 of them multi-service stacks — an application with its own database, cache or worker

@@ -3,6 +3,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The phone and the same phone held sideways. Keep this with
+ * usePhoneScreen() in hooks/use-mobile.ts. */
+@custom-variant phone-screen {
+  @media (width < 40rem), (pointer: coarse) and (height < 30rem) {
+    @slot;
+  }
+}
+
 /* "Pause animations" (`data-motion="paused"` on <html>, the shell's switch) is
  * the reduced-motion request made in the product, so `motion-reduce:` and
  * `motion-safe:` answer to it as they answer to the system setting: a paused
@@ -806,7 +814,9 @@
    * All four are covered by the root `prefers-reduced-motion` rule, which
    * collapses their duration rather than cancelling them — see the note there. */
   --animate-breathe: jd-breathe 2.6s var(--ease-standard) infinite;
-  --animate-rise: jd-rise var(--duration-base) var(--ease-arrive) both;
+  /* Keep the starting pose through a stagger, then release the transform.
+   * A finished transform would pin fixed screens to a scrolled page. */
+  --animate-rise: jd-rise var(--duration-base) var(--ease-arrive) backwards;
   --animate-sweep: jd-sweep 1.4s var(--ease-standard) infinite;
   --animate-drill: jd-drill var(--duration-base) var(--ease-arrive) both;
 }
@@ -1368,6 +1378,64 @@
   }
 }
 
+/* A task replaces the page on a phone. The same mounted form can change
+ * size when the keyboard opens or the phone turns. Transparent borders
+ * carry the surface colour to each edge, but exclude the cutouts from the
+ * scrollport, the close target and the measured room between the strips. */
+[data-phone-screen] {
+  @variant phone-screen {
+    inset: var(--screen-top, 0px) auto auto 0;
+    width: 100%;
+    max-width: none;
+    height: var(--screen-height, 100dvh);
+    max-height: none;
+    padding: 0;
+    border: solid transparent;
+    border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    border-radius: 0;
+    box-shadow: none;
+    translate: none;
+    transition: none;
+    animation: none;
+
+    &[data-state="open"] {
+      animation: var(--animate-drill);
+    }
+
+    & > :is([data-slot="dialog-header"], [data-slot="sheet-header"]):not(.sr-only) {
+      min-height: 52px;
+      justify-content: center;
+      padding-inline: min(1rem, 16px);
+      overflow-wrap: anywhere;
+
+      /* Only the title shares a line with Back. The next row of editor
+       * controls needs the full width, including its outer hit areas. */
+      & > :first-child {
+        min-height: 28px;
+        align-items: center;
+        padding-inline-start: calc(52px - min(1rem, 16px));
+      }
+    }
+
+    & > [data-screen-close] {
+      inset: 4px auto auto 4px;
+      width: 44px;
+      height: 44px;
+      color: var(--foreground);
+    }
+  }
+}
+
+/* A navigation list keeps Radix's menu semantics and roving focus. The
+ * positioned parent would otherwise make the trigger its fixed origin. */
+[data-radix-popper-content-wrapper]:has(> [data-phone-screen="destinations"]) {
+  transform: none !important;
+  /* On high-density displays Floating UI pre-promotes this wrapper. That
+   * alone makes it the containing block, even with no active transform. */
+  will-change: auto !important;
+  min-width: 0 !important;
+}
+
 /* A confirmation must show the whole consequence, including the verb.
  * Give a long command another line before it reaches the edge of the form. */
 [data-overlay-footer] [data-slot="button"]:not([data-size^="icon"]) {
@@ -1516,16 +1584,22 @@
       }
     }
   }
+}
 
-  /* A short name or status must not displace who can reach a service.
-     The priority fact may follow optional details on the wide header. */
+@media (width < theme(--breakpoint-sm)) {
+  /* A test result can leave too little room for the unread count even at
+     ordinary type sizes. Let essential facts take the next line as a group. */
   [data-slot="identity-facts"]:has(> [data-slot="fact-line"] [data-priority]) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
     height: auto;
 
     & > [data-slot="fact-line"] {
+      flex: 0 1 auto;
       height: auto;
+    }
+
+    @container identity (width < theme(--container-3xs)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     & [data-slot="fact"]:not([data-priority]) {

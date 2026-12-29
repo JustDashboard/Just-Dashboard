@@ -31,6 +31,14 @@ import type { DeploymentRuntimeServices } from "../../src/lib/types"
  * the behaviours did not.
  */
 
+test("a legacy project tab preserves the environment, other filters and fragment", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await page.goto("/deploy/7?tab=runtime&env=production&range=1h#project-environment")
+  await expect(page).toHaveURL("/deploy/7/runtime?env=production&range=1h#project-environment")
+})
+
 test("a legacy ?tab= link lands on the new runtime route", async ({ page }) => {
   await mockProject(page)
   await page.goto("/deploy/7?tab=runtime")
@@ -2462,9 +2470,7 @@ test("a head that moved under the dialog is re-read, shown, and sent on the next
     .getByRole("button", { name: "Test pull request #45" })
     .click()
   const dialog = page.getByRole("dialog", { name: "Test #45" })
-  await expect(
-    dialog.getByText(forkPullRequest.headSha!.slice(0, 7), { exact: true }),
-  ).toBeVisible()
+  await expect(dialog.getByText(forkPullRequest.headSha!, { exact: true })).toBeVisible()
   await dialog.getByRole("checkbox", { name: "I have reviewed this fork's changes" }).click()
   await dialog.getByRole("button", { name: "Build preview" }).click()
 
@@ -2474,7 +2480,8 @@ test("a head that moved under the dialog is re-read, shown, and sent on the next
   // the row it opened on and sending the same rejected commit again. A fork
   // was reviewed at one commit, so the new one wants reading again.
   await expect(dialog).toContainText("moved on to")
-  await expect(dialog.getByText(movedSha.slice(0, 7), { exact: true })).toBeVisible()
+  await expect(dialog.getByText(movedSha, { exact: true })).toBeVisible()
+  await expect(dialog.getByText(forkPullRequest.headSha!, { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole("button", { name: "Build preview" })).toBeDisabled()
   await dialog.getByRole("checkbox", { name: "I have reviewed this fork's changes" }).click()
   await dialog.getByRole("button", { name: "Build preview" }).click()

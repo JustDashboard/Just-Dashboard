@@ -1870,7 +1870,7 @@ function SettingsMenu() {
   const settings = useTerminalSettings()
   const readAloud = useScreenReaderMode()
   return (
-    <Popover>
+    <Popover phoneTitle="Terminal settings">
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>

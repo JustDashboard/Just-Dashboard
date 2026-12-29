@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
@@ -112,6 +113,8 @@ export function StreamsPage() {
   const [raw, setRaw] = useState<StreamEntry | null>(null)
   const [chip, setChip] = useSessionState<StreamFilter>("proxy.streams.filter", "all")
   const [query, setQuery] = useSessionState("proxy.streams.query", "")
+  // At @2xl/choice the last hour's column also holds a test result.
+  const [forwards, width] = useColumnWidth<HTMLUListElement>("rem")
   const params = useSearchParams()
   const { data, error, refresh } = useProxyRead("streams")
   // A re-check reads the listing again; it is over when the reading it was
@@ -525,7 +528,7 @@ export function StreamsPage() {
               {query.trim() && chip !== "all" ? " under this chip." : "."}
             </EmptyNote>
           ) : (
-            <ChoiceList aria-label="Streams">
+            <ChoiceList ref={forwards} aria-label="Streams">
               {shown.map((stream, index) => (
                 <StreamRow
                   key={stream.name}
@@ -533,7 +536,7 @@ export function StreamsPage() {
                   index={index}
                   hour={hourWords(summaries?.[stream.name])}
                   tests={verbs.tests[stream.name]}
-                  verbs={verbs.rowVerbs(stream)}
+                  verbs={verbs.rowVerbs(stream, width < 42)}
                 />
               ))}
             </ChoiceList>
@@ -541,6 +544,7 @@ export function StreamsPage() {
         </PanelBody>
       </Panel>
 
+      {verbs.testReport}
       <StreamForm
         key={`new:${form.session}`}
         open={form.open}

@@ -1942,7 +1942,11 @@ test("a view that could not be read says so and is tried again; one that stops u
   await tick(page)
   // The rows stay; the header says they are the reading before.
   await expect(region(page, "Sessions").getByText("Not updating")).toBeVisible()
-  await expect(selectedView(page)).toHaveText(/^Sessions$/)
+  // The compact picker names the field as well as its value. Neither
+  // layout may announce a stale session count as the current reading.
+  const selected = selectedView(page)
+  const picker = (await selected.getAttribute("data-slot")) === "page-view-picker"
+  await expect(selected).toHaveAccessibleName(picker ? "View: Sessions" : "Sessions")
   await expect(sessionRow(page, "52")).toBeVisible()
   await expect(sessionRow(page, "40,77")).toBeVisible()
 })
@@ -3145,6 +3149,10 @@ test("the queries are named in the engine's words, from the registry and from wh
 }) => {
   // A server whose log is not on this machine is its queries alone.
   await mockOps(page, {
+    logSources: {
+      sources: [],
+      reason: "This server runs on another machine, so its log is not here.",
+    },
     queryLog: {
       supported: true,
       source: "log",

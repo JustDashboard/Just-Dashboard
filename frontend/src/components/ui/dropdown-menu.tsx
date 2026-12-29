@@ -2,9 +2,13 @@
 
 import * as React from "react"
 import { Check, ChevronRight } from "@/components/icons"
+import { DestinationHeader } from "@/components/ui/destination-header"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { PHONE_SCREEN } from "@/lib/breakpoints"
+import { usePhoneScreen } from "@/hooks/use-mobile"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import {
   menuDangerClasses,
   menuIndicatorClasses,
@@ -17,7 +21,11 @@ import {
 import { keepMovedFocus, useOverlayOpening } from "@/components/ui/popover"
 import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
-const MenuContext = React.createContext<{ toggle: () => void; opens: number } | null>(null)
+const MenuContext = React.createContext<{
+  toggle: () => void
+  opens: number
+  open: boolean
+} | null>(null)
 
 function DropdownMenu({
   open,
@@ -33,7 +41,7 @@ function DropdownMenu({
     onOpenChange?.(next)
   }
   return (
-    <MenuContext.Provider value={{ toggle: () => change(!shown), opens }}>
+    <MenuContext.Provider value={{ toggle: () => change(!shown), opens, open: shown }}>
       <DropdownMenuPrimitive.Root
         data-slot="dropdown-menu"
         open={shown}
@@ -64,7 +72,8 @@ function DropdownMenuTrigger({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
   // A menu in a short viewport can cover its trigger. Opening on touch-down
   // lets the release pick the item under the finger. Wait for a completed
-  // tap instead. A scroll cancels it and mouse/keyboard keep Radix's handling.
+  // tap instead. A narrow mouse window has the same risk when a page list
+  // opens across its own trigger. Desktop menus keep Radix's handling.
   const menu = React.useContext(MenuContext)
   const tap = React.useRef(false)
   return (
@@ -73,7 +82,7 @@ function DropdownMenuTrigger({
       {...props}
       onPointerDownCapture={(event) => {
         onPointerDownCapture?.(event)
-        if (event.pointerType !== "touch") {
+        if (event.pointerType !== "touch" && !window.matchMedia(PHONE_SCREEN).matches) {
           tap.current = false
           return
         }
@@ -91,20 +100,58 @@ function DropdownMenuTrigger({
         const tapped = tap.current
         tap.current = false
         onClick?.(event)
-        if (tapped && !event.defaultPrevented && !props.disabled) menu?.toggle()
+        // Assistive activation can send just a click, with no pointer press.
+        if ((tapped || event.detail === 0) && !event.defaultPrevented && !props.disabled)
+          menu?.toggle()
       }}
     />
   )
 }
 
-function DropdownMenuContent({
+type MenuContentProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content>
+
+/** Only lists of destinations take over the screen. Contextual row actions
+ * stay by the item they operate on. */
+function DropdownMenuContent({ phoneTitle, ...props }: MenuContentProps & { phoneTitle?: string }) {
+  return phoneTitle ? <Destinations title={phoneTitle} {...props} /> : <MenuContent {...props} />
+}
+
+function Destinations({ title, children, ...props }: MenuContentProps & { title: string }) {
+  const menu = React.useContext(MenuContext)
+  const phone = usePhoneScreen()
+  const surface = usePhoneOverlay(phone && Boolean(menu?.open), () => menu?.toggle())
+  return (
+    <MenuContent
+      {...props}
+      ref={phone ? surface : props.ref}
+      data-phone-screen={phone ? "destinations" : undefined}
+      className={cn(
+        props.className,
+        phone && "fixed flex min-w-0 flex-col overflow-hidden bg-background",
+      )}
+    >
+      {phone ? (
+        <>
+          <DestinationHeader title={title} back={<DropdownMenuItem textValue="Back" />} />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+            {children}
+          </div>
+        </>
+      ) : (
+        children
+      )}
+    </MenuContent>
+  )
+}
+
+function MenuContent({
   className,
   sideOffset = 4,
   collisionPadding = 8,
   // An optional handler forwarded as undefined must keep the focus handoff.
   onCloseAutoFocus = keepMovedFocus,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+}: MenuContentProps) {
   const menu = React.useContext(MenuContext)
   return (
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>

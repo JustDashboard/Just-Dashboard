@@ -143,13 +143,15 @@ function fitForm(surface: HTMLElement, body: HTMLElement) {
 function reveal(body: HTMLElement) {
   const field = document.activeElement
   if (!field || field === body || !body.contains(field)) return
-  const box = body.getBoundingClientRect()
+  const top = body.getBoundingClientRect().top + body.clientTop
+  const bottom = top + body.clientHeight
   const group = field.closest('[data-slot="input-group"]')?.getBoundingClientRect()
-  const input = group && group.height + 8 <= box.height ? group : field.getBoundingClientRect()
+  const input =
+    group && group.height + 8 <= body.clientHeight ? group : field.getBoundingClientRect()
   // Move just the form, leaving the page and the caret inside a tall editor alone.
-  if (!input.height || input.height > box.height) return
-  if (input.bottom > box.bottom) body.scrollTop += input.bottom - box.bottom + 4
-  else if (input.top < box.top) body.scrollTop -= box.top - input.top + 4
+  if (!input.height || input.height > body.clientHeight) return
+  if (input.bottom > bottom) body.scrollTop += input.bottom - bottom + 4
+  else if (input.top < top) body.scrollTop -= top - input.top + 4
 }
 
 /**
@@ -162,7 +164,7 @@ export function usePhoneOverlay(
   onBack: () => void,
   body?: RefObject<HTMLElement | null>,
 ) {
-  const [surface, setSurface] = useState<HTMLDivElement | null>(null)
+  const [surface, setSurface] = useState<HTMLElement | null>(null)
   const dismiss = useEffectEvent(onBack)
   useLayoutEffect(() => {
     if (!open || !surface) return
@@ -195,6 +197,8 @@ export function usePhoneOverlay(
       surface.removeAttribute("data-scroll-form")
       surface.style.removeProperty("--overlay-top")
       surface.style.removeProperty("--overlay-height")
+      surface.style.removeProperty("--screen-top")
+      surface.style.removeProperty("--screen-height")
     }
     const layout = () => {
       if (!phone.matches) {
@@ -212,13 +216,12 @@ export function usePhoneOverlay(
         reset()
         return
       }
-      surface.style.setProperty(
-        "--overlay-top",
-        `calc(${viewport?.offsetTop ?? 0}px + env(safe-area-inset-top, 0px))`,
-      )
+      surface.style.setProperty("--screen-top", `${viewport?.offsetTop ?? 0}px`)
+      surface.style.setProperty("--screen-height", `${viewport?.height ?? window.innerHeight}px`)
+      surface.style.setProperty("--overlay-top", "calc(var(--screen-top) + var(--safe-top))")
       surface.style.setProperty(
         "--overlay-height",
-        `calc(${viewport?.height ?? window.innerHeight}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))`,
+        "calc(var(--screen-height) - var(--safe-top) - var(--safe-bottom))",
       )
       focus()
     }

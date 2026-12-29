@@ -1,11 +1,11 @@
 "use client"
 
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Select, SelectItem } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { guardLinks } from "@/lib/link-guard"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { plural } from "@/lib/format"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip } from "@/components/chips"
@@ -94,8 +94,9 @@ export function SettingsParts({
       aria-label="Parts of the settings"
       className="@container/parts flow-root min-w-0 pointer-coarse:pt-2"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2 @2xl/parts:hidden">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 @2xl/parts:hidden phone-screen:flex!">
         <Select
+          phoneTitle="Settings section"
           aria-label="Settings section"
           value={view}
           onValueChange={(key) =>
@@ -127,7 +128,7 @@ export function SettingsParts({
           </Link>
         )}
       </div>
-      <ChipStrip className="hidden @2xl/parts:flex pointer-coarse:gap-y-4">
+      <ChipStrip className="hidden @2xl/parts:flex pointer-coarse:gap-y-4 phone-screen:hidden!">
         {SETTINGS_VIEWS.map((key) => {
           const here = key === view
           const mark = marks[key]
@@ -349,18 +350,25 @@ export function SiteSaveBar({
  * The App Router cannot be told to wait: once a link's own handler has run
  * the page is gone. A capture listener on the document runs before it. A
  * link inside the form itself is a trip the form sends the reader on — to
- * issue the certificate it names — and is let through: the draft is kept for
- * the tab, as the sheet kept it.
+ * issue the certificate it names. The site settings survive that trip. Hosted
+ * responses belong to this mounted form, so only those need a decision there.
  */
-export function useLeaveGuard(active: boolean, onLeave: (href: string) => void) {
-  const leave = useEffectEvent(onLeave)
-  useEffect(() => {
-    if (!active) return
-    return guardLinks(
-      (to, link) =>
-        !link?.closest('[data-slot="site-settings"], [data-slot="site-routing"]') &&
-        leavesSettings(new URL(window.location.href), to),
-      (href) => leave(href),
-    )
-  }, [active])
+export function useLeaveGuard(
+  active: boolean,
+  responses: boolean,
+  onLeave: (go: () => void, keepSite?: boolean) => void,
+) {
+  const owned = (link?: HTMLAnchorElement) =>
+    Boolean(link?.closest('[data-slot="site-settings"], [data-slot="site-routing"]'))
+  useUnloadGuard(responses)
+  useRouteGuard(
+    active || responses,
+    onLeave,
+    (to, link) => !owned(link) && leavesSettings(new URL(window.location.href), to),
+  )
+  useRouteGuard(
+    responses,
+    (go) => onLeave(go, true),
+    (to, link) => owned(link) && leavesSettings(new URL(window.location.href), to),
+  )
 }

@@ -252,7 +252,7 @@ export function BlocklistList({
               trailing={
                 <span className="flex items-center gap-4">
                   <span
-                    className="hidden w-44 text-right leading-tight @5xl/choice:grid"
+                    className="hidden w-44 text-right leading-tight @4xl/choice:grid"
                     title={refreshWord(list, relativeTime)}
                   >
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>

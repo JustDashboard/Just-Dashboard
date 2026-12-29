@@ -36,7 +36,7 @@ not.
 | `value`, `onChange`, … | An `Input`'s props, including `ref`. |
 | `dense` | The pane-chrome size, above. |
 | `trailing` | Controls inside the end of the box, such as the Ports search help. Pad the text for the controls, inset and gaps. Include the clear button when both can appear. |
-| `clearable` | An editable, filled box shows a clear button (`Cross`). It is 24px with a mouse, 44px on touch and on page boxes below `sm`. Clear or Escape empties a controlled field through `onChange` and keeps focus in the box. |
+| `clearable` | An editable, filled box shows a clear button (`Cross`). It is 24px with a mouse, 44px on touch and on page boxes below `sm`. Clear or Escape empties a controlled field through `onChange` and keeps focus in the box. Use `clearable="button"` to leave Escape to the page. Docker inventories use this so Escape during a bulk run keeps the search and selection intact. |
 | `stopEscape` | Escape that empties the box goes no further, so the sheet or dialog around it stays open. Escape on an empty box still closes it. |
 | `onApply` | The box runs a scan per value (a keyspace, a key's members), or redraws a list long enough that a redraw per key lags (a checkout's branches and tags). `value` is then the value in force. The box keeps what is typed and applies it `debounceMs` after the last key, at once on Enter, and empty on Escape or clear. Clearable by default. While an input method composes, nothing applies: the pause starts again at `compositionend`, and the Enter and Escape that pick and dismiss a candidate are the input method's (`isComposingKey`). |
 | `debounceMs` | The pause before a typed value applies. 400 by default. |

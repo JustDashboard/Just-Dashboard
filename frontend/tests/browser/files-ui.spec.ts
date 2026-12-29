@@ -1,3 +1,4 @@
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import {
   expect,
@@ -1072,6 +1073,11 @@ test("content search highlights matches, opens at the line and rejects stale res
   await expect(page.getByRole("dialog", { name: "Find files", exact: true })).toBeHidden()
 })
 
+async function expectSearchScreen(dialog: Locator, width: number, height: number, y = 0) {
+  await expect(dialog).toHaveAttribute("data-phone-screen", "search")
+  await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y, width, height })
+}
+
 test.describe("fixed search palette", () => {
   for (const viewport of [
     { name: "desktop", width: 1280, height: 960 },
@@ -1166,11 +1172,18 @@ test.describe("fixed search palette", () => {
           return { outline: style.outlineStyle, border: style.borderWidth }
         })
         expect(border).toEqual({ outline: "none", border: "0px" })
-        const frame = (await dialog.boundingBox())!
-        expect(frame.x).toBeGreaterThanOrEqual(15)
-        expect(frame.y).toBeGreaterThanOrEqual(15)
-        expect(frame.x + frame.width).toBeLessThanOrEqual(viewport.width - 15)
-        expect(frame.y + frame.height).toBeLessThanOrEqual(viewport.height - 15)
+        // The 640px window has a fine pointer. Only the narrower phone fills this frame.
+        if (viewport.name === "phone") {
+          await expectSearchScreen(dialog, viewport.width, viewport.height)
+          await expectPressBox(input)
+          await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
+        } else {
+          const frame = (await dialog.boundingBox())!
+          expect(frame.x).toBeGreaterThanOrEqual(15)
+          expect(frame.y).toBeGreaterThanOrEqual(15)
+          expect(frame.x + frame.width).toBeLessThanOrEqual(viewport.width - 15)
+          expect(frame.y + frame.height).toBeLessThanOrEqual(viewport.height - 15)
+        }
         for (const [query, count] of [
           ["many", 30],
           ["single", 1],
@@ -2995,7 +3008,22 @@ test.describe("Files on a phone", () => {
       await expectHeldToTheWindow(page)
     }
     await siblings.tap()
-    await page.getByRole("menuitem", { name: "photos", exact: true }).tap()
+    const menu = page.getByRole("menu", { name: `Folders in ${home}`, exact: true })
+    const { width, height } = sizes.at(-1)!
+    const leave = menu.getByRole("menuitem", { name: "Back", exact: true })
+    if (compact) {
+      await expectPhoneScreen(menu, "destinations", width, height)
+      await expectPressBox(leave)
+      await leave.tap()
+      await expect(siblings).toBeFocused()
+      await expect(listing(page)).toHaveAttribute("data-folder-path", home)
+      await siblings.tap()
+    } else {
+      await expect(menu).toBeVisible()
+      await expect(leave).toHaveCount(0)
+      expect((await menu.boundingBox())!.width).toBeLessThan(width)
+    }
+    await menu.getByRole("menuitem", { name: "photos", exact: true }).tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", `${home}/photos`)
     const back = toolbar.getByRole("button", { name: "Back to previous folder" })
     await expectPressBox(back)
@@ -3106,8 +3134,9 @@ test.describe("Files on a phone", () => {
       })
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect(dialog).toHaveCSS("height", "273px")
-    await expect(dialog).toHaveCSS("top", "52px")
+    await expectSearchScreen(dialog, 360, 305, 36)
+    await expectPressBox(input)
+    await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
     const scopes = dialog.getByRole("radiogroup", { name: "Search in" })
     const result = dialog.getByRole("option").filter({ hasText: "notes.md" })
     const footer = dialog.locator("[data-slot=pane-footer]")
@@ -3127,12 +3156,12 @@ test.describe("Files on a phone", () => {
       Object.defineProperty(viewport, "height", { configurable: true, value: 180 })
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect(dialog).toHaveCSS("height", "148px")
+    await expectSearchScreen(dialog, 360, 180, 36)
     await footer.scrollIntoViewIfNeeded()
     await expectPressBox(scopes.getByRole("radio", { name: "Home" }))
     await input.scrollIntoViewIfNeeded()
     await expectPressBox(input)
-    await expect(dialog).toHaveCSS("top", "52px")
+    await expectSearchScreen(dialog, 360, 180, 36)
     await page.evaluate(() => {
       const viewport = window.visualViewport!
       Reflect.deleteProperty(viewport, "height")
@@ -3146,6 +3175,8 @@ test.describe("Files on a phone", () => {
     ]) {
       await page.setViewportSize(viewport)
       await expect(dialog).toBeInViewport({ ratio: 1 })
+      if (viewport.height === 390) await expectSearchScreen(dialog, viewport.width, viewport.height)
+      else await expect.poll(async () => (await dialog.boundingBox())?.x).toBeGreaterThan(0)
       await expectPressBox(scopes.getByRole("radio", { name: "Everywhere" }))
       await expectPressBox(result)
       await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
@@ -3682,6 +3713,10 @@ test.describe("Files on a phone", () => {
 
   test("the editor opened from the listing has one row of commands too", async ({ page }) => {
     await mockFiles(page)
+    const writes: string[] = []
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/files/write") writes.push(request.method())
+    })
     await openFiles(page)
     await page.locator(`tr[data-entry-path='${home}/notes.md'] [data-file-name]`).dblclick()
     const sheet = page.getByRole("dialog", { name: "notes.md", exact: true })
@@ -3701,6 +3736,22 @@ test.describe("Files on a phone", () => {
         width,
       )
     }
+
+    await sheet.locator(".monaco-editor .view-lines").click()
+    await expect(sheet.locator(".monaco-editor.focused")).toBeVisible()
+    await page.keyboard.insertText("sheet draft")
+    const draft = page.getByRole("dialog", { name: /notes\.md.*unsaved/i })
+    await draft.getByRole("button", { name: "More editor commands" }).tap()
+    await page.getByRole("menuitemcheckbox", { name: "Review the changes" }).tap()
+    const code = draft.locator(".monaco-editor")
+    const back = await expectPhoneBack(draft, "Back to editing")
+    await expect(code).toHaveCount(0)
+    await expect(draft).toContainText("sheet draft")
+    await back.tap()
+    await expect(code).toBeVisible()
+    await expect(code).toContainText("sheet draft")
+    await expect(draft.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
+    expect(writes).toEqual([])
   })
 })
 
@@ -3942,6 +3993,19 @@ test.describe("the file editor on a phone", () => {
     await expectPressBox(note.getByRole("link", { name: "Download" }))
     await expectPressBox(note.getByRole("button", { name: "Delete" }))
     await expectHeldToTheWindow(page)
+    await page.route("**/api/v1/files/trash/check?*", (route) =>
+      route.fulfill({ json: { available: true, keepDays: 30 } }),
+    )
+    const remove = note.getByRole("button", { name: "Delete" })
+    await remove.tap()
+    const question = page.getByRole("dialog", { name: "Move notes.md to Trash" })
+    await expect(question).toContainText(`${home}/notes.md`)
+    await expect(question).toContainText("30 days")
+    const cancel = question.getByRole("button", { name: "Cancel", exact: true })
+    await expect(cancel).toBeFocused()
+    await cancel.tap()
+    await expect(question).toHaveCount(0)
+    await expect(note).toBeVisible()
   })
 
   test("one pane and a bar, one row of commands, and a draft that outlives a look at the tree", async ({
@@ -4335,3 +4399,65 @@ test.describe("Files at a desk", () => {
     await expect(page.locator("[data-files-inspector]")).toBeVisible()
   })
 })
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "File editor exit on a phone" : "File editor exit on a desktop", () => {
+    test.use({
+      hasTouch: phone,
+      viewport: phone ? PHONE : { width: 1440, height: 900 },
+    })
+
+    test("a dirty editor stays on its own page until leaving is confirmed", async ({ page }) => {
+      await mockFiles(page)
+      let writes = 0
+      await page.route("**/api/v1/files/write", (route) => {
+        writes++
+        return json(route, { ok: true })
+      })
+      const address = editorAddress("notes.md")
+      await page.goto(address)
+      const editor = page.getByRole("region", { name: "File editor", exact: true })
+      const code = editor.locator(".monaco-editor")
+      const back = page.getByRole("button", { name: "Back to Files", exact: true })
+      const leave = page.getByRole("dialog", { name: "Leave without saving?" })
+      const press = (control: Locator) => (phone ? control.tap() : control.click())
+      // Check the browser's close guard without actually closing the page.
+      const guardsClose = () =>
+        page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
+
+      await expect(code).toContainText("hello", { timeout: 20_000 })
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      expect(await guardsClose()).toBe(false)
+      await code.click()
+      await page.keyboard.press("Control+End")
+      await page.keyboard.insertText("keep this draft")
+      await expect(editor).toContainText("Unsaved changes")
+      await expect.poll(guardsClose).toBe(true)
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      await expect(page).toHaveURL(address)
+      await expect(code).toContainText("keep this draft")
+
+      await press(back)
+      await expect(leave).toContainText("not been written to disk")
+      await expect(page).toHaveURL(address)
+      await press(leave.getByRole("button", { name: "Cancel", exact: true }))
+      await expect(leave).toBeHidden()
+      await expect(page).toHaveURL(address)
+      await expect(code).toContainText("keep this draft")
+      expect(await guardsClose()).toBe(true)
+      expect(writes).toBe(0)
+
+      await press(back)
+      await press(leave.getByRole("button", { name: "Discard and leave", exact: true }))
+      await expect(page).toHaveURL("/files?path=" + encodeURIComponent(home))
+      await expect(page.getByRole("region", { name: "Folder contents" })).toHaveAttribute(
+        "data-folder-path",
+        home,
+      )
+      await expect(editor).toHaveCount(0)
+      await expect.poll(guardsClose).toBe(false)
+      expect(writes).toBe(0)
+    })
+  })
+}

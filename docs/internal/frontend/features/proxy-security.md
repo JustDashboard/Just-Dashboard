@@ -54,6 +54,9 @@ the list of sockets. Each row names the networks that reach the program. Under 2
 and interface can wrap and the full listening address has its own line. Each port has its own page
 (`/proxy/ports/[port]`, keyed `tcp-443` or `udp-53-127.0.0.53` where two rows share a port) with its
 reach (where it answers, its interface, the firewall and the proxy), owner, clients and history.
+The phone header keeps the full listening addresses and the account that owns the socket
+together at large text sizes. Docker forwarding has no socket account. Resuming the list
+releases the held rows and refreshes immediately, even if both readings have the same timestamp.
 On phones an image command such as **Open container** uses its logo and keeps its accessible name.
 The port number and protocol stay together. Below 16rem of header width the *This dashboard*
 label and interface can wrap, with the listening
@@ -118,11 +121,18 @@ CIDR its own line below the rule's Allow or Deny choice and ordering controls. T
 matters because nginx uses the first match. New stream focuses **Service preset**. Changing
 transport preserves the draft. A protocol that cannot use the selected TLS, incoming PROXY
 header or name routing blocks submission until the conflict is resolved. Review keeps the
-transport, listening port, access scope and destination together. Checked by `tests/browser/proxy-streams.spec.ts`.
+transport, listening port, access scope and destination together.
+
+**Test** keeps the live status on each row. A list with 42rem of room shows the last
+result in its traffic column. In a narrower list, Test opens a report immediately
+and **View test result** reopens that reading without another request. Closing a
+pending report leaves it closed when the reply arrives. The stream page and both
+list widths use the same target readings. Checked by `tests/browser/proxy-streams.spec.ts`.
 
 Configuration (`/proxy/config`) opens on nginx's directory, with counts for broken links and
 backups read by nginx. The identity counts unique files read separately from directory entries
-and aliases. **Files** puts the main file first. **Filter by folder** works alongside
+and aliases. On phones, broken links, loaded backups and the read status stay below the test
+result, even with enlarged type. **Files** puts the main file first. **Filter by folder** works alongside
 search and shows include sources, file counts, read status and protected folders
 (`config-reach.tsx`, `config-files.tsx`). Password files and links to missing targets or outside
 the directory stay closed. Administrators also have **Test config** and the views **What nginx
@@ -132,6 +142,11 @@ restore are the config editor's History view (`?view=history`, the old `?history
 there). Review above a write names the file, validation status and reload effect. Returning
 to editing restores the editor and caret. Revision comparison names both endpoints above a
 locally scrollable diff. `ConfigDiff` signals when longer lines extend past its viewport.
+
+Configuration → Settings uses `SaveBarProvider guard="view"` (`settings-panel.tsx`).
+Changing the view replaces `?tab=` through [`holdNavigation`](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+so the same question protects unsaved settings on a view change as on leaving the page.
+Keeping the edits leaves the address and the form in place.
 
 Tunnel (`/proxy/tunnel`) shows the full local target when known and explains that Cloudflare
 terminates HTTPS and forwards requests over an outbound tunnel. No inbound port opens.
@@ -186,6 +201,9 @@ the site's own access log is off. `site-route.tsx` lists **HTTPS only** and **HS
 features beyond the first two (six from `xl`). Below 16rem each step in the request path
 puts its reading under its label. Domains, file paths and upstream addresses can wrap to keep
 the final port or file name visible.
+The site form uses `SiteField` over the shared `Field`. Setup keeps the explanation below
+the control, while Settings puts it beside the label as help. Validation stays with the field.
+
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
@@ -200,6 +218,8 @@ field scrolls clear of the bar and Discard restores the usual page and column pa
 The HTTPS part and the new-site flow use the same [HSTS fields](../components/forms.md#hsts)
 as deployment routes. Only a site with TLS sends an HSTS policy. The form translates
 *Include subdomains* to the site’s own-name exception (`hstsOwnNameOnly`).
+The site form and deployment routes share the header editor. Below 16rem the name and value
+each get a full line, with Add below them. Saved pairs wrap beside their remove button.
 Leaving with unsaved changes through a link or dashboard Search
 asks first. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
@@ -211,9 +231,19 @@ form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `
 A map owned by the active site settings or deployment environment holds each dirty response
 by its full API path in memory. Cancel, Escape and Close preserve that draft. Reopening reads
 the current response and flags changes since editing began. A confirmed **Reset draft** or a
-successful save clears just that response. Leaving the subject releases the map. HTML uses a
-sandboxed preview beside the editor where both fit and below it otherwise. **Wrap lines** for
-`security.txt` and `robots.txt` changes only their display.
+successful save clears just that response. The drafts last only while the owning form
+stays mounted. Moving between sections of the same site's Settings keeps them.
+
+On a proxy site, leaving Settings through a view, link, Search or supported history
+traversal asks before releasing the drafts, even when the site file is clean. A link
+inside the form to issue a certificate keeps the site fields and asks only about response
+edits. The browser may warn before a reload. In a deployment environment, save each
+response before leaving the form.
+
+HTML uses a sandboxed preview beside the editor where both fit and below it otherwise.
+Each revision opens in a fresh sandbox with no grants. Updating a live frame would add a
+history entry per edit, leaving Back to traverse old previews after the editor closes.
+**Wrap lines** for `security.txt` and `robots.txt` changes only their display.
 
 The site form, stream and certificate controls use `Segments` for single choices. Choosing the
 active option again leaves its settings intact, including the trusted proxy addresses and header.
@@ -516,12 +546,14 @@ that route returning (see the decisions page).
   Sessions and Forwarding each show a count and only the directives the installed sshd
   understands. A row shows the directive's name, a risk word where the
   value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
-  axis, and under them its key in mono beside *sshd runs …* while a change is staged. On phones
+  axis, and under them its key in mono beside *sshd runs …* while a change is staged.
+  That line reserves room for the live value so staging a short edit keeps the next
+  directive in place. On phones
   wide controls sit below the label. Switches stay inline, with the key and live value below.
   Each help button reserves its own 44px touch target, separate from the setting.
-  The draft is
-  held above the views, so it survives a switch. The view list marks Settings while a draft is
-  pending. Reverting a draft to its effective value removes it from the change set. **Save** opens the
+  The page holds the draft across views and asks before discarding it when leaving SSH,
+  including from Overview or Log. The view list marks Settings while a draft is pending.
+  Reverting a draft to its effective value removes it from the change set. **Save** opens the
   review (`ssh-review.tsx`), which focuses Cancel, names the server when known, lists each old and new value, and for a port move says the
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
   port 22. It names the old `99-just-dashboard.conf` when the save folds it in, and each `Match`
@@ -653,7 +685,8 @@ that route returning (see the decisions page).
   Alerts show two lines of each signature with its count and severity. A press filters Events
   below and names the selected signature and ID there. Press an event for its full signature,
   time and endpoints. One severity filter and one search cover both tables. The rule ID opens
-  a popover with the full signature and rule (`GET
+  a screen on a phone or a popover beside the row on a larger display. It shows the
+  full signature and rule (`GET
   /security/suricata/rules/{sid}`: text, sid, rev, references) (`suricata-tables.tsx`). **Set-up**
   (`suricata-setup.tsx`) is a table of what Suricata needs — the interface from the host's own (Move,
   confirmed, written where the service has it), whether it sees packets, the mode, the rules

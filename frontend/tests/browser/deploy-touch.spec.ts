@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import { json, mockNewProject, mockProject } from "./deploy-fixture"
 import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectTextFits } from "./text-fit"
 
@@ -338,6 +339,7 @@ test("testing a secret store and opening its menu have separate targets", async 
   await expectPressBox(actions)
   await actions.tap()
   await expect(page.getByRole("menuitem", { name: "Test", exact: true })).toBeVisible()
+  await expect(page.getByRole("menu")).not.toHaveAttribute("data-phone-screen", "destinations")
   await page.keyboard.press("Escape")
   for (const viewport of [
     { width: 844, height: 390 },
@@ -366,8 +368,17 @@ test("fleet commands and filters keep separate touch targets on a narrow phone",
   // The top of Failed used to take the last two pixels of the menu's press.
   const box = (await more.boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
-  await expect(page.getByRole("menuitem", { name: /^Archived/ })).toBeVisible()
+  const menu = page.getByRole("menu")
+  await expectPhoneScreen(menu, "destinations", 360, 780)
+  await expect(menu.getByRole("menuitem", { name: /^Archived/ })).toBeVisible()
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expectPhoneScreen(menu, "destinations", 844, 390)
+  for (const name of ["Back", "Notifications", "Credentials", /^Archived/]) {
+    await expectPressBox(menu.getByRole("menuitem", { name }))
+  }
   await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await page.setViewportSize({ width: 360, height: 780 })
   await expect(failed).toHaveAttribute("aria-pressed", "false")
   await failed.tap()
   await expect(failed).toHaveAttribute("aria-pressed", "true")

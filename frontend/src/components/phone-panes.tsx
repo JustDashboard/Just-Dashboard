@@ -184,11 +184,13 @@ export function PaneBar<K extends string>({
  * of its own, and this is not drawn.
  */
 export function PaneBack({
+  ref,
   label = "Back to the list",
   onClick,
   until = "lg",
   className,
 }: {
+  ref?: React.Ref<HTMLButtonElement>
   label?: string
   onClick: () => void
   until?: PaneBreak
@@ -196,6 +198,7 @@ export function PaneBack({
 }) {
   return (
     <IconAction
+      ref={ref}
       size="icon-sm"
       variant="ghost"
       className={cn(

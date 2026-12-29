@@ -10,6 +10,8 @@ import {
   pastHourFlows,
   peerDetail,
 } from "./network-traffic-maturity-fixture"
+import { expectPhoneScreen } from "./phone-screen"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 // The Connections list and a remote address's own page, against the Network
@@ -230,7 +232,7 @@ for (const width of [1280, 390]) {
           }
         }),
       )
-      expect(lines).toHaveLength(2)
+      expect(lines).toHaveLength(18)
       // One height but for the hairline between them.
       const tall = lines.map((line) => line.height)
       expect(Math.max(...tall) - Math.min(...tall)).toBeLessThanOrEqual(1)
@@ -246,6 +248,20 @@ for (const width of [1280, 390]) {
         expect(
           Math.abs(command!.y + command!.height / 2 - (name!.y + name!.height / 2)),
         ).toBeLessThanOrEqual(1)
+
+      await page.getByRole("button", { name: "Actions for 198.51.100.23" }).click()
+      const menu = page.getByRole("menu")
+      const lookup = menu.getByRole("menuitem", { name: "Reverse lookup" })
+      await expect(lookup).toBeVisible()
+      if (width === 390) {
+        await expectPhoneScreen(menu, "destinations", width, 900)
+        await expectPressBox(lookup)
+      } else {
+        await expect(menu.getByRole("menuitem", { name: "Back" })).toHaveCount(0)
+        expect((await menu.boundingBox())!.width).toBeLessThan(width)
+      }
+      await lookup.click()
+      await expect(page).toHaveURL("/network/tools?tool=dns&target=198.51.100.23&record=PTR")
     })
 
     test(`an address's line opens in the same place before its reads land, at ${width}`, async ({

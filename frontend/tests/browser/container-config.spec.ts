@@ -2,6 +2,7 @@ import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 
 /**
  * A container's Configuration tab, where Configuration and Inspect were two:
@@ -398,12 +399,28 @@ test("on a phone each view is one pane, and nothing scrolls sideways", async ({ 
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
   expect(await sideways()).toBe(true)
 
+  const show = page.getByRole("button", { name: "Show", exact: true })
+  await show.click()
+  const labels = page.getByRole("dialog", { name: "Labels", exact: true })
+  await expectPhoneScreen(labels, "task", 390, 844)
+  await expect(labels.getByRole("list", { name: "Labels" })).toContainText("Uptime Kuma")
+  const back = await expectPhoneBack(labels, "Close")
+  await back.click()
+  await expect(show).toBeFocused()
+
   await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
   // The sections are a picker in the inspector's head, not a rail beside it.
   await expect(
     inspectPanel(page).getByRole("navigation", { name: "Sections of the inspect document" }),
   ).toBeHidden()
   await inspectPanel(page).getByRole("combobox", { name: "Section" }).click()
+  const screen = page.getByRole("dialog", { name: "Inspect section" })
+  await expectPhoneScreen(screen, "destinations", 390, 844)
+  await expect(screen.getByRole("listbox")).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(screen.getByRole("button", { name: "Back", exact: true })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(screen.locator('[role="option"][data-state="checked"]')).toBeFocused()
   await page.getByRole("option", { name: "State" }).click()
   await expect(inspectPanel(page).getByText('"running"').first()).toBeVisible()
   expect(await sideways()).toBe(true)

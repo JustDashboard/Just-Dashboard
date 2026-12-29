@@ -100,7 +100,8 @@ The prefix stays in the accessible name. A workbench keeps its own compact contr
 Keep a workbench's full width. When page-level choices belong in an existing 40px header,
 use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and
 Aggregations and the Redis console. Its 36px button uses `hit-area` for a 44px touch
-target without growing the toolbar. Inside a pane, keep document strips, log modes and
+target. The Redis console reserves the whole 44px above the 1px divider on touch and
+keeps the 40px header with a fine pointer. Inside a pane, keep document strips, log modes and
 field choices with the content they affect. The local switch inventory in
 `src/page-navigation.test.js` checks the labels and call sites, including custom switches.
 
@@ -109,7 +110,12 @@ share it as a 176px vertical list, a 24px gap and at least 824px for the view. T
 page can grow to 1640px including gutters, the same as a page without views. Waiting for
 the global sidebar at `xl` prevents a wider window from losing the list. Below either
 threshold one View button opens
-the same named list with all permitted views. The active name, count and attention dot stay
+the same named list with all permitted views. It fills the visible screen on a phone,
+including in landscape. Back returns to the current view without selecting another one.
+In a picker, a pointer activates on click. If leaving requires a decision, the picker
+closes as the question opens so **Keep editing** returns to the form. Keyboard and
+assistive activation go through the same page checks.
+The active name, count and attention dot stay
 visible when closed. `PageViewContext` carries this decision only as far as the next tabs
 root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
 
@@ -120,7 +126,7 @@ the panel keeps focus. Only the selected page tab sets `aria-controls`, since a 
 mount its panels one at a time. Keep disabled choices, counts and unsaved changes accessible.
 The existing page handler still owns the URL, draft checks and lifetime of each panel.
 
-The compact picker scales into place independently of the page. Before comparing loading
+The compact picker animates independently of the page. Before comparing loading
 and loaded positions, wait for `stillFrame(page)` in `tests/browser/risen.ts`, as the Docker
 network and Intrusion specs do. This keeps the exact bounds checks meaningful throughout
 the transition between waiting and loaded content.

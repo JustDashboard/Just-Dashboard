@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { Users } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
@@ -14,7 +13,7 @@ import { EmptyState } from "@/components/state"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
-import { useLinkGuard, useUnloadGuard } from "@/components/database/data/guard"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import {
   accessHref,
   isAccountTab,
@@ -46,7 +45,7 @@ export type AccountView = {
  * The page holds the largest unsaved work of the section — a set of staged
  * grants, a rule being rewritten — so every way off it asks first while any is
  * held, including the return link to Access and reload.
- * The browser's own Back is the one way that cannot be asked.
+ * A cancellable same-document Back can ask before the account unmounts.
  */
 export function AccountFrame({
   name,
@@ -71,7 +70,6 @@ export function AccountFrame({
   children: (tab: AccountTab) => React.ReactNode
 }) {
   const { id, conn, engine, param, select } = useDatabase()
-  const router = useRouter()
   const asked = param("tab")
   const tab = views.find((view) => view.key === asked)?.key ?? views[0].key
   const setTab = useCallback(
@@ -83,8 +81,16 @@ export function AccountFrame({
     [select, views],
   )
 
-  const [leaving, setLeaving] = useState<string>()
-  useLinkGuard(unsaved > 0, setLeaving)
+  const [leaving, setLeaving] = useState<() => void>()
+  useRouteGuard(
+    unsaved > 0,
+    (go) => setLeaving(() => go),
+    (to) =>
+      to.origin === window.location.origin &&
+      (to.pathname !== window.location.pathname ||
+        (!engine.can("aclRules") &&
+          (to.searchParams.get("host") || undefined) !== (param("host") || undefined))),
+  )
   useUnloadGuard(unsaved > 0)
 
   const label = host ? `${name}@${host}` : name
@@ -136,9 +142,8 @@ export function AccountFrame({
           </div>
         }
         onDiscard={() => {
-          const href = leaving
           setLeaving(undefined)
-          if (href) router.push(href)
+          leaving?.()
         }}
       >
         Nothing here has been sent to the server yet. Going on throws it away.

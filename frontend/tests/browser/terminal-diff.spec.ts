@@ -767,3 +767,56 @@ test("on a phone Files and Git are stops on the bar, with the changed files coun
   await expect(git).toHaveAttribute("aria-description", "4")
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`file removal in the terminal at ${width}px`, () => {
+    const phone = width === 390
+    test.use({ hasTouch: phone, isMobile: phone, viewport: { width, height: 844 } })
+
+    test("a reversible move and permanent deletion both keep Cancel first", async ({ page }) => {
+      const { mutations } = await mockWorkbench(page, "files")
+      const path = "/home/ubuntu/Just-Dashboard/README.md"
+      let available = true
+      const inspected: (string | null)[] = []
+      await page.route("**/api/v1/files/trash/check?*", (route) => {
+        inspected.push(new URL(route.request().url()).searchParams.get("path"))
+        return route.fulfill({
+          json: available
+            ? { path, available, keepDays: 30 }
+            : { path, available, reason: "the mount has no trash folder" },
+        })
+      })
+      await page.goto("/terminal")
+      if (phone) {
+        const bar = page.getByRole("navigation", { name: "Terminal" })
+        await bar.getByRole("button", { name: "Files" }).tap()
+      }
+      const readme = page.getByRole("button", { name: /README\.md/ }).first()
+      const remove = page.getByRole("button", { name: "Delete", exact: true })
+      for (const trash of [true, false]) {
+        available = trash
+        await readme.focus()
+        if (phone) await remove.tap()
+        else await remove.press("Enter")
+        const confirm = page.getByRole("alertdialog", {
+          name: trash ? "Move README.md to Trash" : "Delete README.md permanently",
+        })
+        await expect(confirm.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+        await expect(confirm).toContainText(path)
+        await expect(confirm).toContainText(trash ? "30 days" : "the mount has no trash folder")
+        const action = confirm.getByRole("button", {
+          name: trash ? "Move to Trash" : "Delete permanently",
+          exact: true,
+        })
+        await page.keyboard.press("Tab")
+        await expect(action).toBeFocused()
+        await expect(action).toBeInViewport({ ratio: 1 })
+        await page.keyboard.press("Escape")
+        await expect(confirm).toHaveCount(0)
+        await expect(remove).toBeFocused()
+      }
+      expect(inspected).toEqual([path, path])
+      expect(mutations.filter((entry) => entry.path === "/files/delete")).toEqual([])
+    })
+  })
+}

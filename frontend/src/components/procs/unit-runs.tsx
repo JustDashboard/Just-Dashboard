@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, RefreshClockwise, Stopwatch, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { get } from "@/lib/api"
+import { PHONE_SCREEN } from "@/lib/breakpoints"
 import { bytes, clock, dayMinuteAt, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { journalSource } from "@/lib/log/sources"
 import { latency } from "@/lib/requests"
@@ -292,6 +293,14 @@ function minutesBetween(from: string, to: string) {
   return Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60_000))
 }
 
+// The desktop sample has its own scroll. A phone uses the task body, or
+// the whole task when the keyboard leaves too little space for the body.
+function sampleScroller(row: HTMLElement) {
+  const screen = row.closest<HTMLElement>("[data-screen-content]")
+  if (!screen) return row.closest("ul")?.parentElement
+  return screen.closest<HTMLElement>("[data-scroll-form]") ?? screen.parentElement
+}
+
 /**
  * A row of one run, or of several that ended the same way, which open to
  * list each. A folded row keeps its length in the same column as every other
@@ -313,6 +322,11 @@ function RunGroup({
     () =>
       place?.sample !== undefined &&
       runs.slice(0, FOLD_SHOWN).some((run) => runId(run) === place.id),
+  )
+  // Back from History opens the sample without a tap. Give the phone
+  // screen the same opener to focus when it closes.
+  const [returning] = useState(
+    () => open && typeof window !== "undefined" && window.matchMedia(PHONE_SCREEN).matches,
   )
   const [head] = runs
   const oldest = runs[runs.length - 1]
@@ -345,17 +359,18 @@ function RunGroup({
               const row = event.target.querySelector<HTMLElement>("[data-return-run]")
               if (!row) return
               event.preventDefault()
-              const scroll = row.closest("ul")?.parentElement
-              // The anchor's available height is published after autofocus.
-              // Before positioning, the sample can still be its full height.
               row.focus({ preventScroll: true })
+              // Both the anchor and the screen settle their height after autofocus.
               requestAnimationFrame(() => {
-                if (scroll && row.isConnected) scroll.scrollTop = saved.sample ?? 0
+                if (!row.isConnected) return
+                const scroll = sampleScroller(row)
+                if (scroll) scroll.scrollTop = saved.sample ?? 0
               })
             }}
             trigger={
               <button
                 type="button"
+                autoFocus={returning}
                 aria-label={`List the ${runs.length} identical runs`}
                 className="flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-end justify-center gap-0.5 px-3 py-2 text-hint font-medium text-muted-foreground focus-ring-inset transition-colors hover:text-foreground"
               >
@@ -441,10 +456,7 @@ function RunLine({
       type="button"
       data-return-run={returning || undefined}
       onClick={(event) =>
-        onOpen(
-          run,
-          sample ? event.currentTarget.closest("ul")?.parentElement?.scrollTop : undefined,
-        )
+        onOpen(run, sample ? sampleScroller(event.currentTarget)?.scrollTop : undefined)
       }
       disabled={!run.first}
       title={run.first ? "Open this run's lines in History" : undefined}

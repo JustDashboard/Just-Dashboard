@@ -1,3 +1,4 @@
+import { expectPhoneScreen } from "./phone-screen"
 import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test"
@@ -673,7 +674,13 @@ test.describe("at a phone's width", () => {
     await expect(row).toBeFocused()
     await expect(row).toBeInViewport()
     await band.getByRole("button", { name: "Clear the search" }).click()
-    await expect(band.getByRole("button", { name: "Show all 8" })).toBeVisible()
+    await band.getByRole("button", { name: "Show all 8" }).click()
+    const menu = page.getByRole("menu", { name: "Show all 8" })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    await expect(menu.getByRole("menuitem")).toHaveCount(9)
+    await expect(menu.getByRole("menuitem", { name: /^quiet/ })).toBeVisible()
+    await menu.getByRole("menuitem", { name: /^registry/ }).click()
+    await expect(page).toHaveURL(`/network/traffic/containers/registry?${span}&window=6h`)
   })
 
   test("a container and a program each have one pane and never scroll sideways", async ({

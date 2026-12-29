@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -701,12 +702,51 @@ test.describe("backup actions on a phone", () => {
     await expect(setup).toBeInViewport({ ratio: 1 })
   })
 
+  test("a viewer opens backup details and returns to the same dump", async ({ page }) => {
+    await mockOperate(page, { viewer: true })
+    await visit(page, "/databases/1/backups")
+    const name = dumps(page).getByRole("button", { name: "About shop_main-new.dump" })
+    await name.tap()
+    const detail = page.getByRole("dialog", { name: "Backup details", exact: true })
+    await expectPhoneScreen(detail, "task", 320, 640)
+    await expect(detail.getByText("Backup details", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText("shop_main-new.dump")
+    await expect(detail).toContainText("by operator")
+    await expect(detail).toContainText("before the migration")
+    const close = await expectPhoneBack(detail, "Close")
+    await close.tap()
+    await expect(name).toBeFocused()
+    await expect(dumpMenu(page, "shop_main-new.dump")).toHaveCount(0)
+  })
+
   test("the schedule link stays separate from the dump list", async ({ page }) => {
     await mockOperate(page)
     await visit(page, "/databases/1/backups")
     const schedule = page.getByRole("link", { name: "Schedule", exact: true })
     await schedule.scrollIntoViewIfNeeded()
     await expectPressBoxes(schedule)
+  })
+
+  test("paused and running schedules own their full edit targets", async ({ page }) => {
+    await mockOperate(page, {
+      answers: {
+        "GET /backups/": [
+          { id: 8, name: "Weekly", databaseDumps: [1], enabled: false },
+          { id: 9, name: "Daily", databaseDumps: [1], enabled: true },
+        ],
+      },
+    })
+    await visit(page, "/databases/1/backups")
+    const edits = page.getByRole("link", { name: "Edit schedule", exact: true })
+    await expect(edits).toHaveCount(2)
+    for (const link of await edits.all()) {
+      await link.scrollIntoViewIfNeeded()
+      await expectPressBoxes(link)
+    }
+    const [first, second] = await edits.evaluateAll((links) =>
+      links.map((link) => link.getBoundingClientRect().y + link.getBoundingClientRect().height / 2),
+    )
+    expect(second - first).toBeGreaterThanOrEqual(44)
   })
 })
 
@@ -1661,6 +1701,64 @@ test("an address from the one-page Settings lands on the page that holds its sec
     "data-active",
     "true",
   )
+})
+
+test.describe("leaving a database form on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a settings draft is held through Back and a link to another settings page", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/settings")
+    const notes = page.getByRole("form", { name: "Connection labels" }).getByLabel("Notes")
+    await expect(notes).toBeVisible()
+    await page.evaluate(() => {
+      location.hash = "connection"
+    })
+    await notes.fill("keep this connection note")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    // A fragment on this same form is safe. A different settings page
+    // would remove the fields that own the edits.
+    await page.evaluate(() => history.back())
+    await expect(page).not.toHaveURL(/#connection$/)
+    await expect(notes).toHaveValue("keep this connection note")
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
+    await expect(leaving(page)).toContainText("Connection labels")
+    await expect(leaving(page)).not.toHaveAttribute("data-phone-screen")
+    await expect(leaving(page).getByRole("button", { name: "Keep editing" })).toBeFocused()
+    await leaving(page).getByRole("button", { name: "Keep editing" }).tap()
+    await expect(notes).toHaveValue("keep this connection note")
+    await expect(page.locator('[data-phone-screen="navigation"]')).toHaveCount(0)
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
+    await leaving(page).getByRole("button", { name: "Discard and go on" }).tap()
+    await expect.poll(() => where(page)).toBe("/databases/1/settings/network")
+    expect(server.sent).toEqual([])
+  })
+
+  test("native Back asks before abandoning grants and keeps the account in Forward", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/access")
+    await account(page, "reporting").getByRole("link", { name: "Open reporting" }).tap()
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    await expect(pending(page)).toContainText("1 change not applied")
+    await page.evaluate(() => history.back())
+    await expect(leaving(page)).toBeVisible()
+    await leaving(page).getByRole("button", { name: "Keep editing" }).tap()
+    await expect(pending(page)).toContainText("1 change not applied")
+    await page.evaluate(() => history.back())
+    await leaving(page).getByRole("button", { name: "Discard and go on" }).tap()
+    await expect.poll(() => where(page)).toBe("/databases/1/access")
+    await page.goForward()
+    await expect.poll(() => where(page)).toBe("/databases/1/access/reporting")
+    await expect(matrix(page).getByRole("button", { name: "UPDATE on orders" })).toBeVisible()
+    await expect(pending(page)).toHaveCount(0)
+    expect(server.sent).toEqual([])
+  })
 })
 
 test("saving the connection's labels sends only what changed", async ({ page }) => {
@@ -3111,8 +3209,7 @@ test.describe("all six grant levels on a phone", () => {
     await expect(grants).toContainText("EXECUTE is taken from PUBLIC")
     const row = grants.locator("[data-object]").filter({ hasText: signature })
     const overload = row.getByText(`total(${signature})`, { exact: true })
-    await overload.scrollIntoViewIfNeeded()
-    await expectTextFits(overload)
+    await expectTextFits(overload, { scroll: true })
     const execute = row.getByRole("button", { name: `EXECUTE on total(${signature})`, exact: true })
     await execute.focus()
     await page.keyboard.press("Space")

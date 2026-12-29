@@ -1,4 +1,4 @@
-import { BREAKPOINTS, useBelow } from "@/lib/breakpoints"
+import { BREAKPOINTS, PHONE_SCREEN, useBelow, useMediaQuery } from "@/lib/breakpoints"
 
 /**
  * `useMediaQuery` lives with the breakpoints now (`lib/breakpoints.ts`); it is
@@ -12,6 +12,11 @@ export { useMediaQuery } from "@/lib/breakpoints"
  */
 export function useIsPhone() {
   return useBelow("sm")
+}
+
+/** A task remains a screen after rotation. Matches phone-screen in globals.css. */
+export function usePhoneScreen() {
+  return useMediaQuery(PHONE_SCREEN)
 }
 
 /**

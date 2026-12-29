@@ -391,6 +391,7 @@ function ContainerReading({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle="Container traffic"
         align="end"
         className="[--menu-limit:--spacing(72)] [--menu-min:--spacing(56)]"
       >

@@ -8,6 +8,7 @@ import {
   mockStacks,
   user,
 } from "./stacks-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
@@ -451,6 +452,8 @@ test("a failing stack on a phone keeps its port and groups its commands behind o
   await expect(extra).toHaveText("+3")
   await extra.click()
   const ports = page.getByRole("dialog", { name: "+3 more published ports" })
+  await expectPhoneScreen(ports, "task", 390, 900)
+  await expectPhoneBack(ports, "Close")
   await expect(ports).toContainText("443 → 443")
   await page.keyboard.press("Escape")
   await expect(extra).toBeFocused()

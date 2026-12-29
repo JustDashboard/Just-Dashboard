@@ -73,7 +73,7 @@ export function DriftRepairs({
               </Explain>
             )}
             {plan.excluded.length > 0 && (
-              <Popover>
+              <Popover phoneTitle="Excluded resources">
                 <PopoverTrigger asChild>
                   <Button size="sm" variant="ghost" className="text-muted-foreground">
                     {plural(plan.excluded.length, "excluded resource")}

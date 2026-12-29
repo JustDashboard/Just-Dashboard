@@ -549,7 +549,7 @@ function Identity({
       // Keep the views in place as the address arrives. A long address
       // yields space to the engine name and the connection's permissions.
       facts={
-        <IdentityFacts className="@container/engine-facts @3xl/engine-facts:[&>span]:flex-nowrap">
+        <IdentityFacts className="@container/engine-facts flex-1 max-sm:min-h-0 @3xl/engine-facts:[&>span]:flex-nowrap">
           <Fact priority className="shrink-0">
             {connection.management ? "reviewed changes" : "read-only"}
           </Fact>

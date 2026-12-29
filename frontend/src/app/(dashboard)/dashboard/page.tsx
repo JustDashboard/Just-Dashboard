@@ -197,7 +197,7 @@ export default function DashboardVersionPage() {
                 </>
               }
             >
-              <Popover>
+              <Popover phoneTitle="Local changes">
                 <PopoverTrigger asChild>
                   <Button size="xs" variant="outline">
                     Show

@@ -384,8 +384,11 @@ test("a rename the host refuses keeps the form open with the host's reason", asy
   await page.goto("/")
   const dialog = await openRename(page)
 
-  // The name it has is not a rename: the form closes and nothing is asked.
-  await dialog.getByRole("button", { name: "Rename" }).click()
+  // An unchanged name cannot be submitted, including from the keyboard.
+  await expect(dialog.getByRole("button", { name: "Rename" })).toBeDisabled()
+  await dialog.getByRole("textbox", { name: "Name" }).press("Enter")
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   expect(asked).toBe(0)
 

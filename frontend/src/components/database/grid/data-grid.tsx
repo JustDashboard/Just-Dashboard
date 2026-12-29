@@ -131,8 +131,10 @@ const COLUMN_OVERSCAN = 2
 const FRAME =
   "flex min-h-0 min-w-0 flex-1 flex-col [--jd-grid-ground:var(--panel-ground,var(--card))]"
 const STRIP =
-  "flex-wrap @max-xl/short-db:compact-toolbar @max-xl/short-db:py-0 @max-xl/short-db:[&_button]:min-h-11"
+  "flex-wrap @max-xl/short-db:compact-toolbar @max-xl/short-db:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-xl/short-db:[&_button[data-size=xs]]:h-auto"
 const VIEWPORT = "group/grid relative min-h-0 flex-1 overflow-auto overscroll-contain"
+const COMPACT_VIEWPORT =
+  "min-h-24 overscroll-y-auto pointer-coarse:min-h-[max(108px,var(--jd-grid-head)_+_2_*_var(--jd-grid-row))]"
 const EMPTY_SORT: GridSort = []
 const indexId = (_row: GridRow, index: number) => String(index)
 
@@ -1701,10 +1703,10 @@ export function DataGrid({
             ref={viewportRef}
             data-slot="data-grid-viewport"
             style={style as React.CSSProperties}
-            className={cn(
-              VIEWPORT,
-              compact && "min-h-24 overscroll-y-auto pointer-coarse:min-h-[108px]",
-            )}
+            // The controls and pager scroll in the outer frame. Reserve the
+            // sticky header and two rows inside it, using the same measured
+            // heights as keyboard navigation when the reader enlarges text.
+            className={cn(VIEWPORT, compact && COMPACT_VIEWPORT)}
             onScroll={syncWindow}
             onFocus={(event) => {
               ownsFocus.current = true

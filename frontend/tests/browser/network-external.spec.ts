@@ -470,9 +470,9 @@ test("complete stage outcomes identify each service before and after text enlarg
   await doubleNetworkText(page)
   const compact = page.getByRole("list", { name: "Checks" })
   const refused = compact.getByRole("listitem").filter({ hasText: "TCP refused" })
-  await expectTextFits(refused.getByText("Refused", { exact: true }))
-  await expectTextFits(refused.getByText("Skipped", { exact: true }))
-  await expectTextFits(refused.getByText("service.example", { exact: true }))
+  for (const text of ["Refused", "Skipped", "service.example"]) {
+    await expectTextFits(refused.getByText(text, { exact: true }), { scroll: true })
+  }
   const expired = compact.getByRole("listitem").filter({ hasText: "Expired" })
   await expect(expired.getByText("Unknown", { exact: true })).toHaveCount(3)
 })

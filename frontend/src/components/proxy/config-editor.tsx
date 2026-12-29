@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { CheckCircle, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
@@ -75,6 +75,24 @@ export function ConfigEditor(props: ConfigEditorProps) {
 /** A test's result as the editor shows it: Test config's, or the one that refused a save. */
 type Shown = { from: "test" | "save"; validation: ProxyValidation }
 
+function useConfigReview() {
+  const [review, setReview] = useState<{ reload: boolean } | null>(null)
+  const editorFocusRef = useRef<HTMLElement | null>(null)
+  const returning = useRef(false)
+  // Browser Back can arrive outside React's input events. Wait for the
+  // editor to be visible again before restoring its focus and caret.
+  useLayoutEffect(() => {
+    if (review || !returning.current) return
+    returning.current = false
+    editorFocusRef.current?.focus({ preventScroll: true })
+  }, [review])
+  function resume() {
+    returning.current = true
+    setReview(null)
+  }
+  return { review, setReview, editorFocusRef, resume }
+}
+
 /**
  * Saving is two steps. Save only and Save and reload show what the save
  * changes, as a diff against the file as it was read, and the same command
@@ -134,8 +152,7 @@ function ConfigEditorBody({
   const [read, setRead] = useState<{ ok: true } | { ok: false; error: Error }>()
   const [attempt, setAttempt] = useState(0)
   // The save waiting on its diff, by the command that asked for it.
-  const editorFocus = useRef<HTMLElement | null>(null)
-  const [review, setReview] = useState<{ reload: boolean } | null>(null)
+  const { review, setReview, editorFocusRef, resume } = useConfigReview()
   // A way out that would throw the changes away, waiting on the reader.
   const [leaving, setLeaving] = useState<"close" | "discard" | null>(null)
   // A line of this file a refusal or a test named, and how often it was asked for.
@@ -325,6 +342,11 @@ function ConfigEditorBody({
   const currentDiff =
     stale && typeof stale === "object" ? unifiedDiff(stale.content, content, name) : undefined
 
+  const backToEditing = () => {
+    if (busy || leaving) return
+    resume()
+  }
+
   const fileView = (
     <>
       {stale && (
@@ -398,7 +420,7 @@ function ConfigEditorBody({
             className={cn("min-h-0 flex-1", review && "hidden")}
             aria-busy={!loaded || undefined}
             onFocusCapture={(event) => {
-              editorFocus.current = event.target
+              editorFocusRef.current = event.target
             }}
           >
             {loaded ? (
@@ -441,6 +463,8 @@ function ConfigEditorBody({
       <SidePanel
         open={open}
         onOpenChange={requestClose}
+        onBack={editable && view === "file" && review ? backToEditing : undefined}
+        backLabel="Back to editing"
         onCloseAutoFocus={onCloseAutoFocus}
         initialFocus="body"
         size="xl"
@@ -470,24 +494,15 @@ function ConfigEditorBody({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  setReview(null)
-                  // Wait for the editor to have a box again, without moving its caret.
-                  requestAnimationFrame(() => editorFocus.current?.focus({ preventScroll: true }))
-                }}
+                className="phone-screen:hidden"
+                onClick={backToEditing}
                 disabled={saving}
               >
                 Back to editing
               </Button>
               <span className="flex-1" />
               <Button size="sm" onClick={() => void save(review.reload)} pending={saving}>
-                {saving
-                  ? review.reload
-                    ? "Saving and reloading…"
-                    : "Saving…"
-                  : review.reload
-                    ? "Save and reload"
-                    : "Save only"}
+                {saveLabel(review.reload, saving)}
               </Button>
             </>
           ) : (
@@ -602,6 +617,11 @@ function ConfigEditorBody({
       </DiscardDialog>
     </>
   )
+}
+
+function saveLabel(reload: boolean, saving: boolean) {
+  if (saving) return reload ? "Saving and reloading…" : "Saving…"
+  return reload ? "Save and reload" : "Save only"
 }
 
 function ConfigReview({

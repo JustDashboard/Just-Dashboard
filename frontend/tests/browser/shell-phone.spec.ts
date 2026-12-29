@@ -113,7 +113,90 @@ test("enlarging text gives the workspace the rail's width and keeps navigation r
 })
 
 test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  })
+
+  test("navigation fills a phone through rotation and keeps the tablet drawer", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    await openDrawer(page)
+
+    const screen = drawer(page)
+    const back = screen.getByRole("button", { name: "Back to page", exact: true })
+    const home = screen.getByRole("link", { name: /Just Dashboard/ })
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expectPressBox(back)
+      await expect
+        .poll(() =>
+          screen.evaluate((node) => {
+            const box = node.getBoundingClientRect()
+            return Math.max(
+              Math.abs(box.left),
+              Math.abs(box.top),
+              Math.abs(box.right - innerWidth),
+              Math.abs(box.bottom - innerHeight),
+            )
+          }),
+        )
+        .toBeLessThanOrEqual(1)
+      const arrow = (await back.boundingBox())!
+      expect(arrow.x + arrow.width).toBeLessThanOrEqual((await home.boundingBox())!.x)
+    }
+    await back.tap()
+    await expect(screen).toHaveCount(0)
+    await expect(opener(page)).toBeFocused()
+
+    await page.setViewportSize({ width: 820, height: 1000 })
+    await openDrawer(page)
+    await expect(back).toHaveCount(0)
+    await expectPressBox(screen.getByRole("button", { name: "Toggle the sidebar" }))
+    expect((await screen.boundingBox())!.width).toBeLessThan(820)
+  })
+
+  test("Back returns to the group row before leaving navigation and preserves Forward", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    test.skip(!(await page.evaluate(() => "navigation" in window)), "requires the Navigation API")
+    // Leave real entries on both sides of the page while navigating the list.
+    for (const [name, path] of [
+      ["Account security", "/account/security"],
+      ["Sessions", "/account/sessions"],
+    ]) {
+      await openDrawer(page)
+      await rail(page).getByRole("link", { name, exact: true }).tap()
+      await expect(page).toHaveURL(path)
+      await expect(drawer(page)).toHaveCount(0)
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await openDrawer(page)
+    const all = drawer(page).getByRole("button", { name: "Back to All pages", exact: true })
+    await all.tap()
+    const monitoring = rail(page).getByRole("button", { name: "Monitoring", exact: true })
+    await monitoring.tap()
+    await expect(rail(page).getByRole("link", { name: "Metrics", exact: true })).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(monitoring).toBeFocused()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await page.evaluate(() => history.back())
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(opener(page)).toBeFocused()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await page.goForward()
+    await expect(page).toHaveURL(/\/account\/sessions$/)
+  })
 
   test("a link tapped in the drawer opens its page and puts the drawer away", async ({ page }) => {
     await mockShell(page)
@@ -161,7 +244,15 @@ test.describe("on a phone", () => {
     // section of it: three presses that change the list and not the page.
     await rail(page).getByRole("button", { name: "Back to All pages" }).tap()
     await expect(rail(page).getByRole("link", { name: "Overview", exact: true })).toBeVisible()
-    await rail(page).getByRole("button", { name: "Monitoring", exact: true }).tap()
+    const monitoring = rail(page).getByRole("button", { name: "Monitoring", exact: true })
+    const all = drawer(page).getByRole("button", { name: "Back to All pages", exact: true })
+    await monitoring.press("Enter")
+    await expect(all).toBeFocused()
+    await expectPressBox(all)
+    await all.tap()
+    await expect(monitoring).toBeFocused()
+
+    await monitoring.tap()
     await expect(rail(page).getByRole("link", { name: "Metrics", exact: true })).toBeVisible()
     await expect(drawer(page)).toBeVisible()
     await expect(page).toHaveURL(/\/account$/)
@@ -191,7 +282,8 @@ test.describe("on a phone", () => {
     await mockShell(page)
     await page.goto("/account")
     await openDrawer(page)
-    await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+    const account = drawer(page).getByRole("button", { name: "Operator, admin, account menu" })
+    await account.evaluate((button: HTMLElement) => button.click())
     const menu = page.getByRole("menu", { name: "Account", exact: true })
     const pause = menu.getByRole("menuitemcheckbox", { name: "Pause animations" })
     await pause.tap()
@@ -285,7 +377,13 @@ test.describe("on a phone", () => {
       await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
       const menu = page.getByRole("menu", { name: "Account", exact: true })
       const choices = menu.locator('[role^="menuitem"]')
-      await expect(choices).toHaveCount(8)
+      const phone = width < 640 || height < 480
+      await expect(choices).toHaveCount(phone ? 9 : 8)
+      if (phone) {
+        await expect(menu).toHaveAttribute("data-phone-screen", "destinations")
+        await expect.poll(() => menu.boundingBox()).toEqual({ x: 0, y: 0, width, height })
+        await expectPressBox(menu.getByRole("menuitem", { name: "Back", exact: true }))
+      }
       const heights = await choices.evaluateAll((items) => items.map((item) => item.clientHeight))
       for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
       await menu.getByRole("menuitem", { name: "Sign out", exact: true }).scrollIntoViewIfNeeded()

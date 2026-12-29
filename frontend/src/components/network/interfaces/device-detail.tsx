@@ -19,11 +19,12 @@ import { errorRows } from "./device-reading"
  * the kernel keeps. Read when a view that shows it opens and again every half
  * minute; a part that could not be read says why instead of reading as empty.
  */
-export function useDeviceDetail(name: string) {
+export function useDeviceDetail(name: string, enabled = true) {
   return usePoll<NetworkLinkDetail>(
     (signal) => get(`/network/links/${encodeURIComponent(name)}/detail`, undefined, signal),
     30_000,
     [name],
+    { enabled },
   )
 }
 

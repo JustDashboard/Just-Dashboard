@@ -298,6 +298,7 @@ function SourcePicker({
 }) {
   return (
     <Select
+      phoneTitle={label ?? "Log source"}
       value={given?.id ?? ""}
       onValueChange={onChange}
       size="sm"

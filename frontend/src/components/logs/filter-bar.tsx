@@ -440,7 +440,7 @@ export function FilterBar({
         <>
           {unitPicker}
           {timeWindow}
-          <Popover open={open} onOpenChange={changeOpen}>
+          <Popover phoneTitle="Log options" open={open} onOpenChange={changeOpen}>
             <PopoverTrigger asChild>
               <Button
                 size="sm"
@@ -611,7 +611,7 @@ function UnitPicker({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Find a unit" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"

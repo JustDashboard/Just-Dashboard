@@ -445,3 +445,75 @@ test.describe("a signed channel on a phone", () => {
     await expect(page).toHaveURL(/\/deploy\/notifications$/)
   })
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`Teams workflow URL at ${width}px`, () => {
+    const touch = width === 390
+    test.use({ hasTouch: touch, viewport: { width, height: touch ? 844 : 900 } })
+
+    test("only the webhook field reads sig and validation never contacts the receiver", async ({
+      page,
+    }) => {
+      await mockProject(page)
+      const attempts: string[] = []
+      await page.route("**/api/v1/deploy/notifications**", async (route) => {
+        const request = route.request()
+        if (request.method() === "GET") return route.fallback()
+        attempts.push(request.method() + " " + new URL(request.url()).pathname)
+        return route.abort()
+      })
+      // These hostnames are form text only. Block any attempted delivery before it leaves Chromium.
+      await page.route(/^https?:\/\/fixture\./, async (route) => {
+        attempts.push(new URL(route.request().url()).hostname)
+        return route.abort()
+      })
+      const address = "/deploy/notifications?sig=route-only"
+      await page.goto(address)
+      const open = page.getByRole("button", { name: "Add channel", exact: true })
+      await expect(open).toBeVisible()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      if (touch) await open.tap()
+      else await open.click()
+      const dialog = page.getByRole("dialog", { name: "Add channel" })
+      const teams = dialog.getByRole("radiogroup", { name: "Deliver to" }).getByRole("radio", {
+        name: /^Microsoft Teams/,
+      })
+      if (touch) await teams.tap()
+      else await teams.click()
+      const field = dialog.getByLabel("Teams Workflows webhook URL")
+      const submit = dialog.getByRole("button", { name: "Add channel", exact: true })
+      const recognized = dialog.getByText("Microsoft Teams webhook", { exact: true })
+      await expect(field).toHaveValue("")
+      await expect(submit).toBeDisabled()
+
+      const base = "https://fixture.logic.azure.com/workflows/example/triggers/manual/paths/invoke"
+      for (const invalid of [
+        base + "?api-version=2016-06-01",
+        base + "?sig=",
+        base + "#sig=present",
+        base.replace("/workflows/", "/other/") + "?sig=present",
+        base.replace("logic.azure.com", "example.test") + "?sig=present",
+      ]) {
+        await field.fill(invalid)
+        await expect(dialog.getByText("Enter a valid Microsoft Teams webhook URL.")).toBeVisible()
+        await expect(recognized).toHaveCount(0)
+        await expect(submit).toBeDisabled()
+      }
+      for (const host of ["logic.azure.com", "powerplatform.com"]) {
+        await field.fill(
+          base.replace("logic.azure.com", host) + "?api-version=2016-06-01&sig=present",
+        )
+        await expect(recognized).toBeVisible()
+        await expect(submit).toBeEnabled()
+        await expect(page).toHaveURL(address)
+      }
+      await field.fill(base + "?sig=")
+      await expect(recognized).toHaveCount(0)
+      await expect(submit).toBeDisabled()
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(page).toHaveURL(address)
+      expect(attempts).toEqual([])
+    })
+  })
+}

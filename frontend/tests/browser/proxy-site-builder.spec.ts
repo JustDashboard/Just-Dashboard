@@ -11,6 +11,7 @@ import {
 } from "./fixtures/proxy/siteform"
 import { json, mockProxy, ports, user, vhosts } from "./proxy-fixtures"
 import { expectTextFits } from "./text-fit"
+import { expectPhoneScreen } from "./phone-screen"
 
 /**
  * The site form, checked for what it sends and what it then says.
@@ -1132,6 +1133,12 @@ test.describe("running services on a phone", () => {
     const sheet = await openNewSite(page)
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     await sheet.getByRole("button", { name: "Pick from running services" }).tap()
+    await expectPhoneScreen(
+      page.getByRole("dialog", { name: "Running services", exact: true }),
+      "task",
+      320,
+      900,
+    )
     const list = page.getByRole("listbox", { name: "Running services" })
     const endpoint = `[${ip}]:8082 → 3001`
     const service = list.getByRole("option").filter({ hasText: endpoint })
@@ -1213,16 +1220,21 @@ test("the new-site form and its picker fit a phone", async ({ page }) => {
   expect(await sheet.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
     true,
   )
-  await sheet.getByRole("button", { name: "Pick from running services" }).click()
-  const popover = page.locator("[data-slot='popover-content']")
-  await expect(popover).toBeInViewport({ ratio: 1 })
-  expect(await popover.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+  const trigger = sheet.getByRole("button", { name: "Pick from running services" })
+  await trigger.click()
+  const picker = page.getByRole("dialog", { name: "Running services", exact: true })
+  await expectPhoneScreen(picker, "task", 390, 844)
+  await expect(picker.getByPlaceholder("Port, process or container")).toBeFocused()
+  const choices = picker.locator("[data-slot='popover-content']")
+  await expect(choices).toBeInViewport({ ratio: 1 })
+  expect(await choices.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
     true,
   )
   await page.keyboard.press("Escape")
-  await expect(popover).toBeHidden()
+  await expect(picker).toBeHidden()
   // Escape closed the list, not the form.
   await expect(sheet).toBeVisible()
+  await expect(trigger).toBeFocused()
 })
 
 /**
@@ -1603,8 +1615,10 @@ test("an early save shortcut never carries over to a later draft or past a faile
   await mockProxy(page, { included: true })
   await appOnDisk(page, { digest: "d1" })
   const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
-  await page.route("**/api/v1/proxy/sites/preflight", (route) => {
+  const first = Promise.withResolvers<void>()
+  await page.route("**/api/v1/proxy/sites/preflight", async (route) => {
     const { upstream } = route.request().postDataJSON().spec
+    if (upstream.endsWith(":4000")) await first.promise
     return json(route, {
       checks: upstream.endsWith(":4002")
         ? [{ id: "upstream:" + upstream, level: "fail", blocking: true, title: "Unreachable" }]
@@ -1615,9 +1629,22 @@ test("an early save shortcut never carries over to a later draft or past a faile
   const target = sheet.getByLabel("Send it to")
   const bar = page.getByRole("region", { name: "Save changes" })
   const save = bar.getByRole("button", { name: "Save and reload" })
-  await target.fill("http://127.0.0.1:4000")
-  await page.keyboard.press("Control+s")
-  await target.fill("http://127.0.0.1:4001")
+  // Hold the first check until the draft changes. On a busy worker it can
+  // otherwise complete before Ctrl+S, which legitimately saves that draft.
+  try {
+    const checking = page.waitForRequest(
+      (request) =>
+        request.url().endsWith("/proxy/sites/preflight") &&
+        request.postDataJSON().spec.upstream.endsWith(":4000"),
+    )
+    await target.fill("http://127.0.0.1:4000")
+    await checking
+    await expect(save).toBeDisabled()
+    await page.keyboard.press("Control+s")
+    await target.fill("http://127.0.0.1:4001")
+  } finally {
+    first.resolve()
+  }
   await expect(save).toBeEnabled()
   expect(saved).toHaveLength(0)
 

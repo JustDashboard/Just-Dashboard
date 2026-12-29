@@ -113,6 +113,7 @@ type PanelProps = {
  */
 export function FirewallPanel(props: PanelProps) {
   const phone = useBelow("md")
+  const [staged, setStaged] = useState<StagedChange[]>([])
   const tab = useSearchParams().get("tab")
   const pane = PANES.find((stop) => stop.key === tab)?.key ?? "rules"
   const scroll = useRef<HTMLDivElement>(null)
@@ -125,13 +126,22 @@ export function FirewallPanel(props: PanelProps) {
     scroll.current?.scrollTo(0, 0)
   }
   return (
-    <SaveBarProvider>
+    <SaveBarProvider
+      guard="page"
+      guardEdits={staged.length ? ["staged firewall rules"] : undefined}
+    >
       <div
         ref={scroll}
         data-slot="firewall-panes"
         className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-6 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
       >
-        <FirewallWorkspace {...props} pane={phone ? pane : undefined} show={show} />
+        <FirewallWorkspace
+          {...props}
+          pane={phone ? pane : undefined}
+          show={show}
+          staged={staged}
+          setStaged={setStaged}
+        />
       </div>
       {props.status?.available && (
         <PaneBar
@@ -156,9 +166,13 @@ function FirewallWorkspace({
   handoff,
   pane,
   show,
+  staged,
+  setStaged,
 }: PanelProps & {
   pane?: FirewallPane
   show: (next: FirewallPane) => void
+  staged: StagedChange[]
+  setStaged: (next: StagedChange[]) => void
 }) {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
@@ -179,7 +193,6 @@ function FirewallWorkspace({
   // capability is refused them, so it is not offered them.
   const mayDestroy = can("destructive")
   const [handoffEdit, setHandoffEdit] = useState(handoff?.edit)
-  const [staged, setStaged] = useState<StagedChange[]>([])
 
   // ufw and firewalld both say "off" in words; iptables says nothing, and its
   // LOG rules are the operator's own, so only a firewall that says so is

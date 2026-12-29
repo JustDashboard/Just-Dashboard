@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPhoneBack } from "./phone-screen"
 import {
   deployment,
   mockProject,
@@ -124,6 +125,7 @@ async function mockStaging(
     promoted?: boolean
     idle?: boolean
     refused?: boolean
+    retained?: typeof stagingRelease
     /** Staging's live release is a pull request preview's image. */
     fromPreview?: boolean
   } = {},
@@ -212,7 +214,8 @@ async function mockStaging(
     if (path === "/deploy/7/runs" && url.searchParams.get("environment") === "13") {
       return json(route, { runs: [liveRun], running: false })
     }
-    if (path === "/deploy/7/environments/13/releases") return json(route, [liveRelease])
+    if (path === "/deploy/7/environments/13/releases")
+      return json(route, options.retained ? [liveRelease, options.retained] : [liveRelease])
     if (path === "/deploy/7/environments/12/releases" && options.promoted) {
       return json(route, [
         {
@@ -242,7 +245,10 @@ async function mockStaging(
         source: {
           environmentId: 13,
           environmentName: "Staging",
-          release: stagingRelease,
+          release:
+            options.retained?.id === Number(url.searchParams.get("releaseId"))
+              ? options.retained
+              : stagingRelease,
           imageId,
           imageDigest: imageId,
           imageSizeBytes: 187_000_000,
@@ -323,6 +329,47 @@ for (const motion of ["reduce", "no-preference"] as const) {
   })
 }
 
+for (const width of [390, 1440]) {
+  test(`project links, Back and a deliberate environment switch agree at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockProject(page)
+    await mockStaging(page)
+    const stagingLink = "/deploy/7?env=staging&range=1h#project-environment"
+    const productionLink = "/deploy/7?env=production&range=1h#project-environment"
+    await page.goto(stagingLink)
+    const group = page.getByRole("radiogroup", { name: "Environment" })
+    const stage = group.getByRole("radio", { name: "Staging" })
+    const prod = group.getByRole("radio", { name: "Production" })
+    const domain = page.getByText("staging.api.example.test").first()
+    await expect(stage).toBeChecked()
+    await expect(domain).toBeVisible()
+    await page.evaluate((url) => window.history.pushState(null, "", url), productionLink)
+    await expect(prod).toBeChecked()
+    await expect(domain).not.toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(stagingLink)
+    await expect(stage).toBeChecked()
+    await expect(domain).toBeVisible()
+    await prod.click()
+    await expect(prod).toBeChecked()
+    await expect(page).toHaveURL(productionLink)
+    await page.reload()
+    await expect(prod).toBeChecked()
+    await expect(domain).not.toBeVisible()
+    // An in-project link with no explicit environment inherits this tab's choice.
+    await page.evaluate(() => window.history.pushState(null, "", "/deploy/7"))
+    await expect(prod).toBeChecked()
+    await stage.click()
+    await expect(stage).toBeChecked()
+    await expect(page).toHaveURL("/deploy/7")
+    await page.reload()
+    await expect(stage).toBeChecked()
+    await expect(domain).toBeVisible()
+  })
+}
+
 test("a settings shortcut keeps the requested project environment and section", async ({
   page,
 }) => {
@@ -386,6 +433,35 @@ test("a production that takes only promotions offers Promote where it offered De
   const header = page.locator('[data-slot="project-header"]')
   await expect(header.getByRole("button", { name: "Promote from staging…" })).toBeVisible()
   await expect(header.getByRole("button", { name: /^Deploy( changes)?$/ })).toHaveCount(0)
+})
+
+test.describe("Phone promotion", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("Back keeps the chosen staging release without promoting it", async ({ page }) => {
+    await mockProject(page)
+    const requests = await mockStaging(page, {
+      promotionOnly: true,
+      idle: true,
+      retained: { ...stagingRelease, id: 30, number: 1, runId: 95, state: "retained" },
+    })
+    await page.goto("/deploy/7")
+    await page.getByRole("button", { name: "Promote from staging…" }).tap()
+    const dialog = page.getByRole("dialog", { name: /^Promote/ })
+    const choice = dialog.getByRole("button", { name: "Staging release #1", exact: true })
+    await expect(choice).toHaveAttribute("aria-pressed", "false")
+    await choice.tap()
+    await dialog.getByRole("button", { name: "Continue" }).tap()
+    await expect(dialog).toHaveAccessibleName("Promote staging release #1")
+    await expect(dialog.getByRole("button", { name: "Promote to production" })).toBeEnabled()
+    const back = await expectPhoneBack(dialog)
+    await back.tap()
+    await expect(choice).toHaveAttribute("aria-pressed", "true")
+    await expect(dialog.getByRole("button", { name: "Continue" })).toBeEnabled()
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+    await expect(dialog).toHaveCount(0)
+    expect(requests).toEqual([])
+  })
 })
 
 test("a release production took from staging is marked as promoted", async ({ page }) => {

@@ -3,6 +3,10 @@ import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtur
 import { configFiles } from "./fixtures/proxy/engine"
 import { mockConfigViews } from "./fixtures/proxy/config-views"
 import { risen } from "./risen"
+import { choosePageView } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -166,6 +170,11 @@ test("a broken link remains visible in the header, folder and inert file row", a
     .filter({ hasText: "gone" })
   await expect(row).toContainText("points at nothing")
   await expect(row.getByRole("button")).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const header = page.locator("[data-slot=host-identity]")
+  await expectTextFits(header.getByText("1 broken link", { exact: true }))
+  await expectTextFits(header.getByText(/unique files read, \d+ unread$/))
 })
 
 test("Test config is the line's command, and the menu reads again", async ({ page }) => {
@@ -198,6 +207,33 @@ test("the views are in the address, and a reload opens on the one named", async 
   await views.getByRole("tab", { name: "Files" }).click()
   await expect(page).not.toHaveURL(/tab=/)
 })
+
+for (const width of [390, 1440]) {
+  test(`a view change asks before leaving an unsaved nginx setting at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const writes = await openPage(page, "/proxy/config?tab=settings")
+    const value = page.getByLabel("client_max_body_size")
+    await value.fill("64m")
+    await expect(page.getByRole("region", { name: "Save changes" })).toContainText(
+      "1 unsaved change",
+    )
+    const before = await page.evaluate(() => history.length)
+    await choosePageView(page, "Files", true)
+    const question = page.getByRole("dialog", { name: "Unsaved changes" })
+    await expect(question).toContainText("nginx settings")
+    await question.getByRole("button", { name: "Keep editing" }).click()
+    await expect(page.locator('[data-slot="page-view-menu"]')).toHaveCount(0)
+    await expect(value).toHaveValue("64m")
+    await expect(page).toHaveURL(/tab=settings/)
+    await choosePageView(page, "Files", true)
+    await question.getByRole("button", { name: "Discard and go on" }).click()
+    await expect(page).toHaveURL(/\/proxy\/config$/)
+    expect(await page.evaluate(() => history.length)).toBe(before)
+    expect(writes).toEqual([])
+  })
+}
 
 test("settings are one column: an edit shows its line, and the one save bar writes it", async ({
   page,
@@ -251,10 +287,55 @@ test("a setting emptied cannot be saved, and discard puts it back", async ({ pag
 
 test("lint findings open the editor at their line", async ({ page }) => {
   await openPage(page, "/proxy/config?tab=lint")
-  await expect(page.getByText("A location drops the server's headers")).toBeVisible()
+  const title = page.getByRole("button", { name: "A location drops the server's headers" })
+  await expect(title).toHaveAccessibleDescription(/^Warning add_header/)
   await expect(page.getByText("Warning", { exact: true })).toBeVisible()
+  await title.click()
+  const evidence = page.getByRole("dialog", { name: "A location drops the server's headers" })
+  await expect(evidence).toBeVisible()
+  await expect(evidence).not.toHaveAttribute("data-phone-screen")
+  await page.keyboard.press("Escape")
+  await expect(title).toBeFocused()
   await page.getByRole("button", { name: "Open at line" }).click()
   await expect(page.getByRole("dialog", { name: "app.example.com" })).toBeVisible()
+})
+
+test("a phone opens the evidence on its own screen from a direct link", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await openPage(page, "/proxy/config?tab=lint")
+  const title = page.getByRole("button", { name: "A location drops the server's headers" })
+  await title.click()
+  const evidence = page.getByRole("dialog", { name: "Finding details" })
+  await expectPhoneScreen(evidence, "task", 320, 568)
+  const close = evidence.getByRole("button", { name: "Close", exact: true })
+  await expectPressBox(close)
+  await expect(evidence).toContainText("including HSTS")
+  await close.click()
+  await expect(evidence).toHaveCount(0)
+  await expect(title).toBeFocused()
+  await expect(page).toHaveURL(/[?&]tab=lint/)
+})
+
+test("device Back returns to the same finding before leaving Configuration", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openPage(page, "/proxy")
+  await page.getByRole("button", { name: "Toggle the sidebar" }).click()
+  await page
+    .getByRole("dialog", { name: "Sidebar" })
+    .getByRole("link", { name: "Configuration" })
+    .click()
+  await choosePageView(page, "Lint", true)
+  const title = page.getByRole("button", { name: "A location drops the server's headers" })
+  await title.click()
+  const evidence = page.getByRole("dialog", { name: "Finding details" })
+  await expectPhoneScreen(evidence, "task", 390, 844)
+  // The screen consumes this traversal, so there is no page load to await.
+  await page.evaluate(() => history.back())
+  await expect(evidence).toHaveCount(0)
+  await expect(title).toBeFocused()
+  await expect(page).toHaveURL(/[?&]tab=lint/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/proxy$/)
 })
 
 test("a file's history is the editor's History view, and restore writes the revision", async ({

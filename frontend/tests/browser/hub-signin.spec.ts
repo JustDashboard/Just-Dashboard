@@ -116,43 +116,49 @@ const ok: Redeem = {
 }
 
 test.describe("/hub/enter", () => {
-  test("the ticket leaves the address first, travels only in the redeem, and the page lands on next", async ({
-    page,
-  }) => {
-    const ticket = ticketFor(1)
-    const world = await mockEnter(page, null, ok)
-    const response = await page.goto(`/hub/enter#ticket=${ticket}`)
-    // The first script in the document is the inline one, with the response's CSP nonce.
-    const html = (await response?.text()) ?? ""
-    const csp = response?.headers()["content-security-policy"] ?? ""
-    const first = /<script\b[^>]*>/.exec(html)?.[0] ?? ""
-    const nonce = /nonce="([^"]+)"/.exec(first)?.[1]
-    expect(nonce).toBeTruthy()
-    expect(first).not.toContain("src=")
-    expect(csp).toContain(`'nonce-${nonce}'`)
-    expect(html.match(/<script\b/g)).toHaveLength(1)
+  for (const width of [390, 1440]) {
+    test.describe(`Private entry at ${width}px`, () => {
+      test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390 })
 
-    await expect(page).toHaveURL(/\/landed$/)
-    expect(world.redeems).toHaveLength(1)
-    expect(world.redeems[0].body).toEqual({ ticket })
-    expect(world.redeems[0].csrf).toBe("1")
-    // By the time anything was asked, the address had no fragment.
-    expect(world.redeems[0].urlDuring).toMatch(/\/hub\/enter$/)
+      test("the ticket leaves the address first, travels only in the redeem, and the page lands on next", async ({
+        page,
+      }) => {
+        const ticket = ticketFor(1)
+        const world = await mockEnter(page, null, ok)
+        const response = await page.goto(`/hub/enter#ticket=${ticket}`)
+        // The first script in the document is the inline one, with the response's CSP nonce.
+        const html = (await response?.text()) ?? ""
+        const csp = response?.headers()["content-security-policy"] ?? ""
+        const first = /<script\b[^>]*>/.exec(html)?.[0] ?? ""
+        const nonce = /nonce="([^"]+)"/.exec(first)?.[1]
+        expect(nonce).toBeTruthy()
+        expect(first).not.toContain("src=")
+        expect(csp).toContain(`'nonce-${nonce}'`)
+        expect(html.match(/<script\b/g)).toHaveLength(1)
 
-    // Nothing but the document, the session read and the redeem left /hub/enter, and nothing
-    // went to another origin.
-    const fromEnter = world.requests.filter((r) => !r.url().endsWith("/landed"))
-    expect(fromEnter.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([
-      "GET /hub/enter",
-      "GET /api/v1/auth/session",
-      "POST /api/v1/auth/hub/enter",
-    ])
-    expect(
-      world.requests.every((r) => new URL(r.url()).origin === new URL(page.url()).origin),
-    ).toBe(true)
-    // The ticket was never in a request's address.
-    expect(world.requests.some((r) => r.url().includes(ticket))).toBe(false)
-  })
+        await expect(page).toHaveURL(/\/landed$/)
+        expect(world.redeems).toHaveLength(1)
+        expect(world.redeems[0].body).toEqual({ ticket })
+        expect(world.redeems[0].csrf).toBe("1")
+        // By the time anything was asked, the address had no fragment.
+        expect(world.redeems[0].urlDuring).toMatch(/\/hub\/enter$/)
+
+        // Nothing but the document, the session read and the redeem left /hub/enter, and nothing
+        // went to another origin.
+        const fromEnter = world.requests.filter((r) => !r.url().endsWith("/landed"))
+        expect(fromEnter.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([
+          "GET /hub/enter",
+          "GET /api/v1/auth/session",
+          "POST /api/v1/auth/hub/enter",
+        ])
+        expect(
+          world.requests.every((r) => new URL(r.url()).origin === new URL(page.url()).origin),
+        ).toBe(true)
+        // The ticket was never in a request's address.
+        expect(world.requests.some((r) => r.url().includes(ticket))).toBe(false)
+      })
+    })
+  }
 
   test("signed in as another account, it asks first and redeems only on Continue", async ({
     page,

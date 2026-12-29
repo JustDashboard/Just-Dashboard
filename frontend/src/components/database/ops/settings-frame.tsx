@@ -74,7 +74,7 @@ export function SettingsFrame({
   }
   return (
     <SectionFrame section="settings" part={page === "general" ? undefined : listed.title}>
-      <SaveBarProvider>
+      <SaveBarProvider guard="page">
         {/* The strip and the sections are both the pending wrapper's: the
             pages report to the strip through it. */}
         <SettingsColumn sectioned={false}>

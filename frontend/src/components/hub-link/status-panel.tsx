@@ -1,10 +1,8 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { ArrowRight, ArrowUpRight, Heart, RefreshClockwise, Warning } from "@/components/icons"
 import { commandWords } from "@/lib/account-link"
-import { errorMessage } from "@/lib/api"
 import { relativeTime, timestamp } from "@/lib/format"
 import {
   exchangeFailure,
@@ -225,41 +223,6 @@ export function HubNotices({
         </div>
       </Section>
     </div>
-  )
-}
-
-export function HubLinkSync({
-  host,
-  onSync,
-}: {
-  host: string
-  onSync: () => Promise<HubLinkStatus>
-}) {
-  const [syncing, setSyncing] = useState(false)
-
-  const sync = async () => {
-    setSyncing(true)
-    try {
-      const next = await onSync()
-      const failure = next.admin?.link?.lastError
-      if (next.reachable === false)
-        notify.error(
-          `Report not sent to ${host}`,
-          failure ? exchangeFailure(failure, host).message : undefined,
-        )
-      else notify.success(`Report sent to ${host}`)
-    } catch (err) {
-      notify.error("Could not sync", errorMessage(err))
-    } finally {
-      setSyncing(false)
-    }
-  }
-
-  return (
-    <Button variant="outline" size="sm" onClick={sync} pending={syncing}>
-      <RefreshClockwise />
-      Sync now
-    </Button>
   )
 }
 

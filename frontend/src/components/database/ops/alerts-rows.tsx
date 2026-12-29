@@ -170,7 +170,7 @@ export function AlertRow({
   const every = rule.connectionId === null
   const behind = Boolean(said || checked || follows || channels || every)
   const status = behind ? (
-    <Popover>
+    <Popover phoneTitle={`What ${words.label} read`}>
       <PopoverTrigger
         title="What it read"
         className="hit-area flex max-w-full min-w-0 rounded-sm text-left focus-ring"

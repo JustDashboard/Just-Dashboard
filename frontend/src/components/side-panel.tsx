@@ -76,6 +76,7 @@ export function SidePanel({
   open,
   onOpenChange,
   onBack,
+  backLabel,
   title,
   description,
   actions,
@@ -91,6 +92,8 @@ export function SidePanel({
   onOpenChange: (open: boolean) => void
   /** Phone Back normally dismisses like Escape. A draft can be put aside instead. */
   onBack?: () => void
+  /** Preserve a step's specific name when the phone header takes over its Back button. */
+  backLabel?: string
   title: React.ReactNode
   /** Read to a screen reader, never drawn. */
   description?: React.ReactNode
@@ -121,6 +124,8 @@ export function SidePanel({
       <SheetContent
         ref={surface}
         side="right"
+        onBack={onBack}
+        backLabel={backLabel}
         onEscapeKeyDown={keepSearchOpen}
         className={cn(
           "top-[var(--overlay-top,0px)] right-[env(safe-area-inset-right,0px)] flex h-[var(--overlay-height,100dvh)] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] flex-col gap-0 p-0",

@@ -443,7 +443,7 @@ function TagRun({ values }: { values: string[] }) {
 function LabelsButton({ labels, more }: { labels: [string, string][]; more: boolean }) {
   const words = more ? `${labels.length} more` : "Show"
   return (
-    <Popover>
+    <Popover phoneTitle="Labels">
       <PopoverTrigger asChild>
         <Button
           size="xs"

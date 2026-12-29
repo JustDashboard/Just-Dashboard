@@ -251,13 +251,13 @@ for (const width of [390, 1440]) {
         "aria-selected",
         "true",
       )
-    await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
+    await expect(page.getByRole("link", { name: /^Admin :3000 for AdGuard Home/ })).toBeVisible()
     await expect(engineLink).toHaveCount(1)
     const service = page.getByRole("listitem").filter({ has: engineLink })
     await expect(service).toContainText("Reviewed changes")
     const detected = page
       .getByRole("listitem")
-      .filter({ has: page.getByRole("link", { name: /^Open :3000/ }) })
+      .filter({ has: page.getByRole("link", { name: /^Admin :3000 for AdGuard Home/ }) })
     await expect(detected).toContainText("Admin :3000")
     await expect(detected).toContainText("Answering on port 53")
     await expect(engineLink).toBeVisible()

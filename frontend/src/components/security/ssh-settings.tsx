@@ -385,7 +385,7 @@ function SettingRow({
       >
         {changed && (
           <span style={{ color: "var(--git-modified)" }}>
-            sshd runs <span className="font-mono">{setting.value || "unset"}</span>
+            sshd runs <span className="align-top font-mono">{setting.value || "unset"}</span>
           </span>
         )}
       </p>

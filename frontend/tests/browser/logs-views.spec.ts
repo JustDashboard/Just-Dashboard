@@ -2,6 +2,7 @@ import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { json, mockHost, user } from "./host-fixture"
 import { deploymentRequests } from "./deploy-fixture"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { POSTGRES_RUNS } from "./processes-logs-fixture"
 
@@ -465,6 +466,7 @@ test("/logs offers a unit's Runs, and a run opens its own lines in History", asy
   const fold = runs.getByRole("button", { name: "List the 3 identical runs" })
   await fold.click()
   const sample = page.getByRole("dialog", { name: "3 identical runs" })
+  await expect(sample).toHaveAttribute("data-slot", "popover-content")
   const second = sample.getByRole("listitem").nth(1).getByRole("button")
   await second.click()
   await expect(page).toHaveURL(/invocation%3Ac2/)
@@ -472,6 +474,19 @@ test("/logs offers a unit's Runs, and a run opens its own lines in History", asy
   await expect(second).toBeFocused()
   await sample.getByRole("button", { name: "Back to runs" }).click()
   await expect(fold).toBeFocused()
+})
+
+test("the request chart opens beside its button on a short desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 470 })
+  await mockViews(page)
+  await page.goto("/logs?requests=deploy:7")
+  const show = page.getByRole("button", { name: "Show request chart" })
+  await show.press("Enter")
+  const chart = page.getByRole("dialog", { name: "Request chart" })
+  await expect(chart).toHaveAttribute("data-slot", "popover-content")
+  await expect(chart.locator("[data-slot=request-chart]")).toBeVisible()
+  await chart.getByRole("button", { name: "Back to the requests" }).click()
+  await expect(show).toBeFocused()
 })
 
 test.describe("on a touch screen", () => {
@@ -510,6 +525,31 @@ test.describe("on a touch screen", () => {
     expect(decodeURIComponent(page.url())).not.toContain(TOKEN)
   })
 
+  test("the request chart keeps one Back action across rotation", async ({ page }) => {
+    await mockViews(page)
+    await page.goto("/logs?requests=deploy:7")
+    const show = page.getByRole("button", { name: "Show request chart" })
+    await show.scrollIntoViewIfNeeded()
+    await expectPressBox(show)
+    await show.tap()
+    const chart = page.getByRole("dialog", { name: "Request chart" })
+    await expectPhoneScreen(chart, "task", 390, 844)
+    await expect(chart.locator("[data-slot=request-chart]")).toBeVisible()
+    const back = chart.getByRole("button", { name: "Back to the requests", exact: true })
+    await expect(back).toHaveAttribute("data-screen-close", "")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(chart, "task", 844, 390)
+    await expectPressBox(back)
+    await back.tap()
+    await expect(show).toBeFocused()
+
+    await show.tap()
+    await expectPhoneScreen(chart, "task", 844, 390)
+    await page.keyboard.press("Escape")
+    await expect(chart).toBeHidden()
+    await expect(show).toBeFocused()
+  })
+
   test("a long fold keeps 50 runs reachable and returns to the same offset in the sample", async ({
     page,
   }) => {
@@ -531,19 +571,22 @@ test.describe("on a touch screen", () => {
     const list = sample.getByRole("list", { name: "Identical runs" })
     await expect(list.getByRole("button")).toHaveCount(50)
     await expect(list).toContainText("And 4 earlier, the same.")
-    await expect(sample).toBeInViewport({ ratio: 0.99 })
+    await expectPhoneScreen(sample, "task", 390, 844)
+    const body = sample.locator("[data-screen-content]").locator("..")
     const run = list.getByRole("button").last()
     await run.scrollIntoViewIfNeeded()
     await expectPressBox(run)
-    const offset = await list.evaluate((el) => el.parentElement!.scrollTop)
+    const offset = await body.evaluate((el) => el.scrollTop)
     expect(offset).toBeGreaterThan(0)
     await run.tap()
     await expect(page).toHaveURL(/invocation%3Ar4/)
     await page.getByRole("button", { name: "Back to Runs" }).tap()
     await expect(run).toBeFocused()
     await expect(run).toBeInViewport({ ratio: 0.99 })
-    expect(await list.evaluate((el) => el.parentElement!.scrollTop)).toBe(offset)
-    await sample.getByRole("button", { name: "Back to runs" }).tap()
+    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(offset)
+    const back = sample.getByRole("button", { name: "Back to runs" })
+    await expectPressBox(back)
+    await back.tap()
     await expect(fold).toBeFocused()
   })
 })

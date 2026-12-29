@@ -157,7 +157,7 @@ function NetworkVPNContent() {
   const failed = !data && Boolean(vpn.error)
 
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <Page rise>
         <PageContext eyebrow="Network" title="VPN" />
         <div className="flex min-w-0 flex-col gap-6">

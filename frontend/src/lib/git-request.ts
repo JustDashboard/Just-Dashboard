@@ -105,6 +105,8 @@ export function comparisonProblem(result: GitComparison, head: RequestBranch, ba
   if (
     result.head !== head.ref ||
     result.base !== base.ref ||
+    !result.headSha ||
+    !result.baseSha ||
     (head.sha && !result.headSha?.startsWith(head.sha)) ||
     (base.sha && !result.baseSha?.startsWith(base.sha))
   ) {
@@ -112,6 +114,16 @@ export function comparisonProblem(result: GitComparison, head: RequestBranch, ba
   }
   if (result.ahead === 0) return "No new commits. Commit a change or choose another target branch."
   if (!(result.ahead > 0)) return "The comparison is incomplete. Check the branches again."
+}
+
+// The provider route counts UTF-8 bytes in the payload. An input's
+// maxLength counts UTF-16 units and can cut an otherwise valid paste.
+export function forgeFieldError(field: "title" | "body" | "head" | "base", raw: string) {
+  const text = field === "body" ? raw : raw.trim()
+  const limit = field === "body" ? 60000 : 255
+  if (new TextEncoder().encode(text).byteLength <= limit) return
+  const name = { title: "title", body: "description", head: "source branch", base: "target branch" }
+  return `Use at most ${limit.toLocaleString("en-US")} UTF-8 bytes for the ${name[field]}.`
 }
 
 /** GitLab and Gitea take branches already published on the provider. They

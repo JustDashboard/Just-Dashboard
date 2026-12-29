@@ -14,7 +14,7 @@ import { Field } from "@/components/form"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { forgeRequestProblem } from "@/lib/git-request"
+import { forgeFieldError, forgeRequestProblem } from "@/lib/git-request"
 import { RequestDialog } from "@/components/git/request-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -352,7 +352,10 @@ function ForgeCreate({
   const [target, setTarget] = useState(config.defaultBranch ?? "")
   const head = source.trim()
   const base = target.trim()
-  const problem = forgeRequestProblem(config.kind, config.project, head, base)
+  const headError = forgeFieldError("head", head)
+  const baseError = forgeFieldError("base", base)
+  const problem =
+    headError || baseError || forgeRequestProblem(config.kind, config.project, head, base)
   return (
     <RequestDialog
       open
@@ -374,31 +377,31 @@ function ForgeCreate({
         {config.login}. Push the source branch first. This form uses the branches already on{" "}
         {config.kind === "gitlab" ? "GitLab" : "Gitea"}.
       </p>
-      <Field label="Source branch">
+      <Field label="Source branch" error={headError}>
         <Input
           aria-label="Request source branch"
           value={source}
           onChange={(e) => setSource(e.target.value)}
-          maxLength={255}
           required
         />
       </Field>
-      <Field label="Target branch">
+      <Field label="Target branch" error={baseError}>
         <Input
           aria-label="Request target branch"
           value={target}
           onChange={(e) => setTarget(e.target.value)}
-          maxLength={255}
           required
         />
       </Field>
-      <p role="status" className="text-hint wrap-anywhere text-muted-foreground">
-        {problem ?? (
-          <>
-            {head} into {base}. The provider checks both branches when you open the request.
-          </>
-        )}
-      </p>
+      {!headError && !baseError && (
+        <p role="status" className="text-hint wrap-anywhere text-muted-foreground">
+          {problem ?? (
+            <>
+              {head} into {base}. The provider checks both branches when you open the request.
+            </>
+          )}
+        </p>
+      )}
     </RequestDialog>
   )
 }

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import {
   crowdsecCapped,
   crowdsecEngine,
@@ -565,6 +566,27 @@ test("a CrowdSec read that fails says so with a retry", async ({ page }) => {
 
 test.describe("Suricata on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 800 } })
+
+  test("a rule opens on its own screen and returns to the same signature", async ({ page }) => {
+    await mock(page, { "/security/suricata/": suricataEngine })
+    await page.route("**/api/v1/security/suricata/rules/2034647", (route) =>
+      route.fulfill({ json: suricataRule }),
+    )
+    await page.goto(SURICATA)
+    await loaded(page)
+    const signature = view(page)
+      .getByRole("table", { name: "Signatures that fired" })
+      .locator('[data-sid="2034647"]')
+    const trigger = signature.getByRole("button", { name: "Rule 2034647" })
+    await trigger.tap()
+    const rule = page.getByRole("dialog", { name: "Rule 2034647", exact: true })
+    await expectPhoneScreen(rule, "task", 320, 800)
+    await expect(rule.locator("pre")).toContainText("sid:2034647")
+    await expect(rule.getByRole("link", { name: "2021-44228" })).toBeVisible()
+    await (await expectPhoneBack(rule, "Close")).tap()
+    await expect(trigger).toBeFocused()
+    await expect(signature.locator("[aria-pressed]")).toHaveAttribute("aria-pressed", "false")
+  })
 
   test("long signatures lead to their events and complete details at enlarged type", async ({
     page,

@@ -9,11 +9,16 @@ import { TextLink } from "@/components/inline-link"
 import { Clock, FolderOpen } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { BackupJob } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useNow } from "@/hooks/use-now"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { copyTone } from "@/components/database/home/holdings"
 import type { DbBackups } from "@/components/database/ops/backups-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+
+// Each schedule owns a target, including adjacent jobs and a delayed first
+// reading. An invisible extension alone would reach into the next job.
+const scheduleTarget = "min-h-6 pointer-coarse:min-h-[44px]"
 
 /** The schedule as one line: its name, when it runs next or that it is paused, and whether it encrypts. */
 function scheduleWords(schedule: BackupJob): string {
@@ -61,9 +66,9 @@ export function DumpsLines({
         mark={<ReadingMark glyph={Clock} />}
         name="Schedule"
         hint={absent ? "Dumps are taken by hand" : undefined}
-        className="[&_.truncate]:h-auto [&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal"
+        wrap
       >
-        <span className="grid min-w-0 gap-2">
+        <span className={cn("grid min-w-0 items-center gap-2", admin && scheduleTarget)}>
           {scheduled.error && (
             <span className="flex flex-wrap items-center justify-between gap-2">
               <NoReading>
@@ -81,10 +86,14 @@ export function DumpsLines({
           )}
           {!jobs && !scheduled.error && <NoReading>Reading…</NoReading>}
           {absent && (
-            <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <NoReading>No scheduled backup job</NoReading>
               {admin && (
-                <TextLink href={`/backups/new?database=${id}`} face="onward">
+                <TextLink
+                  href={`/backups/new?database=${id}`}
+                  face="onward"
+                  className={scheduleTarget}
+                >
                   Schedule
                 </TextLink>
               )}
@@ -93,7 +102,7 @@ export function DumpsLines({
           {jobs?.map((job) => (
             <span
               key={job.id}
-              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
             >
               <span id={`${prefix}-job-${job.id}`} className="min-w-0 wrap-anywhere">
                 {scheduleWords(job)}
@@ -102,6 +111,7 @@ export function DumpsLines({
                 <TextLink
                   href={`/backups/${job.id}/edit`}
                   face="onward"
+                  className={scheduleTarget}
                   aria-describedby={`${prefix}-job-${job.id}`}
                 >
                   Edit schedule
@@ -114,7 +124,7 @@ export function DumpsLines({
       <ReadingLine
         mark={<ReadingMark glyph={FolderOpen} tone={age === "warning" ? "warning" : "default"} />}
         name="Kept in"
-        className="[&_.truncate]:h-auto [&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal"
+        wrap
         hint={
           dumping ? (
             "writing a dump now"

@@ -5,6 +5,7 @@ import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixtu
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
 import { openPageViews } from "./page-views"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { stillFrame } from "./risen"
 
 /**
@@ -246,6 +247,39 @@ test("a firewall that will not let the gateway write says why and turns the comm
 
 test.describe("NAT on touch", () => {
   test.use({ hasTouch: true })
+
+  for (const scale of [1, 2]) {
+    test(`gateway evidence stays reachable and fills the phone at ${scale}x text`, async ({
+      page,
+    }) => {
+      const mutations: Mutation[] = []
+      await page.setViewportSize({ width: 320, height: 740 })
+      await open(page, "/network/gateway", mutations)
+      await loaded(page)
+      if (scale === 2) await page.addStyleTag({ content: "html { font-size: 32px !important }" })
+      const policy = page.getByRole("button", { name: "Policy evidence" })
+      await expectPressBox(policy)
+      await policy.tap()
+      const screen = page.getByRole("dialog", { name: "Policy evidence" })
+      await expectPhoneScreen(screen, "task", 320, 740)
+      await expect(screen).toContainText("IPv4 entry admission · 1 missing")
+      await expect(screen).toContainText("IPv4 forwarding")
+      await expect(screen).toContainText("Each entry’s flow")
+      const close = screen.getByRole("button", { name: "Close", exact: true })
+      await expectPressBox(close)
+      await close.tap()
+      await expect(screen).toHaveCount(0)
+      await expect(policy).toBeFocused()
+      const game = page.getByRole("button", { name: /Admission missing: evidence for :27015/ })
+      await game.tap()
+      const entry = page.getByRole("dialog", { name: "Entry evidence" })
+      await expectPhoneScreen(entry, "task", 320, 740)
+      await expect(entry).toContainText("Arriving: A checked layer may drop it")
+      await entry.getByRole("button", { name: "Close", exact: true }).tap()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      expect(mutations).toEqual([])
+    })
+  }
 
   for (const width of [320, 360]) {
     test(`counter help clears the lower edge of Share a network at ${width}px`, async ({
@@ -620,7 +654,9 @@ test.describe("installed, measured and previewed", () => {
     await expect(minecraft.getByText("auto decision drifted")).toBeVisible()
     // The chains can be in place even when one translation is missing admission.
     const summary = page.getByRole("region", { name: "About the gateway" })
-    await expect(summary.getByRole("button", { name: /Chains, Admission present/ })).toBeVisible()
+    await expect(
+      summary.getByRole("button", { name: /^Chains Admission present Policy evidence$/ }),
+    ).toBeVisible()
     await expect(summary.getByText("IPv4 entry admission · 1 missing")).toBeVisible()
     await expect(summary).not.toContainText("IPv6 entry admission")
     // A forward whose admission rule is missing says so in its title.
@@ -1076,3 +1112,63 @@ test("every period fits in a limit without squeezing the connection or burst fie
     }
   }
 })
+
+for (const width of [320, 1280]) {
+  test.describe(`NAT translations at ${width}px`, () => {
+    test.use({ hasTouch: width === 320, viewport: { width, height: 800 } })
+
+    for (const mode of ["snat", "nptv6"] as const) {
+      test(`${mode} reviews and submits only its active addresses`, async ({ page }) => {
+        const mutations: Mutation[] = []
+        await open(page, "/network/gateway", mutations)
+        await page.getByRole("button", { name: "Share a network" }).click()
+        const sheet = page.getByRole("dialog", { name: "Share a network out" })
+        const share = sheet.getByRole("button", { name: "Share network", exact: true })
+        const source = sheet.getByLabel("Network", { exact: true })
+        const effect = sheet.locator("dl[aria-label=Translation]")
+        const saves = () => mutations.filter((m) => m.path !== "/network/gateway/preview")
+        await sheet.getByLabel("Name", { exact: true }).fill("Lab traffic")
+        await source.fill("10.30.0.0/24")
+        await sheet.getByLabel("Leaves through").click()
+        await page.getByRole("option", { name: "ens3" }).click()
+        await sheet.getByRole("button", { name: /A fixed address/ }).click()
+        await expect(share).toBeDisabled()
+        await sheet.getByLabel("Address", { exact: true }).fill("203.0.113.20")
+        await sheet.getByLabel("Only to these destinations").fill("192.0.2.0/24")
+        await expect(effect).toContainText(
+          "IPv4 on ens3 · 10.30.0.0/24 → 203.0.113.20 · outbound, only to 192.0.2.0/24",
+        )
+        if (mode === "nptv6") {
+          await sheet.getByRole("button", { name: /IPv6 prefix/ }).click()
+          await expect(share).toBeDisabled()
+          await expect(sheet.getByLabel("Address", { exact: true })).toHaveCount(0)
+          await expect(sheet.getByLabel("Only to these destinations")).toHaveCount(0)
+          await source.fill("fd42:1:2::/48")
+          await sheet.getByLabel("Public IPv6 network").fill("2001:db8:3::/48")
+          await expect(effect).toContainText(
+            "IPv6 on ens3 · fd42:1:2::/48 ↔ 2001:db8:3::/48 · both directions",
+          )
+        }
+        await expect(share).toBeInViewport({ ratio: 1 })
+        expect(saves()).toEqual([])
+        await share.click()
+        await expect(sheet).toBeHidden()
+        expect(saves()).toEqual([
+          {
+            method: "POST",
+            path: "/network/gateway/nat",
+            body: {
+              name: "Lab traffic",
+              interface: "ens3",
+              mode,
+              source: mode === "snat" ? "10.30.0.0/24" : "fd42:1:2::/48",
+              toAddress: mode === "snat" ? "203.0.113.20" : "",
+              translated: mode === "nptv6" ? "2001:db8:3::/48" : "",
+              destinations: mode === "snat" ? ["192.0.2.0/24"] : [],
+            },
+          },
+        ])
+      })
+    }
+  })
+}

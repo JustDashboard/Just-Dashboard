@@ -83,7 +83,7 @@ import { saveOutcome, saveRequest } from "@/components/proxy/site-save"
 import { SiteCertificate, type ChallengeSave } from "@/components/proxy/site-certificate"
 import { nothingListening, upstreamOptions } from "@/components/proxy/upstream-options"
 import { UpstreamPicker } from "@/components/proxy/upstream-picker"
-import { PageLayout, Field, Part } from "@/components/proxy/site-form/fields"
+import { PageLayout, SiteField, Part } from "@/components/proxy/site-form/fields"
 import { LocationsField } from "@/components/proxy/site-form/locations"
 import { UpstreamAdvanced, poolFrom, PoolField } from "@/components/proxy/site-form/upstream"
 import { RealIPSection, LimitsSection, CachingSection } from "@/components/proxy/site-form/limits"
@@ -144,6 +144,14 @@ export { HeaderListField } from "@/components/proxy/site-form/headers"
  * runs at once when nothing is unsaved, or once the reader lets the edits go.
  */
 export type LeaveGuard = (proceed: () => void) => void
+
+function siteExit(name: string, settings: boolean, responses: boolean) {
+  if (!responses)
+    return `What you changed in ${name} is not saved. Discarding it leaves the file as it is.`
+  return settings
+    ? `Leaving discards the unsaved settings and response drafts for ${name}.`
+    : `Leaving discards the unsaved response drafts for ${name}.`
+}
 
 /**
  * An existing site's Settings, as a view of its page: the form's parts in
@@ -290,7 +298,7 @@ function SiteFormBody({
   const refused = useRef(false)
   // Where the reader was going when Settings held unsaved changes: asked
   // about first, and gone to once they let the edits go.
-  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
+  const [leaving, setLeaving] = useState<{ go: () => void; keepSite: boolean } | null>(null)
   const [rawOpen, setRawOpen] = useState(false)
   const customRef = useRef<HTMLTextAreaElement>(null)
 
@@ -572,18 +580,18 @@ function SiteFormBody({
     setConflict(null)
     setOverridden(null)
   }
-  // A form-owned trip to Certificates keeps this draft. For ordinary
-  // navigation the operator can discard just the draft they are leaving.
-  const askToLeave: LeaveGuard = (go) => {
+  // A trip from the form to Certificates keeps the site fields in this tab.
+  const guardExit = dirty || active || (!page && !!base)
+  const askToLeave = (go: () => void, keepSite = false) => {
     if (busy || issuing) return
-    if (dirty) setLeaving({ go })
+    if (dirty || pageDrafts.dirty) setLeaving({ go, keepSite })
     else go()
   }
-  useLeaveGuard(dirty || !!busy || issuing || (!page && !!base), (href) =>
+  useLeaveGuard(guardExit, pageDrafts.dirty, (go, keepSite) =>
     askToLeave(() => {
       if (!page) clearNew()
-      router.push(href)
-    }),
+      go()
+    }, keepSite),
   )
   useEffect(() => {
     if (!guardRef || !page) return
@@ -903,7 +911,7 @@ function SiteFormBody({
   )
   const identity = (
     <>
-      <Field
+      <SiteField
         label="Domains"
         htmlFor="site-domains"
         tip={
@@ -921,10 +929,10 @@ function SiteFormBody({
           placeholder="app.example.com www.app.example.com"
           className="font-mono text-xs"
         />
-      </Field>
+      </SiteField>
       <DomainChecks checks={dnsChecks.filter((c) => spec.domains.includes(c.domain ?? ""))} />
 
-      <Field
+      <SiteField
         label="File name"
         htmlFor="site-name"
         error={nameError}
@@ -957,7 +965,7 @@ function SiteFormBody({
           aria-invalid={nameError ? true : undefined}
           className={cn("font-mono text-xs", editing && "text-muted-foreground")}
         />
-      </Field>
+      </SiteField>
     </>
   )
   const kindChoice = <KindChoice kind={spec.kind} onChoose={chooseKind} />
@@ -983,7 +991,7 @@ function SiteFormBody({
         <PoolField pool={spec.pool} onChange={(pool) => set("pool", pool)} />
       )}
       {spec.kind === "proxy" && !spec.pool && (
-        <Field
+        <SiteField
           label="Send it to"
           htmlFor="site-upstream"
           hint={
@@ -1004,11 +1012,11 @@ function SiteFormBody({
             onRetry={picker.onRetry}
             placeholder="http://127.0.0.1:3000"
           />
-        </Field>
+        </SiteField>
       )}
       {spec.kind === "static" && (
         <>
-          <Field label="Directory" htmlFor="site-root" tip="The folder holding index.html.">
+          <SiteField label="Directory" htmlFor="site-root" tip="The folder holding index.html.">
             <Input
               id="site-root"
               value={spec.root ?? ""}
@@ -1016,7 +1024,7 @@ function SiteFormBody({
               placeholder="/var/www/site"
               className="font-mono text-xs"
             />
-          </Field>
+          </SiteField>
           <IndexFilesField spec={spec} onChange={(v) => set("indexFiles", v)} />
           <OptionList>
             <OptionRow
@@ -1042,7 +1050,7 @@ function SiteFormBody({
       )}
       {spec.kind === "php" && (
         <>
-          <Field
+          <SiteField
             label="Directory"
             htmlFor="site-root"
             tip="The folder holding index.php: a Laravel app's public folder."
@@ -1054,8 +1062,8 @@ function SiteFormBody({
               placeholder="/var/www/site"
               className="font-mono text-xs"
             />
-          </Field>
-          <Field
+          </SiteField>
+          <SiteField
             label="PHP-FPM socket"
             htmlFor="site-php-socket"
             hint={
@@ -1094,7 +1102,7 @@ function SiteFormBody({
                 className="font-mono text-xs"
               />
             )}
-          </Field>
+          </SiteField>
           <IndexFilesField spec={spec} onChange={(v) => set("indexFiles", v)} />
           <OptionList>
             <OptionRow
@@ -1108,7 +1116,7 @@ function SiteFormBody({
       )}
       {spec.kind === "redirect" && (
         <>
-          <Field
+          <SiteField
             label="Redirect to"
             htmlFor="site-redirect"
             hint={
@@ -1124,8 +1132,8 @@ function SiteFormBody({
               placeholder="https://new.example.com"
               className="font-mono text-xs"
             />
-          </Field>
-          <Field
+          </SiteField>
+          <SiteField
             label="Status"
             hint={REDIRECT_CODES.find((c) => c.code === redirectCode(spec))?.hint}
           >
@@ -1147,7 +1155,7 @@ function SiteFormBody({
                 }))
               }}
             />
-          </Field>
+          </SiteField>
           <OptionList>
             <OptionRow
               title="Keep the path and query"
@@ -1163,7 +1171,7 @@ function SiteFormBody({
   const canonical = (
     <>
       {spec.domains.some((d) => !d.startsWith("*.")) && (
-        <Field
+        <SiteField
           label="Canonical name"
           hint={
             spec.canonical === "www"
@@ -1184,7 +1192,7 @@ function SiteFormBody({
             ]}
             onChange={(v) => set("canonical", v === "none" ? undefined : v)}
           />
-        </Field>
+        </SiteField>
       )}
     </>
   )
@@ -1224,22 +1232,22 @@ function SiteFormBody({
         >
           <div className="space-y-3">
             <FieldRow>
-              <Field label="Certificate" htmlFor="site-cert">
+              <SiteField label="Certificate" htmlFor="site-cert">
                 <Input
                   id="site-cert"
                   value={spec.certPath ?? ""}
                   onChange={(e) => setCertificate("certPath", e.target.value)}
                   className="font-mono text-hint"
                 />
-              </Field>
-              <Field label="Private key" htmlFor="site-key">
+              </SiteField>
+              <SiteField label="Private key" htmlFor="site-key">
                 <Input
                   id="site-key"
                   value={spec.keyPath ?? ""}
                   onChange={(e) => setCertificate("keyPath", e.target.value)}
                   className="font-mono text-hint"
                 />
-              </Field>
+              </SiteField>
             </FieldRow>
             {!certificateFollows && (
               <Button
@@ -1289,7 +1297,7 @@ function SiteFormBody({
         )}
       </OptionList>
       {spec.tls && (
-        <Field
+        <SiteField
           label="TLS versions"
           htmlFor="site-tls-profile"
           hint={
@@ -1307,7 +1315,7 @@ function SiteFormBody({
             <SelectItem value="compatible">TLS 1.2 and 1.3</SelectItem>
             <SelectItem value="modern">TLS 1.3 only (modern)</SelectItem>
           </Select>
-        </Field>
+        </SiteField>
       )}
     </>
   )
@@ -1322,7 +1330,7 @@ function SiteFormBody({
         />
       </OptionList>
       <FieldRow>
-        <Field
+        <SiteField
           label="Upload limit"
           htmlFor="site-body"
           tip="nginx refuses a larger request body with a 413."
@@ -1334,8 +1342,8 @@ function SiteFormBody({
             placeholder="50m"
             className="font-mono text-xs"
           />
-        </Field>
-        <Field
+        </SiteField>
+        <SiteField
           label="Timeout"
           htmlFor="site-timeout"
           tip="Seconds nginx waits for the application to answer."
@@ -1347,7 +1355,7 @@ function SiteFormBody({
             onChange={(e) => set("proxyTimeout", Number(e.target.value) || 0)}
             className="font-mono text-xs"
           />
-        </Field>
+        </SiteField>
       </FieldRow>
       <OptionList>
         <OptionRow
@@ -1395,7 +1403,7 @@ function SiteFormBody({
         />
       </OptionList>
       {spec.accessLog && (
-        <Field
+        <SiteField
           label="Log format"
           htmlFor="site-log-format"
           tip="Timed is what the traffic pages read latency from."
@@ -1409,7 +1417,7 @@ function SiteFormBody({
             <SelectItem value="timed">Timed (adds response time)</SelectItem>
             <SelectItem value="combined">Standard</SelectItem>
           </Select>
-        </Field>
+        </SiteField>
       )}
     </>
   )
@@ -1456,7 +1464,7 @@ function SiteFormBody({
   )
   const anythingElse = (
     <Part title="Anything else">
-      <Field
+      <SiteField
         label="Extra configuration"
         htmlFor="site-custom"
         tip="Added verbatim inside the server block."
@@ -1470,7 +1478,7 @@ function SiteFormBody({
           className="font-mono text-hint"
           placeholder="# valid nginx directives"
         />
-      </Field>
+      </SiteField>
     </Part>
   )
   const review = (
@@ -1642,12 +1650,12 @@ function SiteFormBody({
       onDiscard={() => {
         const go = leaving?.go
         setLeaving(null)
-        if (page) resetDraft()
+        if (page && dirty && !leaving?.keepSite) resetDraft()
         go?.()
       }}
     >
       {page
-        ? `What you changed in ${editing ?? ""} is not saved. Discarding it leaves the file as it is.`
+        ? siteExit(editing ?? "", dirty && !leaving?.keepSite, pageDrafts.dirty)
         : challenge
           ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
           : "This new site is not saved. Discarding it throws away what was filled in."}

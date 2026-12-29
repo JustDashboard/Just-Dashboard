@@ -109,7 +109,7 @@ function ChangeLine({ event }: { event: FirewallRuleEvent }) {
       <p className="shrink-0 text-hint text-muted-foreground max-sm:hidden">
         <ByWhom event={event} />
       </p>
-      <Popover>
+      <Popover phoneTitle="Firewall request">
         <PopoverTrigger asChild>
           <Button
             size="xs"
@@ -138,15 +138,18 @@ function ChangeLine({ event }: { event: FirewallRuleEvent }) {
 
 /**
  * One rule's recorded changes, followed back through its edits, opened from
- * the rule's own row. It was a sheet over the page; a rule's history is a
- * handful of changes read at a glance, so it is a popover on the button that
- * asks for it, and the rules stay in view behind it.
+ * the rule's own row. Keep the rule in view where there is room. On a phone
+ * its history uses the full screen and returns to the same rule.
  */
 export function RuleHistoryPopover({ rule }: { rule: FirewallRule }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLSpanElement>(null)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      phoneTitle={`History of rule ${rule.number ?? ""}`.trim()}
+      open={open}
+      onOpenChange={setOpen}
+    >
       <PopoverAnchor asChild>
         <span ref={anchor} className="inline-flex">
           <IconAction label="Rule history" onClick={() => setOpen((held) => !held)}>
@@ -189,7 +192,7 @@ export function RuleHistory({ rule }: { rule: FirewallRule }) {
       ) : history.data.events.length === 0 ? (
         <EmptyNote>No change to this from the dashboard is recorded.</EmptyNote>
       ) : (
-        <ol className="max-h-80 space-y-3 overflow-y-auto">
+        <ol className="max-h-80 space-y-3 overflow-y-auto in-[[data-screen-content]]:max-h-none">
           {history.data.events.map((event) => (
             <li key={event.id} className="space-y-1.5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

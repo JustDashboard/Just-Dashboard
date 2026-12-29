@@ -87,6 +87,11 @@ export default function AccountLinkPage() {
   }
 
   const site = siteHost(status.siteUrl)
+  const sync = async () => {
+    const next = await account.sync()
+    if (next.link?.lastError) notify.error(`Could not reach ${site}`, next.link.lastError)
+    else notify.success(`Heartbeat sent to ${site}`)
+  }
   const link = status.enabled && status.state === "linked" ? status.link : undefined
   const scope = link?.scope ?? status.request?.scope ?? choice
 
@@ -117,7 +122,7 @@ export default function AccountLinkPage() {
         }
         state={<LinkState status={status} />}
         facts={linkFacts(status)}
-        command={link ? <LinkSync site={site} onSync={account.sync} /> : undefined}
+        command={link ? <LinkSync onSync={sync} /> : undefined}
         menu={
           link ? (
             <LinkMenu

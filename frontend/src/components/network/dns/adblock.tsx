@@ -84,7 +84,7 @@ export function Adblock({
                         href={`http://${window.location.hostname}:${blocker.webPort}`}
                         target="_blank"
                         rel="noreferrer"
-                        aria-label={`Open :${blocker.webPort}, ${blocker.name}'s administration page`}
+                        aria-label={`Admin :${blocker.webPort} for ${blocker.name}, opens in a new tab`}
                       >
                         Admin :{blocker.webPort}
                         <External aria-hidden />

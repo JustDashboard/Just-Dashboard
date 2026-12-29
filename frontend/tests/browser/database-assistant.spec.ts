@@ -1061,3 +1061,57 @@ test.describe("SQL assistant touch controls", () => {
     await expect(settings).toBeFocused()
   })
 })
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "Database prompt on a phone" : "Database prompt on a desktop", () => {
+    test.use({
+      hasTouch: phone,
+      viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    })
+
+    const address = "/databases/1/assistant?ask=diagnose"
+
+    test("a deployment shortcut leaves the database chat waiting for a question", async ({
+      page,
+    }) => {
+      const sent = await mockAssistant(page, {
+        settings: ON,
+        answers: [{ lines: [start("d1"), text("There are three tables in shop."), done()] }],
+      })
+      await page.goto(address)
+      const conversation = chat(page)
+      const box = question(conversation)
+      await expect(conversation).toContainText("Ask anything about shop")
+      await expect(box).toBeInViewport()
+      await expect(box).toHaveValue("")
+      // Wait for the configured assistant to read this connection's chats.
+      await expect
+        .poll(() => sent.listed.some((s) => new URLSearchParams(s).get("database") === "1"))
+        .toBe(true)
+      await expect(conversation.locator("[data-slot=agent-question]")).toHaveCount(0)
+      expect(sent.asked).toEqual([])
+
+      const words = "How many tables are in shop?"
+      await box.fill(words)
+      const submit = conversation.getByRole("button", { name: "Ask", exact: true })
+      if (phone) await submit.tap()
+      else await submit.click()
+      await expect(conversation).toContainText("There are three tables in shop.")
+      expect(sent.paths).toEqual(["/databases/1/assistant"])
+      expect(sent.asked.map((request) => request.question)).toEqual([words])
+    })
+
+    test("a deployment shortcut cannot start a chat on a protected database", async ({ page }) => {
+      const sent = await mockAssistant(page, { settings: ON, rows: { 1: { readOnly: true } } })
+      await page.goto(address)
+      await expect(page.getByText("Off for a protected connection", { exact: true })).toBeVisible()
+      await expect(chat(page)).toHaveCount(0)
+      const settings = page.getByRole("link", { name: "Open settings", exact: true })
+      await expect(settings).toHaveAttribute("href", "/databases/1/settings")
+      if (phone) await settings.tap()
+      else await settings.click()
+      await expect(page).toHaveURL("/databases/1/settings")
+      expect(sent.asked).toEqual([])
+    })
+  })
+}

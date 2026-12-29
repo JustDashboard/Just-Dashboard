@@ -313,7 +313,7 @@ test.describe("Site warnings by touch", () => {
         row.getByText("api.example.com", { exact: true }),
         row.getByText("upstream refused", { exact: true }),
         row.locator("[data-slot=site-hour]:visible"),
-        row.getByText(/\d+d left/).locator("visible=true"),
+        row.getByText("TLS · 12 days left", { exact: true }).locator("visible=true"),
       ]) {
         await expectTextFits(reading)
       }
@@ -379,9 +379,10 @@ for (const { width, hourColumn, expiryColumn } of [
     else await expect(description.locator("[data-slot=site-hour]")).toBeVisible()
     // The certificate in its last month is said once too; a valid one is not
     // repeated under the name.
-    await expect(app.getByText(/\d+[dh] left/).locator("visible=true")).toHaveCount(1)
-    if (expiryColumn) await expect(description.getByText(/\d+[dh] left/)).toBeHidden()
-    else await expect(description.getByText(/\d+[dh] left/)).toBeVisible()
+    const expiry = /(?:TLS · 29 days|29d) left/
+    await expect(app.getByText(expiry).locator("visible=true")).toHaveCount(1)
+    if (expiryColumn) await expect(description.getByText(expiry)).toBeHidden()
+    else await expect(description.getByText("TLS · 29 days left", { exact: true })).toBeVisible()
     // The two take the place of a kind the tile already says ("node · nginx
     // site": its logo and engine); on a phone, where the line has room for
     // the two or for one and the route, the route gives way to both.

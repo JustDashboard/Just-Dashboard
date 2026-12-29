@@ -17,6 +17,7 @@ import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import { useSessionState } from "@/lib/view-state"
 import type {
@@ -127,6 +128,7 @@ function Fleet() {
   // run in flight keeps its stage and clock beside its name from `sm`; its
   // release path joins the line only from `lg`, where the sidebar leaves the
   // name room to be read.
+  const phone = usePhoneScreen()
   const roomy = useBreakpoint("sm")
   const lined = useBreakpoint("lg")
   // While anything is building the fleet follows it every two seconds, so a
@@ -217,8 +219,8 @@ function Fleet() {
     }
   }
 
-  // Behind a menu on a phone, where three links and the command broke into
-  // two ragged rows; each page is its word (§13).
+  // Keep the same destinations when a phone turns sideways, even when its
+  // in-progress rows have room for more detail.
   const pages: Verb[] = [
     {
       key: "notifications",
@@ -249,8 +251,7 @@ function Fleet() {
     },
   ]
 
-  // The sidebar carries Notifications and Credentials on a desktop. Keep
-  // them beside Archived on a phone, where the sidebar is a drawer away.
+  // The sidebar carries Notifications and Credentials on a desktop.
   const actions = (
     // The chips reach 8px above their line, taking the toolbar's whole gap.
     // Reserve the full 44px of the compact buttons on their own line.
@@ -270,7 +271,8 @@ function Fleet() {
       )}
       <VerbMenu
         label="More deployment pages"
-        verbs={roomy ? pages.filter((verb) => verb.key === "archived") : pages}
+        phoneTitle="Deployment pages"
+        verbs={phone ? pages : pages.filter((verb) => verb.key === "archived")}
       />
     </div>
   )
@@ -448,7 +450,10 @@ function InProgressPanel({
             const elapsed = (
               <span
                 data-run-clock
-                className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground"
+                className={cn(
+                  "numeric shrink-0 text-right text-hint text-muted-foreground",
+                  wide ? "w-16" : "ml-auto @max-3xs/choice:ml-0",
+                )}
               >
                 {runClock(run, item, now)}
               </span>
@@ -503,7 +508,7 @@ function InProgressPanel({
                   </span>
                 }
                 trailing={
-                  wide ? (
+                  wide && (
                     <>
                       {roomy && path}
                       <span className="w-28 min-w-0 truncate text-xs">
@@ -511,8 +516,6 @@ function InProgressPanel({
                       </span>
                       {elapsed}
                     </>
-                  ) : (
-                    elapsed
                   )
                 }
                 actions={
@@ -540,6 +543,7 @@ function InProgressPanel({
                     <TextShimmer className="text-hint font-medium @max-3xs/choice:wrap-anywhere @3xs/choice:truncate">
                       {stage}
                     </TextShimmer>
+                    {elapsed}
                   </div>
                 )}
               </ChoiceRow>

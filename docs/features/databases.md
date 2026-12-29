@@ -24,6 +24,10 @@ A control center for every database on the server, even the ones nothing has con
   every role. You can still take dumps. Use a read-only database account to enforce the restriction
   in the engine.
 - In **Access**, the explicit grant count excludes ownership and defaults for future objects. Review the account, affected objects and SQL before you apply changes.
+- You can move between views of a SQL or Redis account without losing edits. If you follow
+  a link, use **Search** or switch databases with unsaved account or **Settings** changes,
+  choose **Keep editing** to stay or **Discard and go on** to leave. Back and Forward can
+  ask the same question where your browser supports it.
 - In **Settings → Parameters**, administrators can review the running value and, where the engine supplies it safely, the value saved for restart. Unsaved edits stay separate.
 - PostgreSQL major-version upgrades with a way back
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database
@@ -35,9 +39,12 @@ A control center for every database on the server, even the ones nothing has con
 ## Working in the data
 
 - Table editor with staged, reviewed edits and a SQL editor with plans and stored programs (DELIMITER, GO and PL/SQL scripts)
+- If you leave a SQL table with staged edits or change which rows it shows, **Review them**
+  opens the changes. **Keep editing** returns to the same rows.
 - On a phone, **Run** and **Explain** open **Results**. Tap **Editor** to return to your statement, even after turning the phone sideways. Opening a saved query brings the editor back and keeps earlier results in their own tabs.
 - Select a plan step to read its estimates and any measured times. In the database log, **Open in Query** brings a statement into the editor as a draft, without running it.
 - On a touchscreen, use **⋯** beside a document field or Redis member for its available actions. In a JSON or MongoDB document you can copy a field's path or value from there. MongoDB stages field edits until you choose **Update**.
+- RedisJSON **Text** keeps up to 12 recent drafts per connection in this tab. Return to a key or read the same path to resume editing. **Revert** drops just that draft. Save before reloading the page or signing out.
 - Set up the optional assistant once with your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or a local model. Each connection has an **Assistant** page for questions about its data, performance, permissions and backups. In SQL Query, the same chat opens beside the editor or from **Assistant** on the phone's pane bar. A statement, result, error or plan goes with a question only when you attach it. A protected connection is never sent to the assistant.
 - In **Generate**, **Seed data** and **Search**, select another table before clearing the last one. **Every one** selects all tables again.
 - In **Schema**, use **Allow NULL** to permit missing values in a column. Open a row’s **⋯** menu to drop an index, key or policy. Review both tables and their columns before dropping a foreign key.

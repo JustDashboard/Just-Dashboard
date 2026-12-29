@@ -74,7 +74,7 @@ export function GitHubAccountControl({
   const account = status.data?.account
   const canAdmin = can("system.admin")
 
-  const useForGit = async () => {
+  const configureGit = async () => {
     setFixing(true)
     try {
       await post("/git/github/auth/configure", undefined, {
@@ -223,7 +223,7 @@ export function GitHubAccountControl({
           what git will do with them, then the verbs — and the name printed as
           written, because a login in the eyebrow's small caps is the literal
           string §4 keeps out of caps. */}
-      <DropdownMenuContent align="end" className="w-72 p-0">
+      <DropdownMenuContent phoneTitle="GitHub account" align="end" className="w-72 p-0">
         <div className="flex min-w-0 items-center gap-3 p-3">
           <ForgeFace login={account.login} provider="github" account />
           <div className="min-w-0 flex-1">
@@ -290,15 +290,18 @@ export function GitHubAccountControl({
                 ? "git here has no name and address, so it cannot record a commit as you yet."
                 : "git on this server is not set up to hand the token to every push yet, from the Terminal and ssh as well as this page."}
             </p>
-            <Button
-              size="sm"
-              className="w-full"
+            <DropdownMenuItem
+              asChild
               disabled={fixing || !canAdmin}
-              onClick={useForGit}
-              pending={fixing}
+              onSelect={(event) => {
+                event.preventDefault()
+                if (!fixing && canAdmin) void configureGit()
+              }}
             >
-              Use this account for git
-            </Button>
+              <Button size="sm" className="w-full" disabled={fixing || !canAdmin} pending={fixing}>
+                Use this account for git
+              </Button>
+            </DropdownMenuItem>
           </div>
         )}
         <DropdownMenuSeparator className="my-0" />
@@ -473,10 +476,18 @@ function SignInDialog({
     }
   }
 
+  const previous = () => {
+    if (busy) return
+    setToken("")
+    setError(undefined)
+    setMode("code")
+  }
+
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
+      onBack={stage.kind === "intro" && mode === "token" ? previous : undefined}
       onCloseAutoFocus={(event) => {
         if (returnTo.current) {
           event.preventDefault()
@@ -598,12 +609,9 @@ function SignInDialog({
             </Button>
             <Button
               variant="ghost"
+              className="phone-screen:hidden"
               disabled={busy}
-              onClick={() => {
-                setToken("")
-                setError(undefined)
-                setMode("code")
-              }}
+              onClick={previous}
             >
               Back
             </Button>

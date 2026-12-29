@@ -9,6 +9,7 @@ import {
   stamp,
   udpRow,
 } from "./network-evidence-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBoxes } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { risen } from "./risen"
@@ -421,6 +422,17 @@ test.describe("recorded hours on touch screens", () => {
       await expectPressBoxes(hours)
       await hours.nth(3).tap()
       await expect(hours.nth(3)).toHaveAttribute("aria-pressed", "true")
+      if (width === 320) {
+        const gaps = page.getByRole("button", { name: "Retained observer gaps" })
+        await gaps.tap()
+        const observer = page.getByRole("dialog", { name: "Retained observer gaps" })
+        await expectPhoneScreen(observer, "task", width, height)
+        await expect(observer).toContainText("Observer quality was not retained for this reading.")
+        const close = await expectPhoneBack(observer, "Close")
+        await close.tap()
+        await expect(gaps).toBeFocused()
+        await expect(hours.nth(3)).toHaveAttribute("aria-pressed", "true")
+      }
     })
   }
 })

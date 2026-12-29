@@ -167,24 +167,33 @@ export function ProjectProvider({
   const valid = Number.isInteger(projectId) && projectId > 0
   const [archivedLocally, setArchivedLocally] = useState(false)
 
-  // Which environment the pages read is remembered for the tab, so every
-  // link inside the project keeps it without carrying it; `?env=` on arrival
-  // (a deep link, a notification) picks it explicitly.
+  // The project layout stays mounted when a link or Back changes just the
+  // query. An explicit target must win on that render, before scoped reads
+  // and commands are prepared. Bare links inherit the tab's last choice.
   const asked = useSearchParams().get("env")
-  const [chosen, setChosen] = useSessionState<ProjectEnvironmentKind>(
+  const requested = asked === "production" || asked === "staging" ? asked : undefined
+  const [remembered, remember] = useSessionState<ProjectEnvironmentKind>(
     `deploy.${projectId}.environment`,
     "production",
-    asked === "staging" || asked === "production" ? asked : undefined,
   )
+  const chosen = requested ?? remembered
+  useEffect(() => {
+    if (requested) remember(requested)
+  }, [requested, remember])
   // Changing the environment replaces every reading and command in the
   // shell. Return the keyboard to the switch only if it started there.
   const refocusSwitch = useRef(false)
   const selectEnvironment = useCallback(
     (kind: ProjectEnvironmentKind) => {
       refocusSwitch.current = Boolean(document.activeElement?.closest("#project-environment"))
-      setChosen(kind)
+      const url = new URL(window.location.href)
+      if (url.searchParams.has("env")) {
+        url.searchParams.set("env", kind)
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+      }
+      remember(kind)
     },
-    [setChosen],
+    [remember],
   )
   const environmentList = usePoll(
     (signal) =>

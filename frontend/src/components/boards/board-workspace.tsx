@@ -933,7 +933,9 @@ function DrawingStatus({
 }) {
   const said = SAVE_WORDS[saveState]
   return (
-    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 pointer-coarse:min-h-11">
+    // The narrow toolbar reserves a full control even with a mouse. Keep
+    // the canvas still when a failed save adds the retry button.
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] pointer-coarse:min-h-11">
       <span role="status" className="flex min-w-0">
         <Status
           tone={said.tone}

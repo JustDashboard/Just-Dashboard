@@ -511,7 +511,7 @@ function CopyComparison({
   copy: DataCopy
 }) {
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover phoneTitle={`${copy.name}: copy and live`} open={open} onOpenChange={onOpenChange}>
       {/* The row's end is where the menu that opened it stands. */}
       <PopoverAnchor asChild>
         <span aria-hidden className="size-0" />
@@ -539,7 +539,9 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
   const comparison = result.data
   return (
     <div className="space-y-3">
-      <p className="text-body font-medium">{copy.name}: copy and live</p>
+      <p className="text-body font-medium in-[[data-screen-content]]:hidden">
+        {copy.name}: copy and live
+      </p>
       {result.error ? (
         <ErrorState error={result.error} />
       ) : !comparison ? (

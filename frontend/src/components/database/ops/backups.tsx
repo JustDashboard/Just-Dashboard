@@ -732,7 +732,7 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
   const holds = holdsLine(file, engine)
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <Popover>
+      <Popover phoneTitle="Backup details">
         <PopoverTrigger
           aria-label={`About ${file.file}`}
           title={file.file}
