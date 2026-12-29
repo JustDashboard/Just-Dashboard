@@ -2934,9 +2934,13 @@ test.describe("Files on a phone", () => {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await mockFiles(page)
     await openFiles(page)
-    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const stripHeight = () => strip(page).evaluate((element) => element.clientHeight)
+    const initial = await stripHeight()
+    const larger = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const folder = listing(page).getByRole("button", { name: "photos", exact: true })
     await expect(folder).toBeVisible()
+    const current = strip(page).getByRole("button", { name: "operator", exact: true })
+    await expect(current).toBeInViewport({ ratio: 0.99 })
     const more = strip(page).getByRole("button", { name: "More", exact: true })
     await expect(more).toBeInViewport({ ratio: 1 })
     await more.tap()
@@ -2955,6 +2959,9 @@ test.describe("Files on a phone", () => {
     await folder.tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", home + "/photos")
     await expectHeldToTheWindow(page)
+    // A resize would hide a stale container query. Restore the text in place.
+    await larger.evaluate((style) => style.remove())
+    await expect.poll(stripHeight).toBe(initial)
   })
 
   async function checkFolderStrip(page: Page, sizes: { width: number; height: number }[]) {

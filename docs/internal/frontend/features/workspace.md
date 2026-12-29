@@ -771,9 +771,10 @@ Escape returns focus to the button. When the row widens, the saved Details prefe
 again. Below 680px the bar at the foot switches between Places, Folder and Details.
 A touch screen under 30rem tall keeps this one-pane layout up to 1024px of workspace width
 so rotating a phone leaves room for the listing. The strip keeps Back, the path,
-Find and New in one row and puts the other commands in an outlined `VerbMenu`. At enlarged
-text sizes the controls can take two rows, file sizes move below names and **More** still
-offers sorting by size. In this single pane, tap a folder once to open it in either list or grid view. Start a selection with a checkbox and
+Find and New in one row. **More** opens a full screen of folder commands on a phone.
+With enlarged text, the path shares its row with Back. Find, New and More take the
+second row. File sizes move below names and **More** still offers sorting by size.
+In this single pane, tap a folder once to open it in either list or grid view. Start a selection with a checkbox and
 subsequent taps toggle entries, including folders. Back restores the folder's place and selection.
 `entryPress` in `selection.ts` prevents a second tap from opening a folder just unchecked.
 The More menu uses the same groups as the listing's context menu. View, sort and folder

@@ -29,6 +29,11 @@ A block that can render at more than one width at one viewport width (a detail c
 rail, a band's half, a sheet, a card grid) answers to its container, not to the viewport. So does
 any rule that would otherwise have to subtract a rail's width.
 
+Changing the root text size can leave the column just as wide. The shared observer in
+`use-column-width.ts` measures one rem and gives the body the same text size through
+`--measured-rem`. This lets Firefox update container queries without waiting for a
+window resize. Check both enlarging and restoring text on the same page before rotating.
+
 | Container | Declared on | Sizes |
 | --- | --- | --- |
 | `@container/page` | `Page` | `@3xl` 48rem, `@5xl` 64rem, `@6xl` 72rem |

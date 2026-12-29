@@ -20,12 +20,16 @@ function observeRem(listener: () => void) {
       const width = entry.contentRect.width
       if (width <= 0 || width === rem) return
       rem = width
+      // Firefox can keep the old container queries when only the root text
+      // size changes. Give the body and its portals the same measured rem.
+      document.body.style.setProperty("--measured-rem", `${width}px`)
       for (const read of listeners) read()
     })
     observer.observe(ruler)
     stop = () => {
       observer.disconnect()
       ruler.remove()
+      document.body.style.removeProperty("--measured-rem")
       rem = undefined
     }
   }

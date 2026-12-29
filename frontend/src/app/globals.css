@@ -974,6 +974,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* The shared rem observer keeps container queries in step with text zoom. */
+    font-size: var(--measured-rem, 1rem);
     /* Tabular figures everywhere by default would be wrong for prose, but the
        optical alignment of the sidebar and topbar labels benefits from the
        tighter default tracking a dashboard wants — the palette's own value,

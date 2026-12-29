@@ -101,10 +101,10 @@ export type StripProps = {
  * controls dropped among them, so nothing said which buttons belonged
  * together and the boxed ones read as the only ones that were buttons.
  *
- * With one pane there is one row of it and no more: the way back, the path, find
- * and New, and one button for the rest. Wrapped, it was three rows of glyphs
- * over a phone's listing; the places and the details it had no room to offer
- * at all are panes on the bar at the foot.
+ * In one pane the strip has Back, the path, Find, New and a button for the
+ * rest. When text grows, the parent becomes a grid. The path and Search
+ * span two columns each, so Find cannot squeeze the current folder out.
+ * Those spans are inert when the same strip is one flex row.
  *
  * Held inside a place, the strip keeps what works there: the places menu, the
  * star, the colour for every folder and the GitHub account are the Files
@@ -187,9 +187,7 @@ export function FileManagerStrip(props: StripProps) {
         className={cn(
           fieldSurface,
           "flex h-(--control-compact) min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg px-0.5 focus-ring-within transition-[background-color,border-color] duration-fast",
-          compact
-            ? "@max-xs/files:col-span-2"
-            : "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
+          compact ? "col-span-2" : "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
         )}
       >
         {here &&
@@ -239,10 +237,7 @@ export function FileManagerStrip(props: StripProps) {
         )}
       </div>
 
-      <StripGroup
-        aria-label="Search"
-        className={cn(compact && "@max-xs/files:col-span-2 @max-xs/files:justify-self-start")}
-      >
+      <StripGroup aria-label="Search" className={cn(compact && "col-span-2 justify-self-start")}>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
