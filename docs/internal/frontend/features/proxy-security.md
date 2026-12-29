@@ -331,7 +331,9 @@ It draws no picture, chart or band. Checked by
 `useNginxOutput` in `nginx-output.tsx` moves focus from a notification to a stable owner
 before opening the shared, copyable output. Dismissing the notification cannot pull focus
 out of the dialog. A refusal displayed in an existing editor or control dialog gets its own
-focusable result. Validation and reload remain separate commands.
+focusable result. The raw editor opens with focus in the panel body so that the path's
+copy tooltip stays closed. Escape from an unchanged file returns to the diagnostic that
+opened it. Validation and reload remain separate commands.
 
 TLS live and deep reports share `ScanProgress` with distinct explanations. Each operation
 owns its start, cancellation and retry. A retry mounts a fresh elapsed clock. The fleet

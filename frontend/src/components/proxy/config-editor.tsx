@@ -392,9 +392,8 @@ function ConfigEditorBody({
               diff={diff}
             />
           )}
-          {/* Hidden rather than unmounted while the diff is up, so Back to
-              editing returns to the same editor: its undo history, its
-              cursor and where it was scrolled. */}
+          {/* Keep the editor mounted under the diff so Back to editing
+              preserves its undo history, caret and scroll position. */}
           <Pane
             className={cn("min-h-0 flex-1", review && "hidden")}
             aria-busy={!loaded || undefined}
@@ -443,6 +442,7 @@ function ConfigEditorBody({
         open={open}
         onOpenChange={requestClose}
         onCloseAutoFocus={onCloseAutoFocus}
+        initialFocus="body"
         size="xl"
         title={
           <>

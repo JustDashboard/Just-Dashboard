@@ -420,6 +420,9 @@ test("a file opened from a refusal closes back into it, with the keyboard on its
   await expect(editor.locator(".monaco-editor .view-lines")).toContainText("frobnicate on;", {
     timeout: 20_000,
   })
+  await expect(editor.locator(":focus")).toHaveCount(1)
+  await expect(editor.getByRole("button", { name: "Copy file path" })).not.toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(editor).toHaveCount(0)
 
@@ -1986,7 +1989,7 @@ test("the config editor shows the change before it saves, places a refusal in th
   await expect(editor.locator(".monaco-editor .view-lines")).toContainText("gzip_oops on;")
 
   await expect(editor.locator(".monaco-editor :focus")).toHaveCount(1)
-  await page.keyboard.type(" # caret")
+  await page.keyboard.insertText(" # caret")
   await expect(editor.locator(".monaco-editor .view-lines")).toContainText("gzip_oops on; # caret")
   await page.keyboard.press("Control+z")
 
