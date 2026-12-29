@@ -2960,7 +2960,7 @@ test.describe("Files on a phone", () => {
     await expect(listing(page)).toHaveAttribute("data-folder-path", home + "/photos")
     await expectHeldToTheWindow(page)
     // A resize would hide a stale container query. Restore the text in place.
-    await larger.evaluate((style) => style.remove())
+    await larger.evaluate((style) => style.parentNode?.removeChild(style))
     await expect.poll(stripHeight).toBe(initial)
   })
 
