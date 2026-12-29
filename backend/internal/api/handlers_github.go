@@ -423,8 +423,18 @@ func (s *Server) handleGitHubPullCreate(w http.ResponseWriter, r *http.Request) 
 		return httpx.BadRequest("check out the source branch and check the request again")
 	}
 	req.Head = branch
-	if err := s.modules.github.CheckPullSource(r.Context(), path, req); err != nil {
+	destination, err := s.modules.github.CheckPullSource(r.Context(), path, req)
+	if err != nil {
 		return ghError(err)
+	}
+	if destination != nil && !destination.Matches(s.modules.git.PullPushURL(r.Context(), path, branch)) {
+		return httpx.BadRequest("the push destination changed or is unclear, check the request again")
+	}
+	if review := req.Review; review != nil {
+		if (review.BaseRef != req.Base && !strings.HasSuffix(review.BaseRef, "/"+req.Base)) ||
+			!s.modules.git.PullTipsMatch(r.Context(), path, review.BaseRef, review.BaseSHA, review.HeadSHA) {
+			return httpx.BadRequest("the comparison changed or has no new commits, check the request again")
+		}
 	}
 	if res, err := s.modules.git.Push(r.Context(), path); err != nil {
 		return httpx.BadRequest("the branch could not be pushed, so there is nothing to open a pull request from:\n%s", res.Output)

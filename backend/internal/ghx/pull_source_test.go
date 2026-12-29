@@ -32,10 +32,47 @@ func TestPullSourceGuardsThePush(t *testing.T) {
 					return "", nil
 				}
 			})
-			if err := s.CheckPullSource(t.Context(), "checkout", valid); (err == nil) != tc.ok {
+			dest, err := s.CheckPullSource(t.Context(), "checkout", valid)
+			if (err == nil) != tc.ok {
 				t.Fatal(err)
 			}
+			if tc.ok && (!dest.Matches("git@github.example:ada/repo.git") || dest.Matches("https://github.example/owner/repo")) {
+				t.Fatal("a reviewed fork may publish only to the fork")
+			}
 		})
+	}
+}
+
+func TestPullDestinationMatchesTheReviewedRepository(t *testing.T) {
+	s := reviewService(t, func(string, string) (string, error) {
+		t.Fatal("a same-repository push should not contact a fork")
+		return "", nil
+	})
+	req := NewPull{Title: "Fix", Head: "topic", Base: "main", Review: &PullReview{Repository: "https://github.example/owner/repo"}}
+	dest, err := s.CheckPullSource(t.Context(), "checkout", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, remote := range []string{
+		"https://github.example/owner/repo", "https://***@github.example/owner/repo.git/",
+		"git@github.example:owner/repo.git", "ssh://git@github.example:2222/OWNER/repo.git",
+	} {
+		if !dest.Matches(remote) {
+			t.Errorf("rejected %q", remote)
+		}
+	}
+	for _, remote := range []string{
+		"", "file:///owner/repo", "https://github.example/other/repo",
+		"https://other.example/owner/repo", "https://github.example@other.example/owner/repo",
+		"git@github.example:owner/repo2.git", "git@github.example:owner/repo.git\nother",
+	} {
+		if dest.Matches(remote) {
+			t.Errorf("accepted %q", remote)
+		}
+	}
+	req.Review.Repository = "https://github.example/other/repo"
+	if _, err := s.CheckPullSource(t.Context(), "checkout", req); err == nil {
+		t.Fatal("accepted a comparison for a different target")
 	}
 }
 

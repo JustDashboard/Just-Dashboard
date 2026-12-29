@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/ghx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/gitx"
 )
 
@@ -349,6 +351,40 @@ func TestGitRepositoryDeleteTakesItsNameAndRefusesProtectedCheckouts(t *testing.
 	if w.Code != http.StatusConflict {
 		t.Errorf("delete a root = %d %s, want 409", w.Code, w.Body.String())
 	}
+}
+
+func TestGitPullCreationRechecksWhatWasReviewed(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	c, s, _, repo := gitFixture(t)
+	s.modules.github = ghx.NewWithRunner(func(_ context.Context, dir, input string, args ...string) (string, error) {
+		if dir != repo || input != "" || len(args) < 2 || args[0] != "repo" || args[1] != "view" {
+			t.Fatalf("unexpected provider command %v", args)
+		}
+		return `{"nameWithOwner":"org/project","url":"https://example.invalid/org/project","viewerPermission":"WRITE"}`, nil
+	})
+	main := gitOut(t, repo, "rev-parse", "main")
+	runGit(t, repo, "remote", "add", "origin", "https://example.invalid/org/project.git")
+	runGit(t, repo, "checkout", "-b", "topic")
+	runGit(t, repo, "commit", "--allow-empty", "-m", "Review this")
+	head := gitOut(t, repo, "rev-parse", "HEAD")
+	request, err := json.Marshal(ghx.NewPull{
+		Title: "Reviewed", Head: "topic", Base: "main",
+		Review: &ghx.PullReview{Repository: "https://example.invalid/org/project", BaseRef: "main", BaseSHA: main, HeadSHA: head},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(reason string) {
+		t.Helper()
+		res := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls", repo), string(request), nil)
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), reason) {
+			t.Fatalf("%s: %d %s", reason, res.Code, res.Body.String())
+		}
+	}
+	runGit(t, repo, "commit", "--allow-empty", "-m", "Changed while the dialog was open")
+	check("comparison changed")
+	runGit(t, repo, "remote", "set-url", "--push", "origin", "git@example.invalid:other/project.git")
+	check("push destination")
 }
 
 // The fixture has no remote. A response about git push means the guard ran too late.

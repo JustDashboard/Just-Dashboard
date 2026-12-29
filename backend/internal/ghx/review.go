@@ -40,6 +40,10 @@ func (s *Service) repoAPI(ctx context.Context, dir string) (host, endpoint strin
 	if err != nil {
 		return "", "", err
 	}
+	return repoAddress(r)
+}
+
+func repoAddress(r *Repo) (host, endpoint string, err error) {
 	u, err := url.Parse(r.URL)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.ContainsAny(r.NameWithOwner, "?%#\\") || len(strings.Split(r.NameWithOwner, "/")) != 2 {
 		return "", "", fmt.Errorf("GitHub returned an invalid repository address")

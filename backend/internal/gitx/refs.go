@@ -184,6 +184,40 @@ func (s *Service) Remotes(ctx context.Context, path string) ([]Remote, error) {
 	return remotes, nil
 }
 
+// PullPushURL reads the destination again after the provider's checks. A
+// remote with several push URLs would publish to more places than were shown.
+func (s *Service) PullPushURL(ctx context.Context, path, branch string) string {
+	branches, err := s.Branches(ctx, path)
+	if err != nil {
+		return ""
+	}
+	for _, b := range branches {
+		if !b.Current || b.Name != branch || b.PushRemote == nil || *b.PushRemote == "" {
+			continue
+		}
+		out, err := s.run(ctx, path, "remote", "get-url", "--push", "--all", *b.PushRemote)
+		if urls := nonEmptyLines(out); err == nil && len(urls) == 1 {
+			return scrubRemote(urls[0])
+		}
+	}
+	return ""
+}
+
+// PullTipsMatch compares the reviewed IDs with the local refs immediately
+// before publishing. Only resolved commits are used in the range argument.
+func (s *Service) PullTipsMatch(ctx context.Context, path, baseRef, baseSHA, headSHA string) bool {
+	base, err := s.commitID(ctx, path, baseRef)
+	if err != nil || base != baseSHA {
+		return false
+	}
+	head, err := s.HeadCommit(ctx, path)
+	if err != nil || head != headSHA {
+		return false
+	}
+	out, err := s.run(ctx, path, "rev-list", "--max-count=1", base+".."+head, "--")
+	return err == nil && strings.TrimSpace(out) != ""
+}
+
 // ChangedFile is one path a commit touched.
 type ChangedFile struct {
 	Path string `json:"path"`

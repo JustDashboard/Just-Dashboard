@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -436,8 +437,55 @@ type NewPull struct {
 	Base  string `json:"base"`
 	Head  string `json:"head"`
 	// Kept apart from Head so a fork never relaxes the branch-name rules.
-	HeadOwner string `json:"headOwner,omitempty"`
-	Draft     bool   `json:"draft"`
+	HeadOwner string      `json:"headOwner,omitempty"`
+	Draft     bool        `json:"draft"`
+	Review    *PullReview `json:"review,omitempty"`
+}
+
+// PullReview binds the dialog's comparison to its repository and both tips.
+// Earlier clients that only send the branch names keep their existing contract.
+type PullReview struct {
+	Repository string `json:"repository"`
+	BaseRef    string `json:"baseRef"`
+	BaseSHA    string `json:"baseSha"`
+	HeadSHA    string `json:"headSha"`
+}
+
+// PullDestination is identified by the CLI, never by an address to contact
+// supplied in the request. Git and gh can point at different repositories.
+type PullDestination struct {
+	host, repository string
+}
+
+func (d PullDestination) Matches(remote string) bool {
+	if d.host == "" || d.repository == "" || strings.ContainsAny(remote, "\r\n\t ") {
+		return false
+	}
+	var host, path string
+	if strings.Contains(remote, "://") {
+		u, err := url.Parse(remote)
+		if err != nil || (u.Scheme != "ssh" && u.Scheme != "https") || u.RawQuery != "" || u.Fragment != "" {
+			return false
+		}
+		host, path = u.Host, strings.TrimPrefix(u.Path, "/")
+		if u.Scheme == "ssh" && u.Port() != "" {
+			// The SSH transport and the web API need not use the same port.
+			host = u.Hostname()
+		}
+	} else {
+		// The usual scp-style origin is git@host:owner/repository.git.
+		left, right, ok := strings.Cut(remote, ":")
+		if !ok {
+			return false
+		}
+		_, host, ok = strings.Cut(left, "@")
+		if !ok {
+			host = left
+		}
+		path = strings.TrimPrefix(right, "/")
+	}
+	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
+	return strings.EqualFold(host, d.host) && strings.EqualFold(path, d.repository)
 }
 
 func (req NewPull) validate() error {
@@ -464,25 +512,40 @@ func (req NewPull) validate() error {
 // CheckPullSource runs before the push. The client can propose a fork, but
 // only the checkout owner's GitHub session can establish who owns it, that
 // the target is its parent and that the account can push to it.
-func (s *Service) CheckPullSource(ctx context.Context, dir string, req NewPull) error {
-	if err := req.validate(); err != nil || req.HeadOwner == "" {
-		return err
+func (s *Service) CheckPullSource(ctx context.Context, dir string, req NewPull) (*PullDestination, error) {
+	if err := req.validate(); err != nil || (req.HeadOwner == "" && req.Review == nil) {
+		return nil, err
 	}
-	host, endpoint, err := s.repoAPI(ctx, dir)
+	repo, err := s.RepoInfo(ctx, dir)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	host, endpoint, err := repoAddress(repo)
+	if err != nil {
+		return nil, err
+	}
+	if req.Review != nil && (!strings.EqualFold(req.Review.Repository, repo.URL) || req.Base == "") {
+		return nil, fmt.Errorf("the repository or target changed, check the request again")
 	}
 	target := strings.TrimPrefix(endpoint, "repos/")
+	if req.HeadOwner == "" {
+		switch strings.ToUpper(repo.Permission) {
+		case "", "WRITE", "MAINTAIN", "ADMIN":
+			return &PullDestination{host: host, repository: target}, nil
+		default:
+			return nil, fmt.Errorf("this account cannot push to %s", target)
+		}
+	}
 	owner, name, _ := strings.Cut(target, "/")
 	if !validRepoName(target) || strings.EqualFold(owner, req.HeadOwner) {
-		return fmt.Errorf("the source fork must be a different repository")
+		return nil, fmt.Errorf("the source fork must be a different repository")
 	}
 	var user struct{ Login string }
 	if err := s.apiJSON(ctx, dir, host, "user", nil, &user); err != nil {
-		return err
+		return nil, err
 	}
 	if !strings.EqualFold(req.HeadOwner, user.Login) {
-		return fmt.Errorf("the source fork must belong to the signed-in account")
+		return nil, fmt.Errorf("the source fork must belong to the signed-in account")
 	}
 	var fork struct {
 		Parent struct {
@@ -491,12 +554,12 @@ func (s *Service) CheckPullSource(ctx context.Context, dir string, req NewPull) 
 		Permissions struct{ Push bool }
 	}
 	if err := s.apiJSON(ctx, dir, host, "repos/"+req.HeadOwner+"/"+name, nil, &fork); err != nil {
-		return err
+		return nil, err
 	}
 	if !strings.EqualFold(fork.Parent.FullName, target) || !fork.Permissions.Push {
-		return fmt.Errorf("the source must be a writable fork of %s", target)
+		return nil, fmt.Errorf("the source must be a writable fork of %s", target)
 	}
-	return nil
+	return &PullDestination{host: host, repository: req.HeadOwner + "/" + name}, nil
 }
 
 // CreatePull opens a pull request from the current branch.

@@ -789,6 +789,42 @@ func TestBranchesNameThePushDestination(t *testing.T) {
 	check("upstream")
 }
 
+func TestReviewedPullChecksBothTipsAndOnePushDestination(t *testing.T) {
+	dir, git := tempRepo(t)
+	s := New([]string{dir})
+	ctx := t.Context()
+	base := strings.TrimSpace(git("rev-parse", "HEAD"))
+	git("remote", "add", "origin", "https://example.invalid/source/repo.git")
+	git("update-ref", "refs/remotes/origin/main", base)
+	if s.PullTipsMatch(ctx, dir, "origin/main", base, base) {
+		t.Fatal("an empty comparison was eligible")
+	}
+	git("checkout", "-b", "topic")
+	git("commit", "--allow-empty", "-m", "Start a topic")
+	head := strings.TrimSpace(git("rev-parse", "HEAD"))
+	if !s.PullTipsMatch(ctx, dir, "origin/main", base, head) {
+		t.Fatal("the reviewed comparison was refused")
+	}
+	if s.PullTipsMatch(ctx, dir, "--flag", base, head) || s.PullTipsMatch(ctx, dir, "origin/main", head, head) {
+		t.Fatal("an invalid or changed base was accepted")
+	}
+	if s.PullPushURL(ctx, dir, "topic") != "https://example.invalid/source/repo.git" || s.PullPushURL(ctx, dir, "other") != "" {
+		t.Fatal("did not identify the current branch's first push")
+	}
+	git("remote", "set-url", "--push", "origin", "git@example.invalid:fork/repo.git")
+	if s.PullPushURL(ctx, dir, "topic") != "git@example.invalid:fork/repo.git" {
+		t.Fatal("the fetch URL was used instead of the push URL")
+	}
+	git("remote", "set-url", "--add", "--push", "origin", "https://example.invalid/elsewhere/repo.git")
+	if s.PullPushURL(ctx, dir, "topic") != "" {
+		t.Fatal("several push URLs counted as one")
+	}
+	git("commit", "--allow-empty", "-m", "Change after review")
+	if s.PullTipsMatch(ctx, dir, "origin/main", base, head) {
+		t.Fatal("a changed source was accepted")
+	}
+}
+
 func TestCheckoutRemoteMakesATrackingBranch(t *testing.T) {
 	dir, git := tempRepo(t)
 	git("update-ref", "refs/remotes/origin/feature/x", "HEAD")

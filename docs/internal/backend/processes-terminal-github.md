@@ -680,6 +680,11 @@ deploy pages use for the repository a project deploys.
   repositories. In that case the request carries `headOwner` separately. The checkout's own
   GitHub session must confirm that login, the parent repository and permission to push to
   the fork before gh receives `--head owner:branch`. The branch rules still apply to each ref.
+  The dialog includes a `review` with the repository URL, local comparison base and both commit
+  IDs. The handler compares the URL with gh's answer, checks Git's one effective push URL
+  against the verified source repository and rechecks both local tips and a nonempty commit
+  range before pushing. A fork always requires the destination check. Older same-repository
+  callers can still send only the branch names. These checks do not fetch remote branches.
   `ListPulls` takes a state (open, closed, merged, all) and folds each request's review decision and
   status-check rollup into one word each — one failing check outranks any number of passes, one pending
   outranks passes — so the row can say "checks failed" without a second call; it also carries the head
