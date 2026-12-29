@@ -1827,7 +1827,11 @@ test("TCP-only settings survive a transport change until deliberately resolved",
   await tcp.press("ArrowRight")
   await expect(udp).toBeChecked()
   await expect(sheet.getByText("This draft uses TCP-only settings")).toBeVisible()
-  await expect(encrypt).toBeChecked()
+  await expect(sheet.getByText(/Switch back to TCP .*TLS to the backend/)).toBeVisible()
+  // While UDP is selected the warning names the retained option. Check its
+  // stored state here and its operable switch again when back on TCP.
+  const tls = sheet.locator("label").filter({ hasText: "Encrypt to the backend" })
+  await expect(tls.locator('[role="switch"]')).toBeChecked()
   const save = sheet.getByRole("button", { name: "Save and reload" })
   await expect(save).toBeDisabled()
   await expect(sheet.getByLabel("Forward to")).toHaveValue("10.0.0.5:5432")
