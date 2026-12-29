@@ -7,6 +7,10 @@ how to validate its fields, what to send and when to refresh.
 
 ## Choosing and saving a rule
 
+The database editor uses joined radio choices for *Watch*. A saved connection name can
+span several lines. Each choice keeps its own space, including *Every database*, at
+enlarged text sizes. Changing the scope updates the offered kinds without saving the rule.
+
 - `AlertChoice` takes a glyph, label, hint and click handler. A database or traffic starter
   gives its default condition in full. Supply `selected` inside a single-choice `ChoiceGrid`
   for the same face as a radio, with the kind name allowed to wrap. The grid owns arrow keys
@@ -34,7 +38,8 @@ keyboard selection, enlarged phone text, validation and the requests sent on sav
 and *Muted*. Its children occupy the second column, below the first on a phone. The page
 passes its own kind table, readings, quiet state, header actions and rule details. Its
 `lineFor` supplies the condition, audience, exceptional state and actions for that rule.
-A paused rule says *Paused*. An enabled rule shows its firing count before any exceptional
+On the host, `subjectHref` links a reading to the affected resource. Mute stays a separate
+button. A paused rule says *Paused*. An enabled rule shows its firing count before any exceptional
 state. A host rule the server cannot judge puts the reason on the condition line. Proxy
 keeps *Not on this server* and its coverage disclosure. The host keeps its watched areas
 above the list, its heartbeat between history and channels and its own loading placeholders.

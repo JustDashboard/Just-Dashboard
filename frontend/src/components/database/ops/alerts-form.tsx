@@ -7,9 +7,8 @@ import type { DbAlertKind, NotificationChannel } from "@/lib/types"
 import { AlertChannels } from "@/components/alerts/alert-channels"
 import { RuleEditor } from "@/components/alerts/rule-editor"
 import { AlertChoice } from "@/components/alerts/alert-choice"
-import { ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
-import { Segments } from "@/components/segments"
 import {
   InputGroup,
   InputGroupAddon,
@@ -110,16 +109,18 @@ export function AlertForm({
       onSave={() => void save()}
     >
       <Field label="Watch">
-        <Segments
-          label="Which databases the alert watches"
-          fill
-          value={draft.scope}
-          onChange={scope}
-          options={[
-            { value: "this", label: conn.name },
-            { value: "every", label: "Every database" },
-          ]}
-        />
+        <ChoiceGrid mode="single" join="always" label="Which databases the alert watches">
+          <ChoiceCard
+            selected={draft.scope === "this"}
+            title={conn.name}
+            onClick={() => scope("this")}
+          />
+          <ChoiceCard
+            selected={draft.scope === "every"}
+            title="Every database"
+            onClick={() => scope("every")}
+          />
+        </ChoiceGrid>
       </Field>
 
       <Field label="Watch for">
@@ -127,7 +128,7 @@ export function AlertForm({
           mode="single"
           label="Alert kind"
           columns={2}
-          className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-2"
+          className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 @max-sm/overlay:grid-cols-1!"
         >
           {offered.map((option) => (
             <AlertChoice

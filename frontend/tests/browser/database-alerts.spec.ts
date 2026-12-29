@@ -294,6 +294,45 @@ test("enlarged alert rules retain an editable name, the full condition and their
 test.describe("database alerts on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
+  test("the database name and the fleet choice keep their own space at double text", async ({
+    page,
+  }) => {
+    const name = "production-west-long-running-warehouse-primary"
+    const { sent } = await mockAlerts(page, { rows: { 1: { name } } })
+    await page.setViewportSize({ width: 320, height: 760 })
+    await visit(page)
+    await page.addStyleTag({ content: "html { font-size: 200% }" })
+    await rules(page).getByRole("button", { name: "Add alert" }).click()
+    const watch = page.getByRole("radiogroup", { name: "Which databases the alert watches" })
+    const one = watch.getByRole("radio", { name, exact: true })
+    const every = watch.getByRole("radio", { name: "Every database" })
+    await expect(one).toBeChecked()
+    for (const choice of [one, every]) {
+      await expect(choice).toBeVisible()
+      expect(
+        await choice.evaluate((el) => {
+          const label = document.createRange()
+          label.selectNodeContents(el)
+          const text = label.getBoundingClientRect()
+          const row = el.getBoundingClientRect()
+          return (
+            row.height >= 44 &&
+            text.left >= row.left - 1 &&
+            text.right <= row.right + 1 &&
+            text.top >= row.top - 1 &&
+            text.bottom <= row.bottom + 1
+          )
+        }),
+      ).toBe(true)
+    }
+    await every.tap()
+    await expect(every).toBeChecked()
+    await every.press("ArrowUp")
+    await expect(one).toBeChecked()
+    await expect(one).toBeFocused()
+    expect(sent).toHaveLength(0)
+  })
+
   test("editing keeps unavailable recipients and links a rejection to its field", async ({
     page,
   }) => {
