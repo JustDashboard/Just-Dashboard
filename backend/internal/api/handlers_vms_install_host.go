@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"runtime"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostpower"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 )
 
 // Only the digest of these observations leaves the server. The boot ID
@@ -31,6 +31,7 @@ func inspectVMInstallHost(tool string) (vmInstallHost, error) {
 	err := hostexec.InHostMounts(func() {
 		h, readErr = vmHostFiles(os.DirFS("/"), tool)
 	})
+	h.Distro, h.Release = netsec.HostDistribution()
 	h.Arch, h.Root, h.BootID = runtime.GOARCH, os.Geteuid() == 0, hostpower.New().BootID()
 	return h, errors.Join(err, readErr)
 }
@@ -58,21 +59,6 @@ func vmHostFiles(root fs.FS, tool string) (vmInstallHost, error) {
 		APT:     executable("usr/bin/apt-get"),
 		Python:  executable("usr/bin/python3"),
 		Snapd:   executable("usr/bin/snap") && stat("run/snapd.socket")&fs.ModeSocket != 0,
-	}
-	if f, err := root.Open("etc/os-release"); err == nil {
-		defer f.Close()
-		data, err := io.ReadAll(io.LimitReader(f, 64<<10))
-		if err == nil && len(data) < 64<<10 {
-			for line := range strings.SplitSeq(string(data), "\n") {
-				key, value, _ := strings.Cut(line, "=")
-				switch key {
-				case "ID":
-					h.Distro = strings.Trim(value, `"'`)
-				case "VERSION_ID":
-					h.Release = strings.Trim(value, `"'`)
-				}
-			}
-		}
 	}
 
 	// Ubuntu's lxd-installer puts placeholders in /sbin. Calling one,

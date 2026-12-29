@@ -92,10 +92,13 @@ login data, snapshot names and provider payloads out of shared cloud audit detai
 action, actor and opaque machine reference remain visible to audit readers.
 
 `handlers_vms_install_*` owns the reviewed host recipes. Check the host, boot, package state and KVM
-before offering installation. Recheck the digest on acceptance and in the job. For APT, use the fixed
-isolated Python helper and host bindings, holding the package and list locks across re-resolution and
-commit. Match additions including version, architecture, SHA256 and automatic flag. Refuse removal,
-repair or upgrade. The LXD snap review names the default channel. Other platform setup can be manual.
+before offering installation. Read the host's distribution and full version through
+`netsec.HostDistribution`. Only Debian and Ubuntu qualify for APT by their own distribution ID.
+A matching `ID_LIKE` alone cannot enable a recipe. Recheck the digest on acceptance and in the job.
+For APT, use the fixed isolated Python helper and host bindings, holding the package and list locks
+across re-resolution and commit. Match additions including version, architecture, SHA256 and automatic
+flag. Refuse removal, repair or upgrade. The LXD snap review names the default channel. Other platform
+setup can be manual.
 The package admission lock covers dashboard package changes, updates, Certbot installation and hub
 upgrades. An adopted detached install recovers the result recorder from its accepted audit entry.
 Never trust a process output file to establish an actor.

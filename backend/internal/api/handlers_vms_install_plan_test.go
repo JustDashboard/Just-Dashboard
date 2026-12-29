@@ -130,7 +130,6 @@ func TestVMSetupRecipes(t *testing.T) {
 
 func TestVMSetupHostFiles(t *testing.T) {
 	root := fstest.MapFS{
-		"etc/os-release":     {Data: []byte("ID=ubuntu\nVERSION_ID=\"24.04\"\n")},
 		"usr/bin/apt-get":    {Mode: 0755},
 		"usr/bin/python3":    {Mode: 0755},
 		"usr/bin/snap":       {Mode: 0755},
@@ -144,7 +143,7 @@ func TestVMSetupHostFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Distro != "ubuntu" || h.Release != "24.04" || !h.KVM || !h.APT || !h.Python || !h.Snapd || !h.Systemd || h.Tool || h.Existing {
+	if !h.KVM || !h.APT || !h.Python || !h.Snapd || !h.Systemd || h.Tool || h.Existing {
 		t.Fatalf("Ubuntu installer stub = %+v", h)
 	}
 	root["snap/bin/lxc"] = &fstest.MapFile{Mode: 0755}
@@ -187,6 +186,8 @@ func TestVMSetupHostRestrictions(t *testing.T) {
 		{"incus", "root", func(h *vmInstallHost) { h.Root = false }},
 		{"lxd", "boot ID", func(h *vmInstallHost) { h.BootID = "" }},
 		{"incus", "APT", func(h *vmInstallHost) { h.Distro = "fedora" }},
+		{"libvirt", "APT", func(h *vmInstallHost) { h.Distro = "" }},
+		{"incus", "Debian 13", func(h *vmInstallHost) { h.Release = "" }},
 		{"incus", "APT", func(h *vmInstallHost) { h.APT = false }},
 		{"incus", "python3-apt", func(h *vmInstallHost) { h.Python = false }},
 		{"incus", "Debian 13", func(h *vmInstallHost) { h.Release = "12" }},

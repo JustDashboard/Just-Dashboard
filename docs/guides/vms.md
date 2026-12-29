@@ -30,10 +30,11 @@ restrictions first. On the provider page, review the proposed changes and prereq
 remaining setup steps and refresh. A detected command alone does not mean its service is ready.
 
 - The dashboard installer requires an x86-64 or ARM64 system with `/dev/kvm` and systemd. The
-  Libvirt and Incus recipes use the host's existing APT sources on eligible Debian or Ubuntu releases. The
-  review needs current package lists and the distribution's `python3-apt`. It covers dependencies
-  as well as the requested packages. A changed plan requires a fresh review. Resolve upgrades, broken
-  packages or removals separately.
+  Libvirt and Incus recipes use the host's existing APT sources on eligible Debian or Ubuntu releases.
+  If the host reports a different distribution or its release cannot be identified, follow the manual
+  setup instructions. The review needs current package lists and the distribution's `python3-apt`. It
+  covers dependencies as well as the requested packages. A changed plan requires a fresh review.
+  Resolve upgrades, broken packages or removals separately.
 - LXD uses the Snap Store when the host already has a working snapd. Initialize storage and networking
   with the provider after installation. Check that the default profile can boot VMs.
 - Incus and LXD can list existing machines even on a server that supports only containers. If VM
