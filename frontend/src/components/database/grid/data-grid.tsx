@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Sweep } from "@/components/loading"
 import { errorMessage } from "@/lib/api"
+import { useTextScale } from "@/hooks/use-column-width"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { canPaste, copyText, pasteText as readClipboard } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
@@ -41,7 +42,7 @@ import {
   type RowInsertion,
 } from "./change-set"
 import { previewNote, toJSONRows } from "./clipboard"
-import { hitTest, measureColumn, trackPointer, type Hit } from "./dom"
+import { hitTest, measureColumn, measureHeaders, trackPointer, type Hit } from "./dom"
 import { GridHeader, type ColumnActions } from "./grid-header"
 import {
   CellMenuItems,
@@ -273,6 +274,35 @@ function useGridSize(viewport: React.RefObject<HTMLDivElement | null>) {
   return size
 }
 
+function useGridSizing(
+  viewport: React.RefObject<HTMLDivElement | null>,
+  ordered: ReturnType<typeof orderColumns>,
+  saved: GridLayout["widths"],
+  pitch: number,
+  sort: GridSort,
+) {
+  const touch = useMediaQuery("(pointer: coarse)")
+  const scale = useTextScale()
+  const [draft, setDraft] = useState<{ key: string; width: number } | null>(null)
+  const [measured, setMeasured] = useState<number[]>([])
+  useLayoutEffect(() => {
+    const frame = viewport.current
+    if (!frame) return
+    const read = () => setMeasured(measureHeaders(frame, ordered, touch, scale, sort))
+    read()
+    document.fonts.addEventListener("loadingdone", read)
+    return () => document.fonts.removeEventListener("loadingdone", read)
+  }, [viewport, ordered, touch, scale, sort])
+  const widths = useMemo(() => {
+    const current = draft ? { ...saved, [draft.key]: draft.width } : saved
+    return columnWidths(ordered, current, touch, measured, scale)
+  }, [ordered, saved, draft, touch, measured, scale])
+  // The same heights drive scrolling, dragging, and Page Up and Page Down.
+  const headerHeight = touch ? Math.max(45, Math.ceil(20 * scale)) : Math.ceil(36 * scale)
+  const rowHeight = Math.max(pitch, Math.ceil(18 * scale))
+  return { touch, widths, headerHeight, rowHeight, setDraft }
+}
+
 function useControlled<T>(
   value: T | undefined,
   fallback: T,
@@ -358,7 +388,7 @@ export function DataGrid({
   footer,
   banner,
   compact,
-  rowHeight = 30,
+  rowHeight: rowPitch = 30,
   rowNumberOffset = 0,
   className,
 }: DataGridProps) {
@@ -421,16 +451,13 @@ export function DataGrid({
     () => orderColumns(columns, { order, hidden, pinned: pinnedKeys }),
     [columns, order, hidden, pinnedKeys],
   )
-  // The width a column is being dragged to, before it is committed to the layout.
-  const [draft, setDraft] = useState<{ key: string; width: number } | null>(null)
-  // The sticky row includes its bottom rule. Scrolling, dragging and Page Down
-  // must all see the same space below the column menu as the reader does.
-  const touch = useMediaQuery("(pointer: coarse)")
-  const headerHeight = touch ? 45 : 36
-  const widths = useMemo(() => {
-    const current = draft ? { ...storedWidths, [draft.key]: draft.width } : storedWidths
-    return columnWidths(ordered, current, touch)
-  }, [ordered, storedWidths, draft, touch])
+  const { touch, widths, headerHeight, rowHeight, setDraft } = useGridSizing(
+    viewportRef,
+    ordered,
+    storedWidths,
+    rowPitch,
+    sort,
+  )
   const offsets = useMemo(() => offsetsOf(widths), [widths])
   const total = offsets[offsets.length - 1]
 

@@ -8,7 +8,7 @@ import { usePanelSize } from "@/lib/panel-size"
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useIsPhone } from "@/hooks/use-mobile"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -117,7 +117,7 @@ export function SqlData() {
   // The columns are laid out by the width of the frame they share, not the
   // window's (`panes.ts`). Before it is measured — one render, never painted —
   // the window answers.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
+  const [frame, frameWidth, scale] = useColumnRoom<HTMLDivElement>()
   const windowWide = useBreakpoint("lg")
   const windowPhone = useIsPhone()
   const [railPinned, setRailPinned] = useViewState("databases.data.rail", true)
@@ -139,11 +139,13 @@ export function SqlData() {
     railWidth,
     inspectorWidth,
     railPinned,
+    scale,
   )
   const railBeside = panes.rail === "beside"
   const inspecting = panes.inspector === "over" ? inspectingOver : inspectingKept
   const setInspecting = panes.inspector === "over" ? setInspectingOver : setInspectingKept
-  // Narrower than a grid can be read at, rows are cards (`row-cards.tsx`).
+  // The grid measures its own text and scrolls horizontally. Enlarging it on
+  // a landscape phone should fold the rail without replacing the active cell.
   const cards = frameWidth > 0 ? frameWidth < ROWS_BESIDE_RAIL : windowPhone
 
   const catalog = useCatalog(id, selection.schema)

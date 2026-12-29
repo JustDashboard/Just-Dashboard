@@ -2399,11 +2399,49 @@ test("the table editor, state by state @shots", async ({ page }) => {
 test.describe("touch JSON fields", () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
 
+  test("Hide and Keep editing return to the selected card with its page and filters intact", async ({
+    page,
+  }) => {
+    // Every third item has a NULL note. The second filtered page begins at Item 301.
+    const { sent } = await mockEditor(page, { total: 600 })
+    const filters = JSON.stringify([{ column: "note", op: "is_null" }])
+    await page.goto(`${ITEMS}&page=2&filters=${encodeURIComponent(filters)}`)
+    await expect(card(page, 1)).toContainText("Item 304")
+    await card(page, 1).tap()
+    const inspector = page.getByRole("complementary", { name: "Row", exact: true })
+    for (const name of ["Previous row", "Next row", "Hide the row"]) {
+      await expectPressBox(inspector.getByRole("button", { name }))
+    }
+    await inspector.getByRole("button", { name: "Hide the row" }).tap()
+    await expect(card(page, 1)).toBeFocused()
+    await editCard(page, 1, "name", "Edited on my phone")
+    await showPane(page, "Tables")
+    await page.getByRole("link", { name: /^other/ }).tap()
+    const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+    await expect(guard).toContainText("Opening other")
+    await page.keyboard.press("Escape")
+    await expect(guard).toBeHidden()
+    await expect(card(page, 1)).toBeFocused()
+    await expect(card(page, 1)).toContainText("Edited on my phone")
+    await expect.poll(() => new URL(page.url()).searchParams.get("page")).toEqual("2")
+    expect(new URL(page.url()).searchParams.get("filters")).toEqual(filters)
+    expect(applied(sent)).toEqual([])
+  })
+
   test("a field keeps its own targets while adding and reordering an array", async ({ page }) => {
     const { sent } = await mockEditor(page)
     await page.goto(`${DATA}?schema=public&table=docs`)
     await card(page, 0).tap()
     const tree = field(page, "meta").locator("[data-slot=json-doc-tree]")
+    await expect(tree).toContainText("9007199254740993")
+    const mode = field(page, "meta").getByRole("radio", { name: "Tree", exact: true })
+    const collapse = tree.getByRole("button", { name: "Collapse meta" })
+    await mode.scrollIntoViewIfNeeded()
+    await expectPressBox(mode)
+    await expectPressBox(collapse)
+    const size = (await mode.boundingBox())!
+    await mode.tap({ position: { x: size.width / 2, y: size.height - 1 } })
+    await expect(collapse).toBeVisible()
     await expect(tree).toContainText("9007199254740993")
     const actions = (name: string) =>
       tree.getByRole("button", { name: `Actions for ${name}`, exact: true })
@@ -2502,6 +2540,33 @@ for (const touch of [false, true]) {
     test.use({
       hasTouch: touch,
       viewport: touch ? { width: 844, height: 390 } : { width: 1440, height: 900 },
+    })
+    test("twice the text size leaves the first column, type and menu readable", async ({
+      page,
+    }) => {
+      await mockEditor(page)
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.goto(ITEMS)
+      const headers = grid(page).locator("[data-hcol]")
+      await expect(headers.first()).toBeVisible()
+      await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+      await page.evaluate(() => document.fonts.ready)
+      for (const width of [1440, 1280]) {
+        await page.setViewportSize({ width, height: 1000 })
+        await expectTextFits(headers.first().getByText("id", { exact: true }))
+        await expectTextFits(headers.getByText("bigint", { exact: true }))
+        await expect(grid(page).getByRole("button", { name: "id column options" })).toBeInViewport()
+        await expect(cell(page, 0, 0)).toBeInViewport()
+        await headers.getByText("integer", { exact: true }).scrollIntoViewIfNeeded()
+        await expectTextFits(headers.getByText("integer", { exact: true }))
+        await grid(page).evaluate((el) => (el.scrollLeft = 0))
+      }
+      await page.setViewportSize({ width: 1024, height: 1000 })
+      await showPane(page, "Tables")
+      const picker = page.locator("[data-slot=table-rail] [data-slot=container-picker]")
+      await expectTextFits(picker.getByText("public", { exact: true }))
+      await showPane(page, "Rows")
+      await expect(cell(page, 0, 0)).toBeInViewport()
     })
     test("short types fit beside the key and column menu on first paint", async ({ page }) => {
       await mockEditor(page)

@@ -148,6 +148,37 @@ interface Review {
 
 const NO_REVIEW: Review = { open: false, title: "", summary: "", statements: [], danger: false }
 
+/** A menu, a shortcut or the address can open a question with no lasting trigger. */
+function useRowFocus(
+  grid: React.RefObject<DataGridHandle | null>,
+  setReview: React.Dispatch<React.SetStateAction<Review>>,
+) {
+  const cardList = useRef<HTMLDivElement>(null)
+  const reviewFrom = useRef<HTMLElement | null>(null)
+  const rememberOrigin = useCallback(() => {
+    const asking = document.activeElement
+    reviewFrom.current = asking instanceof HTMLElement ? asking : null
+  }, [])
+  const focusRows = useCallback(() => {
+    if (grid.current) return grid.current.focus()
+    const list = cardList.current
+    const row =
+      list?.querySelector<HTMLElement>("[data-slot=row-card][aria-current]") ??
+      list?.querySelector<HTMLElement>("[data-slot=row-card]")
+    row?.focus()
+  }, [grid])
+  const toRows = useCallback(() => focusAfterDialog(focusRows), [focusRows])
+  const closeReview = useCallback(() => {
+    setReview((held) => ({ ...held, open: false }))
+    focusAfterDialog(() => {
+      const from = reviewFrom.current
+      if (from?.isConnected && from.closest("[data-slot=change-bar]")) from.focus()
+      else focusRows()
+    })
+  }, [focusRows, setReview])
+  return { cardList, rememberOrigin, closeReview, toRows, focusRows }
+}
+
 /**
  * One table, worked on: the strip that names it, switches between its rows,
  * its structure and its definition and carries the commands of whichever is
@@ -376,13 +407,10 @@ export function TableWorkbench({
     [built.refs, drawnIndex],
   )
 
-  const reviewFrom = useRef<HTMLElement | null>(null)
+  const { cardList, rememberOrigin, closeReview, toRows, focusRows } = useRowFocus(grid, setReview)
   const openReview = useCallback(async () => {
     if (!payload || reviewing) return
-    // What asked for the review, to go back to: the bar's own button, or —
-    // from the shortcut or the question before leaving — nothing in particular.
-    const asking = document.activeElement
-    reviewFrom.current = asking instanceof HTMLElement ? asking : null
+    rememberOrigin()
     setReviewing(true)
     try {
       const planned = await post<ChangesResponse>(`/databases/${id}/changes`, {
@@ -403,21 +431,7 @@ export function TableWorkbench({
     } finally {
       setReviewing(false)
     }
-  }, [id, payload, reviewing, turnedDown, counts, table])
-
-  // The review, the question before leaving and the change bar are all opened
-  // from the rows and return to none of them: when one goes, the keyboard is
-  // put back on the grid rather than left on the document.
-  const toRows = useCallback(() => focusAfterDialog(() => grid.current?.focus()), [])
-  const closeReview = useCallback(() => {
-    setReview((held) => ({ ...held, open: false }))
-    focusAfterDialog(() => {
-      const from = reviewFrom.current
-      // The button that opened it, while it still stands in the bar.
-      if (from?.isConnected && from.closest("[data-slot=change-bar]")) from.focus()
-      else grid.current?.focus()
-    })
-  }, [])
+  }, [id, payload, reviewing, turnedDown, counts, table, rememberOrigin])
 
   // On a database its operator marked production, Apply in the bar reads the
   // statements back first: the one press that writes is made looking at them.
@@ -471,9 +485,9 @@ export function TableWorkbench({
         forget()
         reload()
       },
-      focus: () => grid.current?.focus(),
+      focus: focusRows,
     }),
-    [openReview, forget, reload],
+    [openReview, forget, reload, focusRows],
   )
 
   // Ctrl/Cmd+S reads the set back before anything is written: the reader's
@@ -953,6 +967,7 @@ export function TableWorkbench({
     }
     body = cards ? (
       <RowCards
+        ref={cardList}
         {...presentation}
         source={source}
         position={browse.position}
@@ -994,6 +1009,7 @@ export function TableWorkbench({
     <>
       <HeadVerbs>{commands}</HeadVerbs>
       <Tabs
+        inert={inspectorShown && panel.over}
         value={view.view}
         onValueChange={(next) => setView({ view: next as TableView })}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
@@ -1039,7 +1055,10 @@ export function TableWorkbench({
             defaultOnUpdate={engine.can("updateDefault")}
             changeSet={changeSet}
             onMove={(index) => (grid.current ? grid.current.revealRow(index) : setActiveRow(index))}
-            onClose={() => setInspecting(false)}
+            onClose={() => {
+              setInspecting(false)
+              requestAnimationFrame(focusRows)
+            }}
           />
         </WorkbenchSide>
       )}

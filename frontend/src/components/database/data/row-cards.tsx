@@ -39,6 +39,7 @@ const TITLE_COLUMNS = 2
  * line rather than a third.
  */
 export function RowCards({
+  ref,
   label,
   compact,
   source,
@@ -55,6 +56,7 @@ export function RowCards({
   empty,
   footer,
 }: {
+  ref?: React.Ref<HTMLDivElement>
   /** What the list is, for a screen reader: "items rows". */
   label: string
   compact?: boolean
@@ -101,6 +103,7 @@ export function RowCards({
   )
   return (
     <div
+      ref={ref}
       data-slot="row-cards"
       className={cn(
         "flex min-h-0 min-w-0 flex-1 flex-col @max-2xs/db:overflow-y-auto",

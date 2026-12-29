@@ -1,5 +1,7 @@
 import { clampWidth, columnHeaderWidth, fitWidth, type OrderedColumn } from "./layout"
 import { valueAt, type GridModel } from "./model"
+import { sortState } from "./sort"
+import type { GridSort } from "./types"
 import { formatCell } from "./values"
 
 /**
@@ -61,6 +63,28 @@ function fontOf(root: Element, selector: string, fallback: string): string {
   return `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
 }
 
+/** Measure both faces once for the whole layout, including columns outside the window. */
+export function measureHeaders(
+  root: Element,
+  columns: readonly OrderedColumn[],
+  touch: boolean,
+  scale: number,
+  sort: GridSort,
+): number[] {
+  const canvas = document.createElement("canvas").getContext("2d")
+  if (!canvas) return []
+  canvas.font = fontOf(root, "[data-hcol]", `500 ${12 * scale}px sans-serif`)
+  const names = columns.map(({ column }) => canvas.measureText(column.name).width)
+  canvas.font = fontOf(root, "[data-hcol] [data-slot=tag]", `500 ${11 * scale}px monospace`)
+  return columns.map(({ column }, index) => {
+    const type = canvas.measureText(column.typeName?.slice(0, 18) ?? "").width
+    const key = sortState(sort, column.key)
+    const rank = key?.order ? canvas.measureText(String(key.order)).width : 0
+    const indicator = key ? 14 * (touch ? 1 : scale) + rank : 0
+    return columnHeaderWidth(column, touch, names[index], scale, type, indicator)
+  })
+}
+
 /**
  * The width that fits a column to what it shows.
  *
@@ -78,8 +102,8 @@ export function measureColumn(
   const canvas = document.createElement("canvas").getContext("2d")
   if (!canvas) return null
   const { column } = entry
-  canvas.font = fontOf(root, "[data-hcol]", "500 11px sans-serif")
-  const header = columnHeaderWidth(column, touch, canvas.measureText(column.name).width)
+  const scale = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16)
+  const [header] = measureHeaders(root, [entry], touch, scale, [])
   canvas.font = fontOf(root, "[data-col]", "12px monospace")
   const texts: string[] = []
   const end = Math.min(firstRow + 200, model.ids.length)

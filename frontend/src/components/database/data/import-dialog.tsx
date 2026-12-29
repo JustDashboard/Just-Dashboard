@@ -393,7 +393,7 @@ export function ImportDialog({
                   {run.error.message}
                 </p>
               ) : (
-                <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+                <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
                   {report
                     ? detail
                       ? `${grouped(report.rowsRead)} rows read from the start of the file · ${mapped} of ${columns.length} columns go in`
