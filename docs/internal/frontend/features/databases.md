@@ -356,7 +356,9 @@ footnote said is a fact on its title line (`ops/performance-words.tsx`).
 
 The SQL Sessions count comes from the current list. A failed read leaves it uncounted
 and the list marks any retained data as stale. The session chart labels the last recorded
-sample separately. A connection that exposes both commands has two independent touch targets
+sample separately. **Longest statement** links to its session. The label and duration share
+one target clear of the state filters, and the link back keeps the selected filter.
+A connection that exposes both commands has two independent touch targets
 for cancelling the statement and ending the session. The statement statistics dialog shows
 the preload, restart and extension steps in order (`ops/setup-sequence.tsx`). Only the current
 step carries the SQL or interruption warning for the next action.

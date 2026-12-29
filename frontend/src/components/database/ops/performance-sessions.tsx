@@ -11,6 +11,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Disclosure, FormFact } from "@/components/form"
 import { IconAction, PlainActions } from "@/components/icon-action"
+import { TextLink } from "@/components/inline-link"
 import { Meter } from "@/components/meter"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
@@ -197,20 +198,22 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
                   )}
                 </ChipStrip>
                 {longest && longest.seconds >= 1 && (
-                  <p className="text-hint text-muted-foreground">
+                  <TextLink
+                    face="onward"
+                    href={sessionHref(id, longest.pid, { state })}
+                    aria-label={`Longest statement ${duration(longest.seconds)}, open session ${longest.pid}`}
+                    className="min-h-6 max-w-full flex-wrap whitespace-normal max-sm:self-start pointer-coarse:min-h-11"
+                  >
                     Longest statement{" "}
-                    <button
-                      type="button"
-                      onClick={() => openSession(longest.pid)}
-                      aria-label={`${duration(longest.seconds)}: open session ${longest.pid}`}
+                    <span
                       className={cn(
-                        "numeric rounded-sm font-medium focus-ring hover:underline",
+                        "numeric",
                         longest.seconds >= THRESHOLDS.active ? "text-warning" : "text-foreground",
                       )}
                     >
                       {duration(longest.seconds)}
-                    </button>
-                  </p>
+                    </span>
+                  </TextLink>
                 )}
               </div>
 
