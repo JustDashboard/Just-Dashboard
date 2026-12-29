@@ -325,7 +325,7 @@ export function MongoWorkbench({
           mongo={mongo}
           collections={listed}
           // Opened on a view, the dialog starts from that view; else from nothing.
-          key={preset ? `view:${preset.viewOn}:${preset.pipeline}` : "new"}
+          key={JSON.stringify([id, database, preset])}
           view={preset}
           open={creating}
           onOpenChange={setCreating}

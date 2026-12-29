@@ -257,7 +257,7 @@ function EditDocument({
           </Button>
         ) : (
           <>
-            <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+            <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
               Replaces the stored document, if it is still the one read here.
             </p>
             <Button variant="outline" disabled={busy} onClick={() => guard.dismiss(false)}>
@@ -276,7 +276,11 @@ function EditDocument({
     >
       <DialogSubject
         mark={<EngineMark engine={engine} size="sm" />}
-        name={idLabel(listed.id)}
+        name={
+          <span className="block max-h-24 overflow-y-auto wrap-anywhere whitespace-normal select-text">
+            {idLabel(listed.id)}
+          </span>
+        }
         mono
         className="shrink-0"
         facts={
@@ -464,7 +468,7 @@ function InsertDocument({
       footer={
         guard.footer ?? (
           <>
-            <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+            <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
               A document without an _id is given an ObjectId.
             </p>
             <Button variant="outline" disabled={busy} onClick={() => guard.dismiss(false)}>

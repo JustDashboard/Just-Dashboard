@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
@@ -1786,6 +1787,140 @@ test.describe("aggregations", () => {
     await dialog.locator("#mongo-pipeline-text").fill(text)
     await dialog.getByRole("button", { name: "Use these stages" }).click()
   }
+
+  test.describe("MongoDB object forms on touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+    for (const path of [DATA, QUERY, SCHEMA]) {
+      test(`collection kinds retain their own draft and send only the active view from ${path}`, async ({
+        page,
+      }) => {
+        const mongo = await mockMongo(page)
+        await page.goto(`${path}?db=${DB}&new=collection`)
+        const form = page.getByRole("dialog", { name: "New collection" })
+        await expectTextFits(form.getByText(DB, { exact: true }))
+        const kinds = form.getByRole("group", { name: "Kind of collection" })
+        const pick = (name: RegExp) => kinds.getByRole("button", { name }).tap()
+        await form.locator("#mongo-new-name").fill("paid_orders")
+        await pick(/^Capped/)
+        const max = form.locator("#mongo-new-max")
+        await max.fill("90")
+        await pick(/^Time series/)
+        await form.locator("#mongo-new-time").fill("recordedAt")
+        await form.locator("#mongo-new-expire").fill("bad")
+        const create = form.getByRole("button", { name: "Create collection" })
+        await expect(create).toBeDisabled()
+        await pick(/^Capped/)
+        await expect(max).toHaveValue("90")
+        await expect(create).toBeEnabled()
+        await pick(/^Collection/)
+        await form.getByText("More options", { exact: true }).tap()
+        await form.locator("#mongo-new-collation").fill('{"locale":"en"}')
+        await form.locator("#mongo-new-validator").fill("not JSON")
+        await expect(create).toBeDisabled()
+        await pick(/^View/)
+        await form.locator("#mongo-new-source").tap()
+        await page.getByRole("option", { name: "orders", exact: true }).tap()
+        await expect(form.locator("#mongo-new-name")).toHaveValue("paid_orders")
+        const submit = form.getByRole("button", { name: "Create view" })
+        await expectPressBox(submit)
+        await submit.tap()
+        await expect(form).toBeHidden()
+        expect(mongo.asked("POST /mongo/collections").map((r) => r.body)).toEqual([
+          { database: DB, collection: "paid_orders", viewOn: "orders", pipeline: "[]" },
+        ])
+      })
+    }
+
+    test("a field path and direction remain separate beside the index example", async ({
+      page,
+    }) => {
+      await mockMongo(page)
+      await page.goto(`${SCHEMA}?db=${DB}&collection=users&view=indexes`)
+      await page.getByRole("button", { name: "Create index" }).tap()
+      const form = page.getByRole("dialog", { name: "Create index" })
+      const path = form.getByLabel("Field 1", { exact: true })
+      const direction = form.getByLabel("How field 1 is indexed", { exact: true })
+      await expect(path).toHaveAccessibleDescription(/address.city/)
+      await expectTextFits(form.locator("#mongo-index-path-hint"))
+      await path.fill("shipping.address.postal_code")
+      await expectPressBox(direction)
+      const box = (await path.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual((await direction.boundingBox())!.y)
+      await direction.tap()
+      await page.keyboard.press("Escape")
+      await expect(path).toHaveValue("shipping.address.postal_code")
+    })
+  })
+
+  test.describe("pipeline controls on touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+    test("Save never runs a stage and all three result views keep the original limit", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        let copied = ""
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            writeText: async (text: string) => {
+              copied = text
+            },
+            readText: async () => copied,
+          },
+        })
+      })
+      const mongo = await mockMongo(page)
+      await page.goto(`${QUERY}?db=${DB}&collection=orders`)
+      await build(page, '[ { $match: { status: "paid" } } ]')
+      const builder = page.locator("[data-slot=mongo-pipeline]")
+      const saved = builder.getByRole("button", { name: /^Saved/ })
+      const save = builder.getByRole("button", { name: "Save", exact: true })
+      const run = builder.getByRole("button", { name: "Run", exact: true })
+      const explain = builder.getByRole("button", { name: "Explain", exact: true })
+      for (const button of [saved, save, explain, run]) await expectPressBox(button)
+      const edge = async (button: Locator) => {
+        const { width, height } = (await button.boundingBox())!
+        await button.tap({ position: { x: width / 2, y: height - 1 } })
+      }
+      await edge(saved)
+      await expect(page.getByRole("menu")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await edge(save)
+      const dialog = page.getByRole("dialog", { name: "Save pipeline" })
+      await expect(dialog.getByLabel("Name")).toBeFocused()
+      await dialog.getByLabel("Name").fill("Paid")
+      await dialog.getByLabel("Name").press("Enter")
+      await expect(dialog).toBeHidden()
+      await edge(save)
+      await expect(dialog.getByRole("button", { name: "Save over it" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      expect(mongo.asked("POST /aggregate")).toHaveLength(0)
+      expect(mongo.asked("POST /mongo/explain")).toHaveLength(0)
+      await run.tap()
+      const result = page.getByRole("region", { name: "Result of the run" })
+      const limit = result.getByText(/3 documents, and more past the limit of 100/)
+      for (const name of ["List", "JSON", "Table"]) {
+        await result
+          .getByRole("group", { name: "Result views" })
+          .getByRole("button", { name })
+          .tap()
+        await limit.scrollIntoViewIfNeeded()
+        await expectTextFits(limit)
+        if (name === "JSON") {
+          await result.getByRole("button", { name: "Copy", exact: true }).first().tap()
+          const copied = await page.evaluate(() => navigator.clipboard.readText())
+          expect(JSON.parse(copied)).toEqual(JSON.parse(ORDERS[0].canonical))
+        }
+      }
+      await result.getByLabel("Find in these rows").fill("paid")
+      await result.getByRole("button", { name: "Columns" }).tap()
+      await page.getByRole("menuitemcheckbox", { name: /^total/ }).tap()
+      await page.keyboard.press("Escape")
+      await expect(limit).toBeVisible()
+      await expect.poll(() => builder.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      expect(mongo.asked("POST /aggregate")).toHaveLength(1)
+    })
+  })
 
   test("each stage previews what the pipeline holds after it, from the stages up to it alone", async ({
     page,

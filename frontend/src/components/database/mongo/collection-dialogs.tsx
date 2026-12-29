@@ -162,10 +162,15 @@ export function NewCollectionDialog({
   const taken = collections.some((entry) => entry.name === name)
   const sizeBad = draft.kind === "capped" && !(Number(draft.sizeMb) > 0)
   const maxBad = draft.kind === "capped" && draft.max.trim() !== "" && !WHOLE.test(draft.max.trim())
-  const expireBad = draft.expire.trim() !== "" && !WHOLE.test(draft.expire.trim())
+  const expireBad =
+    draft.kind === "timeseries" && draft.expire.trim() !== "" && !WHOLE.test(draft.expire.trim())
   const pipelineBad = draft.kind === "view" ? shapeProblem(draft.pipeline, "list") : null
-  const validatorBad = shapeProblem(draft.validator, "document")
-  const collationBad = shapeProblem(draft.collation, "document")
+  // Keep each kind's draft while switching. Only visible options can block
+  // creation or travel in the request for the selected kind.
+  const options = draft.kind !== "view" && engine.can("collectionOptions")
+  const validation = options && engine.can("validation")
+  const validatorBad = validation ? shapeProblem(draft.validator, "document") : null
+  const collationBad = options ? shapeProblem(draft.collation, "document") : null
   const incomplete =
     !name ||
     Boolean(named) ||
@@ -200,15 +205,15 @@ export function NewCollectionDialog({
       request.viewOn = draft.viewOn
       request.pipeline = draft.pipeline.trim() || "[]"
     }
-    if (draft.kind !== "view") {
+    if (options) {
       if (draft.kind === "collection" && draft.clustered) request.clusteredIndex = true
-      if (draft.validator.trim()) {
+      if (draft.collation.trim()) request.collation = draft.collation
+      if (validation && draft.validator.trim()) {
         request.validator = draft.validator
         request.validationLevel = draft.level
         request.validationAction = draft.action
       }
     }
-    if (draft.collation.trim()) request.collation = draft.collation
     setBusy(true)
     try {
       await createCollection(id, request)
@@ -234,7 +239,10 @@ export function NewCollectionDialog({
       footer={
         <>
           {refused && (
-            <p role="alert" className="mr-auto min-w-0 text-hint text-destructive">
+            <p
+              role="alert"
+              className="mr-auto min-w-0 text-hint text-destructive @max-lg/overlay:basis-full"
+            >
               {refused}
             </p>
           )}
@@ -425,7 +433,7 @@ export function NewCollectionDialog({
           </>
         )}
 
-        {draft.kind !== "view" && engine.can("collectionOptions") && (
+        {options && (
           <Disclosure quiet summary="More options">
             <div className="space-y-4 pt-1">
               {draft.kind === "collection" && (
@@ -437,7 +445,7 @@ export function NewCollectionDialog({
                   />
                 </OptionList>
               )}
-              {engine.can("validation") && (
+              {validation && (
                 <Field
                   label="Validation rule"
                   htmlFor="mongo-new-validator"
@@ -919,7 +927,7 @@ export function CollectionOptionsDialog({
       description={`Change what the server lets ${collection.name} change without being made again`}
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {refused ? (
               <span role="alert" className="text-destructive">
                 {refused}
