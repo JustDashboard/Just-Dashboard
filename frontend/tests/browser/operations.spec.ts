@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { iso, json, now, user } from "./host-fixture"
+import { expectPressBox } from "./press-box"
 
 async function fixture(page: Page, viewer = false, output = ["Repository unreachable"]) {
   const startedAt = iso(now - 90000)
@@ -97,6 +98,20 @@ test("a viewer's hidden modules and admin configuration are never requested", as
   for (const path of ["/dashboard/config", "/deploy/", "/backups/"])
     expect(requests).not.toContain(path)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test.describe("phone header", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the keyboard hint leaves the full Refresh target free", async ({ page }) => {
+    await fixture(page, true)
+    await page.goto("/dashboard/operations")
+    const refresh = page.getByRole("button", { name: "Refresh", exact: true })
+    await expect(refresh).toBeEnabled()
+    await refresh.focus()
+    await expect(page.getByRole("tooltip")).toHaveText("Refresh")
+    await expectPressBox(refresh)
+  })
 })
 
 for (const width of [1280, 390]) {
