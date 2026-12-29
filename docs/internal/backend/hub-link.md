@@ -314,8 +314,9 @@ The switch controls setup, removal and status reporting. It can be turned off wh
 `kind_log_drain_test.go` covers signed commands, status, refusals, the node pin and all unlink paths.
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
-the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
-`updates.apply` runs or a `host.reboot` job does), spends, writes its job with what it will upgrade, and starts the page's own job
+the Packages page's check and `UpgradeCommand`. It refuses unsupported plans, competing package jobs
+and a pending reboot. It reserves the local package job before spending the budget and writing the
+hub job. Only successful admission starts the page's own job
 (`packageUpgradeSpec` and `packageUpgradeRun` in `handlers_packages.go`, shared with the page) with the hub's actor
 as `StartedBy`; the job's id is kept in the hub job's resume state. A goroutine follows that job: at its end it
 counts what changed against the plan, reads `os.updates` again (`refreshOSUpdates`, which stores a reading that
@@ -327,7 +328,7 @@ dashboard's only reboot and the one a page should share: `Supported` (systemd is
 `systemctl` answers, as `hostexec.CommandOnHost` reaches them), `Reboot` (`systemctl reboot`), `BootTime`
 (`btime` of `/proc/stat`) and `BootID` (the kernel's `boot_id`). A reboot is refused `busy` while packages are
 being changed (`upgrading`: the hub's job, or `PatchHost.PackageJobRunning`, which is any running job of
-`packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal and certbot's install), and an
+`packageJobKinds` in `api/hub_patch.go`: the page's upgrade, install and removal, VM provider installation and Certbot installation), and an
 upgrade is refused `busy` on the same jobs (`rebooting` while a reboot job runs); the other way, while a reboot job
 runs, those handlers refuse a person's change with `409 hub_reboot_pending` (`refuseWhileHubReboots`). Each of these
 checks fails, rather than lets the change through, when it cannot look for the running job. `rebootInTurn` waits

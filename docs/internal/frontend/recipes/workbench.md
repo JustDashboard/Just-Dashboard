@@ -44,8 +44,8 @@ D11, D12, D13 and D14 ([`../standard.md`](../standard.md)).
 
 ## Embedded workbenches
 
-The five Docker detail pages and the GitHub repository page combine reading views and
-full-height tools. Keep the resource header and the active view in one
+Docker details, the GitHub repository page and individual virtual machines combine reading
+views and full-height tools. Keep the resource header and the active view in one
 `DetailFrame` from `components/detail-frame.tsx`. It renders `Page fill="workspace"`,
 centred, at most 1640px including 20px side insets (32px from `md`). Pass the identity
 as children of `DetailHead` with `back` and `title`. The views begin 24px below the header.

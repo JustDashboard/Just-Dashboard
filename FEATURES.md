@@ -15,7 +15,7 @@ workspaces. Open **Dashboard settings → Features** to add individual pages and
 Use the bookmark beside Search to pin a page or project above the main sidebar groups. Select a
 group heading to collapse it. Your browser remembers both choices separately for each account.
 On an existing host, [Server migration](docs/guides/install.md#review-one-service-at-a-time) guides
-you through managing containers, Compose projects, databases and proxy sites in place.
+you through managing containers, Compose projects, virtual machines, databases and proxy sites in place.
 
 <table>
 <tr>
@@ -49,6 +49,12 @@ Inspect containers, stacks, images, volumes and networks. Reconnect to a running
 <a href="docs/features/databases.md"><img src="docs/readme/databases.png" alt="The database control center"></a>
 <h3><a href="docs/features/databases.md">Databases</a></h3>
 Nine engines, a SQL editor and assistant, point-in-time recovery and an MCP server for AI clients.
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<h3><a href="docs/features/vms.md">Virtual machines</a></h3>
+Find local guests and connected cloud instances. Set up a provider, create or resize a machine, take a snapshot and open its display, serial console or shell. <a href="docs/guides/vms.md">Check provider support</a>.
 </td>
 </tr>
 <tr>

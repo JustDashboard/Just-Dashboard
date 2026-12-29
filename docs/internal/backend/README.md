@@ -16,6 +16,7 @@
 - [`wireguard-dual-stack.md`](wireguard-dual-stack.md) — opt-in IPv6 peer addressing and separately verified dual-family egress.
 - [`network-drift.md`](network-drift.md) — saved/render/runtime comparisons and owned repair review.
 - [`network-egress.md`](network-egress.md) — monitored egress groups: member paths, hysteresis, guarded switching, connection pinning, boot restore and the simulation automation waits on.
+- [`vms.md`](vms.md) — virtual machines, host installation, cloud accounts and live access.
 - [`docker-files-logs.md`](docker-files-logs.md) — Docker, files, archives, previews, and logs.
 - [`processes-terminal-github.md`](processes-terminal-github.md) — processes, PTYs, terminal organization, and GitHub.
 - [`github-page.md`](github-page.md) — the GitHub page's repository App, sign-in, connections, the account's profile, pull requests, issues and activity, repositories and cloning.

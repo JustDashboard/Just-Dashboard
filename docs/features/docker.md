@@ -45,4 +45,4 @@ Every container, stack, image, volume and network on the server, with what each 
 
 ---
 
-<p align="center"><a href="deployments.md">← Deployments</a> &nbsp;·&nbsp; <a href="../../FEATURES.md"><b>All features</b></a> &nbsp;·&nbsp; <a href="databases.md">Databases →</a></p>
+<p align="center"><a href="deployments.md">← Deployments</a> &nbsp;·&nbsp; <a href="../../FEATURES.md"><b>All features</b></a> &nbsp;·&nbsp; <a href="vms.md">Virtual machines →</a></p>

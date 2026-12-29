@@ -508,6 +508,11 @@ A change that weakens any of these has to say so explicitly.
     `api/handlers_assistant_routes.go` (`agentExclusion`), each line something no role changes: its own routes
     and those that ask the model; sign-in, password, second factor, passkeys, sessions, letting Just Hub sign the
     account in and minting an API key;
+    the [VM](../backend/vms.md) API's cloud connections and choices, provider installation and guest
+    changes (review tokens stay out of model input). Local inventory and details are readable. Scoped
+    credentials and private jobs require the owning local session. The credential masker includes
+    every saved VM connection and refuses an incomplete inventory. VM consoles are also streams.
+    The remaining exclusions include
     uninstalling the dashboard, its account link, its hub link and its usage count (invariants 12, 16 and 17 want
     the person's own press); WebSockets and streams; webhooks, the MCP endpoint and other machines' routes. A database connection
     the operator protected is out of every chat's reach as well (`agentProtected`): its own chat is refused by the
@@ -536,6 +541,13 @@ A change that weakens any of these has to say so explicitly.
     with it, which masking cannot read (the box says so while one waits). A malformed call never refuses the answer: it is answered
     with what was wrong (`assistant.CheckCalls`). Its saved chats, and the images pasted into them, are their
     owner's alone and sealed with the master key. See [the deployment assistant](../deployments/operator.md).
+
+    A guest console requires a session, `terminal`, an enabled terminal and a same-site upgrade.
+    Check the live account, connection revision and selected guest before attaching. Recheck
+    authorization after attachment and during the session. An SSH login key is supplied only over
+    the socket, requires the expected host fingerprint and is never saved or passed on a command
+    line. The Libvirt display asks for an authenticated local graphics socket. Its client never
+    selects a VNC address. See [VM access](../backend/vms.md#live-access).
 
 14. A vulnerability scanner reads an image; it never reaches the host. `imagescan.ScanSpec` runs Trivy
     with **no network** (`NetworkMode: none`), no capabilities, a read-only root, no new privileges and
@@ -792,6 +804,7 @@ either names a route the router does not refuse, or leaves one out:
 | Git and GitHub | `POST /git/github/auth/device`, `POST /git/github/auth/device/{id}`, `POST /git/github/auth/token`, `POST /git/github/auth/configure`, `POST /deploy/github-app/manifest`, `POST /deploy/github-app/callback`, `POST /git/forge/account`, `POST /github/app/manifest`, `POST /github/callback`, `POST /github/connections/authorize`, `POST /github/connections/device`, `GET /github/connections/device/{flow}`, `DELETE /github/connections/{connection}/repos/{owner}/{repo}/` |
 | DNS credentials, tunnels and TLS keys | `POST /certificates/dns-credentials`, `POST /certificates/import`, `POST /certificates/export`, `POST /network/dns/services/`, `PUT /network/dns/services/{id}`, `PUT /proxy/tunnel/`, `POST /proxy/tunnel/create` |
 | Network peers and check machines | `POST /network/vpn/wireguard/{iface}/peers`, `PATCH /network/vpn/wireguard/{iface}/peers/{id}`, `GET /network/vpn/wireguard/{iface}/peers/{id}/config`, `POST /network/vpn/archive/{file}/restore`, `POST /network/external/enrollments` |
+| Personal cloud VM credentials | `PUT /vms/{provider}/connection`, `DELETE /vms/{provider}/connection` |
 | Remote Desktop | `POST /remote-desktop/computers`, `PUT /remote-desktop/computers/{id}`, `POST /remote-desktop/computers/{id}/stream/pair` |
 | Backups | `POST /backups/key/import`, `POST /backups/key/export`, `POST /backups/`, `PUT /backups/{id}`, `POST /backups/import` |
 | Assistant settings and provider keys | `PUT /assistant/providers/{preset}`, `DELETE /assistant/providers/{preset}`, `POST /assistant/providers/{preset}/activate`, `PUT /assistant/preferences`, `PUT /databases/assistant`, `DELETE /databases/assistant` |

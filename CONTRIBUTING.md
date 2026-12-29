@@ -111,6 +111,11 @@ never into `docs/audits/`.
   style, because the dashboard shows error text to the reader as sentences. The operator decided
   this on 14 December 2026; an error string the reader sees may start with a capital as a sentence
   does, and is not lower-cased to please the linter.
+- For [virtual machine providers](docs/internal/backend/vms.md), use the scripted managers and
+  simulated cloud transports for regression tests. Keep live credentials out of fixtures. Use
+  disposable guests and isolated networks when checking the real install, clone, power and console
+  paths. The focused race checks from `backend/` are `go test -race ./internal/vms` and
+  `go test -race ./internal/api -run '^TestVM'`.
 - A change to a deployment route, to a type a deployment handler decodes or encodes, or to the
   tables in `api/deploy_openapi.go` also regenerates the committed OpenAPI description, which a test
   holds to the build: `cd backend && JD_UPDATE_OPENAPI=1 go test ./internal/api -run TestTheCommittedDeployOpenAPIDescriptionIsCurrent`,

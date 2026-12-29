@@ -60,7 +60,7 @@ After the system check, a fresh install offers three starting points. Press Ente
 
 | Setup | Workspace for a new account | Extra host software |
 | --- | --- | --- |
-| Essentials | Overview, Monitoring, Docker, Terminal, Files, Security, Administration and Settings, subject to your role | Uses your existing shell. File search scans on demand. |
+| Essentials | Overview, Monitoring, Docker, Terminal, Files, Server security, Host admin and Dashboard settings, subject to your role | Uses your existing shell. File search scans on demand. |
 | Full | All permitted pages and tabs, including experimental networking | Certbot, Git LFS, GitHub CLI, network tools and, with the terminal enabled, zsh and its plugins. Background file indexing starts enabled. |
 | Custom | Essentials plus the features you choose | Deployments or Proxy adds Certbot. Local Git or GitHub adds Git LFS and GitHub CLI. Network adds whois, traceroute, tc and tcpdump. |
 
@@ -73,10 +73,15 @@ sudo ./install.sh --profile custom --features deploy,proxy,backups
 ```
 
 Custom accepts a comma-separated list from `deploy`, `databases`, `proxy`, `backups`, `git`, `github`,
-`network`, `remote-desktop`, `excalidraw`, `map` and `assistant`. Piped answers keep their old order.
-A fresh non-interactive run uses Essentials when no profile is specified. The other questions,
-including how to connect, still apply. All profiles use the same images. If setup builds locally, the
-same build requirements apply to each profile.
+`network`, `vms`, `remote-desktop`, `excalidraw`, `map` and `assistant`.
+
+Full includes **Apps & code → Virtual machines**. To add it to Essentials, use
+`--profile custom --features vms`. This choice only adds the page to the starting workspace.
+Open **Virtual machines → Providers** to [set up a hypervisor or connect a cloud account](vms.md).
+
+Piped answers keep their old order. A fresh non-interactive run uses Essentials when no profile
+is specified. The other questions, including how to connect, still apply. All profiles use the
+same images. If setup builds locally, the same build requirements apply to each profile.
 
 ## What the installer does
 
@@ -181,7 +186,7 @@ On a narrow window, open the sidebar from the top bar. On a page with two or mor
 choose one from the list beside the content. For example, in **Packages** choose **Updates**
 to see what can be upgraded. In a narrow window, open **View** above the content instead.
 The MongoDB schema and aggregation tools and the Redis console keep **View** in their toolbar.
-On Docker detail pages and GitHub repositories, **Focus** gives the current tool more room.
+On Docker details, virtual machines and GitHub repositories, **Focus** gives the current tool more room.
 **Exit focus** brings the list back when it fits. Search and saved links still open permitted
 pages. **Account → Workspace** has individual switches for the core sections too. Your choices follow your account across browsers.
 
@@ -191,15 +196,18 @@ build in progress can finish. Turning it on allows the next search or scheduled 
 
 Changing views never installs packages, starts third-party services, deletes data or stops scheduled
 work. To add a missing tool, use the links to **Packages** and review the installation there. Use the
-certificate setup in **Proxy & TLS** when you need Certbot. Each tool still requires its normal
+provider page under **Virtual machines** for hypervisors and the certificate setup in **Proxy & TLS**
+when you need Certbot. Each tool still requires its normal
 permissions and configuration.
 
 For an upgrade, use **Update now** or `sudo ./scripts/manage.sh update` to verify the release
 before installing it. A manual branch pull and local build bypass the signed update path.
-Keep the existing `.env` when rerunning setup. Existing accounts keep their
-workspace. A retained installation with no profile keeps the Full tool selection. The installer
-uses the saved install profile on reruns. Server defaults changed on the dashboard stay in its
-database, so they survive updates without changing which host packages setup provisions.
+Keep the existing `.env` when rerunning setup. Existing accounts keep their list of hidden
+sections. New sections such as **Virtual machines** appear until you hide them in
+**Dashboard settings → Features**. A retained installation with no profile keeps the Full tool
+selection. The installer uses the saved install profile on reruns. Server defaults changed on
+the dashboard stay in its database, so they survive updates without changing which host
+packages setup provisions.
 
 ### Docker on each distribution
 
