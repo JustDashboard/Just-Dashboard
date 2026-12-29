@@ -203,6 +203,9 @@ puts its reading under its label. Domains, file paths and upstream addresses can
 the final port or file name visible.
 The site form uses `SiteField` over the shared `Field`. Setup keeps the explanation below
 the control, while Settings puts it beside the label as help. Validation stays with the field.
+For several servers, the retry conditions share one group name. The labels for **Backup**,
+**Down** and each retry condition reserve the full checkbox target on every line, including
+when the options wrap below the help button.
 
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across

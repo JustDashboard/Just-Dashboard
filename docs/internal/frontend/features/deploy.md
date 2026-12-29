@@ -280,6 +280,8 @@ beside the path search. On touch screens under 30rem tall the request filters sh
 scrollable line and *Filters* also holds the active chips. From `md` in this layout the views
 join the project name in the same strip. The totals follow the last request and *Jump to the
 newest* moves into the toolbar to leave room for the rows.
+On a phone in portrait, the window, duration, **Live** and **Export** controls keep their
+44px targets inside the scrollable row, clear of the filter chips above them.
 Response classes stay visible ([request observability](../../deployments/request-observability.md)).
 At enlarged text sizes the inspector can wrap its actions separately from the request path.
 Request and event details can take a full line and the controls leave room for the records.
@@ -482,7 +484,9 @@ mount kind can move below the source. Each configured volume shows its backup st
 takes precedence. Its maximum age verdict applies only when `lastRunId` matches the volume's
 `runId`. Otherwise the latest successful job remains unconfirmed for this volume. Any time shown
 belongs to that job's backup of this volume. On Runtime, service cards narrower than 16rem
-show the image and Compose service on separate lines so both can wrap. Each card carries the
+show the image and Compose service on separate lines so both can wrap. Where the card also
+shows a container ID, the service name opens Docker and the ID copies the full value.
+Each has its own target, 24px with a mouse and 44px on a touch screen. Each card carries the
 container's own Start, Stop, Restart and Pause/Resume verbs, every published port with its scope
 (`runtime-ports.tsx`); the card itself and **Open in Docker** lead to the container's page for
 everything else about it (its Details panel, a second copy of that page's facts, went in 0.9.22). The Console tab
