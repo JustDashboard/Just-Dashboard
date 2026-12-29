@@ -11,12 +11,12 @@ import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { Field, FormFact, Statement } from "@/components/form"
+import { FormFact, FormNote, Statement } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { SavedName } from "@/components/database/kit/saved-name"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
@@ -1031,9 +1031,9 @@ function SaveDialog({
       description="Name the statement to keep it for this connection"
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <FormNote className="mr-auto @max-lg/overlay:basis-full">
             Kept for everybody who opens this connection.
-          </p>
+          </FormNote>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -1051,23 +1051,17 @@ function SaveDialog({
           void submit()
         }}
       >
-        <Field
-          label="Name"
-          htmlFor="saved-query-name"
+        <SavedName
+          id="saved-query-name"
+          name={name}
+          onName={setName}
+          placeholder="Orders waiting to ship"
+          maxLength={200}
           error={error}
           hint={
-            twin ? "Another saved query has this name; both are kept." : "Up to 200 characters."
+            twin ? "Another saved query has this name. Both are kept." : "Up to 200 characters."
           }
-        >
-          <Input
-            id="saved-query-name"
-            autoFocus
-            maxLength={200}
-            value={name}
-            placeholder="Orders waiting to ship"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
+        />
         <Statement sql={sql} placeholder="" />
       </form>
     </Modal>

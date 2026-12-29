@@ -1573,6 +1573,47 @@ test.describe("touch table selection", () => {
     await expect(page.getByRole("dialog", { name: "The tables not read" })).toContainText("secrets")
   })
 
+  test("the generator list folds before the output is squeezed and help cannot run Generate", async ({
+    page,
+  }) => {
+    const { sent } = await mockWork(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/databases/1/generate")
+    const all = page.getByRole("button", { name: /^All \d+ generators$/ })
+    const help = page.getByRole("button", { name: "What Prisma writes" })
+    await expectPressBox(help)
+    await expectPressBox(all)
+    const bounds = (await help.boundingBox())!
+    await help.tap({ position: { x: bounds.width / 2, y: bounds.height - 1 } })
+    await expect(page.getByRole("dialog", { name: "What Prisma writes" })).toContainText(
+      "nothing in the database is changed",
+    )
+    await page.keyboard.press("Escape")
+    expect(sent.orm).toEqual([])
+    await all.tap()
+    const choice = page.locator("[data-target=typeorm]")
+    await expectTextFits(choice.getByText("TypeORM", { exact: true }))
+    await choice.tap()
+    const code = page.locator("[data-slot=code-view]")
+    await expect(code).toContainText("entities.ts")
+    expect(sent.orm.at(-1)).toMatchObject({ target: "typeorm", schema: "public" })
+    const before = sent.orm.length
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await expect(all).toBeVisible()
+      await expect.poll(async () => (await code.boundingBox())?.width ?? 0).toBeGreaterThan(500)
+      await expectTextFits(page.getByText("TypeORM", { exact: true }).first())
+      await expect(page.getByRole("button", { name: "Generate", exact: true })).toBeEnabled()
+      await all.tap()
+      await expectTextFits(choice.getByText("TypeORM", { exact: true }))
+      await page.getByRole("button", { name: "Keep this one" }).tap()
+      await expect(code).toContainText("entities.ts")
+    }
+    expect(sent.orm).toHaveLength(before)
+  })
+
   test("the schema, table picker and each table have separate targets", async ({ page }) => {
     await mockWork(page)
     await page.goto("/databases/1/generate")
@@ -2774,6 +2815,7 @@ test("What if? proposes indexes for the plan, tries one without creating it and 
   expect(advice.candidates).toEqual([{ query: ADVICE_SQL }])
   expect(sent.explain).toHaveLength(1)
   await expect(candidates.first()).toBeChecked()
+  await expect(candidates.first()).toHaveAccessibleName("public.orders (status, total_cents)")
   await expect(dialog).toContainText("status equals · total_cents range")
   await expect(dialog.getByLabel("Columns")).toHaveValue("status, total_cents")
   // The extension is there, so nothing is said about it.
@@ -2813,6 +2855,44 @@ test("What if? proposes indexes for the plan, tries one without creating it and 
   await expect(dialog.getByRole("region", { name: "With the index" })).toHaveCount(0)
 })
 
+test("the what-if preview retains the schema through a second real-index decision", async ({
+  page,
+}) => {
+  await mockWork(page, { capabilities: ["read", "service.control"] })
+  const advice = await mockAdvice(page, {
+    advice: {
+      candidates: [CANDIDATES[1], { ...CANDIDATES[1], schema: "sales" }],
+      hypopg: { state: "ready" },
+    },
+  })
+  await explained(page)
+  await results(page).getByRole("button", { name: "What if?" }).click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dialog = whatIfDialog(page)
+  const chosen = dialog.getByRole("radio", { name: "sales.orders (customer_id)" })
+  await dialog.getByText("sales.orders (customer_id)").click()
+  await expect(chosen).toBeChecked()
+  await dialog.getByRole("button", { name: "Try it" }).click()
+  const build = dialog.getByRole("button", { name: "Create the real index…" })
+  await build.click()
+  const preview = page.getByRole("dialog", { name: "Create index" })
+  await expect(preview).toContainText("sales.orders")
+  await expect.poll(() => advice.ddl.length).toBe(1)
+  await preview.getByRole("button", { name: "Cancel" }).click()
+  await expect(preview).toBeHidden()
+  await expect(chosen).toBeChecked()
+  await expect(build).toBeFocused()
+  expect(advice.whatIf.at(-1)).toMatchObject({
+    schema: "sales",
+    table: "orders",
+    columns: ["customer_id"],
+  })
+  expect(advice.ddl[0]).toMatchObject({
+    preview: true,
+    body: { schema: "sales", table: "orders", fields: ["customer_id"] },
+  })
+})
+
 test("the real index is offered after a try, shown as the server will run it, and made on the click", async ({
   page,
 }) => {
@@ -2840,7 +2920,7 @@ test("the real index is offered after a try, shown as the server will run it, an
   })
 
   await create.getByRole("button", { name: "Create index" }).click()
-  await expect(page.getByText("Created an index on orders")).toBeVisible()
+  await expect(page.getByText("Created an index on public.orders")).toBeVisible()
   expect(advice.ddl.map((entry) => entry.preview)).toEqual([true, false])
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })
@@ -3029,11 +3109,15 @@ test("Missing indexes lists what SQL Server's plans wanted, and opens one in the
   )
   await expect(dialog).toContainText("Counted since the server started")
 
-  await rows.first().getByRole("button", { name: "Open in the editor" }).click()
+  await expect(
+    rows.first().getByRole("button", { name: "Copy statement for dbo.orders" }),
+  ).toBeVisible()
+  await rows.first().getByRole("button", { name: "Open in the editor for dbo.orders" }).click()
   await expect(dialog).toHaveCount(0)
   await expect
     .poll(() => editorText(page))
     .toContain("CREATE NONCLUSTERED INDEX [orders_customer_id_created_at_idx]")
+  expect(advice.ddl).toHaveLength(0)
 })
 
 test("Missing indexes says when there is none, when the login may not read them, and when the read fails", async ({
@@ -3562,4 +3646,28 @@ test.describe("SQL editor touch targets", () => {
     expect(sent.explain).toHaveLength(1)
     expect(sent.script).toHaveLength(0)
   })
+})
+
+test("the narrow query rail exposes all four tabs and opens diagnostics beside the draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockWork(page, { saved: [{ id: 3, name: "Orders", sql: "select * from orders" }] })
+  await openEditor(page)
+  await write(page, "select 1 -- draft")
+  const rail = page.locator("[data-slot=query-rail]")
+  const tabs = rail.getByRole("tablist")
+  const snippets = tabs.getByRole("tab", { name: "Snippets" })
+  await snippets.click()
+  await expect(tabs.getByRole("tab")).toHaveCount(4)
+  await expect.poll(() => tabs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  for (const label of ["Saved", "History", "Schema", "Snippets"]) {
+    await expectTextFits(tabs.getByRole("tab", { name: new RegExp(`^${label}`) }))
+  }
+  const largest = rail.getByRole("button", { name: "Open in a tab: Largest tables" })
+  await expect(largest).toHaveAccessibleDescription(/its indexes and TOAST/)
+  await largest.click()
+  await expect.poll(() => editorText(page)).toContain("pg_total_relation_size")
+  await openTabs(page).first().click()
+  await expect.poll(() => editorText(page)).toBe("select 1 -- draft")
 })

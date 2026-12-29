@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
@@ -1036,4 +1037,27 @@ test("the database's assistant, for the pull request @shots", async ({ page }) =
   await expect(chat(page).locator("[data-slot=suggestion]").first()).toBeVisible()
   await stillFrame(page)
   await shot("database-assistant-phone.png")
+})
+
+test.describe("SQL assistant touch controls", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the right edge of Settings keeps the assistant open and returns to the same trigger", async ({
+    page,
+  }) => {
+    await mockAssistant(page, { settings: ON })
+    await openEditor(page)
+    await page.locator("[data-slot=pane-bar]").getByRole("button", { name: "Assistant" }).tap()
+    const settings = pane(page).getByRole("button", { name: "Assistant settings" })
+    await expectPressBox(pane(page).getByRole("link", { name: /Open the assistant's page/ }))
+    await expectPressBox(settings)
+    await expectPressBox(pane(page).getByRole("button", { name: "Hide the assistant" }))
+    const { width, height } = (await settings.boundingBox())!
+    await settings.tap({ position: { x: width - 2, y: height / 2 } })
+    const sheet = page.getByRole("dialog", { name: "Assistant settings" })
+    await expect(sheet).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(sheet).toBeHidden()
+    await expect(settings).toBeFocused()
+  })
 })
