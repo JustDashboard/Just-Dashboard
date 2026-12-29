@@ -3492,6 +3492,24 @@ test.describe("touch database controls", () => {
 test.describe("staged grants on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 640 } })
 
+  test("a full-screen grants review hides pending actions until Cancel", async ({ page }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/access/reporting")
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    const bar = pending(page)
+    await expect(bar.getByRole("status")).toContainText("1 change not applied")
+    const review = bar.getByRole("button", { name: "Review…" })
+    await review.tap()
+    const screen = page.getByRole("dialog", { name: "Change what reporting holds" })
+    await expect(screen).toBeVisible()
+    await expect(bar).toHaveCount(0)
+    await screen.getByRole("button", { name: "Cancel" }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(review).toBeVisible()
+    await expect(bar.getByRole("status")).toContainText("1 change not applied")
+    expect(server.sent.every((request) => request.query === "?preview=1")).toBe(true)
+  })
+
   test("Review and Discard share the bottom stack only while Grants is visible", async ({
     page,
   }) => {

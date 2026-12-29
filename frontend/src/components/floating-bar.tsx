@@ -104,8 +104,8 @@ export function FloatingBar({
    */
   onEscape?: () => void
   /**
-   * What a screen reader is told, in place of the whole bar. The bar is a
-   * polite live region by default, which suits a save bar whose words change
+   * What a screen reader is told, in place of the headline and note. The
+   * status is polite by default, which suits a save bar whose words change
    * when something is saved; a bar whose counts change at every press, or
    * that counts a run through, says only this, when it changes.
    */
@@ -150,7 +150,6 @@ export function FloatingBar({
       <div
         role="region"
         aria-label={label}
-        aria-live={announce === undefined ? "polite" : undefined}
         onKeyDown={
           onEscape &&
           ((event) => {
@@ -168,35 +167,37 @@ export function FloatingBar({
         )}
       >
         {announce !== undefined && <span ref={status} role="status" className="sr-only" />}
-        {/* Keyed on what it is saying, so each change of state arrives
-            (§11) rather than being repainted under the reader's eye. */}
+        {/* A modal leaves explicit aria-live regions exposed. Keep just the
+            message in a stable status so covered actions leave the reading order. */}
         <div
-          key={state}
-          className="min-w-0 flex-[1_1_10rem] animate-rise @max-md/floating:basis-40"
+          role={announce === undefined ? "status" : undefined}
+          className="min-w-0 flex-[1_1_10rem] @max-md/floating:basis-40"
         >
-          <p className="flex min-w-0 items-center gap-2 text-body leading-snug font-medium">
-            {state === "saved" ? (
-              <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
-            ) : (
-              mark && <StatusDot tone="warning" />
-            )}
-            {state === "saving" ? (
-              <TextShimmer>{headline}</TextShimmer>
-            ) : (
-              <span className="numeric">{headline}</span>
-            )}
-          </p>
-          {note && (
-            <p
-              className={cn(
-                "mt-0.5 text-xs text-muted-foreground",
-                !noteWraps && "max-sm:line-clamp-2 sm:truncate",
-                mark && "pl-4",
+          <div key={state} className="animate-rise">
+            <p className="flex min-w-0 items-center gap-2 text-body leading-snug font-medium">
+              {state === "saved" ? (
+                <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
+              ) : (
+                mark && <StatusDot tone="warning" />
               )}
-            >
-              {note}
+              {state === "saving" ? (
+                <TextShimmer>{headline}</TextShimmer>
+              ) : (
+                <span className="numeric">{headline}</span>
+              )}
             </p>
-          )}
+            {note && (
+              <p
+                className={cn(
+                  "mt-0.5 text-xs text-muted-foreground",
+                  !noteWraps && "max-sm:line-clamp-2 sm:truncate",
+                  mark && "pl-4",
+                )}
+              >
+                {note}
+              </p>
+            )}
+          </div>
         </div>
         {actions && (
           <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
