@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page, type Request } from "@playwright
 import { siteSpec } from "./fixtures/proxy/siteform"
 import { expectTextFits } from "./text-fit"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import {
   availability,
   certs,
@@ -67,6 +68,55 @@ test("at 200% text the entire Scan command fits both before and after entering a
   await scan.click()
   await expect.poll(() => seen.map((url) => url.searchParams.get("port"))).toEqual(["65535"])
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`TLS finding links at ${width}px`, () => {
+    const phone = width === 390
+    test.use({ hasTouch: phone, viewport: { width, height: 844 } })
+
+    test("a fragment opens the evidence on a client link, Forward and reload", async ({ page }) => {
+      await mockProxy(page, { included: true })
+      const seen = await scans(page)
+      const report = "/proxy/tls?domain=app.example.com"
+      const title = page.getByRole("button", { name: "HSTS is not set" })
+      const evidence = page.getByRole("dialog", {
+        name: phone ? "Finding details" : "HSTS is not set",
+      })
+      const check = async () => {
+        await expect(page).toHaveURL(`${report}#finding-hsts`)
+        await expect(evidence).toContainText(scan.findings[0].advice)
+        await expect(evidence.getByRole("button", { name: "Copy link" })).toBeFocused()
+        if (phone) {
+          await expectPhoneScreen(evidence, "task", width, 844)
+          await evidence.getByRole("button", { name: "Close", exact: true }).tap()
+        } else {
+          await expect(evidence).not.toHaveAttribute("data-phone-screen")
+          await page.keyboard.press("Escape")
+        }
+        await expect(evidence).toHaveCount(0)
+        await expect(title).toBeFocused()
+        await expect(title).toBeInViewport({ ratio: 1 })
+        await title.click({ trial: true })
+      }
+
+      await page.goto(report)
+      await expect(title).toHaveAttribute("aria-expanded", "false")
+      await risen(page)
+      // Like a client link to the same report, this changes only the fragment.
+      await page.evaluate(() => history.pushState(history.state, "", "#finding-hsts"))
+      await check()
+      await page.goBack()
+      await expect(page).toHaveURL(report)
+      await expect(page.locator("#finding-hsts [aria-current]")).toHaveCount(0)
+      await page.goForward()
+      await check()
+      expect(seen).toHaveLength(1)
+      await page.reload()
+      await check()
+      expect(seen).toHaveLength(2)
+    })
+  })
+}
 
 test("a TLS remedy previews a long change before applying and returns to its finding", async ({
   page,
@@ -238,8 +288,10 @@ test("a link may give the port beside the name, and is rewritten the way links s
   expect(seen[0].searchParams.get("domain")).toBe("mail.example.com")
   expect(seen[0].searchParams.get("port")).toBe("993")
 
-  await page.goto(`/proxy/tls?domain=${encodeURIComponent("https://App.Example.com/login")}`)
-  await expect(page).toHaveURL(/\/proxy\/tls\?domain=app\.example\.com$/)
+  const address = encodeURIComponent("https://App.Example.com/login")
+  await page.goto(`/proxy/tls?domain=${address}#finding-hsts`)
+  await expect(page).toHaveURL("/proxy/tls?domain=app.example.com#finding-hsts")
+  await expect(page.getByRole("dialog", { name: "HSTS is not set" })).toBeVisible()
   await page.waitForLoadState("networkidle")
   expect(seen).toHaveLength(2)
   expect(seen[1].searchParams.get("domain")).toBe("app.example.com")

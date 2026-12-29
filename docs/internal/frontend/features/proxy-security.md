@@ -372,7 +372,9 @@ its originating finding, including after a handoff to the raw config editor.
 A TLS report link such as `/proxy/tls?domain=app.example.com#finding-hsts` opens the
 finding's evidence once the report arrives. Normalising the address keeps the fragment.
 Following a link within the same report opens the evidence without running another scan.
-`proxy-tls.spec.ts` checks this on a phone and at a desk, including Forward and reload.
+On Back and Forward the dashboard waits for `popstate` so the browser's focus reset
+finishes before the evidence opens. `proxy-tls.spec.ts` checks focus on **Copy link**
+and the return to the finding on a phone and at a desk, including Forward and reload.
 
 Traffic (`/proxy/traffic`, every account) is the last hour across every site from
 `GET /proxy/traffic`: requests a minute, the failing share, the slowest site's response time in
