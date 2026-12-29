@@ -89,6 +89,7 @@ test("hosted responses keep separate drafts until reset, save or leaving the sit
     await lines.click()
     await expect(editor.locator(".monaco-editor.focused")).toBeVisible()
     await page.keyboard.press("Control+a")
+    await page.keyboard.press("Backspace")
     await page.keyboard.insertText(value)
     await expect(editor.getByText(/Unsaved draft/)).toBeVisible()
   }

@@ -61,7 +61,7 @@ test("at 200% text the entire Scan command fits both before and after entering a
   await risen(page)
   await check()
   await page.getByLabel("Domain to scan").fill("app.example.com")
-  await page.getByLabel("Port", { exact: true }).fill("65535")
+  await page.getByLabel("port", { exact: true }).fill("65535")
   await expect(scan).toBeEnabled()
   await check()
   await scan.click()

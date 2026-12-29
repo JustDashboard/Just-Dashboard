@@ -914,6 +914,7 @@ test("with 200% text a starter names its new kind and review keeps the draft ove
   await expect(note).toContainText(target)
   await expect(note).toContainText("Save only writes the file")
   await expect(note).toContainText("all pending changes")
+  await note.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await expectTextFits(note)
   for (const label of ["Save only", "Save and reload"]) {
     const save = action(page, label)
