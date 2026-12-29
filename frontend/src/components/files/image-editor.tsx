@@ -38,6 +38,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectItem } from "@/components/ui/select"
 import { rawUrl } from "@/components/files/preview-panel"
 import { PaneFooter, PaneHeader } from "@/components/panel"
+import { useEdgeFade } from "@/components/tabs"
 
 /**
  * Crop, rotate, resize and re-encode a picture, in the browser.
@@ -541,7 +542,7 @@ export function ImageEditor({
           {openFull}
         </PaneHeader>
       )}
-      <PaneHeader className="flex-wrap gap-1.5 px-3 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto">
+      <ImageTools>
         {touch && !cropping && openFull}
         <div
           className={cn(
@@ -677,7 +678,7 @@ export function ImageEditor({
             </SelectItem>
           ))}
         </Select>
-      </PaneHeader>
+      </ImageTools>
 
       {/* Fit follows the space left by the tool strip and Save. The settings
            below the picture scroll with it, even while a crop is open. */}
@@ -853,6 +854,22 @@ export function ImageEditor({
       </PaneFooter>
       {dialog}
     </div>
+  )
+}
+
+/** Mount the edge observer with the tools, once the image has loaded. */
+function ImageTools({ children }: { children: React.ReactNode }) {
+  const { className, ...strip } = useEdgeFade<HTMLDivElement>()
+  return (
+    <PaneHeader
+      {...strip}
+      className={cn(
+        "flex-wrap gap-1.5 px-3 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto",
+        className,
+      )}
+    >
+      {children}
+    </PaneHeader>
   )
 }
 

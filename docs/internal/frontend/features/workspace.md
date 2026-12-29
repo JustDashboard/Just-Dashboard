@@ -904,8 +904,9 @@ The editor and Terminal use the same tree, including its folder controls.
 
 On phones **Mode**, **Save as** and **Export image** each open a screen. Other touch
 screens below `lg` use popovers. When space is tight the fields take a full line.
-The editor keeps the file name,
-commands and **Save** within reach as text grows.
+The editor keeps the file name, commands and **Save** within reach as text grows.
+The image tools scroll sideways on a narrow touch screen. The same edge fade as the
+folder path shows where more tools are available. Tab brings each tool fully into view.
 **Open full editor** carries the edited image and its original revision from the sheet.
 The sheet stops accepting edits and saves while the page opens. If the original has changed
 on the server, a save keeps the edits and offers a copy or a confirmed reload.
