@@ -15,7 +15,7 @@ func ValidProfile(profile string) bool {
 	seen := make(map[string]bool)
 	for key := range strings.SplitSeq(keys, ",") {
 		switch key {
-		case "deploy", "databases", "proxy", "backups", "git", "github", "network", "remote-desktop", "excalidraw", "map", "assistant":
+		case "deploy", "databases", "proxy", "backups", "git", "github", "network", "vms", "remote-desktop", "excalidraw", "map", "assistant":
 		default:
 			return false
 		}

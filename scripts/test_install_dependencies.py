@@ -34,7 +34,8 @@ fi
             return result, calls
 
     def test_profiles_install_only_their_host_tools(self):
-        for profile in ("essentials", "custom:databases,backups", "custom:git", "custom:network", "custom:proxy"):
+        for profile in ("essentials", "custom:databases,backups", "custom:git",
+                        "custom:network", "custom:proxy", "custom:vms"):
             with self.subTest(profile=profile):
                 result, deps = self.run_setup(["curl", "openssl"], profile=profile)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -44,7 +45,8 @@ fi
                 self.assertEqual("tcpdump" in calls, profile == "custom:network")
                 self.assertEqual("git-lfs" in calls, profile == "custom:git")
                 self.assertEqual("github" in calls, profile == "custom:git")
-                if profile == "essentials":
+                if profile in ("essentials", "custom:vms"):
+                    self.assertEqual(deps, "")
                     self.assertEqual(calls, "")
 
     def test_installs_only_missing_tools(self):

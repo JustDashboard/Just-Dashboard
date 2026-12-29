@@ -14,6 +14,7 @@
 # Flags (all optional; with none, it asks):
 #
 #   --profile P        essentials (default), full, or custom with --features
+#   --features LIST    comma-separated features for a custom profile
 #   --link             link this server to your just-dashboard.com account once it
 #                      is running, without asking
 #   --no-link          do not link it, and do not ask
@@ -103,7 +104,7 @@ LINK_FLAG=""
 LINK_SCOPE="observe"
 PROFILE=""
 FEATURES=""
-FEATURE_KEYS="deploy databases proxy backups git github network remote-desktop excalidraw map assistant"
+FEATURE_KEYS="deploy databases proxy backups git github network vms remote-desktop excalidraw map assistant"
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--help|-h)
@@ -115,7 +116,7 @@ Usage: sudo ./install.sh [--profile essentials|full|custom] [--features LIST]
 
 Essentials keeps the host shell and skips extra tools. Full includes them.
 Custom adds a comma-separated list to Essentials, e.g. --profile custom --features deploy,proxy
-Choose from deploy, databases, proxy, backups, git, github, network,
+Choose from deploy, databases, proxy, backups, git, github, network, vms,
 remote-desktop, excalidraw, map and assistant. Existing installs keep their profile.
 
   1. Prepare the host and required tools
