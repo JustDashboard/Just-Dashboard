@@ -153,8 +153,10 @@ its network. A replacement configuration stays open until acknowledged. The tail
 **Stop offering** action identifies its prefix and has a separate touch target from **Keep**.
 Peer previews and full lists use `ChoiceRow` links. Desktop rows align both
 transfer totals and the last handshake in columns. On phones the totals stack below the status.
-Back restores the focused
-peer and scroll position for that tunnel and view. The rows (`TunnelPeers`) mark stale always-on
+Back restores the focused peer and scroll position for that tunnel and view. The peer editor
+compares the current fields with the values shown on opening. A device without recorded
+client routes still supplies those routes on its next save. Opening it and leaving without
+an edit needs no discard confirmation. The rows (`TunnelPeers`) mark stale always-on
 handshakes, captured transports and passed budgets on the peer they are about and wait, before
 their read, at the counts the last one had (`TunnelPeersWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
 endpoint evidence, trend and what each peer moved, lifecycle with outcomes, kept for a removed

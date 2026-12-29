@@ -455,6 +455,41 @@ test("a device keeps its tunnel and draft when cancelling a nested discard", asy
   expect(mutations).toEqual([])
 })
 
+for (const width of [390, 1440]) {
+  test(`a device without recorded routes only asks to discard real edits at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const writes: Mutation[] = []
+    await mockNetwork(page, writes)
+    await page.goto("/network/vpn/wg0/peers/1")
+    const edit = page
+      .getByRole("region", { name: "About Ana's phone" })
+      .getByRole("button", { name: "Edit", exact: true })
+    const dialog = page.getByRole("dialog", { name: "Edit Ana's phone" })
+    const name = dialog.getByLabel("Name", { exact: true })
+    const discard = page.getByRole("dialog", { name: "Discard changes?" })
+    await edit.click()
+    await expect(name).toHaveValue("Ana's phone")
+    await name.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(discard).toHaveCount(0)
+    await expect(edit).toBeFocused()
+
+    await edit.click()
+    await name.fill("Travel phone")
+    await name.press("Escape")
+    await expect(discard).toBeVisible()
+    await discard.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(name).toHaveValue("Travel phone")
+    await name.fill("Ana's phone")
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(edit).toBeFocused()
+    expect(writes).toEqual([])
+  })
+}
+
 test("a tunnel that is down offers to bring it up", async ({ page }) => {
   const mutations: Mutation[] = []
   const down = { ...vpn.wireguard.interfaces[0], up: false }

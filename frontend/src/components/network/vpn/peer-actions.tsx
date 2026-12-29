@@ -56,14 +56,14 @@ export function EditPeer({
 }) {
   const site = peer.kind === "site"
   const networks = tunnelNetworks(tunnel)
-  const initial: PeerDraft = {
+  const [initial] = useState<PeerDraft>(() => ({
     name: peer.name,
     keepalive: String(peer.keepalive),
     endpoint: peer.endpoint ?? "",
     remote: siteNetworks(peer).join(", "),
     fullTunnel: peer.clientRoutes?.includes("0.0.0.0/0") ?? false,
     share: sharedOf(peer, networks).join(", "),
-  }
+  }))
   const [draft, setDraft] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -72,7 +72,9 @@ export function EditPeer({
   const base = `/network/vpn/wireguard/${encodeURIComponent(tunnel.name)}/peers/${peer.id}`
   const body = peerEdit(peer, draft, networks)
   const { dismiss, dialog: discard } = useDraftClose({
-    dirty: Object.keys(body).length > 0 || draft.keepalive !== initial.keepalive,
+    // Older devices have no recorded routes. Their next save supplies the
+    // routes even when the reader has only opened the form to look.
+    dirty: JSON.stringify(draft) !== JSON.stringify(initial),
     name: peer.name || peer.address,
     busy,
     close: () => onOpenChange(false),

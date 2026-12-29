@@ -1558,13 +1558,24 @@ test("the index marks the section being read, and a press takes the keyboard to 
   expect(await fromTop(page, "ssh-section-access")).toBeGreaterThanOrEqual(62)
 
   // The reader's own scroll takes the mark on: at the foot the last section
-  // is the one being read, and at the head the first.
-  await page.getByRole("tabpanel").hover()
-  await page.mouse.wheel(0, 6000)
-  await expect.poll(() => atFoot(page)).toBe(true)
+  // is the one being read, and at the head the first. A browser may cap
+  // the distance of a single wheel event to one screen.
+  const view = page.getByRole("tabpanel")
+  await view.hover()
+  await expect
+    .poll(async () => {
+      if (!(await atFoot(page))) await page.mouse.wheel(0, 6000)
+      return atFoot(page)
+    })
+    .toBe(true)
   await expect(index(page)).toContainText("Connect through it")
   expect(Math.abs((await index(page).boundingBox())!.y - indexTop)).toBeLessThanOrEqual(0.5)
-  await page.mouse.wheel(0, -12000)
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -6000)
+      return view.evaluate((el) => el.scrollTop)
+    })
+    .toBe(0)
   await expect(index(page)).toContainText("Authentication")
 
   // A staged edit is said in place of the count, and named with it.
