@@ -302,6 +302,8 @@ test.describe("on a phone", () => {
     await opener(page).press("Enter")
     await expect(drawer(page)).toBeVisible()
     await expect(opener(page)).toHaveAttribute("aria-expanded", "true")
+    await expect(drawer(page).getByRole("button", { name: "Back to page" })).toBeFocused()
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
     await page.keyboard.press("Escape")
     await expect(drawer(page)).toHaveCount(0)
     await expect(opener(page)).toHaveAttribute("aria-expanded", "false")
@@ -351,44 +353,47 @@ test.describe("on a phone", () => {
     [844, 390],
     [820, 1000],
   ]) {
-    test(`the strip's controls and the drawer's rows are a finger tall at ${width}×${height}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height })
-      await mockShell(page)
-      await page.goto("/account")
-      await expect(strip(page)).toHaveCSS("height", "48px")
-
-      const controls = await boxes(page, "header:has([data-slot=sidebar-trigger]) button")
-      expect(controls.map((control) => control.name)).toEqual(["Toggle the sidebar", "Search"])
-      for (const control of controls)
-        expect(control.side, `${control.name} in the strip`).toBeGreaterThanOrEqual(44)
-
-      await openDrawer(page)
-      const rows = await boxes(
+    test.describe(() => {
+      // Start at the requested size. Firefox can hang resizing a blank mobile page.
+      test.use({ viewport: { width, height } })
+      test(`the strip's controls and the drawer's rows are a finger tall at ${width}×${height}`, async ({
         page,
-        '[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"], nav > div > button, [aria-label="Search"], [aria-haspopup="menu"])',
-      )
-      // The way back out, the account's six pages, and the drawer's own three controls.
-      expect(rows.length).toBeGreaterThanOrEqual(10)
-      for (const row of rows)
-        expect(row.side, `${row.name} in the drawer`).toBeGreaterThanOrEqual(44)
+      }) => {
+        await mockShell(page)
+        await page.goto("/account")
+        await expect(strip(page)).toHaveCSS("height", "48px")
 
-      await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
-      const menu = page.getByRole("menu", { name: "Account", exact: true })
-      const choices = menu.locator('[role^="menuitem"]')
-      const phone = width < 640 || height < 480
-      await expect(choices).toHaveCount(phone ? 9 : 8)
-      if (phone) {
-        await expect(menu).toHaveAttribute("data-phone-screen", "destinations")
-        await expect.poll(() => menu.boundingBox()).toEqual({ x: 0, y: 0, width, height })
-        await expectPressBox(menu.getByRole("menuitem", { name: "Back", exact: true }))
-      }
-      const heights = await choices.evaluateAll((items) => items.map((item) => item.clientHeight))
-      for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
-      await menu.getByRole("menuitem", { name: "Sign out", exact: true }).scrollIntoViewIfNeeded()
-      await expect(menu.getByRole("menuitem", { name: "Sign out", exact: true })).toBeInViewport({
-        ratio: 1,
+        const controls = await boxes(page, "header:has([data-slot=sidebar-trigger]) button")
+        expect(controls.map((control) => control.name)).toEqual(["Toggle the sidebar", "Search"])
+        for (const control of controls)
+          expect(control.side, `${control.name} in the strip`).toBeGreaterThanOrEqual(44)
+
+        await openDrawer(page)
+        const rows = await boxes(
+          page,
+          '[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"], nav > div > button, [aria-label="Search"], [aria-haspopup="menu"])',
+        )
+        // The way back out, the account's six pages, and the drawer's own three controls.
+        expect(rows.length).toBeGreaterThanOrEqual(10)
+        for (const row of rows)
+          expect(row.side, `${row.name} in the drawer`).toBeGreaterThanOrEqual(44)
+
+        await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+        const menu = page.getByRole("menu", { name: "Account", exact: true })
+        const choices = menu.locator('[role^="menuitem"]')
+        const phone = width < 640 || height < 480
+        await expect(choices).toHaveCount(phone ? 9 : 8)
+        if (phone) {
+          await expect(menu).toHaveAttribute("data-phone-screen", "destinations")
+          await expect.poll(() => menu.boundingBox()).toEqual({ x: 0, y: 0, width, height })
+          await expectPressBox(menu.getByRole("menuitem", { name: "Back", exact: true }))
+        }
+        const heights = await choices.evaluateAll((items) => items.map((item) => item.clientHeight))
+        for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
+        await menu.getByRole("menuitem", { name: "Sign out", exact: true }).scrollIntoViewIfNeeded()
+        await expect(menu.getByRole("menuitem", { name: "Sign out", exact: true })).toBeInViewport({
+          ratio: 1,
+        })
       })
     })
   }
