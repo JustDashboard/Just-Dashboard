@@ -508,7 +508,8 @@ side of its trigger. Pinning it gives the overflowing text keyboard focus for Pa
 and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.
 
 An icon beside a button, a segment or a field takes `layout="control"` when its row needs to
-reserve the whole 44px touch target. Account actions, optional features, search help on Ports
+reserve the whole 44px touch target. Account actions, the scope explanation above the Hub cards,
+optional features, search help on Ports
 and the IPAM pool header use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
 15px on each side of its 14px glyph on touch screens. Use it where that space is already clear, as
 in a `Field` label. With an info icon, `Field` adds 8px below that label on touch screens so the

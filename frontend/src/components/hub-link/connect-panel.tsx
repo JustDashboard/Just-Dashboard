@@ -144,7 +144,7 @@ export function ConnectPanel({
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-center gap-1.5">
             <p className="eyebrow">What the hub can do</p>
-            <Explain label="What no scope allows">
+            <Explain label="What no scope allows" layout="control">
               A scope alone gives the hub no shell, file access or account sign-in. SSH key
               management and Hub sign-in require separate permission. This server refuses commands
               aimed at its own containers. You can lower the scope at any time.
