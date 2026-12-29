@@ -1,5 +1,6 @@
 import { useEffect } from "react"
 import { focusHeading } from "@/hooks/use-focus-return"
+import { subscribeHash } from "@/hooks/use-location-hash"
 import { usePathname, useSearchParams } from "next/navigation"
 
 // A fragment can also be a sign-in handoff, an imported library, a legacy
@@ -123,18 +124,13 @@ export function SectionLinks() {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(follow)
     }
-    const navigation = (window as Window & { navigation?: EventTarget }).navigation
-    navigation?.addEventListener("currententrychange", follow)
-    window.addEventListener("popstate", follow)
-    window.addEventListener("hashchange", follow)
+    const unsubscribe = subscribeHash(follow)
     document.addEventListener("click", onLink, true)
     follow()
     return () => {
       cancel?.()
       cancelAnimationFrame(frame)
-      navigation?.removeEventListener("currententrychange", follow)
-      window.removeEventListener("popstate", follow)
-      window.removeEventListener("hashchange", follow)
+      unsubscribe()
       document.removeEventListener("click", onLink, true)
     }
   }, [path, tab])

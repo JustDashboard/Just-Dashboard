@@ -1,7 +1,8 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useLocationHash } from "@/hooks/use-location-hash"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -162,7 +163,7 @@ function TLSReport() {
   const respelled =
     target && (linked !== targetKey || linkedPort !== null) ? reportHref(params, target) : undefined
   useEffect(() => {
-    if (respelled) router.replace(respelled, { scroll: false })
+    if (respelled) router.replace(respelled + window.location.hash, { scroll: false })
   }, [respelled, router])
 
   // The fields show the target the address asks for, and change with it on
@@ -258,7 +259,7 @@ function TLSReport() {
 
   // A #finding-… link opens that finding and brings it into view once the
   // report it belongs to is on screen.
-  const hash = useSyncExternalStore(subscribeHash, readHash, () => "")
+  const hash = useLocationHash()
   const linkedFinding = scan?.reachable
     ? scan.findings.find((finding) => `#${findingAnchor(finding.id)}` === hash)?.id
     : undefined
@@ -1113,15 +1114,6 @@ function SuggestedScans({ names }: { names: string[] }) {
 
 function isAddress(host: string) {
   return host.includes(":") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
-}
-
-function subscribeHash(onChange: () => void) {
-  window.addEventListener("hashchange", onChange)
-  return () => window.removeEventListener("hashchange", onChange)
-}
-
-function readHash() {
-  return window.location.hash
 }
 
 const LEVELS: { level: ScanFinding["level"]; tone: Tone }[] = [

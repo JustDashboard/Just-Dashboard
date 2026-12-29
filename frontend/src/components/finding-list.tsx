@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import Link from "next/link"
 import { CheckCircle, ChevronDown } from "@/components/icons"
 import { Row, RowList } from "@/components/row-list"
@@ -120,10 +120,23 @@ function FindingRow({
   arrived: boolean
   primary: boolean
 }) {
-  // The reader's own press wins; until then a link's finding stands open,
-  // read as it arrives (the hash is read after the list first draws).
-  const [held, setOpen] = useState<boolean>()
-  const open = held ?? linked
+  // Closing holds through report refreshes. Following the link again, including
+  // through Forward, is a new request to read the same evidence.
+  const [wasLinked, setWasLinked] = useState(linked)
+  const [open, setOpen] = useState(linked)
+  if (linked !== wasLinked) {
+    setWasLinked(linked)
+    setOpen(linked)
+  }
+
+  const trigger = useRef<HTMLButtonElement>(null)
+  function returnToLink(event: Event) {
+    // A phone screen opened by the address has no previous press to return to.
+    if (!linked || !trigger.current || document.activeElement !== document.body) return
+    event.preventDefault()
+    trigger.current.focus({ preventScroll: true })
+  }
+
   const words = useId()
   const summary = finding.summary ?? finding.detail
   const showSummary = Boolean(summary) && summary !== finding.title
@@ -176,6 +189,7 @@ function FindingRow({
       {evidence ? (
         <PopoverTrigger asChild>
           <button
+            ref={trigger}
             type="button"
             aria-label={finding.title}
             aria-describedby={`${words}-level${showSummary ? ` ${words}-summary` : ""}`}
@@ -246,6 +260,7 @@ function FindingRow({
           align="start"
           collisionPadding={8}
           aria-label={finding.title}
+          onCloseAutoFocus={returnToLink}
           className="w-md space-y-2 text-body leading-relaxed text-muted-foreground"
         >
           <p className="font-medium wrap-anywhere text-foreground">{finding.title}</p>

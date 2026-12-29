@@ -95,7 +95,10 @@ page's usual scroll margin. If a heading arrives before the panel is ready, set
 it into view once and focuses its heading. The firewall link targets the status text.
 Pending navigation expires after 30 seconds and yields to a new address, scrolling, a press or
 keyboard input. Polling leaves the reader in place. Sign-in, board imports, validation, selections
-and old addresses continue to handle their own fragments.
+and old addresses continue to handle their own fragments. The shell, DNS and TLS
+share the address subscription in `hooks/use-location-hash.ts`. It observes history
+traversal and hash changes, including client navigation on browsers with the
+Navigation API.
 
 The direct, reload, history and slow-loading cases run in `section-links.spec.ts` and
 `recovery-checklist.spec.ts`.

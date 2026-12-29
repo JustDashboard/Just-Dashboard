@@ -106,8 +106,9 @@ uses a named button or link without an arrow. The evidence (the measured detail,
 and the caller's `extra`, such as a log sample or a link to copy) opens from the title’s chevron.
 A phone gives it a full **Finding details** screen with Back. At a desk it opens in a popover.
 
-- `anchor(id)` gives each row an `id` to link to; `defaultOpen` names the linked finding, whose row is
-  `current` and whose popover stands open.
+- `anchor(id)` gives each row an `id` to link to. `defaultOpen` marks the linked row as `current`
+  and opens its evidence. Closing returns focus to its title. The evidence stays closed through
+  a refresh of the readings and opens again when the reader returns to the link with Forward.
 - An action with `reveal: true` opens the same evidence.
 - `showLevel` prints the severity beside the source, as in nginx lint. The title and the
   visible label share one accessible description. Leave severity out of `meta`.

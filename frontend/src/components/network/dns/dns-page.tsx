@@ -1,7 +1,8 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useLocationHash } from "@/hooks/use-location-hash"
 import { useRouter, useSearchParams } from "next/navigation"
 import { get } from "@/lib/api"
 import type { DNSTLSReport, DNSView, HostRecords } from "@/lib/types"
@@ -44,13 +45,6 @@ import {
   type LookupTool,
 } from "@/components/network/dns/views"
 
-const onHash = (changed: () => void) => {
-  window.addEventListener("hashchange", changed)
-  return () => window.removeEventListener("hashchange", changed)
-}
-const hashNow = () => window.location.hash
-const noHash = () => ""
-
 /**
  * Who answers this server's lookups, and how.
  *
@@ -84,7 +78,7 @@ const noHash = () => ""
  */
 export function DNSPage() {
   const search = useSearchParams()
-  const hash = useSyncExternalStore(onHash, hashNow, noHash)
+  const hash = useLocationHash()
   const view = dnsViewOf(search.get("tab"), hash)
   const { can } = useAuth()
   const admin = can("system.admin")
