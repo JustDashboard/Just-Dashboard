@@ -324,8 +324,9 @@ ask, the upstream name and the share answered from
 the cache (`reading.ts`, unit-tested), with **Resolve a name** as the command and the engines' two
 verbs in the menu. Under it are five views named in the address (`?tab=`, `views.ts`); the anchors
 older links carry (`#dns-links`, `#dns-upstreams`) open the view their section moved to.
-The DNS page also follows fragment changes within the same report and on Back and Forward.
-An explicit `?tab=` still takes precedence.
+DNS chooses the view, with an explicit `?tab=` taking precedence. The shell waits for
+the visible heading before following `#dns-links`, `#dns-upstreams` or `#dns-hosts`,
+including when the reader uses Back or Forward within the report.
 
 - **Resolver** opens with **Lookup health** where resolved reports statistics. The **Resolver chain**
   shows what programs ask and groups global upstreams by configured DNS transport

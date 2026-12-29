@@ -84,7 +84,7 @@ export function ResolverView({
         </PanelBody>
       </Panel>
 
-      <Panel id="dns-links" className="scroll-mt-6">
+      <Panel id="dns-links" data-section-pending={!view || undefined} className="scroll-mt-6">
         <PanelHeader
           title="Per-link DNS"
           actions={

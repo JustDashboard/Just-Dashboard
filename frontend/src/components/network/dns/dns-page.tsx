@@ -156,20 +156,6 @@ export function DNSPage() {
     [],
   )
 
-  // An anchor is scrolled to once its view has drawn it: the section a link
-  // names is not in the document until the first read lands.
-  const scrolled = useRef("")
-  useEffect(() => {
-    const id = hash.replace(/^#/, "")
-    // No anchor is the reader having moved on: the next arrival scrolls again.
-    if (!id) scrolled.current = ""
-    if (!id || scrolled.current === id) return
-    const target = document.getElementById(id)
-    if (!target) return
-    scrolled.current = id
-    target.scrollIntoView({ block: "start" })
-  }, [hash, view, data, hosts.data])
-
   // The command puts the caret in the name once the lookups are on screen:
   // the address changes first, and the view a render or two after it.
   const caret = useRef(false)

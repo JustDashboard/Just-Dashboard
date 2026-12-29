@@ -1120,7 +1120,8 @@ From `md` the search options stay inline.
 On a touch screen the regular expression and case controls each have 44px of space beside
 the search field, including when the full toolbar is visible on a tablet.
 The source rail toggle also has its own 44px beside the first view. In stack logs the
-Timeline control starts below the level chips' touch targets.
+Timeline control starts below the level chips' touch targets. On compact screens
+the chart appears with its disclosure or screen, with no separate entrance animation.
 
 History and Insights keep one zoom button per time interval. If those buttons need
 more than the available width at 44px each on touch, swipe the columns sideways.

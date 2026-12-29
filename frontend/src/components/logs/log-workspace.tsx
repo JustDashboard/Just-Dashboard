@@ -880,7 +880,9 @@ function HistoryChart({
   const chart = (
     <Histogram
       key={search.runId}
-      className="animate-rise"
+      // A closed disclosure can leave a child animation pending indefinitely.
+      // On compact screens the container already owns the transition.
+      className={compact ? undefined : "animate-rise"}
       buckets={result.histogram}
       bucketSeconds={result.bucketSeconds ?? 60}
       by={result.histogramBy}
