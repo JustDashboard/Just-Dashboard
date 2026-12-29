@@ -75,6 +75,9 @@ a write takes the method hue while a read stays muted (a `DELETE` is a change, n
 path and query are tokens, and an address takes the address hue beside the client drawn as itself.
 Its Colour switch is the console's own; turned off it keeps a failure, a refusal and an answer
 slower than a second, because those are readings of state (§3) rather than decoration.
+In a wide request list the sticky heading leaves a pixel before the first row. That keeps
+the full row clickable even when the console starts between pixels. The same list serves
+deployment, site and file logs.
 
 **A step's record is read by its shapes, and code is coloured by the same rules.** The run page's
 Details drew a step's evidence as a well of grey JSON under an accordion row: the commit a build

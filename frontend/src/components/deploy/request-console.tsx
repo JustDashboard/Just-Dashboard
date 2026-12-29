@@ -231,8 +231,10 @@ export function RequestConsole({
             {wide && (
               // Padded above as well as below, so once it sticks to the top
               // of the pane its labels stay centred in the band rather than
-              // pressed against the band's top edge.
-              <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
+              // pressed against the band's top edge. Leave a pixel after
+              // the sticky band so rounding a fractional top cannot steal
+              // the first pixel of the first request.
+              <div className="sticky top-0 z-raised mb-px flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
                 <span className="w-16 shrink-0">Time</span>
                 {/* The origin's column, as wide as its cells: without it every
                     heading after Time stood one column to the left of its figures. */}
