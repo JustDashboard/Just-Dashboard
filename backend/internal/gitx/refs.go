@@ -184,23 +184,35 @@ func (s *Service) Remotes(ctx context.Context, path string) ([]Remote, error) {
 	return remotes, nil
 }
 
-// PullPushURL reads the destination again after the provider's checks. A
-// remote with several push URLs would publish to more places than were shown.
-func (s *Service) PullPushURL(ctx context.Context, path, branch string) string {
+// PullTarget keeps the local remote name with the address checked by the
+// provider. Only the name goes on git's command line.
+type PullTarget struct {
+	URL    string
+	remote string
+	branch string
+	track  bool
+}
+
+// PullPushTarget reads the destination again after the provider's checks.
+// Several push URLs would publish to more places than were shown.
+func (s *Service) PullPushTarget(ctx context.Context, path, branch string) *PullTarget {
 	branches, err := s.Branches(ctx, path)
 	if err != nil {
-		return ""
+		return nil
 	}
 	for _, b := range branches {
-		if !b.Current || b.Name != branch || b.PushRemote == nil || *b.PushRemote == "" {
+		if !b.Current || b.Name != branch || b.PushRemote == nil || ValidateRef(*b.PushRemote) != nil {
 			continue
 		}
 		out, err := s.run(ctx, path, "remote", "get-url", "--push", "--all", *b.PushRemote)
 		if urls := nonEmptyLines(out); err == nil && len(urls) == 1 {
-			return scrubRemote(urls[0])
+			return &PullTarget{
+				URL: scrubRemote(urls[0]), remote: *b.PushRemote, branch: branch,
+				track: b.Upstream == "" || b.Gone,
+			}
 		}
 	}
-	return ""
+	return nil
 }
 
 // PullTipsMatch compares the reviewed IDs with the local refs immediately

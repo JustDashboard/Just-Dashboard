@@ -683,7 +683,12 @@ deploy pages use for the repository a project deploys.
   The dialog includes a `review` with the repository URL, local comparison base and both commit
   IDs. The handler compares the URL with gh's answer, checks Git's one effective push URL
   against the verified source repository and rechecks both local tips and a nonempty commit
-  range before pushing. A fork always requires the destination check. Older same-repository
+  range before pushing. A fork always requires the destination check. For these requests
+  the checkout lock covers validation and publication. `gitx.PushPullBranch` sends one
+  local commit to the same branch name on that remote. Configured push refspecs, matching
+  branches, automatic tag following and recursive submodule pushes cannot widen that
+  choice. The first push establishes tracking. A live upstream stays in place, including
+  one on the parent repository. Older same-repository
   callers can still send only the branch names. These checks do not fetch remote branches.
   `ListPulls` takes a state (open, closed, merged, all) and folds each request's review decision and
   status-check rollup into one word each — one failing check outranks any number of passes, one pending

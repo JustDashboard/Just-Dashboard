@@ -176,6 +176,33 @@ func (s *Service) Push(ctx context.Context, path string) (*Result, error) {
 	return s.op(ctx, path, 3*time.Minute, "push", "--set-upstream", s.remoteFor(ctx, path, branch), branch)
 }
 
+// PushPullBranch publishes just the commit and branch named in the review.
+// An ordinary push can apply push.default=matching or a remote's custom
+// refspecs, publishing other branches or even updating a different name.
+func (s *Service) PushPullBranch(ctx context.Context, path string, target *PullTarget, reviewed string) error {
+	if target == nil || ValidateRef(target.branch) != nil || ValidateRef(target.remote) != nil {
+		return fmt.Errorf("check the push destination again")
+	}
+	head, err := s.commitID(ctx, path, "refs/heads/"+target.branch)
+	if err != nil || (reviewed != "" && head != reviewed) {
+		return fmt.Errorf("the source changed, check the request again")
+	}
+	// The ID comes from the local ref. A commit made during the push cannot
+	// silently join the request. Leave the fast-forward check to git.
+	if _, err := s.op(ctx, path, 3*time.Minute, "push", "--no-follow-tags", "--recurse-submodules=no",
+		"--", target.remote, head+":refs/heads/"+target.branch); err != nil {
+		return fmt.Errorf("the reviewed branch could not be pushed: %w", err)
+	}
+	// A raw commit ID has no branch for git push --set-upstream to configure.
+	// A branch tracking a different upstream (a fork) keeps that relationship.
+	if target.track {
+		if _, err := s.SetUpstream(ctx, path, target.branch, target.remote+"/"+target.branch); err != nil {
+			return fmt.Errorf("the branch was pushed but its upstream could not be set: %w", err)
+		}
+	}
+	return nil
+}
+
 // PushTags publishes one tag, or every tag, to the current branch's remote.
 // A tag is local until it is pushed — the same surprise as an unpushed
 // commit, discovered later and further from the cause.

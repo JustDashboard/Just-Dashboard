@@ -418,6 +418,8 @@ func (s *Server) handleGitHubPullCreate(w http.ResponseWriter, r *http.Request) 
 		return err
 	}
 	httpx.SetAudit(r, "github.pull.create", path, map[string]any{"ok": false})
+	unlock := s.modules.git.Lock(path)
+	defer unlock()
 	branch, err := s.modules.git.CurrentBranch(r.Context(), path)
 	if err != nil || (req.Head != "" && req.Head != branch) {
 		return httpx.BadRequest("check out the source branch and check the request again")
@@ -427,16 +429,23 @@ func (s *Server) handleGitHubPullCreate(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return ghError(err)
 	}
-	if destination != nil && !destination.Matches(s.modules.git.PullPushURL(r.Context(), path, branch)) {
-		return httpx.BadRequest("the push destination changed or is unclear, check the request again")
-	}
-	if review := req.Review; review != nil {
-		if (review.BaseRef != req.Base && !strings.HasSuffix(review.BaseRef, "/"+req.Base)) ||
-			!s.modules.git.PullTipsMatch(r.Context(), path, review.BaseRef, review.BaseSHA, review.HeadSHA) {
-			return httpx.BadRequest("the comparison changed or has no new commits, check the request again")
+	if destination != nil {
+		target := s.modules.git.PullPushTarget(r.Context(), path, branch)
+		if target == nil || !destination.Matches(target.URL) {
+			return httpx.BadRequest("the push destination changed or is unclear, check the request again")
 		}
-	}
-	if res, err := s.modules.git.Push(r.Context(), path); err != nil {
+		var reviewed string
+		if review := req.Review; review != nil {
+			if (review.BaseRef != req.Base && !strings.HasSuffix(review.BaseRef, "/"+req.Base)) ||
+				!s.modules.git.PullTipsMatch(r.Context(), path, review.BaseRef, review.BaseSHA, review.HeadSHA) {
+				return httpx.BadRequest("the comparison changed or has no new commits, check the request again")
+			}
+			reviewed = review.HeadSHA
+		}
+		if err := s.modules.git.PushPullBranch(r.Context(), path, target, reviewed); err != nil {
+			return httpx.BadRequest("%s", err)
+		}
+	} else if res, err := s.modules.git.Push(r.Context(), path); err != nil {
 		return httpx.BadRequest("the branch could not be pushed, so there is nothing to open a pull request from:\n%s", res.Output)
 	}
 	pull, err := s.modules.github.CreatePull(r.Context(), path, req)

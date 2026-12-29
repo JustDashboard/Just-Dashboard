@@ -808,21 +808,63 @@ func TestReviewedPullChecksBothTipsAndOnePushDestination(t *testing.T) {
 	if s.PullTipsMatch(ctx, dir, "--flag", base, head) || s.PullTipsMatch(ctx, dir, "origin/main", head, head) {
 		t.Fatal("an invalid or changed base was accepted")
 	}
-	if s.PullPushURL(ctx, dir, "topic") != "https://example.invalid/source/repo.git" || s.PullPushURL(ctx, dir, "other") != "" {
+	if target := s.PullPushTarget(ctx, dir, "topic"); target == nil || target.URL != "https://example.invalid/source/repo.git" || s.PullPushTarget(ctx, dir, "other") != nil {
 		t.Fatal("did not identify the current branch's first push")
 	}
 	git("remote", "set-url", "--push", "origin", "git@example.invalid:fork/repo.git")
-	if s.PullPushURL(ctx, dir, "topic") != "git@example.invalid:fork/repo.git" {
+	if target := s.PullPushTarget(ctx, dir, "topic"); target == nil || target.URL != "git@example.invalid:fork/repo.git" {
 		t.Fatal("the fetch URL was used instead of the push URL")
 	}
 	git("remote", "set-url", "--add", "--push", "origin", "https://example.invalid/elsewhere/repo.git")
-	if s.PullPushURL(ctx, dir, "topic") != "" {
+	if s.PullPushTarget(ctx, dir, "topic") != nil {
 		t.Fatal("several push URLs counted as one")
 	}
 	git("commit", "--allow-empty", "-m", "Change after review")
 	if s.PullTipsMatch(ctx, dir, "origin/main", base, head) {
 		t.Fatal("a changed source was accepted")
 	}
+}
+
+func TestReviewedPullPublishesOnlyTheDisplayedBranchAndCommit(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	dir, git := tempRepo(t)
+	s := New([]string{dir})
+	ctx := t.Context()
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git("init", "--bare", "-q", remote)
+	git("remote", "add", "origin", remote)
+	git("config", "remote.origin.push", "refs/heads/main:refs/heads/unrelated")
+	git("config", "push.followTags", "true")
+	git("checkout", "-b", "topic")
+	git("commit", "--allow-empty", "-m", "Publish this")
+	git("tag", "-a", "private-tag", "-m", "Not in the review")
+	published := func() string {
+		return strings.TrimSpace(git("--git-dir="+remote, "for-each-ref", "--format=%(objectname) %(refname)"))
+	}
+	push := func(want string) {
+		t.Helper()
+		target := s.PullPushTarget(ctx, dir, "topic")
+		if err := s.PushPullBranch(ctx, dir, target, want); err != nil {
+			t.Fatal(err)
+		}
+		if got := published(); got != want+" refs/heads/topic" {
+			t.Fatalf("published %q, want only topic at %s", got, want)
+		}
+	}
+	first := strings.TrimSpace(git("rev-parse", "HEAD"))
+	push(first)
+	if got := strings.TrimSpace(git("rev-parse", "--abbrev-ref", "@{upstream}")); got != "origin/topic" {
+		t.Fatalf("first publication set upstream to %q", got)
+	}
+	push(first) // A retry after the provider refused to open the request.
+	git("commit", "--allow-empty", "-m", "Changed after review")
+	if err := s.PushPullBranch(ctx, dir, s.PullPushTarget(ctx, dir, "topic"), first); err == nil {
+		t.Fatal("a later commit was accepted without another review")
+	}
+	if got := published(); got != first+" refs/heads/topic" {
+		t.Fatalf("a stale review changed %q", got)
+	}
+	push(strings.TrimSpace(git("rev-parse", "HEAD")))
 }
 
 func TestCheckoutRemoteMakesATrackingBranch(t *testing.T) {
