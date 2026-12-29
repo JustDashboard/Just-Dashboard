@@ -145,6 +145,13 @@ the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)).
 
 ## The phone
 
+In a full-screen list such as **Files → More**, a choice with children opens the next
+level in the same screen. `DestinationPath` records the key and scroll position of
+each parent. `VerbItems` resolves the current choices from the live actions. Back,
+Escape and Left return focus to the row that opened that level. Right enters it.
+Choosing an action closes the list and returns to the calling control. The desktop
+menu and a context menu still open their choices beside the parent.
+
 Let action labels wrap. Keep a short count at the end with `ChipCount menu`. For a name
 and a reading such as disk use, `MenuItemText inlineHint` puts the reading beside the name
 when both fit and below it when space runs out. A normal `hint` stays below at every width.
@@ -156,7 +163,7 @@ pointer (`IconAction`'s `hit-area`). Reveal rows show their controls at rest.
 Set a preferred minimum width on the content with `[--menu-min:--spacing(56)]`. The shared
 surface limits it to the space Radix measures. A direct `min-w-*` wins over the maximum
 and can put the count and check mark off screen when someone enlarges the text. If less
-than 8rem remains beside a submenu trigger, `menu-width` lets the choices overlap their
+than 8rem remains beside an anchored submenu trigger, `menu-width` lets the choices overlap their
 parent. The keyboard still moves between levels with the arrow keys.
 
 Selects and dropdowns scroll within the space Radix finds above or below the trigger. To cap a

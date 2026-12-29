@@ -338,7 +338,9 @@ it covers anything else.
   Below `xl`, a floating action bar or a touch screen under 30rem tall moves the session
   controls into the app strip beside Search. Each button opens the same links and actions,
   on a full screen with a return control on a phone.
-  The Assistant chat leaves room for any docks above its pane bar. Measure the border box
+  Assistant chat and the Files listing reserve room for docks above the pane bar.
+  In Files the footer holds the shortcuts control, and selection and clipboard actions
+  count as floating bars so a held session moves to the app strip. Measure the border box
   so a rotation that changes only the safe-area padding also updates the stack.
   On a floating bar, put any remaining inset in the measured frame's padding. A CSS change
   to its bottom offset alone would move Save without telling other views to make room.

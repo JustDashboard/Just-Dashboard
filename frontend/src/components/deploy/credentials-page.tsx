@@ -828,7 +828,7 @@ function CredentialCard({
           href={`/deploy/${project.id}`}
           title={project.name}
           aria-label={project.name}
-          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline pointer-coarse:min-w-11 pointer-coarse:justify-center"
+          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline pointer-coarse:min-w-11 pointer-coarse:justify-center @max-3xs/choice:pointer-coarse:min-h-[44px]"
         >
           <ProjectMark deployment={project} size="xs" />
           <span

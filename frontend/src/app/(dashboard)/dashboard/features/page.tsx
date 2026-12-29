@@ -264,7 +264,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
               {[...tools, "zsh"].map((tool) => (
                 <Link
                   key={tool}
-                  className="text-body text-brand hover:underline"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-body text-brand focus-ring hover:underline pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
                   href={`/packages?q=${tool}`}
                 >
                   {tool}

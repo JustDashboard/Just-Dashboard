@@ -386,6 +386,13 @@ test.describe("above a phone's home indicator", () => {
     await expect(frame).toHaveCSS("padding-bottom", "0px")
     await expect.poll(bottom).toBeCloseTo((await pane.boundingBox())!.y - 12, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo((await dock.boundingBox())!.y, 0)
+    const shortcuts = page.getByRole("button", { name: "Files shortcuts", exact: true })
+    await expectPressBox(shortcuts)
+    await shortcuts.tap()
+    const help = page.getByRole("dialog", { name: "Files shortcuts" })
+    await expect(help).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(shortcuts).toBeFocused()
 
     // In portrait the dock clears both cutouts. In landscape its controls
     // move to the strip and the open panel must clear the same safe edges.

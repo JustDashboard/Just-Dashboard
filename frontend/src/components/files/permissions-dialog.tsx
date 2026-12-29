@@ -156,7 +156,10 @@ function Body({
                     <tr key={scope} className="border-t border-hairline first:border-t-0">
                       <td className="py-1.5 ps-3 text-left text-xs capitalize">{scope}</td>
                       {BITS.map((b) => (
-                        <td key={b.key} className="py-1.5">
+                        <td
+                          key={b.key}
+                          className="py-1.5 pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]"
+                        >
                           <Checkbox
                             className="mx-auto"
                             checked={(digits[si] & b.value) !== 0}
