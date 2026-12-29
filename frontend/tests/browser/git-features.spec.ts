@@ -1671,11 +1671,18 @@ test("aborting an operation uses ordinary confirmation", async ({ page }) => {
   await expect.poll(() => seen.some((r) => r.path === "/git/operation/abort")).toBe(true)
 })
 
+async function expectPatchTargets(page: Page, size: number) {
+  const boxes = page.getByRole("checkbox", { name: /^Select (chunk at|added line)/ })
+  await expect(boxes).toHaveCount(3)
+  await expectPressBoxes(boxes, size)
+}
+
 test("individual line staging sends only the selected line and snapshot", async ({ page }) => {
   const seen = await fixture(page, false, "partial")
   await page.goto("/git?repo=%2Fsrv%2Fapp")
   await expect(page.getByRole("button", { name: "Stage all", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "a.txt", exact: true }).last().click()
+  await expectPatchTargets(page, 24)
   await page.getByRole("checkbox", { name: "Select added line 2", exact: true }).check()
   await page.getByRole("button", { name: "Stage selected (1)", exact: true }).click()
   await expect
@@ -1683,23 +1690,31 @@ test("individual line staging sends only the selected line and snapshot", async 
     .toEqual({ file: "a.txt", staged: false, version: "patch-0", lines: [5] })
 })
 
-test.describe("line staging on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test.describe("line staging on touch", () => {
+  test.use({ hasTouch: true })
 
-  test("a tap near the bottom of a checkbox stages its own line", async ({ page }) => {
-    const seen = await fixture(page, false, "partial")
-    await page.goto("/git?repo=%2Fsrv%2Fapp")
-    await page.locator("[data-workspace-item='unstaged:a.txt']").tap()
-    const line = page.getByRole("checkbox", { name: "Select added line 2" })
-    await expect(line).toBeVisible()
-    // A locator tap retries when the next checkbox overlaps this one.
-    const box = (await line.boundingBox())!
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 3)
-    await page.getByRole("button", { name: "Stage selected (1)", exact: true }).tap()
-    await expect
-      .poll(() => seen.find((r) => r.path === "/git/patch/stage")?.body)
-      .toEqual({ file: "a.txt", staged: false, version: "patch-0", lines: [5] })
-  })
+  for (const width of [390, 1440]) {
+    test(`a tap near the bottom of a checkbox stages its own line at ${width}px`, async ({
+      page,
+    }) => {
+      const seen = await fixture(page, false, "partial")
+      // The fixture starts at desktop width. Check both the phone and the
+      // three-column layout with its resize handle next to the first box.
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      await page.locator("[data-workspace-item='unstaged:a.txt']").tap()
+      const line = page.getByRole("checkbox", { name: "Select added line 2" })
+      await expectPatchTargets(page, 44)
+      await expect(line).toBeVisible()
+      // A locator tap retries when the next checkbox overlaps this one.
+      const box = (await line.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+      await page.getByRole("button", { name: "Stage selected (1)", exact: true }).tap()
+      await expect
+        .poll(() => seen.find((r) => r.path === "/git/patch/stage")?.body)
+        .toEqual({ file: "a.txt", staged: false, version: "patch-0", lines: [5] })
+    })
+  }
 })
 
 test("a chunk can be selected for unstaging", async ({ page }) => {
@@ -1707,6 +1722,7 @@ test("a chunk can be selected for unstaging", async ({ page }) => {
   await page.goto("/git?repo=%2Fsrv%2Fapp")
   await expect(page.getByRole("button", { name: "Unstage all", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "a.txt", exact: true }).last().click()
+  await expectPatchTargets(page, 24)
   await page.getByRole("checkbox", { name: /^Select chunk at/ }).check()
   await page.getByRole("button", { name: "Unstage selected (2)", exact: true }).click()
   await expect

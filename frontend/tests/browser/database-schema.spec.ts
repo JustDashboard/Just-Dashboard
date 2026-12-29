@@ -2917,6 +2917,9 @@ test.describe("touch schema reorder", () => {
     // The checkbox face is small. Its label and the space for each action
     // must contain the full touch target, even beside a default value.
     const checkTargets = async () => {
+      // On rotation the phone screen can become a centred dialog. Read the
+      // unscaled controls after the transition finishes.
+      await stillFrame(page)
       const boxes = await first
         .locator("label, [data-slot=reorder-actions] button")
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))

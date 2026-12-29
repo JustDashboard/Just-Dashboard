@@ -1,6 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
-import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
@@ -3349,6 +3349,7 @@ test("on a phone the query page is one pane at a time: the statement, what it re
   // The saved queries are a stop of their own, put away by opening one.
   await write(page, "select 2 -- unsaved")
   await showPane(page, "Saved")
+  await expectOnlyPane(page)
   const rail = page.locator("[data-slot=query-rail]")
   await expect(rail.getByRole("tab", { name: /^Saved/ })).toHaveAttribute("aria-selected", "true")
   await showPane(page, "Editor")

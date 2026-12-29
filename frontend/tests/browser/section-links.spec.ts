@@ -29,6 +29,29 @@ for (const width of [1440, 390]) {
     await check("health-checks")
   })
 
+  test(`Automatic deployment keeps focus when the branch watch arrives at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProject(page)
+    const watch = Promise.withResolvers<void>()
+    await page.route("**/api/v1/deploy/7/environments/12/git-watch", async (route) => {
+      await watch.promise
+      await route.fallback()
+    })
+    const heading = page.getByRole("heading", { name: "Automatic deployment", exact: true })
+    try {
+      await page.goto("/deploy/7/settings/general#automatic-deployment")
+      await expect(heading).toBeVisible()
+      await expect(heading).not.toBeFocused()
+    } finally {
+      watch.resolve()
+    }
+    await expect(page.getByRole("form", { name: "Automatic deployment" })).toBeAttached()
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport({ ratio: 1 })
+  })
+
   test(`a firewall fragment reaches the status without touching enforcement at ${width}px`, async ({
     page,
   }) => {

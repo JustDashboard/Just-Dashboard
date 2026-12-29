@@ -3,7 +3,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
-import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
@@ -2673,6 +2673,7 @@ test("on a phone the keys and the open key are two panes, and what the database 
 
   // Opening a key puts the keys away, and the bar names the pane for it.
   await showPane(page, "Keys")
+  await expectOnlyPane(page)
   await rail(page).getByRole("button", { name: "Open leaderboard" }).click()
   await expect(pane(page).getByRole("heading", { name: "leaderboard" })).toBeVisible()
   await expect(rail(page)).toHaveCount(0)

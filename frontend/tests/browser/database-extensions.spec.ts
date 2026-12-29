@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { tallShot } from "./database-settings-shots"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
@@ -720,8 +721,7 @@ test("at a phone's width the list and the dialogs keep to the screen", async ({ 
   await noSidewaysScroll(page)
   await row(page, "pg_cron").getByRole("button", { name: "Enable pg_cron" }).click()
   await expect(dialog(page).getByRole("button", { name: "Load at start" })).toBeVisible()
-  const box = await dialog(page).boundingBox()
-  expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true)
+  await expectPhoneScreen(dialog(page), "task", 390, 844)
 })
 
 test("extension states @shots", async ({ page }) => {

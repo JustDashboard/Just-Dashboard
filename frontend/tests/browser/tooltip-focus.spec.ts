@@ -166,3 +166,42 @@ test("tabbing to an info mark below the fold shows its tooltip, and it stays", a
   await expect(mark).not.toBeFocused()
   await expect(mark).toHaveAttribute("data-state", "closed")
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`field help at ${width}`, () => {
+    test.use({ hasTouch: width === 390, viewport: { width, height: 844 } })
+
+    test("a first explanation keeps Tab inside the open task", async ({ page }) => {
+      await mockProject(page)
+      for (const [path, action, title] of [
+        ["domains", "Add domain", "Add domain"],
+        ["variables", "Import .env", "Import a .env"],
+      ]) {
+        await page.goto(`/deploy/7/settings/${path}`)
+        const opener = page.getByRole("button", { name: action, exact: true })
+        await opener.focus()
+        await opener.press("Enter")
+        const task = page.getByRole("dialog", { name: title, exact: true })
+        await expect(task.locator(':scope > [tabindex="-1"]')).toBeFocused()
+        const mark = task.getByRole("button", { name: "What this setting does" }).first()
+        await page.keyboard.press("Tab")
+        await expect(mark).toBeFocused()
+        await expect(page.getByRole("tooltip")).toBeVisible()
+        await page.keyboard.press("Shift+Tab")
+        await expect(task.getByRole("button", { name: "Close", exact: true })).toBeFocused()
+        await page.keyboard.press("Tab")
+        await expect(mark).toBeFocused()
+        await page.keyboard.press("Tab")
+        await expect(
+          path === "domains"
+            ? task.getByRole("textbox", { name: "Hostname" })
+            : task.getByRole("button", { name: "Choose a file" }),
+        ).toBeFocused()
+        await expect(page.getByRole("tooltip")).toHaveCount(0)
+        await page.keyboard.press("Escape")
+        await expect(task).toHaveCount(0)
+        await expect(opener).toBeFocused()
+      }
+    })
+  })
+}

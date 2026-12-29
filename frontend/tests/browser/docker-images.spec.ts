@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { CONTAINERS, IMAGES, UPDATES, mockImages } from "./docker-images-fixture"
-import { expectPressBox } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
@@ -34,6 +34,27 @@ test.describe("narrow image inventory", () => {
     await expect(items).toHaveCount(IMAGES.length)
     await expectInventoryFacts(items)
     await expectInventoryFilters(items, "All images", "Registry: every answer", "Untagged", 2)
+  })
+
+  test("the build switches have separate press targets when they wrap", async ({ page }) => {
+    const mocks = await mockImages(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/docker/images")
+    await page.getByRole("button", { name: "More image actions" }).tap()
+    await page.getByRole("menuitem", { name: "Build image…" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Build an image" })
+    const pull = dialog.getByRole("switch", { name: "Pull base images" })
+    const cache = dialog.getByRole("switch", { name: "Ignore the cache" })
+    await expectPressBoxes(dialog.getByRole("switch"))
+    await expect(pull).toBeChecked()
+    await expect(cache).not.toBeChecked()
+    await cache.tap()
+    await expect(cache).toBeChecked()
+    await expect(pull).toBeChecked()
+    await pull.press("Space")
+    await expect(pull).not.toBeChecked()
+    await expect(cache).toBeChecked()
+    expect(mocks.calls).toEqual([])
   })
 
   test("asking about reclaim costs keeps the selected category intact", async ({ page }) => {
@@ -320,6 +341,7 @@ test("Build is behind the menu beside the one command", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Build an image" })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel("Directory", { exact: true })).toBeFocused()
+  await expectPressBoxes(dialog.getByRole("switch"), 24)
   await dialog.getByLabel("Directory", { exact: true }).fill("/srv/app")
   const result = dialog.getByLabel("Name the result")
   await result.fill("invalid tag")

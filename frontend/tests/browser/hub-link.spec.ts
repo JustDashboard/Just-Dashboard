@@ -2246,3 +2246,27 @@ for (const [name, state] of [
     }
   })
 }
+
+test.describe("the Hub scope explanation on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the bottom of the explanation cannot choose Observe", async ({ page }) => {
+    await mock(page, unlinked)
+    await page.goto("/dashboard/hub")
+    const explanation = page.getByRole("button", { name: "What no scope allows" })
+    const observe = scopeCard(page, "Observe")
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await explanation.scrollIntoViewIfNeeded()
+      await expectPressBox(explanation)
+      const box = (await explanation.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+      const help = page.getByRole("dialog", { name: "What no scope allows" })
+      await expect(help).toBeVisible()
+      await expect(observe).toHaveAttribute("aria-pressed", "false")
+      await page.keyboard.press("Escape")
+      await expect(help).toHaveCount(0)
+      await expect(observe).toHaveAttribute("aria-pressed", "false")
+    }
+  })
+})

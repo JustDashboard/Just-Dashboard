@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { LOG_LINES, mockStackDetail } from "./stack-detail-fixture"
+import { expectPressBox } from "./press-box"
 
 test("merged messages line up across services and the log tabs have real panels", async ({
   page,
@@ -88,7 +89,15 @@ test.describe("stack logs on a touch phone", () => {
     const timeline = output.getByRole("button", { name: "Timeline" })
     await expect(timeline).toHaveAttribute("aria-expanded", "false")
     await expect(lines.locator("[data-row-key]")).toBeInViewport()
-    await timeline.tap()
+    const level = output.getByRole("group", { name: "Levels" }).getByRole("button")
+    await expectPressBox(level)
+    await expectPressBox(timeline)
+    // The top pixel of the disclosure also lay inside the chip above it.
+    const chip = (await level.boundingBox())!
+    const edge = (await timeline.boundingBox())!
+    await page.touchscreen.tap(chip.x + chip.width / 2, Math.ceil(edge.y))
+    await expect(timeline).toHaveAttribute("aria-expanded", "true")
+    await expect(level).toHaveAttribute("aria-pressed", "false")
     await expect(output.getByRole("group", { name: "Matches over time" })).toBeVisible()
     await lines.scrollIntoViewIfNeeded()
     await expect(lines).toBeInViewport()

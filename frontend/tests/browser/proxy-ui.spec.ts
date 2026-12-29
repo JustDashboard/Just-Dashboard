@@ -12,6 +12,7 @@ import {
   snippet,
   user,
 } from "./proxy-fixtures"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 
@@ -1077,6 +1078,20 @@ async function mockLogs(page: Page): Promise<LogMocks> {
   })
   return recorded
 }
+
+test("the request heading leaves the entire first row clickable", async ({ page }) => {
+  // The top of this log lands between pixels. The sticky heading and the
+  // next request used to leave only 23 of the first row's 24 pixels.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockProxy(page, { included: true })
+  await mockLogs(page)
+  await page.goto("/proxy/sites/app.example.com?tab=logs")
+  const rows = page.locator("[data-inspect-row]")
+  await expect(rows.first()).toContainText("/cart")
+  await rows.first().scrollIntoViewIfNeeded()
+  await expectPressBox(rows.first(), 24)
+  await expectPressBox(rows.nth(1), 24)
+})
 
 test("/proxy/sites/app.example.com reads the site's requests, and what nginx said about a failed one", async ({
   page,

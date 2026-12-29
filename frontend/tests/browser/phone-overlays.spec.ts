@@ -523,3 +523,32 @@ for (const { width, height, insets } of phones) {
     })
   })
 }
+
+test("resizing during a panel exit leaves the phone page usable", async ({ page }) => {
+  await mockProject(page)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto("/deploy/7/settings/domains")
+  // Hold the wide exit across the turn, even on a fast machine.
+  await page.addStyleTag({
+    content: `
+    @media (min-width: 64rem) {
+      [data-phone-screen="task"][data-state="closed"] { animation-duration: 10s !important }
+    }
+  `,
+  })
+  const add = page.getByRole("button", { name: "Add domain", exact: true })
+  await add.focus()
+  await add.press("Enter")
+  const screen = page.locator('[data-phone-screen="task"]')
+  await expect(screen).toHaveAttribute("data-state", "open")
+  await page.keyboard.press("Escape")
+  await expect(screen).toHaveAttribute("data-state", "closed")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(screen).toHaveCount(0)
+  await expect(add).toBeFocused()
+  await add.tap()
+  await expectPhoneScreen(screen, "task", 390, 844)
+  await screen.getByRole("button", { name: "Close", exact: true }).tap()
+  await expect(screen).toHaveCount(0)
+})

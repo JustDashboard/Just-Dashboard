@@ -3,7 +3,14 @@ import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
-import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import {
+  expectCompactHead,
+  expectOnlyPane,
+  head,
+  headMenu,
+  paneBar,
+  showPane,
+} from "./database-workbench"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
@@ -3051,6 +3058,9 @@ test("on a phone the collections and the open one are two panes of the MongoDB w
     .click()
   await expect(page.locator("[data-slot=mongo-documents]")).toBeVisible()
   await expect(rail(page)).toHaveCount(0)
+  await showPane(page, "Collections")
+  await expectOnlyPane(page)
+  await showPane(page, "Documents")
   await expect(paneBar(page).getByRole("button", { name: "Documents" })).toHaveAttribute(
     "aria-current",
     "page",

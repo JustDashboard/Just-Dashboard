@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 import { mockContainerPage, N8N } from "./container-page-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { mockWorkbench } from "./workbench-fixture"
 
 /**
@@ -51,7 +52,9 @@ test("a browser that had the Diff tab open lands on Git, which opens on the diff
 
   // Staging and committing stay on the Git page.
   await expect(page.getByRole("button", { name: /Commit/ })).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Open in Git" })).toHaveAttribute(
+  const open = page.getByRole("link", { name: "Open in Git" })
+  await expectPressBox(open, 24)
+  await expect(open).toHaveAttribute(
     "href",
     `/git?repo=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
   )
@@ -293,6 +296,40 @@ test("Terminal actions links the focused working folder and returns the keyboard
 
 test.describe("on a touch screen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("Git keeps the branch, views and file folds within separate touch targets", async ({
+    page,
+  }) => {
+    await mockWorkbench(page, "files")
+    await page.goto("/terminal")
+    const bar = page.getByRole("navigation", { name: "Terminal" })
+    await bar.getByRole("button", { name: "Git" }).tap()
+    const branch = page.getByRole("button", { name: "On patch/0.7.0, switch branch" })
+    const views = page.getByRole("group", { name: "Git view" })
+    const pulls = views.getByRole("button", { name: /^Pull requests/ })
+    const fold = page.getByRole("button", { name: "Fold every file", exact: true })
+    const unfold = page.getByRole("button", { name: "Unfold every file" })
+    const files = page.getByRole("list", { name: "Changed files" }).getByRole("button")
+    await expect(files).toHaveCount(4)
+    await expect(pulls).toContainText("3")
+    await expectPressBox(branch)
+    await expectPressBox(page.getByRole("link", { name: "Open in Git" }))
+    await expect(views.getByRole("button")).toHaveCount(3)
+    await expectPressBoxes(views.getByRole("button"))
+    await expectPressBox(unfold)
+    await expectPressBox(fold)
+
+    // Once folded, every file heading sits directly beside another target.
+    await fold.tap()
+    await expect(files.first()).toHaveAttribute("aria-expanded", "false")
+    await expectPressBoxes(files)
+    await unfold.tap()
+    await expect(files.first()).toHaveAttribute("aria-expanded", "true")
+    await branch.tap()
+    await expect(page.getByRole("list", { name: "Local branches" })).toBeVisible()
+    await pulls.tap()
+    await expect(page.getByRole("list", { name: "Open pull requests" })).toBeVisible()
+  })
 
   test("landscape leaves the prompt and control keys above a short keyboard", async ({ page }) => {
     await mockWorkbench(page, "files")

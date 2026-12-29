@@ -3540,6 +3540,35 @@ test.describe("Files on a phone", () => {
     await expect(page.getByRole("dialog", { name: "notes.md", exact: true })).toBeVisible()
   })
 
+  test("Tab keeps each image tool fully visible while cropping", async ({ page }) => {
+    await mockFiles(page)
+    await mockPicture(page, 440, 250)
+    await openFiles(page)
+    await page.locator(`tr[data-entry-path='${home}/logo.png'] [data-file-name]`).tap()
+    await stop(page, "Details").tap()
+    await inspector(page).getByRole("button", { name: "Crop, rotate, resize" }).tap()
+    await page.getByRole("button", { name: "Crop", exact: true }).tap()
+
+    // A native Tab can stop with the end of the next tool outside the strip.
+    const apply = page.getByRole("button", { name: /^Apply \d+×\d+$/ })
+    const open = page.getByRole("button", { name: "Open full editor" })
+    const original = page.getByRole("button", { name: "Original", exact: true })
+    await apply.focus()
+    for (const [key, target] of [
+      ["Tab", open],
+      ["Tab", original],
+      ["Shift+Tab", open],
+      ["Shift+Tab", apply],
+    ] as const) {
+      await page.keyboard.press(key)
+      await expect(target).toBeFocused()
+      await expect(target).toBeInViewport({ ratio: 1 })
+    }
+    await page.keyboard.press("Enter")
+    await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "352")
+    await expectHeldToTheWindow(page)
+  })
+
   test("a submenu stays usable when it cannot fit beside More", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 810 })
     await mockFiles(page)

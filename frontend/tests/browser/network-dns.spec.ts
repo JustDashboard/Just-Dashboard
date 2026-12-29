@@ -13,6 +13,7 @@ import {
   rolledBack,
   type Refusal,
 } from "./network-dns-fixture"
+import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 import { expectTextFits } from "./text-fit"
 
@@ -226,6 +227,20 @@ test.describe("DNS", () => {
     ).toBeVisible()
     await tabs.getByRole("tab", { name: "Resolver" }).click()
     await expect(page).toHaveURL(/\/network\/dns$/)
+  })
+
+  test("a DNS fragment changes views on the same page and through history", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/network/dns#dns-links")
+    const links = page.locator("#dns-links")
+    const upstreams = page.locator("#dns-upstreams")
+    await expect(links).toBeInViewport()
+    await page.evaluate(() => history.pushState(history.state, "", "#dns-upstreams"))
+    await expect(upstreams).toBeInViewport()
+    await page.goBack()
+    await expect(links).toBeInViewport()
+    await page.goForward()
+    await expect(upstreams).toBeInViewport()
   })
 
   test("the addresses other pages use still land on their section", async ({ page }) => {
@@ -987,6 +1002,22 @@ test.describe("DNS", () => {
       type: "A",
       mode: "effective",
       acknowledgeForwarding: true,
+    })
+  })
+
+  test.describe("the log on a phone", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+    test("Runs and its refresh have separate touch areas", async ({ page }) => {
+      await open(page, "/network/dns?tab=log", {
+        overrides: { "/logs/search": { lines: [], complete: true } },
+      })
+      const runs = page.getByRole("button", { name: "Runs", exact: true })
+      await runs.tap()
+      const refresh = page.getByRole("button", { name: "Read the runs again" })
+      await expect(refresh).toBeEnabled()
+      await expectPressBox(runs)
+      await expectPressBox(refresh)
     })
   })
 

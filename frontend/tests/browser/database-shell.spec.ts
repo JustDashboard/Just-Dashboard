@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { hold, mockDatabases } from "./database-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -510,8 +511,11 @@ test.describe("a phone connection string", () => {
           el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,
       ),
     ).toBe(true)
-    await button.tap()
+    const screen = page.getByRole("dialog", { name: "Connect", exact: true })
+    await expectPhoneScreen(screen, "task", 320, 640)
+    await (await expectPhoneBack(screen, "Close")).tap()
     await expect(popover).toHaveCount(0)
+    await expect(button).toBeFocused()
     await button.tap()
     await expect(popover.getByRole("radio", { name: "This server" })).toBeChecked()
     await expect(popover).not.toContainText("s3cret")

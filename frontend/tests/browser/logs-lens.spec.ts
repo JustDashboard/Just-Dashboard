@@ -309,6 +309,62 @@ test.describe("the phone log workbench", () => {
     await expect(unit).toHaveText("nginx.service")
   })
 
+  test("a dense timeline keeps every spike in view and zooms only the tapped interval", async ({
+    page,
+  }) => {
+    await mockLensLogs(page)
+    const start = (minute: number) => new Date(Date.UTC(2026, 8, 27, 10, minute)).toISOString()
+    const histogram = Array.from({ length: 60 }, (_, i) => {
+      const total = i === 59 ? 20 : 1
+      return { start: start(i), total, counts: { slow: total } }
+    })
+    const windows: URLSearchParams[] = []
+    await page.route(
+      (url) =>
+        url.pathname === "/api/v1/logs/search" &&
+        url.searchParams.get("facets")?.split(",").includes("pattern") === true,
+      (route) => {
+        windows.push(new URL(route.request().url()).searchParams)
+        return json(route, {
+          lines: [],
+          scanned: 79,
+          matched: 79,
+          complete: true,
+          files: [],
+          histogram,
+          histogramBy: "event",
+          bucketSeconds: 60,
+          tookMillis: 1,
+        })
+      },
+    )
+    await page.goto(`${pgLog}&mode=insights`)
+    const chart = page.getByRole("group", { name: "Events over time" })
+    const columns = chart.getByRole("button")
+    await expect(columns).toHaveCount(60)
+    await chart.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    const overview = page.locator("[data-slot=log-overview]")
+    const bars = overview.locator(":scope > div")
+    await expect(bars).toHaveCount(60)
+    await expect(bars.last()).toBeInViewport({ ratio: 1 })
+    await expect(bars.last().locator("span")).toHaveCSS("height", "20px")
+    await expect(columns.last()).not.toBeInViewport()
+    await expectPressBox(columns.first())
+    await expect(page.getByText(/^Swipe · 1–\d+ of 60$/)).toBeVisible()
+
+    // Keyboard focus must reveal even the last interval without zooming.
+    await columns.nth(58).focus()
+    await page.keyboard.press("Tab")
+    await expect(columns.last()).toBeFocused()
+    await expectPressBox(columns.last())
+    await expect(page.getByText(/^Swipe · \d+–60 of 60$/)).toBeVisible()
+    expect(windows.some((params) => params.has("until"))).toBe(false)
+    const last = (await columns.last().boundingBox())!
+    await page.touchscreen.tap(Math.ceil(last.x + last.width / 2 - 21), last.y + last.height / 2)
+    await expect.poll(() => windows.at(-1)?.get("since")).toBe(start(59))
+    expect(windows.at(-1)?.get("until")).toBe(start(60))
+  })
+
   test("at 200% text the filter, pane controls and stream remain usable", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 770 })
     await mockLensLogs(page)
@@ -580,6 +636,21 @@ test("a line opens in place, and the lines around it are two searches either sid
   await expect(page.getByText("4 lines", { exact: true })).toBeVisible()
 
   await page.keyboard.press("Escape")
+})
+
+test("a pointer can still drag across the full log timeline", async ({ page }) => {
+  const mocks = await mockLensLogs(page)
+  await page.goto(`${pgLog}&mode=search`)
+  const chart = page.getByRole("group", { name: "Matches over time" })
+  const columns = chart.getByRole("button")
+  await expect(columns).toHaveCount(4)
+  await expect(page.locator("[data-slot=log-overview]")).toHaveCount(0)
+  await columns.first().hover()
+  await page.mouse.down()
+  await columns.last().hover()
+  await page.mouse.up()
+  await expect.poll(() => lineSearches(mocks).at(-1)?.get("since")).toBe("2026-09-27T10:00:00.000Z")
+  expect(lineSearches(mocks).at(-1)?.get("until")).toBe("2026-09-27T10:08:00.000Z")
 })
 
 test("Insights ranks the window's values and a press narrows it in place", async ({ page }) => {

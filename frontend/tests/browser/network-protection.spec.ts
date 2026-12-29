@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { overrides, pressure, protection } from "./network-gateway-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -141,6 +142,29 @@ test("the page says when the table is not loaded and the reader is not trusted",
 
 test.describe("phone blocklists", () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
+  test("country checkboxes keep a full press at both ends of the list", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/network/protection", { mutations })
+    await page.getByRole("button", { name: "New blocklist" }).tap()
+    const dialog = page.getByRole("dialog", { name: "New blocklist" })
+    const first = dialog.getByRole("checkbox", { name: /Afghanistan/ })
+    const next = dialog.getByRole("checkbox", { name: /Åland Islands/ })
+    await expectPressBox(first)
+    await expectPressBox(next)
+    await first.tap()
+    await expect(first).toBeChecked()
+    await expect(next).not.toBeChecked()
+    await next.press("Space")
+    await expect(next).toBeChecked()
+    await expect(first).toBeChecked()
+    const last = dialog.getByRole("checkbox", { name: /Zimbabwe/ })
+    await last.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(last)
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+    expect(mutations).toEqual([])
+  })
+
   test("a failed fetch keeps its size and separate controls, with dropped packets in detail", async ({
     page,
   }) => {

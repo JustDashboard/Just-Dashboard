@@ -1,7 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expectPressBox } from "./press-box"
 import { expect, test } from "@playwright/test"
-import { mockServices, NOW, SYSTEMD_LIST, UNITS } from "./services-fixture"
+import { mockServices, NGINX_DETAIL, NOW, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
@@ -441,11 +441,15 @@ test("every view of a unit", async ({ page }) => {
     "tk_live_7f3a9c21",
   )
   await own.getByRole("button", { name: "Hide UPSTREAM_TOKEN" }).click()
-  await expect(page.getByRole("link", { name: "/etc/default/nginx" })).toBeVisible()
+  const file = page.getByRole("link", { name: "/etc/default/nginx" })
+  const processLink = page.getByRole("link", { name: /Its main process's environment, PID 812/ })
+  await expect(file).toBeVisible()
   await expect(page.getByText("skipped if missing")).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: /Its main process's environment, PID 812/ }),
-  ).toHaveAttribute("href", "/processes/812?tab=environment")
+  await expect(processLink).toHaveAttribute("href", "/processes/812?tab=environment")
+  for (const link of [file, processLink]) {
+    await link.scrollIntoViewIfNeeded()
+    await expectPressBox(link, 24)
+  }
 
   // How exposed it is, most exposed setting first, and what it may use.
   await page.getByRole("tab", { name: "Limits and security" }).click()
@@ -574,6 +578,39 @@ for (const width of [1280, 1720]) {
 
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("environment files and the running process have separate press targets", async ({
+    page,
+  }) => {
+    await mockServices(page)
+    const path = "/etc/default/" + "long-name-".repeat(8) + "nginx"
+    await page.route("**/api/v1/systemd/nginx.service", (route) =>
+      route.fulfill({
+        json: {
+          ...NGINX_DETAIL,
+          properties: {
+            ...NGINX_DETAIL.properties,
+            EnvironmentFiles: `${path}\n${NGINX_DETAIL.properties.EnvironmentFiles}`,
+          },
+        },
+      }),
+    )
+    await page.goto("/processes/services/nginx.service?tab=environment")
+    const long = page.getByRole("link", { name: path, exact: true })
+    const file = page.getByRole("link", { name: "/etc/default/nginx", exact: true })
+    const processLink = page.getByRole("link", { name: /Its main process's environment, PID 812/ })
+    for (const link of [long, file, processLink]) {
+      await link.scrollIntoViewIfNeeded()
+      await expectPressBox(link)
+    }
+    await expect(long).toHaveAttribute("href", `/files?path=${encodeURIComponent(path)}`)
+    expect(await long.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await expect(file).toHaveAttribute("href", "/files?path=%2Fetc%2Fdefault%2Fnginx")
+    await expect(processLink).toHaveAttribute("href", "/processes/812?tab=environment")
+    await file.focus()
+    await page.keyboard.press("Tab")
+    await expect(processLink).toBeFocused()
+  })
 
   test("Start stays beside the failure and a named menu confirms the running unit", async ({
     page,

@@ -2,7 +2,14 @@ import { expectPhoneScreen } from "./phone-screen"
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
-import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import {
+  expectCompactHead,
+  expectOnlyPane,
+  head,
+  headMenu,
+  paneBar,
+  showPane,
+} from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
 import { expectTextFits } from "./text-fit"
@@ -1330,6 +1337,7 @@ test("on a phone, choosing a table in the rail keeps the page, and staged edits 
   // router, in this document. It used to be taken off the page before its
   // link had acted, and the browser followed the link itself.
   await showPane(page, "Tables")
+  await expectOnlyPane(page)
   await rail.getByRole("link", { name: /^other/ }).click()
   await expect(title(page)).toContainText("other")
   await expect(rail).toHaveCount(0)
@@ -2328,9 +2336,14 @@ test("on a phone the table editor is one pane with a bar at its foot, and a row 
   const foot = (await paneBar(page).boundingBox())!
   expect(Math.round(foot.y + foot.height)).toBe(844)
   await expect(grid(page)).toHaveCount(0)
+  // Firefox reports text width for inline spans with no client box. Only
+  // a box can scroll or push content out of the editor.
   const sideways = await page.evaluate(() =>
     [document.documentElement, ...document.querySelectorAll("[data-slot=table-editor] *")].some(
-      (el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "hidden",
+      (el) =>
+        el.clientWidth > 0 &&
+        el.scrollWidth > el.clientWidth + 1 &&
+        getComputedStyle(el).overflowX !== "hidden",
     ),
   )
   expect(sideways, "something scrolls sideways").toBe(false)

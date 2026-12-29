@@ -1287,6 +1287,27 @@ test("the page opens on recorded activity and offers the views its engine has", 
 test.describe("session counts under a finger", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
 
+  test("the longest statement opens its session clear of the state filters", async ({ page }) => {
+    await mockOps(page)
+    await visit(page, "/databases/1/performance?view=sessions&state=blocked")
+    const sessions = region(page, "Sessions")
+    const blocked = sessions
+      .getByRole("group", { name: "Sessions by state" })
+      .getByRole("button", { name: /Blocked/ })
+    const longest = sessions.getByRole("link", { name: /Longest statement 48s/ })
+    for (const width of [320, 390, 430, 820]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expectPressBoxes(blocked.or(longest))
+    }
+    // The upper edge of the duration used to select the state immediately above it.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expectPressBoxes(longest)
+    const box = (await longest.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 - 21)
+    await expect(page).toHaveURL(/\/performance\/sessions\/40~2C77\?state=blocked$/)
+    await expect(back(page, "Sessions")).toHaveAttribute("href", /state=blocked/)
+  })
+
   test("the four states open their own sessions from edge to edge", async ({ page }) => {
     await mockOps(page)
     await visit(page, "/databases/1/performance")

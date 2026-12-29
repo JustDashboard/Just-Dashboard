@@ -3,6 +3,7 @@ import { expectPressBox } from "./press-box"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { expectOnlyPane } from "./database-workbench"
 
 /**
  * A database's assistant: the connection's own Assistant page beside its Home,
@@ -942,6 +943,7 @@ test("on a phone the column lies over the editor, and the page is one pane at a 
     .getByRole("button", { name: "Assistant", exact: true })
     .click()
   await expect(pane(page)).toBeVisible()
+  await expectOnlyPane(page)
   await ask(pane(page), "How many orders has each customer placed?")
   await expect(statements(page)).toBeVisible()
   const sideways = await page.evaluate(
@@ -1115,3 +1117,31 @@ for (const phone of [false, true]) {
     })
   })
 }
+
+test("the assistant covers both query columns only while space is tight", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 844 })
+  await mockAssistant(page, { settings: ON })
+  await openEditor(page)
+  await write(page, "select 42 -- draft")
+  const rail = page.locator("[data-slot=query-rail]")
+  const tab = page.getByRole("button", { name: "New tab", exact: true })
+  await expect(rail).toBeVisible()
+  await openAssistant(page)
+  await expectOnlyPane(page)
+  await expect(
+    page.locator("[data-slot=workbench-side][inert] [data-slot=query-rail]"),
+  ).toHaveCount(1)
+  await toggle(page).click()
+  await expect(pane(page)).toHaveCount(0)
+  await tab.focus()
+  await expect(tab).toBeFocused()
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openAssistant(page)
+  await expect(page.locator("[data-slot=workbench-side][data-over]")).toHaveCount(0)
+  const first = rail.getByRole("tab").first()
+  await first.focus()
+  await expect(first).toBeFocused()
+  await tab.focus()
+  await expect(tab).toBeFocused()
+  expect(await editorText(page)).toBe("select 42 -- draft")
+})

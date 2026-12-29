@@ -2067,6 +2067,37 @@ test("a file the directory's includes cannot follow is said, and the files past 
   expect(reads).toEqual(["/etc/nginx/sites-available/legacy.example.com"])
 })
 
+test("Back to the configuration list after a fresh file link keeps the editor closed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await watchConfigFiles(page)
+  const file = encodeURIComponent("/etc/nginx/sites-available/app.example.com")
+  const list = page.getByRole("button", {
+    name: "Edit sites-available/app.example.com",
+  })
+  const editor = page.getByRole("dialog", { name: /app\.example\.com/ })
+  await page.goto("/proxy/config")
+  await expect(list).toBeVisible()
+  await page.goto("/proxy/config?file=" + file + "&view=file")
+  await expect(editor).toBeVisible()
+  await page.goBack()
+  await expect(list).toBeVisible()
+  await expect(page).toHaveURL(/\/proxy\/config$/)
+  await expect(editor).toHaveCount(0)
+  await page.goForward()
+  await expect(editor).toBeVisible()
+  await expect(page).toHaveURL("/proxy/config?file=" + file + "&view=file")
+
+  // A new visit from another page should still resume the file.
+  await page.goto("/proxy")
+  await expect(page).toHaveURL(/\/proxy$/)
+  await page.goto("/proxy/config")
+  await expect(editor).toBeVisible()
+  await expect(page).toHaveURL("/proxy/config?file=" + file)
+})
+
 test("the configuration page and its editor's diff fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
