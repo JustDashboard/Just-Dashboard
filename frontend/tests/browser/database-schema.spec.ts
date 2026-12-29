@@ -3,6 +3,7 @@ import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { choosePageView, openPageViews } from "./page-views"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { stillFrame } from "./risen"
 
 /**
@@ -729,6 +730,23 @@ test("on a phone the tree lies over the schema, and has a way off it with nothin
   await expect(paneBar(page).getByRole("button")).toHaveText(["Objects", "Table"])
 })
 
+test("at double text size the Objects picker and the selected table keep their schema", async ({
+  page,
+}) => {
+  await mockSchema(page)
+  await page.setViewportSize({ width: 1024, height: 1000 })
+  await page.goto(TABLE)
+  const object = page.getByRole("heading", { name: "public.orders", exact: true })
+  await expect(object).toBeVisible()
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+  await showPane(page, "Objects")
+  const picker = page.locator("[data-slot=schema-rail] [data-slot=container-picker]")
+  await expectTextFits(picker.getByText("public", { exact: true }))
+  await showPane(page, "Table")
+  await expectTextFits(object)
+  await expect(page.getByText("customer_id", { exact: true }).first()).toBeVisible()
+})
+
 test("a table is its schema and its name: two schemas' orders are two tables", async ({ page }) => {
   const { sent } = await mockSchema(page)
   await page.goto("/databases/1/schema?schema=public")
@@ -998,6 +1016,40 @@ test("a form shows the server's statement, and runs exactly what it showed", asy
   expect(sent.tables.length).toBeGreaterThan(1)
 })
 
+test("Allow NULL has one meaning for Add and Edit while the server keeps its two wire formats", async ({
+  page,
+}) => {
+  const { sent } = await mockSchema(page)
+  await page.goto(TABLE)
+  await page.getByRole("button", { name: "Add column" }).click()
+  const dialog = page.getByRole("dialog")
+  const nullable = dialog.getByRole("switch", { name: /Allow NULL in this column/ })
+  await expect(nullable).toBeChecked()
+  await nullable.click()
+  await dialog.getByLabel("Name", { exact: true }).fill("priority")
+  await dialog.getByLabel("Type", { exact: true }).fill("integer")
+  await dialog.getByLabel("Default", { exact: true }).fill("0")
+  await dialog.getByRole("button", { name: "Add column" }).click()
+  await expect(dialog).toBeHidden()
+  expect(runs(sent)[0].body).toEqual({
+    schema: "public",
+    table: "orders",
+    column: { name: "priority", type: "integer", notNull: true, default: "0" },
+  })
+  await page.getByRole("button", { name: "Edit status" }).click()
+  await expect(dialog).toContainText("refused")
+  await expect(nullable).not.toBeChecked()
+  await nullable.click()
+  await dialog.getByRole("button", { name: "Change column", exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(runs(sent)[1].body).toEqual({
+    schema: "public",
+    table: "orders",
+    name: "status",
+    nullable: true,
+  })
+})
+
 test("Escape does not lose typed work, and a running statement cannot be dismissed", async ({
   page,
 }) => {
@@ -1232,8 +1284,13 @@ test("keys and constraints: what points where, what is dropped with what", async
   await expect(items).toContainText("(order_id) → (id)")
   await expect(items.locator("> svg:last-child")).toHaveCount(0)
 
-  await panel.getByRole("button", { name: "Drop orders_customer_id_fkey" }).click()
+  await panel.getByRole("button", { name: "Actions for orders_customer_id_fkey" }).click()
+  await page.getByRole("menuitem", { name: "Drop…" }).click()
   const confirm = page.getByRole("dialog", { name: "Drop foreign key" })
+  await expect(confirm).toContainText("public.orders (customer_id)")
+  await expect(confirm).toContainText("public.customers (id)")
+  await expect(confirm).toContainText("CASCADE")
+  expect(runs(sent)).toEqual([])
   await confirm.getByRole("button", { name: "Drop foreign key" }).click()
   await expect(confirm).toBeHidden()
   expect(runs(sent)[0]).toMatchObject({
@@ -1249,8 +1306,12 @@ test("keys and constraints: what points where, what is dropped with what", async
 
   // An index that enforces the key is not dropped as an index.
   await page.getByRole("tab", { name: /Indexes/ }).click()
-  await expect(page.getByRole("button", { name: "Drop orders_status_idx" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Drop orders_pkey" })).toHaveCount(0)
+  const actions = panel.getByRole("button", { name: "Actions for orders_status_idx" })
+  await actions.click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Drop…"])
+  await page.keyboard.press("Escape")
+  await expect(actions).toBeFocused()
+  await expect(page.getByRole("button", { name: "Actions for orders_pkey" })).toHaveCount(0)
   await expect(page.getByText(/enforces a key or a constraint is dropped with it/)).toBeVisible()
 
   // The reading that is open is in the address, and survives a reload.
@@ -1310,14 +1371,16 @@ test("on a phone a table's indexes and keys are read down, with every verb in re
   await page.goto(`${TABLE}&view=indexes`)
   // Across, the table ran off the pane and took its drop control with it.
   await expect(page.getByRole("list", { name: "Indexes" }).getByRole("listitem")).toHaveCount(2)
-  await expect(page.getByRole("button", { name: "Drop orders_status_idx" })).toBeInViewport({
+  await expect(page.getByRole("button", { name: "Actions for orders_status_idx" })).toBeInViewport({
     ratio: 1,
   })
   await choosePageView(page, /Keys/)
   await expect(
     page.getByRole("list", { name: "Keys and constraints" }).getByRole("listitem"),
   ).toHaveCount(3)
-  await expect(page.getByRole("button", { name: "Drop orders_customer_id_fkey" })).toBeInViewport({
+  await expect(
+    page.getByRole("button", { name: "Actions for orders_customer_id_fkey" }),
+  ).toBeInViewport({
     ratio: 1,
   })
   // The head names the table whole at this width too.
@@ -1516,6 +1579,44 @@ test("Query hands over a SELECT in the engine's dialect, without reading the tab
 })
 
 /* ------------------------------------------------- views, objects, types */
+
+for (const type of ["view", "materialized_view"]) {
+  test(`a ${type} keeps its name, kind and definition through a phone reload`, async ({ page }) => {
+    const name = "orders_grouped_by_customer_and_delivery_region"
+    const label = type === "view" ? "View" : "Materialized view"
+    const sql = `CREATE ${label.toUpperCase()} "public"."${name}" AS SELECT id FROM orders`
+    await mockSchema(page, {
+      details: {
+        [`public.${name}`]: {
+          type,
+          primaryKey: [],
+          foreignKeys: [],
+          indexes: [],
+          constraints: [],
+          referencedBy: [],
+          createSql: sql,
+          createSqlSource: "engine",
+        },
+      },
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/databases/1/schema?schema=public&table=${name}&view=definition`)
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass) await page.reload()
+      const object = page.locator("[data-slot=object-head]")
+      await expectTextFits(object.getByRole("heading", { name: `public.${name}` }))
+      await expectTextFits(object.getByText(label, { exact: true }))
+      await expect(paneBar(page).getByRole("button", { name: "View", exact: true })).toBeVisible()
+      await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Definition")
+      await expect(page.getByRole("tabpanel")).toContainText(name)
+      await object.getByRole("button", { name: `Actions for ${name}` }).click()
+      await expect(
+        page.getByRole("menuitem", { name: /Truncate|Drop table|Rename table|Add column/ }),
+      ).toHaveCount(0)
+      await page.keyboard.press("Escape")
+    }
+  })
+}
 
 test("a view's query is replaced from its own definition", async ({ page }) => {
   const { sent } = await mockSchema(page)
@@ -2810,13 +2911,14 @@ test.describe("touch schema reorder", () => {
     }
 
     await checkTargets()
-    const required = panel.getByRole("checkbox", { name: "amount refuses NULL" })
+    const allows = panel.getByRole("checkbox", { name: "amount allows NULL" })
     const key = panel.getByRole("checkbox", { name: "amount is part of the primary key" })
-    await required.tap()
-    await expect(required).toBeChecked()
+    await expect(allows).toBeChecked()
+    await allows.tap()
+    await expect(allows).not.toBeChecked()
     await expect(key).not.toBeChecked()
     await key.tap()
-    await expect(required).toBeDisabled()
+    await expect(allows).toBeDisabled()
     await first
       .getByRole("button", { name: "Move amount down" })
       .tap({ position: { x: 41, y: 22 } })

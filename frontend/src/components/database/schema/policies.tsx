@@ -1,10 +1,10 @@
 "use client"
 
 import { useId, useState } from "react"
-import { Pencil, Plus, Trash } from "@/components/icons"
+import { Pencil, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -31,7 +31,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog, type Risk } from "@/components/database/schema/change-dialog"
 import { qualified } from "@/components/database/schema/changes"
 import { notesFor, quoteName } from "@/components/database/schema/engine-notes"
-import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
+import { dropVerb, ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import {
   BLANK_POLICY,
   COMMAND_WORD,
@@ -145,13 +145,14 @@ export function Policies({
   onEdit: (policy: DbPolicy) => void
   onDrop: (policy: DbPolicy) => void
 }) {
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < NARROW
+  const [box, width, scale] = useColumnRoom<HTMLDivElement>()
+  const narrow = width > 0 && width < NARROW * scale
   const acts = mayChange
   const row = (policy: DbPolicy) =>
     acts ? (
       <VerbActions
-        dim={!narrow}
+        mode={narrow ? "plain" : "dim"}
+        menuLabel={`Actions for ${policy.name}`}
         className={ROW_ACTIONS}
         verbs={[
           {
@@ -161,17 +162,7 @@ export function Policies({
             inline: true,
             run: () => onEdit(policy),
           },
-          ...(mayDrop
-            ? [
-                {
-                  key: "drop",
-                  label: `Drop ${policy.name}`,
-                  icon: Trash,
-                  inline: true,
-                  run: () => onDrop(policy),
-                },
-              ]
-            : []),
+          ...(mayDrop ? [dropVerb(() => onDrop(policy))] : []),
         ]}
       />
     ) : null
@@ -564,17 +555,18 @@ export function PolicyDialog({
           label="Start from"
           hint="Fills the form below. The statement is shown before it runs."
         >
-          <ChipStrip role="group" aria-label="Templates" bleed={false}>
+          <div role="group" aria-label="Templates" className="flex flex-wrap gap-1.5">
             {TEMPLATES.map((one) => (
               <FilterChip
                 key={one.id}
+                className="h-auto min-h-7 max-w-full text-left whitespace-normal pointer-coarse:min-h-11"
                 selected={template?.id === one.id}
                 onClick={() => pick(one.id)}
               >
                 {one.label}
               </FilterChip>
             ))}
-          </ChipStrip>
+          </div>
         </Field>
       )}
       {chosen && template && (

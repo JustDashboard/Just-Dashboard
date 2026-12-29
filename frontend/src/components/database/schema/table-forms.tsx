@@ -55,10 +55,32 @@ type TableFormProps = {
 
 const tableOf = (detail: DbTableDetail) => qualified(detail.schema, detail.name)
 
+function Nullability({
+  nullable,
+  onChange,
+  hint,
+}: {
+  nullable: boolean
+  onChange: (nullable: boolean) => void
+  hint?: string
+}) {
+  return (
+    <OptionList>
+      <OptionRow
+        title="Allow NULL in this column"
+        hint={hint}
+        checked={nullable}
+        onCheckedChange={onChange}
+      />
+    </OptionList>
+  )
+}
+
 export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
   const ids = useId()
-  const [draft, setDraft] = useState({ name: "", type: "", notNull: false, default: "" })
-  const request = addColumnRequest(detail.schema, detail.name, draft)
+  const [draft, setDraft] = useState({ name: "", type: "", nullable: true, default: "" })
+  const { nullable, ...column } = draft
+  const request = addColumnRequest(detail.schema, detail.name, { ...column, notNull: !nullable })
   const taken = detail.columns.some(
     (column) => column.name.toLowerCase() === draft.name.trim().toLowerCase(),
   )
@@ -79,7 +101,7 @@ export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
       }
       command="Add column"
       done={`Added ${draft.name.trim()} to ${detail.name}`}
-      dirty={draft.name !== "" || draft.type !== "" || draft.default !== ""}
+      dirty={draft.name !== "" || draft.type !== "" || draft.default !== "" || !nullable}
     >
       <FieldRow>
         <Field
@@ -117,18 +139,15 @@ export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
           onChange={(event) => setDraft({ ...draft, default: event.target.value })}
         />
       </Field>
-      <OptionList>
-        <OptionRow
-          title="Refuse NULL in this column"
-          hint={
-            detail.estimatedRows !== 0
-              ? "Rows the table already holds need the default above to take."
-              : undefined
-          }
-          checked={draft.notNull}
-          onCheckedChange={(notNull) => setDraft({ ...draft, notNull })}
-        />
-      </OptionList>
+      <Nullability
+        nullable={nullable}
+        onChange={(nullable) => setDraft({ ...draft, nullable })}
+        hint={
+          detail.estimatedRows !== 0
+            ? "If you turn this off, existing rows need a default."
+            : undefined
+        }
+      />
     </ChangeDialog>
   )
 }
@@ -278,13 +297,10 @@ export function EditColumnDialog({
       {nullability?.supported === false ? (
         <FormNote>{nullability.reason}</FormNote>
       ) : (
-        <OptionList>
-          <OptionRow
-            title="Allow NULL in this column"
-            checked={edit.nullable}
-            onCheckedChange={(nullable) => setEdit({ ...edit, nullable })}
-          />
-        </OptionList>
+        <Nullability
+          nullable={edit.nullable}
+          onChange={(nullable) => setEdit({ ...edit, nullable })}
+        />
       )}
     </ChangeDialog>
   )

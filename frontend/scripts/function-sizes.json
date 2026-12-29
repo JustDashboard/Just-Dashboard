@@ -33,7 +33,7 @@
       "SqlQuery": 869
     },
     "src/components/database/schema/table-view.tsx": {
-      "TableView": 642
+      "TableView": 625
     },
     "src/components/deploy/new-project/configure.tsx": {
       "Configure": 893

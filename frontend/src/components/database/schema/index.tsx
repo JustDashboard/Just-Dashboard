@@ -22,6 +22,7 @@ import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import type { Verb } from "@/components/verbs"
+import { ROW_OBJECT_KINDS, rowObjectKind } from "@/components/database/data/kinds"
 import { useCatalog, useTableDetail } from "@/components/database/data/use-table"
 import { SchemaHeadSkeleton } from "@/components/database/kit/schema-head"
 import { SectionFrame } from "@/components/database/kit"
@@ -77,6 +78,15 @@ export function SqlSchema() {
   const catalog = useCatalog(id, selection.schema)
   const table = selected?.type === "table" ? selected : null
   const detail = useTableDetail(id, table?.schema ?? "", table?.name ?? "", table !== null)
+  const kind = rowObjectKind(detail.data?.type)
+  const PaneIcon = table ? ROW_OBJECT_KINDS[kind].icon : Table
+  const paneLabel = table
+    ? kind === "materialized view"
+      ? "View"
+      : ROW_OBJECT_KINDS[kind].label
+    : selected
+      ? "Object"
+      : "Schema"
   const { destroy, dialog } = useDestroy()
 
   /* --------------------------------------------------- how the columns lie */
@@ -245,10 +255,8 @@ export function SqlSchema() {
                 { key: "objects", label: "Objects", icon: <Layers /> },
                 {
                   key: "open",
-                  // Named for what is beside the tree: the table, the object,
-                  // or the schema itself.
-                  label: table ? "Table" : selected ? "Object" : "Schema",
-                  icon: <Table />,
+                  label: paneLabel,
+                  icon: <PaneIcon />,
                 },
               ]}
             />

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { Fingerprint, Key, Linked } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { Tag } from "@/components/tag"
 import {
   Table,
@@ -58,8 +58,8 @@ export function ColumnsTable({
   className?: string
 }) {
   const { engine, href } = useDatabase()
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < COLUMNS_NARROW
+  const [box, width, scale] = useColumnRoom<HTMLDivElement>()
+  const narrow = width > 0 && width < COLUMNS_NARROW * scale
   const marksOf = columnMarks(detail, engine.capabilities.rowIdentity)
   const acts = actions !== undefined && detail.columns.some((c) => actions.verbsFor(c).length > 0)
 
