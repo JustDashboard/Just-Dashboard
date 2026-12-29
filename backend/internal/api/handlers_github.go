@@ -443,7 +443,7 @@ func (s *Server) handleGitHubPullCreate(w http.ResponseWriter, r *http.Request) 
 			reviewed = review.HeadSHA
 		}
 		if err := s.modules.git.PushPullBranch(r.Context(), path, target, reviewed); err != nil {
-			return httpx.BadRequest("%s", err)
+			return httpx.Refused(err)
 		}
 	} else if res, err := s.modules.git.Push(r.Context(), path); err != nil {
 		return httpx.BadRequest("the branch could not be pushed, so there is nothing to open a pull request from:\n%s", res.Output)
