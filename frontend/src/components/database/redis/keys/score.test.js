@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { parseScore, scoreText } from "./score"
+import { parseScore, scoreText, validScoreBound } from "./score"
 
 describe("a score as typed", () => {
   test("numbers in the forms people write them", () => {
@@ -28,4 +28,12 @@ describe("a score as typed", () => {
     expect(scoreText("inf")).toBe("inf")
     expect(scoreText(undefined)).toBe("")
   })
+})
+
+test("score bounds allow open ends and exclusions without changing a member score", () => {
+  for (const bound of ["", "-inf", "+inf", "(0", "(-12.25", "1e+6", "(inf"])
+    expect(validScoreBound(bound)).toBe(true)
+  for (const bound of ["NaN", "((2", "12x", "(infinity", "-infinity", "1.2.3"])
+    expect(validScoreBound(bound)).toBe(false)
+  expect(parseScore("(2")).toBeNull()
 })

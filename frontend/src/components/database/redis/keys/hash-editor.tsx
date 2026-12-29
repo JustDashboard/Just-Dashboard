@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Copy, Download, Pencil, Plus, Trash } from "@/components/icons"
-import { errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { Field, FormFact, FormNote } from "@/components/form"
 import type { Verb } from "@/components/verbs"
@@ -27,12 +26,7 @@ import {
   lineSafe,
   sameBytes,
 } from "@/components/database/redis/bytes"
-import {
-  EditorStrip,
-  FilterBox,
-  matchOf,
-  saveFrom,
-} from "@/components/database/redis/keys/editor-parts"
+import { EditorStrip, FilterBox, saveFrom } from "@/components/database/redis/keys/editor-parts"
 import type { KeyEditorProps } from "@/components/database/redis/keys/key-pane"
 import { MemberDialog } from "@/components/database/redis/keys/member-dialog"
 import {
@@ -42,7 +36,7 @@ import {
   editableInline,
   type MemberColumn,
 } from "@/components/database/redis/keys/member-table"
-import { useMembers } from "@/components/database/redis/keys/members"
+import { useMemberEditor } from "./use-member-editor"
 import { TtlControl, type TtlWhen } from "@/components/database/redis/keys/ttl-editor"
 import { ttlWord } from "@/components/database/redis/ttl"
 import type { RedisBytes, RedisRow } from "@/components/database/redis/types"
@@ -69,10 +63,20 @@ type Draft = {
  * like the key's, they refuse a moment that has passed, which would remove
  * the field rather than time it.
  */
-export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyEditorProps) {
+export function HashEditor(context: KeyEditorProps) {
+  const { redis, name, meta, onChanged, confirm } = context
   const { target, db, engine, canWrite, canDestroy } = redis
-  const [filter, setFilter] = useState("")
-  const members = useMembers(target, name, { match: matchOf(filter) }, epoch)
+  const {
+    filter,
+    setFilter,
+    cell,
+    members,
+    draft,
+    setDraft,
+    edit: begin,
+    submit,
+    dialog,
+  } = useMemberEditor<Draft>(context)
   const rows = members.state?.rows ?? []
   // The server says a field's expiry on every row where it has such a thing.
   // The column is drawn where there is one to read, or one could be set.
@@ -80,35 +84,30 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
     rows.some((row) => row.ttl !== undefined && row.ttl >= 0) ||
     (canWrite && rows.some((row) => row.ttl !== undefined))
 
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState("")
-  /** A new field's name that is already taken, which the next save may replace. */
-  const [taken, setTaken] = useState("")
-
+  // An empty field is a real Redis name and can need replacement approval.
+  const [approval, setApproval] = useState<{ field: string; found: boolean } | null>(null)
+  const replace =
+    draft?.was === undefined && approval && approval.field === draft?.field ? approval : null
   const edit = (next: Draft) => {
-    setDraft(next)
-    setRefused("")
-    setTaken("")
-    setOpen(true)
+    setApproval(null)
+    begin(next)
   }
-
-  const save = async () => {
-    if (!draft) return
-    setBusy(true)
-    setRefused("")
-    try {
+  const save = () =>
+    submit(async (draft) => {
       const renamed = draft.was !== undefined && !sameBytes(draft.was, draft.field)
-      if (draft.was === undefined && taken !== draft.field) {
+      if (draft.was === undefined && !replace) {
         // HSET over a field that exists replaces its value without a word.
         const there = await redisMembers(target, name, {
           match: globEscape(draft.field),
           count: 10,
         })
-        if (there.rows.some((row) => sameBytes(row.field, draft.field))) {
-          setTaken(draft.field)
-          return
+        // A bounded HSCAN may return no match and still have a next page.
+        // Do not run unbounded scans or treat that page as proof of absence.
+        const matches = (row: RedisRow) => sameBytes(row.field, draft.field)
+        const found = there.rows.some(matches) || rows.some(matches)
+        if (found || !there.done) {
+          setApproval({ field: draft.field, found })
+          return false
         }
       }
       await redisWrite(target, {
@@ -118,6 +117,12 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         value: draft.value,
         ...(renamed ? { replace: draft.was } : {}),
       })
+      cell(draft.was ?? draft.field).change(null)
+      if (replace && !replace.found) {
+        // We do not know whether the hash grew or replaced an unseen field.
+        members.reload()
+        return
+      }
       const written: RedisRow = { field: draft.field, value: draft.value }
       members.patch((held) => {
         // The row the write was about takes the new reading where it stands;
@@ -127,17 +132,9 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         const next = listed
           ? held.rows.map((row) => (sameBytes(row.field, target) ? written : row))
           : [...held.rows, written]
-        return { rows: next, length: held.length + (listed ? 0 : 1) }
+        return { rows: next, length: held.length + (listed || replace ? 0 : 1) }
       })
-      setOpen(false)
-      setDraft(null)
-      onChanged()
-    } catch (err) {
-      setRefused(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   const saveValue = async (row: RedisRow, value: string) => {
     await redisWrite(target, { key: name, type: "hash", field: row.field ?? "", value })
@@ -202,6 +199,7 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         // `member` present, even empty, is a request about one field; it
         // never falls through to removing the key.
         await redisDelete(target, { key: name, type: "hash", member: row.field ?? "" })
+        cell(row.field ?? "").change(null)
         members.patch((held) => ({
           rows: held.rows.filter((other) => !sameBytes(other.field, row.field)),
           length: Math.max(held.length - 1, 0),
@@ -224,6 +222,7 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       cell: (row) =>
         canWrite && editableInline(row.value, row.truncated) ? (
           <InlineEdit
+            cell={cell(row.field ?? "")}
             value={row.value}
             label={`the value of ${bytesLabel(row.field ?? "") || "the empty field"}`}
             onSave={(next) => saveValue(row, next)}
@@ -272,7 +271,7 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
   return (
     <>
       <EditorStrip>
-        <FilterBox label="Filter fields" placeholder="Filter fields" onApply={setFilter} />
+        <FilterBox label="Filter fields" placeholder="Fields" onApply={setFilter} />
         <span className="min-w-0 flex-1" />
         {canWrite && (
           <Button
@@ -345,22 +344,13 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       />
       {draft && (
         <MemberDialog
-          open={open}
-          onOpenChange={setOpen}
-          onCancel={() => {
-            setOpen(false)
-            setDraft(null)
-          }}
+          {...dialog}
           title={draft.was === undefined ? "Add field" : "Edit field"}
-          name={name}
           type="hash"
-          db={db}
           command={
-            taken === draft.field && draft.was === undefined ? "Replace its value" : "Save field"
+            replace ? (replace.found ? "Replace its value" : "Save or replace") : "Save field"
           }
           onSubmit={save}
-          busy={busy}
-          error={refused}
         >
           <Field label="Field" htmlFor="redis-hash-field">
             <Input
@@ -369,22 +359,28 @@ export function HashEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
               spellCheck={false}
               autoComplete="off"
               className="font-mono"
-              onChange={(event) => setDraft({ ...draft, field: event.target.value })}
+              readOnly={dialog.busy}
+              onChange={(event) => {
+                setApproval(null)
+                setDraft({ ...draft, field: event.target.value })
+              }}
             />
           </Field>
           <Field label="Value" htmlFor="redis-hash-value">
             <Textarea
               id="redis-hash-value"
+              readOnly={dialog.busy}
               value={draft.value}
               spellCheck={false}
               className="max-h-80 min-h-28 font-mono text-xs sm:text-xs"
               onChange={(event) => setDraft({ ...draft, value: event.target.value })}
             />
           </Field>
-          {taken === draft.field && draft.was === undefined && (
+          {replace && (
             <FormNote tone="warning" role="status">
-              The hash already has a field named {draft.field || "(empty)"}. Saving replaces its
-              value.
+              {replace.found
+                ? `The hash already has a field named ${draft.field || "(empty)"}. Saving replaces its value.`
+                : `The scan could not check the whole hash. If a field named ${draft.field || "(empty)"} exists, saving replaces its value.`}
             </FormNote>
           )}
         </MemberDialog>

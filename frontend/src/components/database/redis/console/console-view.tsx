@@ -305,7 +305,7 @@ export function ConsoleView({
         className="min-h-0 flex-1 space-y-3 overflow-auto bg-surface-sunken p-3 font-mono text-xs leading-relaxed focus-ring-inset"
       >
         {entries.length === 0 && !busy ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 font-sans">
+          <div className="flex min-h-full flex-col items-center justify-center gap-3 font-sans">
             <EngineMark engine={engine} />
             <div className="space-y-1 text-center">
               <p className="text-body font-medium">Nothing has been run yet</p>
@@ -321,7 +321,7 @@ export function ConsoleView({
                   key={example}
                   size="xs"
                   variant="outline"
-                  className="font-mono"
+                  className="font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   onClick={() => {
                     onLine(example)
                     input.current?.focus()
@@ -364,7 +364,7 @@ export function ConsoleView({
                 }}
                 onMouseEnter={() => setActive(at)}
                 className={cn(
-                  "flex min-w-0 cursor-pointer items-baseline gap-3 rounded-sm px-2 py-1",
+                  "flex min-w-0 cursor-pointer items-baseline gap-3 rounded-sm px-2 py-1 pointer-coarse:min-h-11",
                   at === active && "bg-menu-hover",
                 )}
               >
@@ -397,7 +397,7 @@ export function ConsoleView({
               )}
             </>
           ) : (
-            <span className="truncate">
+            <span className="py-1 text-pretty">
               Enter runs the line · Tab completes a command · Ctrl+L clears the transcript
             </span>
           )}

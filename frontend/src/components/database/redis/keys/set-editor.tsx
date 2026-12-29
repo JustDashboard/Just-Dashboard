@@ -1,28 +1,20 @@
 "use client"
 
-import { useState } from "react"
-import { Copy, Plus, Trash } from "@/components/icons"
-import { ApiError, errorMessage } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
-import { Field, FormFact } from "@/components/form"
-import type { Verb } from "@/components/verbs"
-import { EmptyNote } from "@/components/state"
-import { Button } from "@/components/ui/button"
+import { ApiError } from "@/lib/api"
+import { Field } from "@/components/form"
 import { Textarea } from "@/components/ui/textarea"
-import { EngineMark } from "@/components/database/kit"
 import { redisDelete, redisMembers, redisWrite } from "@/components/database/redis/api"
-import { bytesId, bytesLabel, globEscape, sameBytes } from "@/components/database/redis/bytes"
-import { EditorStrip, FilterBox, matchOf } from "@/components/database/redis/keys/editor-parts"
+import { globEscape, sameBytes } from "@/components/database/redis/bytes"
 import type { KeyEditorProps } from "@/components/database/redis/keys/key-pane"
 import { MemberDialog } from "@/components/database/redis/keys/member-dialog"
 import {
   InlineEdit,
-  MemberTable,
   MemberText,
   editableInline,
   type MemberColumn,
 } from "@/components/database/redis/keys/member-table"
-import { useMembers } from "@/components/database/redis/keys/members"
+import { useMemberEditor } from "./use-member-editor"
+import { SetMembers } from "./set-members"
 import type { RedisRow } from "@/components/database/redis/types"
 
 /**
@@ -35,26 +27,17 @@ import type { RedisRow } from "@/components/database/redis/types"
  * change nothing and say nothing, so the set is asked first and the dialog
  * says so instead of closing as if it had added it.
  */
-export function SetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyEditorProps) {
-  const { target, db, engine, canWrite, canDestroy } = redis
-  const [filter, setFilter] = useState("")
-  const members = useMembers(target, name, { match: matchOf(filter) }, epoch)
-  const rows = members.state?.rows ?? []
+export function SetEditor(context: KeyEditorProps) {
+  const { redis, name, meta, onChanged } = context
+  const { target, canWrite } = redis
+  const list = useMemberEditor<string>(context)
+  const { members, draft, setDraft, edit, submit, dialog } = list
 
-  const [draft, setDraft] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState("")
-
-  const add = async () => {
-    if (draft === null) return
-    setBusy(true)
-    setRefused("")
-    try {
+  const add = () =>
+    submit(async (draft) => {
       const there = await redisMembers(target, name, { match: globEscape(draft), count: 10 })
       if (there.rows.some((row) => sameBytes(row.value, draft))) {
-        setRefused(`${draft === "" ? "The empty member" : draft} is already in the set.`)
-        return
+        throw new Error(`${draft === "" ? "The empty member" : draft} is already in the set.`)
       }
       await redisWrite(target, { key: name, type: "set", value: draft })
       members.patch((held) =>
@@ -62,15 +45,7 @@ export function SetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyE
           ? held
           : { rows: [...held.rows, { value: draft }], length: held.length + 1 },
       )
-      setOpen(false)
-      setDraft(null)
-      onChanged()
-    } catch (err) {
-      setRefused(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   const swap = async (row: RedisRow, next: string) => {
     try {
@@ -90,40 +65,6 @@ export function SetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyE
     onChanged()
   }
 
-  const remove = (row: RedisRow) =>
-    confirm({
-      title: "Remove member",
-      subject: {
-        mark: <EngineMark engine={engine} size="sm" />,
-        name: (
-          <span className="font-mono">
-            {bytesLabel(row.value ?? "").slice(0, 120) || "the empty member"}
-          </span>
-        ),
-        facts: (
-          <>
-            <FormFact label="Of" mono>
-              {bytesLabel(name)}
-            </FormFact>
-            <FormFact label="In">db{db}</FormFact>
-          </>
-        ),
-      },
-      description:
-        meta.length === 1
-          ? "This is the set's last member: removing it removes the key."
-          : "The member is removed from the set.",
-      confirmLabel: "Remove member",
-      action: async () => {
-        await redisDelete(target, { key: name, type: "set", member: row.value ?? "" })
-        members.patch((held) => ({
-          rows: held.rows.filter((other) => !sameBytes(other.value, row.value)),
-          length: Math.max(held.length - 1, 0),
-        }))
-      },
-      onDone: onChanged,
-    })
-
   const columns: MemberColumn<RedisRow>[] = [
     {
       id: "member",
@@ -132,6 +73,7 @@ export function SetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyE
       cell: (row) =>
         canWrite && editableInline(row.value, row.truncated) ? (
           <InlineEdit
+            cell={list.cell(row.value)}
             value={row.value}
             label={row.value === "" ? "the empty member" : `member ${row.value}`}
             onSave={(next) => swap(row, next)}
@@ -144,81 +86,24 @@ export function SetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyE
 
   return (
     <>
-      <EditorStrip>
-        <FilterBox label="Filter members" placeholder="Filter members" onApply={setFilter} />
-        <span className="min-w-0 flex-1" />
-        {canWrite && (
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => {
-              setDraft(draft ?? "")
-              setRefused("")
-              setOpen(true)
-            }}
-          >
-            <Plus />
-            Add member
-          </Button>
-        )}
-      </EditorStrip>
-      <MemberTable
-        label={`Members of ${bytesLabel(name)}`}
+      <SetMembers
+        context={context}
+        list={list}
         columns={columns}
-        rows={rows}
-        rowId={(row) => bytesId(row.value ?? "")}
-        paged={members}
-        total={members.state?.length ?? meta.length}
-        noun="member"
-        nouns="members"
-        filtered={Boolean(filter)}
-        empty={<EmptyNote>No member matches {filter}.</EmptyNote>}
-        actionsWidth="3.5rem"
-        actions={(row) => {
-          const { value } = row
-          const label = bytesLabel(value ?? "").slice(0, 60) || "the empty member"
-          const verbs: Verb[] = [
-            {
-              key: "copy",
-              label: `Copy ${label}`,
-              short: "Copy",
-              icon: Copy,
-              run: () => void copyText(bytesLabel(value ?? ""), "Member copied"),
-            },
-          ]
-          if (canDestroy) {
-            verbs.push({
-              key: "remove",
-              label: `Remove ${label}`,
-              short: "Remove",
-              danger: true,
-              icon: Trash,
-              run: () => remove(row),
-            })
-          }
-          return { label, verbs }
-        }}
+        onAdd={() => edit(draft ?? "")}
+        remove={(member) => redisDelete(target, { key: name, type: "set", member })}
+        description={
+          meta.length === 1
+            ? "This is the set's last member: removing it removes the key."
+            : "The member is removed from the set."
+        }
       />
       {draft !== null && (
-        <MemberDialog
-          open={open}
-          onOpenChange={setOpen}
-          onCancel={() => {
-            setOpen(false)
-            setDraft(null)
-          }}
-          title="Add member"
-          name={name}
-          type="set"
-          db={db}
-          command="Add member"
-          onSubmit={add}
-          busy={busy}
-          error={refused}
-        >
+        <MemberDialog {...dialog} title="Add member" type="set" command="Add member" onSubmit={add}>
           <Field label="Member" htmlFor="redis-set-member" hint="A set holds each member once.">
             <Textarea
               id="redis-set-member"
+              readOnly={dialog.busy}
               value={draft}
               spellCheck={false}
               className="max-h-80 min-h-20 font-mono text-xs sm:text-xs"

@@ -204,6 +204,7 @@ export function RedisKeys() {
       )}
       {canWrite && (
         <NewKeyDialog
+          key={`${id}:${db ?? "configured"}`}
           redis={redis}
           open={creating}
           onOpenChange={setCreating}
