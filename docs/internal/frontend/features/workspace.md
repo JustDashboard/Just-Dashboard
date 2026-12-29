@@ -982,7 +982,8 @@ repeats both with the preview environment and full head commit. Cancelling
 returns to the selected project when there was a choice. Fork approval belongs
 to that head alone, and production variables stay unavailable to a fork.
 
-A request's files and conversation keep separate page numbers. Switching between
+GitLab and Gitea use the same local tabs as a GitHub review to switch between
+one request's files and conversation. Each tab keeps its own page number. Switching between
 them or reloading the same revision keeps the selected file, review text and
 verdict. **Preview** shows an unpublished draft. A GitHub review stays pinned
 to the selected commit until an explicit reload. When the request closes while

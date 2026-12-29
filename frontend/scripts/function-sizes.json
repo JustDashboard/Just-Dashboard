@@ -21,7 +21,7 @@
       "TableWorkbench": 917
     },
     "src/components/database/diagram/er-diagram.tsx": {
-      "Canvas": 994
+      "Canvas": 989
     },
     "src/components/database/grid/data-grid.tsx": {
       "DataGrid": 1512

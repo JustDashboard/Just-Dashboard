@@ -50,6 +50,17 @@ export function layoutGraph(graph: DbSchemaGraph, opts: LayoutOptions): Placed {
   return place(tables, graph.edges, opts)
 }
 
+/** The layout counts visible links. Hiding a table never erases its neighbours' relations. */
+export function connectedTables(edges: DbSchemaGraph["edges"], present?: ReadonlySet<string>) {
+  const ids = new Set<string>()
+  for (const { from, to } of edges) {
+    if (from === to || (present && (!present.has(from) || !present.has(to)))) continue
+    ids.add(from)
+    ids.add(to)
+  }
+  return ids
+}
+
 function place(
   tables: DbGraphTable[],
   allEdges: DbSchemaGraph["edges"],
@@ -77,13 +88,7 @@ function place(
   // to view at ten per cent zoom, which is a diagram of nothing. They are
   // packed into a grid below the connected graph instead, where they are still
   // findable and cost almost no space.
-  const connectedIds = new Set<string>()
-  for (const e of allEdges) {
-    if (present.has(e.from) && present.has(e.to) && e.from !== e.to) {
-      connectedIds.add(e.from)
-      connectedIds.add(e.to)
-    }
-  }
+  const connectedIds = connectedTables(allEdges, present)
   const connected = tables.filter((t) => connectedIds.has(t.id))
   const isolated = tables.filter((t) => !connectedIds.has(t.id))
 

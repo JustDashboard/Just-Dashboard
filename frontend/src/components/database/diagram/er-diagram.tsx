@@ -39,7 +39,7 @@ import { useFullscreen } from "@/hooks/use-fullscreen"
 import { useColumnRoom } from "@/hooks/use-column-width"
 import { watchPhoneBack } from "@/hooks/use-phone-overlay"
 import { usePoll } from "@/hooks/use-poll"
-import { CANVAS_MOVE, zoomKey } from "@/components/canvas-move"
+import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
 import { arrowOf, moved, panned, type Direction } from "@/components/map/canvas-keys"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
@@ -98,6 +98,7 @@ import { Inspector } from "@/components/database/diagram/inspector"
 import {
   applyPositions,
   buildEdges,
+  connectedTables,
   edgeSides,
   layoutGraph,
   neighbourhood,
@@ -477,6 +478,7 @@ function Canvas({
     focus,
     doc.viewport,
   )
+  useCanvasPinch(canvas, ZOOM)
 
   // A drag writes positions without re-laying out the graph. Changing the
   // detail, direction, visibility or choosing Tidy deliberately lays it out.
@@ -575,13 +577,7 @@ function Canvas({
   }
 
   const unrelated = useMemo(() => {
-    const connected = new Set<string>()
-    for (const e of graph.edges) {
-      if (e.from !== e.to) {
-        connected.add(e.from)
-        connected.add(e.to)
-      }
-    }
+    const connected = connectedTables(graph.edges)
     return graph.tables.map((t) => t.id).filter((t) => !connected.has(t) && !hidden.has(t))
   }, [graph, hidden])
 

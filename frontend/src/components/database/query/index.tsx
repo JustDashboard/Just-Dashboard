@@ -818,7 +818,7 @@ export function SqlQuery() {
               vocabulary={vocabulary}
               describe={describe}
               onLeave={(direction) =>
-                frame.current
+                main.current
                   ?.querySelector<HTMLElement>(
                     direction > 0
                       ? '[data-slot="query-commands"] button:not(:disabled)'

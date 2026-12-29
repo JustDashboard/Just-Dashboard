@@ -513,7 +513,7 @@ function ForgeRequest({
             />
           </div>
           <ViewTabs
-            label={"Views of #" + number}
+            label={`Views of #${number}`}
             value={tab}
             onValueChange={setTab}
             size="sm"

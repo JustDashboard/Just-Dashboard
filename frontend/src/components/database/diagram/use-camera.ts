@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useReactFlow, type Node, type Viewport } from "@xyflow/react"
 import { motionMs } from "@/lib/motion"
-import { useCanvasPinch } from "@/components/canvas-move"
 import { diagramArrival, FIT_PADDING, locate } from "./viewport"
 import type { DbGraphEdge } from "./types"
 
@@ -20,7 +19,6 @@ export function useDiagramCamera(
   const canvas = useRef<HTMLDivElement>(null)
   const restored = useRef(false)
   const [entry, setEntry] = useState<string | null>(null)
-  useCanvasPinch(canvas, ZOOM)
 
   const arrive = (nodes: Node[]) => {
     const frame = canvas.current?.getBoundingClientRect()
