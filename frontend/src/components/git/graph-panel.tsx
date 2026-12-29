@@ -532,9 +532,15 @@ const GraphRow = memo(function GraphRow({
   onOpen: (c: GitGraphCommit) => void
   onPoint: (row: number) => void
 }) {
+  // Finishing the graph's reveal must not replace the button that opened
+  // a revision. A row mounted later by scrolling arrives without a delay.
+  const [delay] = useState(arrive)
   const button = (
     <button
-      onClick={() => onOpen(commit)}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true })
+        onOpen(commit)
+      }}
       onPointerEnter={() => onPoint(row)}
       onFocus={() => onPoint(row)}
       className="flex w-full items-center gap-3 pr-3 text-left focus-ring-inset transition-colors hover:bg-row-hover"
@@ -560,7 +566,7 @@ const GraphRow = memo(function GraphRow({
   )
   return (
     <div className="absolute inset-x-0" style={{ top: row * GRAPH_ROW }}>
-      {arrive === undefined ? button : <BlurFade delay={arrive}>{button}</BlurFade>}
+      {delay === undefined ? button : <BlurFade delay={delay}>{button}</BlurFade>}
     </div>
   )
 })

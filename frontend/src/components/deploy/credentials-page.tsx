@@ -878,15 +878,9 @@ function CredentialCard({
       disabled={!onEdit}
       busy={probing}
       description={
-        <span className="flex min-w-0 items-center gap-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-1">
           {where ? (
-            <span
-              className={cn(
-                "font-mono",
-                wide ? "truncate" : "min-w-0 wrap-anywhere whitespace-normal",
-              )}
-              title={where}
-            >
+            <span className="min-w-0 font-mono wrap-anywhere whitespace-normal" title={where}>
               {where}
             </span>
           ) : (

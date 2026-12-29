@@ -335,7 +335,8 @@ console (`run-steps.tsx`).
 
 On Credentials, each saved credential links to the first three projects that use it, with any
 others in a menu (`credentials-page.tsx`). Each link and the menu have 44px on touch screens.
-In a narrow column the kind stacks above the project marks to leave room for the host.
+The host and username wrap in full. If the usage figures no longer fit beside them they
+move to the next line. In a narrow column the kind stacks above the project marks.
 On phones the usage count can wrap beside the marks. The credential picker keeps a separate
 44px touch row for the link to manage or add credentials. The GitHub App panel shows setup steps
 while the App still needs to be created or installed. A failed read shows the error and *Try again*.

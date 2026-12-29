@@ -948,7 +948,8 @@ the revision that was opened. A failed write keeps the draft, and discarding nam
 the file before reading it again. A failed revision check offers **Try again**
 above the open draft. Drafts and their review state stay in memory.
 Back or Escape from an inspected revision returns to the line, graph or comparison
-that opened it. On a phone, leaving the file returns to the same tree.
+that opened it. In the graph, focus returns to the chosen commit even if the graph
+finished drawing while its revision was open. On a phone, leaving the file returns to the same tree.
 
 In **Worktrees**, the branch, full checkout path and state precede **Open** and
 the checkout menu. Terminal and removal actions follow their own permissions.
