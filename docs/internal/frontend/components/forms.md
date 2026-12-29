@@ -581,6 +581,9 @@ stops where a line stops being readable, and children indented behind a rule —
 gives a `Group`, drawn as one line rather than four sides because this fence already has a head.
 The switch is centred on the row rather than hung off the title's line: a two-line option put it
 against the top edge of a box it was nowhere near the middle of, and it read as having slipped.
+The minimum gap between text and switch grows with the available width, from two spacing
+steps to six. This keeps the label in the normal flow when a new choice changes several
+hints and dependent settings at once, as it does when a stream changes transport.
 
 **And on `/deploy/new`, an option's title says the whole thing.** §5 took the sentence out from under
 every page, panel and chart title in the product and left it under a switch, one rung smaller — so a

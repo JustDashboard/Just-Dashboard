@@ -1767,8 +1767,10 @@ test("at 200% text every stream still opens by name beside its state and menu", 
   await expect(rows).toHaveCount(stateShowcase.length)
   await risen(page)
   for (const name of ["cache", "web", "quiet", "zz-copy", "db"]) {
-    const link = rows.getByRole("link", { name: `Open ${name}`, exact: true })
-    await link.scrollIntoViewIfNeeded()
+    const open = { name: `Open ${name}`, exact: true }
+    const row = rows.filter({ has: page.getByRole("link", open) })
+    const link = row.getByRole("link", open)
+    await row.scrollIntoViewIfNeeded()
     await expect(link).toBeInViewport({ ratio: 1 })
     await expectTextFits(rows.getByText(name, { exact: true }))
     await expect(rows.getByRole("button", { name: `More actions for ${name}` })).toBeInViewport({
@@ -1828,10 +1830,11 @@ test("TCP-only settings survive a transport change until deliberately resolved",
   await expect(udp).toBeChecked()
   await expect(sheet.getByText("This draft uses TCP-only settings")).toBeVisible()
   await expect(sheet.getByText(/Switch back to TCP .*TLS to the backend/)).toBeVisible()
-  // While UDP is selected the warning names the retained option. Check its
-  // stored state here and its operable switch again when back on TCP.
-  const tls = sheet.locator("label").filter({ hasText: "Encrypt to the backend" })
-  await expect(tls.locator('[role="switch"]')).toBeChecked()
+  // A retained option must remain visible and operable so it can be turned
+  // off here, without switching the transport back to TCP.
+  await expect(encrypt).toBeChecked()
+  await expect(encrypt).toBeEnabled()
+  await encrypt.click({ trial: true })
   const save = sheet.getByRole("button", { name: "Save and reload" })
   await expect(save).toBeDisabled()
   await expect(sheet.getByLabel("Forward to")).toHaveValue("10.0.0.5:5432")

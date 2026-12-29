@@ -664,12 +664,14 @@ export function OptionRow({
   // `aria-*` attributes (the design-system browser check included) can see it.
   const titleId = useId()
   return (
-    <div className="@container/option min-w-0 py-1.5 first:pt-0 last:pb-0">
+    <div className="min-w-0 py-1.5 first:pt-0 last:pb-0">
       {/* Centred, not top-aligned. The switch used to hang off the title's
           line, so the moment a row was two lines tall it sat against the top
           edge of a box it was nowhere near the middle of and read as having
-          slipped. It is one control: both ends of it sit on the same axis. */}
-      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-6 rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9 @max-xs/option:gap-2">
+          slipped. Let the gap follow the label's width without size containment.
+          In a stream form, changing protocols could collapse a contained label
+          while its hint and the fields below it were changing. */}
+      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-[clamp(--spacing(2),4%,--spacing(6))] rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9">
         {/* Capped, not because the sentence is long but because a hint set
             across 1100px is one line the eye has to track back from — and
             because the space it stops leaving is what the switch needs to

@@ -209,6 +209,7 @@ test("Traffic brings each chosen view into sight with its scope and a full long 
   await expect(first).toBeInViewport()
   await expectTextFits(first.getByText(name, { exact: true }))
   await page.addStyleTag({ content: "html{font-size:32px !important}" })
+  await first.scrollIntoViewIfNeeded()
   await expectTextFits(first.getByText(name, { exact: true }))
   await expect(first).toContainText(/failing/)
   await first.getByRole("button").click()

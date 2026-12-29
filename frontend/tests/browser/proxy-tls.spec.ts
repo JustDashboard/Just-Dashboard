@@ -76,7 +76,12 @@ test("a TLS remedy previews a long change before applying and returns to its fin
   await scans(page, () => ({
     ...scan,
     findings: [{ ...scan.findings[0], fix: "hsts" }],
-    origin: { state: "match", site: "app.example.com" },
+    origin: {
+      state: "current",
+      match: "exact",
+      site: "app.example.com",
+      detail: "nginx serves the current file.",
+    },
   }))
   await page.route("**/api/v1/proxy/sites/app.example.com", (route) =>
     json(route, { spec: siteSpec({ hsts: false }), managed: true, content: "server {\n}\n" }),
@@ -151,6 +156,7 @@ test.describe("a TLS scan on a phone", () => {
       ).toBeChecked()
       await master.tap()
       await expect(master).not.toBeChecked()
+      await endpoint.scrollIntoViewIfNeeded()
       await expectTextFits(endpoint)
       await search.fill("no-such-name")
       await expect(master).toBeDisabled()
