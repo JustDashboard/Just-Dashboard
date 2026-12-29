@@ -336,6 +336,7 @@ function ConfigEditorBody({
   }
 
   const editable = !readOnly && open && !failed
+  const reviewingFile = editable && view === "file" && review
   const unread = siteDisabled && !shown?.validation.note && !failed
   const diff = review ? unifiedDiff(original, content, name) : undefined
   const saving = busy === "save"
@@ -343,8 +344,7 @@ function ConfigEditorBody({
     stale && typeof stale === "object" ? unifiedDiff(stale.content, content, name) : undefined
 
   const backToEditing = () => {
-    if (busy || leaving) return
-    resume()
+    if (!busy && !leaving) resume()
   }
 
   const fileView = (
@@ -463,8 +463,8 @@ function ConfigEditorBody({
       <SidePanel
         open={open}
         onOpenChange={requestClose}
-        onBack={editable && view === "file" && review ? backToEditing : undefined}
-        backLabel="Back to editing"
+        onBack={reviewingFile ? backToEditing : undefined}
+        backLabel={reviewingFile ? "Back to editing" : undefined}
         onCloseAutoFocus={onCloseAutoFocus}
         initialFocus="body"
         size="xl"

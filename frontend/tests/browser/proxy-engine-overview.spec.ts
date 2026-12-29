@@ -2080,6 +2080,7 @@ test("the configuration page and its editor's diff fit a phone", async ({ page }
   await page.getByRole("button", { name: "Edit sites-available/app.example.com" }).click()
   const editor = page.getByRole("dialog", { name: /app\.example\.com/ })
   await typeInEditor(page, editor, "# phone")
+  await expectPhoneBack(editor, "Close")
   await expect(page).toHaveURL(/[?&]file=/)
   const file = page.url()
   const review = editor.getByRole("button", { name: "Save only", exact: true })
@@ -2096,6 +2097,7 @@ test("the configuration page and its editor's diff fit a phone", async ({ page }
   await back.click()
   const code = editor.locator(".monaco-editor.focused")
   await expect(code).toBeVisible()
+  await expectPhoneBack(editor, "Close")
   await page.keyboard.insertText("-kept")
   await expect(code.locator(".view-lines")).toContainText("# phone-kept")
 

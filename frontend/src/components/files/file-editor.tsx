@@ -358,7 +358,7 @@ function FileEditorPanel({
       open={path !== null}
       onOpenChange={requestClose}
       onBack={reviewingSheet ? () => !saving && setReviewing(false) : undefined}
-      backLabel="Back to editing"
+      backLabel={reviewingSheet ? "Back to editing" : undefined}
       size="xl"
       // The whole window, for the file that is the afternoon's work: a
       // sheet that leaves a strip of the listing showing is right for a

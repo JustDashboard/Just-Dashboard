@@ -76,7 +76,9 @@ When the desk version has a named return action, give the root its `phoneBackLab
 let the common arrow carry that name. The phone content has `data-screen-content`. Use it
 to omit a repeated heading or return button and leave vertical scrolling to the form body.
 Use `backLabel` on `Modal` or `SidePanel` for the same return name. Only `onBack` changes
-what the button does.
+what the button does. In the file and proxy editors, set both props only while reviewing
+a change. The arrow then says **Back to editing**. When it leaves the editor or asks about
+an unsaved draft, its name is **Close**.
 
 Below `sm` or with a coarse pointer, `usePhoneOverlay(open, onBack, body?)` tracks the visible
 viewport and its offset. Attach its ref to the portalled surface. Inset surfaces use
@@ -93,7 +95,7 @@ In dashboard search the field and Cancel stay together at the top. If a landscap
 leaves too little room for a result, the scope strip and footer scroll with the list. File
 search also reserves room for a hit when its controls fill the available height.
 
-`watchPhoneBack` gives the top open layer the first close request, including the sidebar drawer.
+`watchPhoneBack` gives the top open layer the first close request, including full-screen navigation.
 A focused menu or picker closes first. A pending footer command holds the form open. Otherwise
 the caller's close guard applies. The hook uses a native close watcher where available and
 handles a cancelable one-step Back within the same document where the Navigation API allows it.
@@ -403,7 +405,8 @@ Versions, links and details get the whole width below. Use `RAIL_NOTICE_LINK` fo
 Keep the account card’s neutral surface for every outcome. The shape, ink and words identify
 a warning or failure.
 
-The drawer uses the expanded layout. Its scroller keeps 4px of scroll padding at both ends so
+The phone screen and the wider drawer both use the expanded layout. The navigation scroller
+keeps 4px of scroll padding at both ends so
 the whole notice and the account can each scroll inside the safe area on a short screen
 (`tests/browser/hub-link.spec.ts`). On the collapsed rail the glyph links to `href`, with
 `label` as both accessible name and tooltip. Give the expanded section a name with `section`.

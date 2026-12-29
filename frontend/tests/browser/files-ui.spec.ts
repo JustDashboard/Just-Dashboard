@@ -3736,6 +3736,7 @@ test.describe("Files on a phone", () => {
     await page.locator(`tr[data-entry-path='${home}/notes.md'] [data-file-name]`).dblclick()
     const sheet = page.getByRole("dialog", { name: "notes.md", exact: true })
     await expect(sheet.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+    await expectPhoneBack(sheet, "Close")
     const toolbar = sheet.locator("[data-slot=editor-toolbar]")
     // One row of compact controls, which are 40 under a finger.
     expect((await boxOf(toolbar)).height).toBe(40)
@@ -3765,6 +3766,7 @@ test.describe("Files on a phone", () => {
     await back.tap()
     await expect(code).toBeVisible()
     await expect(code).toContainText("sheet draft")
+    await expectPhoneBack(draft, "Close")
     await expect(draft.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
     expect(writes).toEqual([])
   })
