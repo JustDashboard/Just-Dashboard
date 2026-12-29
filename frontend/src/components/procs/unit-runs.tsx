@@ -171,7 +171,7 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
 
   return (
     <div ref={list} className="@container flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1.5 pl-3 text-hint">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1.5 pl-3 text-hint pointer-coarse:py-2 pointer-coarse:pr-2">
         {result ? (
           <span className="numeric min-w-0 truncate text-muted-foreground">
             {count}

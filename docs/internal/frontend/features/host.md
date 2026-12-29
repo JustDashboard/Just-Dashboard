@@ -1119,6 +1119,9 @@ through `systemctl kill` with what it will do to its main process from that proc
 and a switch for every process in it, and its memory, processor and task limits set through
 `systemctl set-property` until the next boot or kept); below `xl` the page is the one pane and
 scrolls as a whole. Reload unit files (`daemon-reload`) is also on the table's identity line.
+On a touch screen, **Runs** and its refresh button each have a separate 44px target.
+The same controls appear in the journal views on the DNS and VPN pages.
+
 Scheduled: the machine's identity line (its distribution as its mark, the account's jobs and how
 many are disabled, timers armed, the system cron lines, and the server's zone when it is not the
 browser's — the shared timeline uses the server's clock) shows what fires next across cron and
