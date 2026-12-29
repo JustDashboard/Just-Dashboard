@@ -9,7 +9,7 @@ import { ArrowUpRight, Check, Information, Layers, ServerMap, Warning } from "@/
 import { useStackOccupant } from "@/components/dock"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import { useWorkbenchSize } from "@/hooks/use-workbench-size"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { useBelow } from "@/lib/breakpoints"
 import { isArranged, type MapDocument } from "@/lib/server-map"
 import {
@@ -179,7 +179,7 @@ export function MapCanvas({
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   useStackOccupant(actions, "bar", { nested: true })
   const bare = useBelow("lg")
-  const { rowRef, width: workspaceWidth, rem, ruler } = useWorkbenchSize()
+  const { rowRef, width: workspaceWidth, rem } = useColumnRoom()
   // Both columns take 35rem. An enlarged desk still edits and saves the map
   // when the columns move into the pane switcher to leave 21rem for drawing.
   const stops = Boolean(panes) && (bare || (workspaceWidth > 0 && workspaceWidth < 56 * rem))
@@ -349,8 +349,7 @@ export function MapCanvas({
         ? frameRect(asked ? wanted : home && bySystem.has(home) ? home : placed[0].system.id)
         : null
       if (rect && width && height) {
-        const reports = reportsRef.current
-        const bottom = reports ? reports.offsetTop + reports.offsetHeight : 0
+        const bottom = reportsBottom(reportsRef.current)
         void flow.setViewport(
           phoneViewport(rect, width, height, bottom, !asked && Boolean(home), board.centerHome),
         )
@@ -738,7 +737,6 @@ export function MapCanvas({
 
   return (
     <div ref={rowRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKey}>
-      {ruler}
       <div
         className={cn(
           "relative grid min-h-0 flex-1",
@@ -963,9 +961,13 @@ function MapReports({
   )
 }
 
+function reportsBottom(reports: HTMLDivElement | null) {
+  return reports ? reports.offsetTop + reports.offsetHeight : 0
+}
+
 /** Fit between the reports and the actions, even when a long name wraps the bar. */
 function phonePadding(reports: HTMLDivElement | null, actions: HTMLDivElement | null) {
-  const top = reports ? reports.offsetTop + reports.offsetHeight : 0
+  const top = reportsBottom(reports)
   const bottom = actions?.offsetParent ? actions.offsetParent.clientHeight - actions.offsetTop : 0
   return { x: "8px", top: `${top + 8}px`, bottom: `${bottom + 8}px` } as const
 }

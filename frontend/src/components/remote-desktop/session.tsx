@@ -70,7 +70,7 @@ import {
   type Transfer,
 } from "@/components/remote-desktop/session-panel"
 import type { HeldState } from "@/components/remote-desktop/held-sessions"
-import { useWorkbenchSize } from "@/hooks/use-workbench-size"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { useBelow } from "@/lib/breakpoints"
 
 type Phase =
@@ -174,7 +174,7 @@ export function RemoteSession({
   const { data, error, refresh } = useRemoteDesktop(visible ? 15_000 : 0)
   const computer = data?.computers.find((candidate) => candidate.id === id)
   useOwnMode(computer, mode, modeChosen, onMode)
-  const { rowRef, width, rem, element: workspace, ruler } = useWorkbenchSize()
+  const { rowRef, width, rem, element: workspace } = useColumnRoom()
   const viewport = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const client = useRef<Guac.Client | null>(null)
@@ -637,7 +637,6 @@ export function RemoteSession({
           immersive && "fixed inset-0 z-immersive bg-background",
         )}
       >
-        {ruler}
         <div className="flex min-h-0 min-w-0 flex-1">
           {!immersive && data && (showRail || phone) && (
             <Rail

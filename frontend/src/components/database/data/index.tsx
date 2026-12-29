@@ -117,7 +117,7 @@ export function SqlData() {
   // The columns are laid out by the width of the frame they share, not the
   // window's (`panes.ts`). Before it is measured — one render, never painted —
   // the window answers.
-  const [frame, frameWidth, scale] = useColumnRoom<HTMLDivElement>()
+  const { rowRef: frame, width: frameWidth, scale } = useColumnRoom()
   const windowWide = useBreakpoint("lg")
   const windowPhone = useIsPhone()
   const [railPinned, setRailPinned] = useViewState("databases.data.rail", true)

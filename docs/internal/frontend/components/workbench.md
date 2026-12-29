@@ -66,17 +66,17 @@ and the sync verbs as tools, the `⋯` and the GitHub account as the menu.
 ## Space for the work
 
 At the default text size Terminal reserves 360px for its active pane, Git reserves 360px for the diff and
-Files reserves 480px for the listing when it shows side panes. `useWorkspaceWidth` measures
+Files reserves 480px for the listing when it shows side panes. `useColumnWidth` measures
 the row when the tool mounts and whenever its container changes, including when embedded. Files can open Details in a side panel. Terminal and
 Git can drop one column before switching to a single pane. Restore saved widths when the
 room returns. Database Data, Schema, Query and Diagram take the full sheet. Keep these
 surfaces free of an extra page navigation column. See `lib/workspace-columns.ts`.
 
-Use `useWorkbenchSize()` when the tool also needs to respond to a change in text size alone.
-Attach `rowRef` to the positioned row and render `ruler` inside it. The invisible, noninteractive
-ruler measures one rem. Compare `width` with a multiple of `rem` to decide when to move the panes.
+Use [`useColumnRoom()`](list-row.md#room-for-the-row) when the tool also needs to respond
+to a change in text size alone. Attach `rowRef` to the row. Compare `width` with a multiple
+of `rem` to decide when to move the panes.
 Keep saved column sizes in pixels. Until the row mounts, `width` is zero and `element.current` is null.
-Use `useWorkspaceWidth` alone for a fixed pixel minimum. Terminal, Remote Desktop, the maps
+Use `useColumnWidth` alone for a fixed pixel minimum. Terminal, Remote Desktop, the maps
 and Excalidraw use the additional measurement. Their browser specs check enlarged type and
 the reach of keyboard and touch controls.
 

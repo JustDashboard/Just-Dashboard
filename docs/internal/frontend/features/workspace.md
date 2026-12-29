@@ -744,7 +744,7 @@ name and content search (`quick-open.tsx`, `search.ts`) and a preview and detail
 (`preview-panel.tsx`).
 
 Files, Local Git and Terminal measure the row left inside the shell or the embedding page
-(`hooks/use-workspace-width.ts`). The unit-tested `lib/workspace-columns.ts` fits the saved pane
+(`hooks/use-column-width.ts`). The unit-tested `lib/workspace-columns.ts` fits the saved pane
 widths to that row. Changing the available space leaves the saved widths intact.
 
 Files reserves 480px for the folder when columns sit side by side. With Places at its default
@@ -1137,7 +1137,7 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   that room when the file is hidden or clean.
 - At the default text size 824px of workspace width holds Sessions (208px minimum),
   the emulator (360px) and Files/Git (256px). Enlarged text scales these minimums and the
-  breakpoints below with the root font size. `useWorkbenchSize` measures the workspace and
+  breakpoints below with the root font size. `useColumnRoom` measures the workspace and
   one rem so a font change alone triggers a refit. Saved column sizes stay in pixels. At 616–823px the emulator's toggles and shortcuts switch
   between the two side columns. Sessions gets the space first if both were enabled. Widening the
   row restores the saved columns. See `terminalColumns` and `tests/browser/terminal-diff.spec.ts`.

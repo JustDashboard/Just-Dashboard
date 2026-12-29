@@ -3,16 +3,16 @@
   "limit": 500,
   "functions": {
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
-      "Configuration": 623
+      "Configuration": 620
     },
     "src/app/(dashboard)/logs/page.tsx": {
       "LogsScreen": 567
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1058
+      "TerminalPage": 1057
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 576
+      "LoadedBoard": 575
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 706
@@ -81,19 +81,19 @@
       "IssueDialogBody": 736
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 523
+      "ConfigEditorBody": 520
     },
     "src/components/proxy/site-form.tsx": {
-      "SiteFormBody": 1742
+      "SiteFormBody": 1719
     },
     "src/components/proxy/tls-report.tsx": {
       "TLSReport": 720
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1115
+      "SitesPage": 1106
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 740
+      "RemoteSession": 739
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1399,

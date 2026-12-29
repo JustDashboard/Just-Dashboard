@@ -39,11 +39,6 @@ proxy changes and phone firewall rules use this to keep the name readable beside
 a menu. The layout follows the available width. Opening the menu never expands the row.
 Keep fixed and virtual lists on their usual pitch.
 
-Where the row itself changes shape, `useColumnWidth()` measures the available column in pixels.
-Use `useColumnWidth("rem")` when the content grows with the text. Both use a ref on a column
-present from the first render. The latter follows the root text size even if the column stays
-the same width. Each instance removes its ruler and observer when it unmounts.
-
 ## Props
 
 | Prop | Does |
@@ -61,12 +56,17 @@ replaces the hand-typed `-mx-4`, `-mx-3` and `-mx-2`.
 
 ## Room for the row
 
-`useColumnWidth` returns the column ref and width in CSS pixels. For a layout that must
-also react when the operator enlarges text, `useColumnRoom` returns the same pair plus a
-scale factor. Multiply the minimum readable width by that factor before deciding how many
-columns fit. Keep stored pane widths in CSS pixels. For a virtual grid or log that already
-measures its own viewport, `useTextScale` returns just the factor. At the default size
-the factor is one. Enlarging the root font to 200% doubles it.
+`useColumnWidth()` returns a callback ref, the width in CSS pixels and a ref to the
+attached element. Measuring starts when the column mounts, even after a loading screen.
+Use `useColumnWidth("rem")` for a row that changes shape as its text grows. The same
+measurement drives `useComparisonTable`. All readers of the root font size share a single
+invisible ruler. It leaves the document when the last reader unmounts.
+
+`useColumnRoom()` returns `rowRef`, `width`, `element`, the size of a `rem` in pixels and a
+`scale` factor for enlarged text. Multiply the minimum readable width by that factor
+before deciding how many columns fit. Keep stored pane widths in CSS pixels. For a
+virtual grid or log with its own viewport observer, `useTextScale` returns just the
+factor. It starts at one and doubles when the root font reaches 32px.
 
 ## States
 

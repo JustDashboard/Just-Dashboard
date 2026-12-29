@@ -28,7 +28,7 @@ export function PerformanceReadings({
   compact: () => ReactNode
   children: () => ReactNode
 }) {
-  const [frame, width, scale] = useColumnRoom()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   return (
     <div ref={frame} className={FIT_COLUMN}>
       {width >= tableFrom * scale ? (

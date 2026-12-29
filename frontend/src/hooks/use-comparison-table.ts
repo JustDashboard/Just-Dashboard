@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useColumnWidth } from "./use-column-width"
 
 /**
  * Render one set of rows. Even at a desktop viewport the fixed columns can
@@ -8,20 +8,6 @@ import { useCallback, useState } from "react"
  * units as those columns, including after a change to the page's font size.
  */
 export function useComparisonTable(minRem: number) {
-  const [fits, setFits] = useState(false)
-  const measure = useCallback(
-    (node: HTMLElement | null) => {
-      if (!node) return
-      const read = () => {
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-        setFits(node.clientWidth >= minRem * rem)
-      }
-      read()
-      const observer = new ResizeObserver(read)
-      observer.observe(node)
-      return () => observer.disconnect()
-    },
-    [minRem],
-  )
-  return [measure, fits] as const
+  const [measure, width] = useColumnWidth<HTMLElement>("rem")
+  return [measure, width >= minRem] as const
 }

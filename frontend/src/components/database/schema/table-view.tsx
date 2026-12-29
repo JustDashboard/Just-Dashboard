@@ -138,7 +138,7 @@ function TableReadings({
   onView: (view: TableViewId) => void
   children: React.ReactNode
 }) {
-  const [frame, width, scale] = useColumnRoom()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   const { layout } = usePageViewLayout("workbench")
   const picker = width > 0 && width < NARROW * scale
   return (
@@ -984,7 +984,7 @@ function Indexes({
   const dropsKeys = engine.capabilities.ddlOperations.includes("uniqueConstraints")
   // Across while there is room for the columns, down when there is not: one
   // shape, chosen by the width the reading is given, with every verb in reach.
-  const [box, width, scale] = useColumnRoom<HTMLDivElement>()
+  const { rowRef: box, width, scale } = useColumnRoom()
   const narrow = width > 0 && width < NARROW * scale
 
   type Index = DbTableDetail["indexes"][number]
@@ -1193,7 +1193,7 @@ function Keys({
     exclusion: mayDrop && operations.includes("uniqueConstraints"),
   }
   const acts = Object.values(drops).some(Boolean)
-  const [box, width, scale] = useColumnRoom<HTMLDivElement>()
+  const { rowRef: box, width, scale } = useColumnRoom()
   const narrow = width > 0 && width < NARROW * scale
   // A key this role cannot drop keeps the button's height, as the rows beside it do.
   const drop = (kind: KeyKind, name: string) =>

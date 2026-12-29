@@ -95,7 +95,7 @@ export function MemberTable<R>({
   filtered?: boolean
   empty: React.ReactNode
 }) {
-  const [pane, width, scale] = useColumnRoom()
+  const { rowRef: pane, width, scale } = useColumnRoom()
   const menu = useTreeMenu()
   // A single column has nothing to put under itself: it only loses its floor.
   const stacked = width > 0 && width < fits * scale && columns.length > 1

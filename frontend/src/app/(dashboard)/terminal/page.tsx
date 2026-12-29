@@ -34,7 +34,7 @@ import {
   type ShortcutAction,
 } from "@/lib/terminal/keymap"
 import { usePanelSize } from "@/lib/panel-size"
-import { useWorkbenchSize } from "@/hooks/use-workbench-size"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { useAuth } from "@/hooks/use-auth"
 import { breakpointQuery, useMediaQuery } from "@/lib/breakpoints"
 import { SESSIONS, TOOLS, terminalColumns } from "@/lib/workspace-columns"
@@ -168,7 +168,7 @@ export default function TerminalPage() {
   const [wantTools, setShowTools] = useViewState("terminal.tools", true)
   const [railWidth, setRailWidth, resetRailWidth] = usePanelSize("terminal.rail", SESSIONS.base)
   const [toolsWidth, setToolsWidth, resetToolsWidth] = usePanelSize("terminal.tools", TOOLS.base)
-  const { rowRef, width: rowWidth, element: workspaceRef, rem, ruler } = useWorkbenchSize()
+  const { rowRef, width: rowWidth, element: workspaceRef, rem } = useColumnRoom()
   const [choice, setChoice] = useState<"sessions" | "tools" | "neither">()
   const columns = terminalColumns(rowWidth, railWidth, toolsWidth, wantRail, wantTools, choice, rem)
   const { pair, left, right } = columns
@@ -893,7 +893,6 @@ export default function TerminalPage() {
         paneBar={paneBar}
         onShortChange={setShort}
       >
-        {ruler}
         <div className="flex min-h-0 min-w-0 flex-1">
           {/* Always drawn and hidden by a class, so the filter typed into it
               is still there after a look at the shell. */}

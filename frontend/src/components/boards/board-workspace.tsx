@@ -69,7 +69,7 @@ import type { DbFleet, DeployProject } from "@/lib/types"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { useWorkbenchSize } from "@/hooks/use-workbench-size"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { BoardMenus } from "@/components/boards/board-menus"
 import { listOf } from "@/components/boards/drawing-list"
 import { LiveCard, LiveCardProvider } from "@/components/boards/live-card"
@@ -345,7 +345,7 @@ function nudgeSelection(
 }
 
 function LoadedBoard({ board }: { board: Board }) {
-  const { rowRef, width, rem, ruler } = useWorkbenchSize()
+  const { rowRef, width, rem } = useColumnRoom()
   const router = useRouter()
   const { can } = useAuth()
   const canWrite = can("service.control")
@@ -762,7 +762,6 @@ function LoadedBoard({ board }: { board: Board }) {
         data-slot="drawing-workspace"
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
-        {ruler}
         <WorkbenchHeader
           className={ownLine ? "compact-toolbar" : undefined}
           back={{ label: "Back to Excalidraw", onClick: () => void go("/excalidraw") }}

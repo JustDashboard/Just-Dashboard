@@ -368,7 +368,7 @@ export function useSideColumn(
   key: string,
   size: { base: number; min: number; max: number } = RAIL_SIZE,
 ) {
-  const [frame, frameWidth, scale] = useColumnRoom()
+  const { rowRef: frame, width: frameWidth, scale } = useColumnRoom()
   const windowWide = useBreakpoint("lg")
   const [stored, setStored, reset] = usePanelSize(key, size.base)
   const max = sideMax(frameWidth, size, scale)

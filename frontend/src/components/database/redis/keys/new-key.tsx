@@ -349,7 +349,7 @@ function KeyType({
   selected: Draft["kind"]
   onPick: (kind: Draft["kind"]) => void
 }) {
-  const [frame, width, scale] = useColumnRoom()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   return (
     <div ref={frame}>
       {width < 448 * scale ? (

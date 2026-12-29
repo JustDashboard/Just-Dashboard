@@ -23,7 +23,7 @@ import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
 import { useFilePlaces } from "@/components/files/file-places"
 import { fileColumns, PLACES, DETAILS } from "@/lib/workspace-columns"
-import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { SidePanel } from "@/components/side-panel"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -410,7 +410,7 @@ function ManagerBody({
   const [tile, setTile] = useViewState<TileSize>(kept("tile"), "md")
   const [showHidden, setShowHidden] = useViewState(kept("hidden"), false)
   const body = scope?.body
-  const [rowRef, width] = useWorkspaceWidth()
+  const [rowRef, width] = useColumnWidth()
   const columns = useFileColumns(scope?.storageKey ?? "files", path, Boolean(body), width)
   const { single, left, right, strip } = columns
   const [sort, setSort] = useViewState<Sort>(kept("sort"), { key: "name", dir: "asc" })

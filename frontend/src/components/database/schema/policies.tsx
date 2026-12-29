@@ -145,7 +145,7 @@ export function Policies({
   onEdit: (policy: DbPolicy) => void
   onDrop: (policy: DbPolicy) => void
 }) {
-  const [box, width, scale] = useColumnRoom<HTMLDivElement>()
+  const { rowRef: box, width, scale } = useColumnRoom()
   const narrow = width > 0 && width < NARROW * scale
   const acts = mayChange
   const row = (policy: DbPolicy) =>

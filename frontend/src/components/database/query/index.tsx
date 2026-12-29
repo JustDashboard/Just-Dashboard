@@ -242,7 +242,7 @@ export function SqlQuery() {
 
   /* -------------------------------------------------------------- layout */
 
-  const [main, mainWidth] = useColumnWidth<HTMLDivElement>()
+  const [mainRef, mainWidth, main] = useColumnWidth()
   // A rotated phone can fit the rail yet leave no rows below the statement.
   const { frame, frameWidth, scale, column } = useSideColumn("databases.query.rail")
   const shortTouch = useShortTouch()
@@ -754,7 +754,7 @@ export function SqlQuery() {
           </WorkbenchSide>
         )}
 
-        <div ref={main} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div ref={mainRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             className={cn(
               "flex h-10 shrink-0 items-stretch border-b border-hairline bg-surface-header pl-1.5 pointer-coarse:h-auto",

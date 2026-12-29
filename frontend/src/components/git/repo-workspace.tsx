@@ -38,7 +38,7 @@ import type {
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
 import { usePoll } from "@/hooks/use-poll"
-import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { useAuth } from "@/hooks/use-auth"
 import { workspaceTab } from "@/hooks/use-query-selection"
@@ -162,7 +162,7 @@ export function RepoWorkspace({
   // The file tree and the list share one column until all three fit.
   const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
   const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
-  const [rowRef, rowWidth] = useWorkspaceWidth()
+  const [rowRef, rowWidth] = useColumnWidth()
   const { single, pair, left, middle } = gitColumns(rowWidth, treeWidth, workWidth)
   const [treeShown, setTreeShown] = useState(false)
   const pick = useCallback(

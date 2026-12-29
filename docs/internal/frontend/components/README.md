@@ -285,8 +285,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `WorkbenchHeader`, `WorkbenchBack` (type) | [Workbench](workbench.md) | `components/workbench-header.tsx` | A workbench's top strip: the way back (always an arrow), the mark, the name with its state, the tools, one command and the `⋯`. | keep |
 | `XtermPane`, `XtermActions` (type) | [Workbench](workbench.md) | `components/xterm-pane.tsx` | An xterm.js terminal wired to a PTY over a socket. | keep |
 | `useFullscreen` | [Workbench](workbench.md) | `hooks/use-fullscreen.ts` | Full screen, or an immersive overlay where the browser refuses it, with Escape and focus return. | keep |
-| `useWorkbenchSize` | [Workbench](workbench.md) | `hooks/use-workbench-size.tsx` | Measures the row and one rem for tools that move controls or panes when text grows. | keep |
-| `useWorkspaceWidth` | [Workbench](workbench.md) | `hooks/use-workspace-width.ts` | Measures the mounted tool row so saved pane widths always leave space to work. | keep |
 | `useIsPhone`, `useIsMobile`, `useMediaQuery` | [Workbench](workbench.md) | `hooks/use-mobile.ts` | A phone, the drawer's width, and any media query, as state. | keep |
 | `useRevealOnWheel` | [Workbench](workbench.md) | `hooks/use-reveal-on-wheel.ts` | The page moves first to bring a partly shown region on screen before the wheel scrolls it. | keep |
 | `ConsoleView`, `ConsoleState` (type), `ConsoleLine` (type) | [Feedback](feedback.md) | `components/console-view.tsx` | A command's output as it runs, for a job or a compose run: the title, the state as a `Status` word spoken when it changes, Stop or Dismiss, and one `log` well that follows the newest line. | keep |

@@ -425,7 +425,7 @@ function Canvas({
   // reader who wants it beside the canvas all the time pins it. On a narrow
   // window it would take the lower half of a canvas that has none to spare:
   // there it opens only when asked for, and is closed on every arrival.
-  const [frame, width, scale] = useColumnRoom()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   const wide = useBreakpoint("lg") && (!width || width >= 640 * scale)
   const [pinned, setPinned] = useViewState("databases.diagram.inspector", false)
   const [askedFor, setAskedFor] = useState(false)

@@ -106,7 +106,7 @@ const SCHEMA_CHIPS = 4
 export function Generate() {
   // A 21rem chooser and 2rem gap must leave at least 33rem for the files.
   // Keeping the measured frame through loading avoids remounting the editor.
-  const [frame, width, scale] = useColumnRoom()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   const beside = useBreakpoint("xl") && width >= 896 * scale
   return (
     <SectionFrame section="generate">

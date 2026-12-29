@@ -58,7 +58,7 @@ export function ColumnsTable({
   className?: string
 }) {
   const { engine, href } = useDatabase()
-  const [box, width, scale] = useColumnRoom<HTMLDivElement>()
+  const { rowRef: box, width, scale } = useColumnRoom()
   const narrow = width > 0 && width < COLUMNS_NARROW * scale
   const marksOf = columnMarks(detail, engine.capabilities.rowIdentity)
   const acts = actions !== undefined && detail.columns.some((c) => actions.verbsFor(c).length > 0)
