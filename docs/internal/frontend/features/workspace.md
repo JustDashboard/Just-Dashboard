@@ -950,6 +950,11 @@ Detached, Pull requests and Worktrees, with worktrees in a section of their own;
 `service.control` and the GitHub account beside them. A selected checkout takes the whole page as
 its workspace (`repo-workspace.tsx`).
 
+An explicit `?tab=` selects the opening view. A pull request link opens GitHub.
+Choosing a view in the checkout updates the local `git.repo.tab` preference and leaves
+the address alone. Reopening the checkout without a tab or pull request uses that
+preference. Reloading a link that names a tab opens the named view again.
+
 For a GitHub remote the **Pull requests** filter reserves its place before
 the summary arrives. Its count is the number of checkouts with open requests.
 Each wrapped filter line owns a full 44px touch row. Inside a checkout the

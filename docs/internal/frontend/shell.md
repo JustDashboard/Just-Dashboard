@@ -60,13 +60,13 @@ wheels; reduced motion jumps rather than glides. The database `DataGrid` fills i
 page around it to move.
 
 From `xl` the rail stays open if the shell has 80rem available. When text grows without a
-viewport resize, the rail yields its width to the workspace and the same strip opens the drawer.
+viewport resize, the rail yields its width to the workspace. The top strip then opens navigation.
 `SidebarProvider` ignores the old `shell.sidebar` preference and
 Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
-and the first workspace controls keep their full targets. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
-in the top strip opens it. The `<header>` above `<main>` normally gives the strip 48px
+and the first workspace controls keep their full targets. When the rail is hidden, Ctrl/Cmd+B
+or the button in the top strip opens navigation. The `<header>` above `<main>` gives the strip 48px
 plus the top safe area. Below 18rem of strip width or on a touch screen under 30rem tall,
-compact spacing keeps that height even with enlarged text. Search, the drawer toggle and
+compact spacing keeps that height even with enlarged text. Search, the navigation button and
 the linked server switcher have targets at least 44px tall. The compact strip keeps the product
 mark 28px tall. The version follows the text size when it fits, and below 18rem it stays available
 to screen readers. On a phone the strip opens a full navigation screen. The controls clear
@@ -76,11 +76,11 @@ The named Back button takes focus on entry. Use `SidebarTrigger` with `backTo` i
 the screen. It acts as the sheet's close button unless a nested group handles the press
 to return to its parent. It opens no tooltip, so one press of Escape closes navigation
 and returns focus to the strip.
-On wider displays the drawer adds the leading inset to the rail width and leaves a strip
-of backdrop. The permanent rail keeps its width.
+On wider displays without a permanent rail, navigation opens in a drawer. The drawer adds
+the leading inset to the rail width and leaves a strip of backdrop.
 
-Choosing a destination closes the drawer, including a link to the current page. Changing panels
-within it leaves it open. Dismissal returns focus to the opener unless the destination already
+Choosing a destination closes navigation, even if it links to the current page. Opening a
+section keeps navigation open. Dismissal returns focus to the opener unless the destination already
 claimed focus. On supported phones Back leaves an open account or server screen first,
 then retraces groups opened in navigation, then returns to the page. See
 [phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts` and `hub-link.spec.ts`.
@@ -276,7 +276,7 @@ What a hidden section loses is exactly three things, each read through `useHidde
   are. It says why the row is there, too — `HiddenHere` in `app-sidebar.tsx` puts one line under the
   panel's head, "Proxy & TLS is hidden from your sidebar. Show it", and Show it removes the section
   from the list. The line is in the rail rather than over the page so a `fill` page (the terminal, a
-  database workbench) keeps its exact height; on a phone it is in the sheet.
+  database workbench) keeps its exact height. On a phone the line appears in navigation.
 - **Its tiles, blocks, shortcuts and reads on the Overview.** Each Services tile, each block (Deployments,
   Terminal, Drawings & boards, Databases, Backups), each shortcut and the read behind it are gated on the
   section, so the page asks the server only about what it draws.
@@ -442,7 +442,7 @@ update runs, the card shows the border beam, current stage and *View progress*.
 Success leaves a green check beside *Updated to* and the installed version, with *See what's new*
 underneath. The run supplies the version, so the notice needs no history request. Failure keeps the
 red surface, the updater's error and *See what went wrong*. Only a finished run can be dismissed.
-All four states link to the Version page (`/dashboard`). The phone drawer shows the same notice.
+All four states link to the Version page (`/dashboard`). On a phone the same notice appears in navigation.
 
 ### A server linked to a Just Hub
 
@@ -567,12 +567,12 @@ holding both: a control is named by the words it shows, and inside the button th
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
 and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
 On a phone search fills the visible screen. **Cancel** restores focus to the button that
-opened search. Back, where supported,
-returns from search to the drawer before dismissing the drawer. Picking a result closes both
-layers even when only the query changes. Before opening a result or starting a chat about the
+opened search. If search opened from navigation, supported browsers return there on Back.
+A second Back closes the current navigation level. Picking a result closes both layers even
+when only the query changes. Before opening a result or starting a chat about the
 current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).
 If the reader stays with a draft, the destination never enters recent history.
-On touch, scopes, results, Search all and Retry have 44px targets. The drawer keeps the
+On touch, scopes, results, Search all and Retry have 44px targets. Navigation keeps the
 shortcut available to assistive technology and hides its keycaps. Scope counts replace
 repeated group totals. The result count is still announced. Progress, incomplete results,
 Retry and the warning about results beyond the limit stay visible. The scopes share the

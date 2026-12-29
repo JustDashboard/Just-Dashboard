@@ -16,7 +16,9 @@ a pane is shown.
 No other viewport widths. In code, `lib/breakpoints.ts` exports `BREAKPOINTS` (in rem, as
 Tailwind writes them), `breakpointQuery`, `useBreakpoint("lg")` (from that width up) and
 `useBelow("sm")`, so nothing writes `useMediaQuery("(min-width: …px)")` by hand.
-`useIsPhone()` in `hooks/use-mobile.ts` means below `sm`. `useIsMobile(shellRem)` tracks the sidebar drawer below `xl` or when the shell has less than 80rem after text grows.
+`useIsPhone()` in `hooks/use-mobile.ts` means below `sm`.
+`useIsMobile(shellRem)` tells the shell to hide the permanent rail below `xl` or when text growth
+leaves less than 80rem. Navigation then fills a phone screen and uses a drawer on wider displays.
 
 When opening a screen, use `usePhoneScreen()` and the matching `phone-screen:` variant.
 This includes a phone turned sideways (coarse pointer and less than 30rem tall). Keep the
@@ -128,7 +130,7 @@ Count the home indicator once. `PaneBar` includes it in the bar's measured heigh
 a pane bar, the first floating bar or dock clears it directly. `--bottom-stack` reports how
 much of the window the controls cover. Leave enough scroll room to reach the last field and
 put feedback above the controls. Test a wrapped Save bar, a long error, an open keyboard,
-a panned drawer and rotation with a cutout on one edge in `phone-actions.spec.ts`,
+panning in navigation and rotation with a cutout on one edge in `phone-actions.spec.ts`,
 `phone-toasts.spec.ts` and `phone-overlays.spec.ts`.
 
 | Rule | Held by |
