@@ -363,6 +363,7 @@ for (const width of [1280, 390]) {
     const after = await box(header(page))
     expect(after.y).toBe(before.y)
     expect(after.height).toBe(before.height)
+    await expect(header(page).getByText("reviewed changes", { exact: true })).toBeInViewport()
     const settled = await box(engine(page).getByRole("tabpanel"))
     expect(settled.y).toBe(waiting.y)
     expect(settled.x).toBe(waiting.x)

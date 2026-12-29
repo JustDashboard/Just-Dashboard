@@ -293,13 +293,14 @@ for (const width of [1280, 390]) {
       await mockNetwork(page, [], { overrides: { "/audit/": trail } })
       await page.goto("/network/interfaces/jd-lab?tab=addresses")
       await loaded(page)
+      // On a phone the view picker takes the screen and hides the device.
+      await expect(device(page).getByRole("list", { name: "Addresses" })).toContainText(
+        "192.168.50.1",
+      )
       await openPageViews(page)
       await expect(page.getByRole("tab", { name: /Addresses/ })).toHaveAttribute(
         "aria-selected",
         "true",
-      )
-      await expect(device(page).getByRole("list", { name: "Addresses" })).toContainText(
-        "192.168.50.1",
       )
       for (const [name, tab] of [
         ["Ports", "ports"],
