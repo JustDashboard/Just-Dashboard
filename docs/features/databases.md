@@ -40,7 +40,10 @@ A control center for every database on the server, even the ones nothing has con
 - On a touchscreen, use **⋯** beside a document field or Redis member for its available actions. In a JSON or MongoDB document you can copy a field's path or value from there. MongoDB stages field edits until you choose **Update**.
 - Set up the optional assistant once with your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or a local model. Each connection has an **Assistant** page for questions about its data, performance, permissions and backups. In SQL Query, the same chat opens beside the editor or from **Assistant** on the phone's pane bar. A statement, result, error or plan goes with a question only when you attach it. A protected connection is never sent to the assistant.
 - In **Generate**, **Seed data** and **Search**, select another table before clearing the last one. **Every one** selects all tables again.
-- Schema browser, diagram, code generation, mock seed data written parents first, performance
+- In **Schema**, use **Allow NULL** to permit missing values in a column. Open a row’s **⋯** menu to drop an index, key or policy. Review both tables and their columns before dropping a foreign key.
+- On a phone the **Diagram** opens on a readable table. Tap its relationship to inspect both ends, then **Locate** to move to either table. **Fit** shows the whole diagram.
+- In **Performance**, the current sessions count and the last chart sample can differ. On a narrow screen, open a Redis client, command or database to read the remaining details.
+- **Generate** can write code or preview seed data. Related tables get their seed rows in dependency order, parents first.
 
 <table>
 <tr>

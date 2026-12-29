@@ -85,11 +85,11 @@ The map (`/databases/map`) is the server map's canvas with one diagram for each 
 that take it — its rail by engine, its arrangement kept per account under its own name,
 `?database=<id>` opening on one ([server map](../../server-map.md#the-databases-map);
 `lib/database-systems.ts`, unit-tested). At an editable width, select a database in the rail to
-reach its frame actions in the inspector's **⋯** menu. Both maps use the same pane bar when the work area has less than 56rem for three columns
-or the screen is below `lg`. A short default database frame sits in the middle of the height
-left below notices. An addressed or remembered system keeps its own opening view.
-Opening the list or
-Inspector adds one history entry (`?pane=list` or `?pane=inspector`). Switching between them
+reach its frame actions in the inspector's **⋯** menu. Both maps use the same pane bar when
+the work area has less than 56rem for three columns or the screen is below `lg`. A short
+default database frame sits in the middle of the height left below notices. An addressed
+or remembered system keeps its own opening view. Opening the list or Inspector adds
+one history entry (`?pane=list` or `?pane=inspector`). Switching between them
 replaces it. Back or *Map* returns to the same selection, position and zoom. On a direct link
 to a pane, *Map* closes it in place (`map/pane-navigation.ts`, `tests/browser/map-panes.spec.ts`).
 
@@ -372,11 +372,29 @@ command reference and editor. Local controls such as open SQL statements, result
 structure still belong to the individual tool. In SQL Schema, a table's tabs become a single
 View picker when the pane is narrower than `sm`. Both use the same `?view=` and stay under one
 tabs root so resizing preserves an open form's draft (`schema/table-view.tsx`,
-`tests/browser/database-schema.spec.ts`).
+`tests/browser/database-schema.spec.ts`). The pane bar names a view **View** and the object
+header distinguishes a materialized view. The name can wrap above the actions.
+
+The Schema row menu holds **Drop…** for columns, removable indexes, keys, constraints
+and policies. A constraint's supporting index has no such action. The foreign key
+confirmation lists both qualified tables, their ordered columns and the reference
+actions. In **Keys & constraints**, **Add foreign key** stays in the strip and **Add
+constraint** moves to the menu when both are available. Policy templates wrap so Tab
+can reach every name. **Allow NULL** is positive throughout. Add translates its inverse
+to `notNull` when making the request, Edit sends `nullable` only if the value changed,
+and a primary key in New table cannot allow NULL.
+
+MongoDB opens the same collection form from Data, Query and Schema. Drafts stay with
+the active database and kind. Switching to a view keeps the chosen source and pipeline
+independent of validation, collation and expiry options from the other kinds.
 
 In Redis Console, **Stop** cancels a Monitor or Pub/Sub feed even while it is opening.
 If the server closes the feed before its first frame, the view reports the failure and
 leaves the start button available. Cancelling the feed yourself returns to idle.
+Monitor describes data exposure and server cost before each start. In compact Pub/Sub,
+listening folds the publisher while preserving its fields. The log follows the newest
+message through a resize unless the reader has scrolled up. Opening the command
+reference keeps the prompt, transcript position and numbered database.
 
 On short touch screens Data and Schema keep actions beside the database when the header
 has 28rem or the screen reaches `sm`. From `sm` up, if enlarged text leaves less than
@@ -389,11 +407,14 @@ In Schema, **Details** holds the table comment, figures and size breakdown. The 
 can scroll with its controls if a warning or the keyboard takes space. In SQL Data,
 Query results and MongoDB Documents, the compact `DataGrid` keeps 108px for its column
 header and rows on touch screens. Its header has 44px for each menu plus the bottom rule,
-36px in all with a mouse. The grid uses the same height for paging, autoscroll and revealing
-the selected cell. The touch layout leaves at least 96px per column so sorting and opening
-its menu stay separate without rewriting a saved width. Resizing with a pointer or keyboard
+36px in all with a mouse at normal size. At larger text sizes the grid raises its row
+and header heights as needed for the text. It uses those same heights for paging,
+autoscroll and revealing the selected cell. The touch layout leaves at least 96px per
+column so sorting and opening its menu stay separate without rewriting a saved width. Resizing with a pointer or keyboard
 stops at that minimum. The initial width and **Fit to content** both leave room for the key
-marks, type tag and menu. A drag lands at the nearest edge of the columns on screen.
+marks, type tag and menu. The grid measures the actual header fonts, including when a
+font finishes loading. Enlargement can temporarily raise a saved width without changing
+the saved value. A drag lands at the nearest edge of the columns on screen.
 Scroll the pane to reach the pager or staged changes. The same gesture reaches the footer
 beneath row cards on a narrow phone. Each card and its loading state use 3.25rem so two
 lines stay separate at larger text sizes. The table views scroll horizontally inside the
@@ -435,11 +456,18 @@ not on a phone, nor while the layout is locked).
 On touch screens, grouped database rails reserve 44px for each header action, group toggle
 and object. A row's action menu has its own space at the end. The tabs in the object header
 line up with the taller rail header and wrap below the object at widths below `@xl`.
-Data switches to cards below the same 480px of working room that determines whether the
-rail fits beside the rows. Query's tabs, Close, New tab, Run, Explain and the
+Data switches to cards below 480px of frame width. The rails need enough room for the
+work itself at the current text size, 480px normally or 960px at 200%. Below that floor
+the rail opens over the work. Hiding the row or declining to leave with edits staged
+returns focus to the selected row card or grid. Query's tabs, Close, New tab, Run, Explain and the
 menus beside them have separate 44px targets, including on tablets.
 In the Query rail, expanding columns, inserting a name and opening rows in a tab each have
-their own target. The rail row and its loading state share `RAIL_ROW`. Redis uses the matching
+their own target. Saved, History, Schema and Snippets wrap to two rows in a narrow rail.
+The assistant uses the width left after the visible rail and editor. Its controls
+have separate touch targets. Saved SQL statements and MongoDB pipelines use the same
+name field, with each tool responsible for collisions and overwrite rules. MongoDB
+keeps Save and Run in separate groups, with the result limit above all three views.
+The rail row and its loading state share `RAIL_ROW`. Redis uses the matching
 `RAIL_ROW_PX` to position the visible slice of a long key list. The row height is 44px on a
 touch screen and, with a mouse, 28px or 36px below `sm`.
 
@@ -516,6 +544,16 @@ and Copy value work on read-only documents. Engine capabilities and permissions 
 edits are available. MongoDB edits remain staged until Update. Enter on Cancel leaves the
 editor without staging a change.
 
+Redis hash, set and sorted set editors use `redis/keys/use-member-editor.ts` for the
+current page, filter and draft. Sets and sorted sets also share `set-members.tsx`.
+Each Redis type owns its commands. A field or member’s original bytes identify its
+inline draft, so scrolling a row out of the virtual window preserves the edit. The
+editor clears that draft after a successful write or removal.
+An empty hash field name needs the same replacement approval as any other name.
+If a bounded scan cannot check the whole hash, saving requires approval for a possible
+replacement. Dismissal preserves a draft and Cancel clears it. An exclusive range
+bound such as `(10` is valid in a filter. A member score accepts a number or infinity.
+
 Backups gives **Manage backup schedule** its own 44px touch target beside the schedule.
 Below 16rem on a phone the link moves to a line beneath the schedule. The dumps table
 switches to cards below 700px of available width. At ordinary text sizes the four loading
@@ -547,7 +585,10 @@ keeps its height when a subscription appears.
 
 Generate shows the target project's mark (`generate/options.ts`, `logoKeys`), falling back to
 the language's mark. A tag names the language when it differs from the project's name. The
-empty state shows the mark, "Nothing written yet" and the Generate button.
+empty state shows the mark, "Nothing written yet" and the Generate button. The target
+list stands beside the output only from `xl` with at least 56rem of usable space.
+Below that, the generator count expands the choices separately from the table picker.
+Each choice keeps its label as the grid drops from three columns to one.
 
 Generate, Seed data and SQL Search share `TablePicker` (`generate/table-picker.tsx`). An empty
 selection means every table. The last checked table stays disabled until another is checked,

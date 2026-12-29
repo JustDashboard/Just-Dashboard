@@ -211,7 +211,9 @@ It also checks the wider controls at 844×390 and the Details drawer at 1024px.
 A database's four workbenches are on it too, through `components/database/workbench/chrome.tsx`
 (`WorkbenchFrame` takes the bar as `bar` and draws it at the foot of the frame, under the head every one
 of them shares). The frame's measured width decides when to show the bar. `useSideColumn` in
-`database/workbench/chrome.tsx` keeps a side column beside the work while the work keeps 480px.
+`database/workbench/chrome.tsx` keeps the rail beside the work while the work keeps at
+least 480px at normal size. At 200% text the work needs 960px. The saved rail width
+stays in CSS pixels.
 SQL Query also switches to one pane on a touch screen under 30rem tall. The editor and the result
 grid then take turns using the whole frame. `until="measured"` keeps the bar available whenever
 the frame needs it, even above `lg`.
@@ -224,11 +226,11 @@ the frame needs it, even above `lg`.
 | Query, SQL | Editor, Results, Saved, Assistant where it is offered | the editor; running or explaining shows Results |
 | Query, MongoDB | Collections, Aggregations | the collections with none open, unless the view needs none |
 | Query, Redis | Console, Commands | the console |
-| Schema | Objects (Collections on MongoDB), then Table, Object or Schema | the tree with nothing chosen |
+| Schema | Objects (Collections on MongoDB), then Table, View, Dictionary, Object or Schema | the tree with nothing chosen |
 | Diagram | Diagram, then Table, Relation or Tables | the canvas |
 
 Under 480px of frame the table editor's rows are cards (`data/row-cards.tsx`: a row's first two columns
-over a mono line of the rest, one 52px height in every state) and the row panel is their detail, so
+over a mono line of the rest, one 3.25rem height in every state) and the row panel is their detail, so
 nothing is read by scrolling sideways; a new row is staged and opened in the panel, since there is no
 grid to move to it. `database-data.spec.ts`, `database-query.spec.ts`, `database-schema.spec.ts`,
 `database-mongo.spec.ts` and `database-redis.spec.ts` each hold their own at 390×844.
