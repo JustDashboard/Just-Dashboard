@@ -21,10 +21,8 @@ export function useQuerySelection(key: string) {
   const search = useSearchParams()
   const pathname = usePathname()
   const current = search.get(key) || null
-  const [remembered, remember] = useSessionState<string | null>(
-    `selection.${pathname}.${key}`,
-    null,
-  )
+  const selection = `selection.${pathname}.${key}`
+  const [remembered, remember] = useSessionState<string | null>(selection, null)
 
   const select = useCallback(
     (value: string | null) => {
@@ -49,17 +47,23 @@ export function useQuerySelection(key: string) {
       if (remembered !== current) remember(current)
       return
     }
-    if (before) {
+    // Back from a direct link can load a fresh document. Mark the list in
+    // its own history entry so that it still wins over the remembered row.
+    // A fresh link from the rail has no marker and can resume that row.
+    const history = window.history
+    const list = history.state?.jdSelectionList === selection
+    if (before || (before === undefined && list)) {
+      restored.current = true
       remember(null)
-      return
-    }
-    if (remembered && !restored.current) {
+    } else if (remembered && !restored.current) {
       restored.current = true
       const url = new URL(window.location.href)
       url.searchParams.set(key, remembered)
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+      history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+      return
     }
-  }, [current, remembered, remember, key])
+    if (!list) history.replaceState({ ...history.state, jdSelectionList: selection }, "")
+  }, [current, remembered, remember, key, selection])
 
   return [current, select] as const
 }

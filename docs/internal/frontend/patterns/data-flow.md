@@ -367,7 +367,10 @@ are dated evidence, not proof of current attachment ownership.
   fleet's `useProjects` and the Containers list's staging and preview names, subscribe with
   `onWorkingStateCleared` so the next account in the tab never sees the last one's data. `useQuerySelection`
   keeps a sheet's selection in the address bar and, per page and key, in the session store, so
-  arriving on the rail's bare link puts the last selection back with `replaceState`. A database's
+  arriving on the rail's bare link puts the last selection back with `replaceState`. An entry
+  that showed the list records its selection key in `history.state.jdSelectionList`. Returning
+  to that entry with Back keeps the list open even when the browser reloads the document.
+  Forward still opens the item named in the address. A database's
   layout does the same for the reader's place inside it — `?schema=&table=`, `?db=&collection=` — per
   database (`databases.<id>.place`, `database/shell/place.ts`): a page's address holds only what that
   page can use, so the place the last address stated is kept, every link the shell builds
