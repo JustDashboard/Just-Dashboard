@@ -3028,6 +3028,7 @@ test.describe("compact Redis readings", () => {
     await expect(disconnect).toBeVisible()
     const table = page.locator('[data-slot="table-container"]').filter({ has: disconnect })
     await expect(table).toContainText(address)
+    await expectPressBox(disconnect)
     expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 })

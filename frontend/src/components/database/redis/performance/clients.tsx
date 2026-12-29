@@ -253,7 +253,7 @@ export function ClientsView({
                           {badges(client)}
                         </span>
                       </TableCell>
-                      <TableCell className="font-mono wrap-anywhere whitespace-normal text-muted-foreground">
+                      <TableCell className="min-w-24 font-mono wrap-anywhere whitespace-normal text-muted-foreground">
                         {client.user ?? "—"}
                       </TableCell>
                       <TableCell className="font-mono wrap-anywhere whitespace-normal">
@@ -273,6 +273,7 @@ export function ClientsView({
                         {mayKill(client) && (
                           <IconAction
                             label={`Disconnect ${client.name || client.addr}`}
+                            className="pointer-coarse:size-11"
                             onClick={() => kill(client)}
                           >
                             <Cross />
