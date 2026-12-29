@@ -21,6 +21,7 @@ import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -97,6 +98,21 @@ function queryBar(active: QueryPane, onPick: (next: QueryPane) => void, offersAs
   ]
   if (offersAssistant) stops.push({ key: "assistant", label: "Assistant", icon: <Sparkles /> })
   return <PaneBar until="measured" label="Query" active={active} onPick={onPick} stops={stops} />
+}
+
+function assistantToggle(shown: boolean, show: (next: boolean) => void) {
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      aria-pressed={shown}
+      className={cn(shown && "text-brand")}
+      onClick={() => show(!shown)}
+    >
+      <Sparkles />
+      Assistant
+    </Button>
+  )
 }
 
 const ASSISTANT = { fallback: 380, min: 300, max: 640 }
@@ -264,6 +280,7 @@ export function SqlQuery() {
   const assistantBeside = railBeside && (frameWidth === 0 || assistantRoom >= ASSISTANT.min)
   const [assistantPinned, setAssistantPinned] = useViewState("databases.query.assistant", false)
   const assistantShown = offersAssistant && (assistantBeside ? assistantPinned : assistantOver)
+  const assistantCovers = assistantShown && !assistantBeside
   const [assistantWidth, setAssistantWidth, resetAssistantWidth] = usePanelSize(
     "databases.query.assistant",
     ASSISTANT.fallback,
@@ -711,28 +728,12 @@ export function SqlQuery() {
         ref={frame}
         section="query"
         slot="sql-workbench"
-        verbs={
-          // Beside the editor the assistant is a column to open; where the
-          // frame shows one pane at a time it is a stop of the bar.
-          offersAssistant &&
-          railBeside && (
-            <Button
-              size="sm"
-              variant="outline"
-              aria-pressed={assistantShown}
-              className={cn(assistantShown && "text-brand")}
-              onClick={() => showAssistant(!assistantShown)}
-            >
-              <Sparkles />
-              Assistant
-            </Button>
-          )
-        }
+        verbs={offersAssistant && railBeside && assistantToggle(assistantShown, showAssistant)}
         menu={menu}
         bar={!railBeside && queryBar(pane, pickPane, offersAssistant)}
       >
         {railShown && (
-          <WorkbenchSide column={rail} label="Rail width">
+          <WorkbenchSide column={rail} label="Rail width" covered={assistantCovers}>
             <QueryRail
               view={railView}
               onView={setRailView}
@@ -754,7 +755,11 @@ export function SqlQuery() {
           </WorkbenchSide>
         )}
 
-        <div ref={mainRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <WorkbenchMain
+          ref={mainRef}
+          className="flex-col"
+          covered={(!railBeside && railShown) || assistantCovers}
+        >
           <div
             className={cn(
               "flex h-10 shrink-0 items-stretch border-b border-hairline bg-surface-header pl-1.5 pointer-coarse:h-auto",
@@ -926,7 +931,7 @@ export function SqlQuery() {
               refusedWhy={verdict && !verdict.run ? verdict.why : undefined}
             />
           </div>
-        </div>
+        </WorkbenchMain>
 
         {assistantShown && (
           <WorkbenchSide

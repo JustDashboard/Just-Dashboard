@@ -28,6 +28,7 @@ import { SchemaHeadSkeleton } from "@/components/database/kit/schema-head"
 import { SectionFrame } from "@/components/database/kit"
 import {
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -278,9 +279,7 @@ export function SqlSchema() {
           </WorkbenchSide>
         )}
 
-        {/* Under the tree, where the tree lies over it, the object is not
-            there to the keyboard or to a screen reader either. */}
-        <div className="flex min-h-0 min-w-0 flex-1" inert={!beside && railShown}>
+        <WorkbenchMain covered={!beside && railShown}>
           {table ? (
             <TableView
               key={`${table.schema}\u0000${table.name}`}
@@ -364,7 +363,7 @@ export function SqlSchema() {
               </div>
             </div>
           )}
-        </div>
+        </WorkbenchMain>
       </WorkbenchFrame>
 
       {may("table") && (

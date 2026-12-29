@@ -38,6 +38,14 @@ is the viewport.
 **Purpose.** The same frame as a `Panel` for a working region rather than a block of content; its
 header and footer strips keep a faint tint, and it does not lift. **Not** a block on a reading page.
 
+## Database panes
+
+Inside `WorkbenchFrame`, put the editor or grid in `WorkbenchMain`. Pass `covered`
+when a visible `WorkbenchSide` fills the work area. The content stays mounted and
+becomes inert until the pane closes or the columns fit next to one another. A second
+side pane can also cover an existing rail, so give that rail the same `covered` state.
+Keep the frame header and pane bar outside the covered region.
+
 ## WorkbenchHeader
 
 **Purpose.** The strip a workbench that opens one thing starts on: the board, Git's repository and

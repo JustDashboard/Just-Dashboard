@@ -43,6 +43,7 @@ import {
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import {
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -292,32 +293,34 @@ export function MongoWorkbench({
             />
           </WorkbenchSide>
         )}
-        {standalone && !collection ? (
-          children(workbench)
-        ) : !collection ? (
-          <DatabasePane
-            mongo={mongo}
-            catalog={catalog}
-            section={section}
-            onNew={openNew && (() => openNew())}
-          />
-        ) : missing ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <EmptyState
-              mark={<EngineMark engine={engine} />}
-              className="min-h-0 flex-1 border-0"
-              title={`No ${engine.nouns.object} called ${collection}`}
-              description={`${database} has no such ${engine.nouns.object}. It may have been dropped or renamed since the link was made.`}
-              action={
-                <Button size="sm" variant="outline" onClick={() => select({ collection: null })}>
-                  See what {database} holds
-                </Button>
-              }
+        <WorkbenchMain covered={!column.beside && railVisible}>
+          {standalone && !collection ? (
+            children(workbench)
+          ) : !collection ? (
+            <DatabasePane
+              mongo={mongo}
+              catalog={catalog}
+              section={section}
+              onNew={openNew && (() => openNew())}
             />
-          </div>
-        ) : (
-          children(workbench)
-        )}
+          ) : missing ? (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <EmptyState
+                mark={<EngineMark engine={engine} />}
+                className="min-h-0 flex-1 border-0"
+                title={`No ${engine.nouns.object} called ${collection}`}
+                description={`${database} has no such ${engine.nouns.object}. It may have been dropped or renamed since the link was made.`}
+                action={
+                  <Button size="sm" variant="outline" onClick={() => select({ collection: null })}>
+                    See what {database} holds
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            children(workbench)
+          )}
+        </WorkbenchMain>
       </WorkbenchFrame>
 
       {canCreate && (

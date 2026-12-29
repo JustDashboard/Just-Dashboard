@@ -475,6 +475,11 @@ row limit and the head's menu Format and Save. A schema's and a table's figures 
 facts, a table's Statistics are sentences, and the Diagram is zoomed and fitted from the maps' bar
 at the foot of its canvas (no minimap). On a short touch screen the Diagram controls scroll
 horizontally and include *Export the diagram*, leaving the height for the canvas.
+When Tables, Saved, Assistant, Objects, Keys or Collections fills the work area, only
+the visible pane and the frame controls accept focus. The editor, grid or key underneath
+keeps its draft and scroll position. At intermediate widths Assistant can cover both
+the editor and its rail. Once the columns fit side by side, each is accessible again.
+
 The inspector's colour buttons wrap on touch screens so each has 44px. The swatch stays
 small and the button names the colour and carries its selected state.
 The diagram tries the complete graph, its connected tables and one neighbourhood in order.

@@ -425,6 +425,28 @@ export function sideVerbs(
 }
 
 /**
+ * Keep drafts and scroll positions mounted while a full-width side pane
+ * owns the screen. Its covered controls must leave the tab order too.
+ */
+export function WorkbenchMain({
+  ref,
+  covered,
+  className,
+  children,
+}: {
+  ref?: React.Ref<HTMLDivElement>
+  covered: boolean
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div ref={ref} inert={covered} className={cn("flex min-h-0 min-w-0 flex-1", className)}>
+      {children}
+    </div>
+  )
+}
+
+/**
  * A side column of the workbench: beside the work with a hairline and a
  * handle to widen it, or laid over the whole of the work where the frame has
  * no room for both (a phone's pane). The rails of Data, Query, Schema,
@@ -436,6 +458,7 @@ export function sideVerbs(
 export function WorkbenchSide({
   column,
   side = "left",
+  covered,
   label,
   className,
   onClick,
@@ -444,6 +467,8 @@ export function WorkbenchSide({
   column: Pick<SideColumn, "beside" | "width" | "min" | "max" | "setWidth" | "reset">
   /** Which edge of the frame it stands at. */
   side?: "left" | "right"
+  /** A wider frame can fit a rail beside the editor but an assistant over both. */
+  covered?: boolean
   /** The handle's name: "Tables width". */
   label: string
   className?: string
@@ -467,6 +492,7 @@ export function WorkbenchSide({
     <div
       data-slot="workbench-side"
       data-side={side}
+      inert={covered}
       data-over={column.beside ? undefined : ""}
       style={column.beside ? { width: column.width } : undefined}
       onClick={onClick}

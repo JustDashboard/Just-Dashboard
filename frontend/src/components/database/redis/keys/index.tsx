@@ -19,6 +19,7 @@ import { useRedis } from "@/components/database/redis/use-redis"
 import {
   NOTICE_ON_A_WORKBENCH,
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -170,36 +171,38 @@ export function RedisKeys() {
               />
             </WorkbenchSide>
           )}
-          {selected !== undefined ? (
-            <KeyPane
-              // A key is one editor's worth of state: another key starts clean.
-              // By the database the address names, not the one on screen: that
-              // one is learned from the server a moment after the key opens,
-              // and a pane that started again then would read the key twice —
-              // the second time after its own first read had reset the key's
-              // idle clock.
-              key={`${redis.target.db ?? "own"}:${JSON.stringify(selected)}`}
-              redis={redis}
-              name={selected}
-              confirm={confirm}
-              onRail={refresh}
-              onOpen={open}
-              onClose={() => {
-                close()
-                refresh()
-              }}
-            />
-          ) : (
-            <Keyspace
-              redis={redis}
-              walk={walk}
-              onNamespace={(pattern) => {
-                select({ pattern })
-                if (!wide) setRailOver(true)
-                else setRailShown(true)
-              }}
-            />
-          )}
+          <WorkbenchMain covered={!wide && railVisible}>
+            {selected !== undefined ? (
+              <KeyPane
+                // A key is one editor's worth of state: another key starts clean.
+                // By the database the address names, not the one on screen: that
+                // one is learned from the server a moment after the key opens,
+                // and a pane that started again then would read the key twice —
+                // the second time after its own first read had reset the key's
+                // idle clock.
+                key={`${redis.target.db ?? "own"}:${JSON.stringify(selected)}`}
+                redis={redis}
+                name={selected}
+                confirm={confirm}
+                onRail={refresh}
+                onOpen={open}
+                onClose={() => {
+                  close()
+                  refresh()
+                }}
+              />
+            ) : (
+              <Keyspace
+                redis={redis}
+                walk={walk}
+                onNamespace={(pattern) => {
+                  select({ pattern })
+                  if (!wide) setRailOver(true)
+                  else setRailShown(true)
+                }}
+              />
+            )}
+          </WorkbenchMain>
         </WorkbenchFrame>
       )}
       {canWrite && (
