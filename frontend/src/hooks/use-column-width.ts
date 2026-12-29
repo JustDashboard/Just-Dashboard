@@ -56,6 +56,12 @@ export function useColumnWidth<T extends HTMLElement = HTMLDivElement>(unit: "px
  */
 export function useColumnRoom<T extends HTMLElement = HTMLDivElement>() {
   const [frame, width] = useColumnWidth<T>()
+  const scale = useTextScale()
+  return [frame, width, scale] as const
+}
+
+/** For a surface with its own viewport observer and pixel-based geometry. */
+export function useTextScale() {
   const [scale, setScale] = useState(1)
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -69,5 +75,5 @@ export function useColumnRoom<T extends HTMLElement = HTMLDivElement>() {
       window.removeEventListener("resize", read)
     }
   }, [])
-  return [frame, width, scale] as const
+  return scale
 }

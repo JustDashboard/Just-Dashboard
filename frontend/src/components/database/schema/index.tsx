@@ -17,7 +17,6 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { FormFact } from "@/components/form"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -84,8 +83,7 @@ export function SqlSchema() {
 
   // Every database workbench's rule and widths (`useSideColumn`): beside the
   // object while the frame leaves it room, over it where it does not.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const column = useSideColumn("databases.schema.rail", frameWidth)
+  const { frame, column } = useSideColumn("databases.schema.rail")
   const beside = column.beside
   const [railPinned, setRailPinned] = useViewState("databases.schema.rail", true)
   // Where the rail lies over the object it is what opens when nothing is

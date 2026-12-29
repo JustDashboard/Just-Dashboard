@@ -116,7 +116,10 @@ keeps its own state for which pane is shown, and holds its frame to the window b
 
 Database workbenches set `until="measured"` on `PaneBar` and mount it only while they
 show one pane. A second window breakpoint can hide the switcher when a saved rail width
-leaves too little room for two columns, including on a wide tablet.
+leaves too little room for two columns, including on a wide tablet. The rail and
+assistant use the measured frame and root text scale. A change in text size can fold a
+side pane without changing its saved width. Both maps use the measured switch too so a
+narrow canvas can give way to its inspector and return to the same zoom.
 
 **Accessibility.** The bar is a `nav` named by `label` holding a button for each stop, the shown
 one `aria-current="page"` and its count as a description; `PaneBack` is named "Back to the list"

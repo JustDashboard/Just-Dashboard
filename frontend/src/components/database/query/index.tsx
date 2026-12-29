@@ -242,10 +242,9 @@ export function SqlQuery() {
 
   /* -------------------------------------------------------------- layout */
 
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
   const [main, mainWidth] = useColumnWidth<HTMLDivElement>()
   // A rotated phone can fit the rail yet leave no rows below the statement.
-  const column = useSideColumn("databases.query.rail", frameWidth)
+  const { frame, frameWidth, scale, column } = useSideColumn("databases.query.rail")
   const shortTouch = useShortTouch()
   const railBeside = column.beside && !shortTouch
   const rail = { ...column, beside: railBeside }
@@ -256,22 +255,20 @@ export function SqlQuery() {
   const railView = RAIL_VIEWS.includes(railStored) ? railStored : "schema"
   const [split, setSplit] = useViewState("databases.query.split", SPLIT.fallback)
   const share = clamp(typeof split === "number" ? split : SPLIT.fallback, SPLIT.min, SPLIT.max)
-  const compact = shortTouch || (mainWidth > 0 && mainWidth < 640)
+  const compact = shortTouch || (mainWidth > 0 && mainWidth < 640 * scale)
 
   // The assistant stands beside the editor where the frame has room for the
   // three of them, and lies over it, like the rail, where it has not.
   const offersAssistant = engine.can("assistant") && can("service.control")
-  const assistantBeside = railBeside && (frameWidth === 0 || frameWidth >= 960)
+  const assistantRoom = frameWidth - (railShown && railBeside ? railColumn : 0) - 420 * scale
+  const assistantBeside = railBeside && (frameWidth === 0 || assistantRoom >= ASSISTANT.min)
   const [assistantPinned, setAssistantPinned] = useViewState("databases.query.assistant", false)
   const assistantShown = offersAssistant && (assistantBeside ? assistantPinned : assistantOver)
   const [assistantWidth, setAssistantWidth, resetAssistantWidth] = usePanelSize(
     "databases.query.assistant",
     ASSISTANT.fallback,
   )
-  const assistantMax = Math.max(
-    ASSISTANT.min,
-    Math.min(ASSISTANT.max, frameWidth - (railShown && railBeside ? railColumn : 0) - 420),
-  )
+  const assistantMax = clamp(assistantRoom, ASSISTANT.min, ASSISTANT.max)
   const assistantColumn = clamp(assistantWidth, ASSISTANT.min, assistantMax)
   // Where the rail lies over the editor the frame shows one pane at a time,
   // with a bar at its foot: the statement, what it returned, the rail of

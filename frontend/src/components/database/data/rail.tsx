@@ -108,7 +108,7 @@ export function TableRail({
     <nav
       data-slot="table-rail"
       aria-label={`${engine.nouns.objects} of this ${engine.nouns.container}`}
-      className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}
+      className={cn("@container/rail flex min-h-0 min-w-0 flex-1 flex-col", className)}
     >
       <RailHead>
         {engine.can("schemas") && data ? (

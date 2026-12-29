@@ -11,7 +11,6 @@ import {
   Trash,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { PaneBar } from "@/components/phone-panes"
@@ -143,8 +142,7 @@ export function MongoWorkbench({
   // The rail beside the work where the frame has room for both, and over it
   // where it has not: a phone shows the collections until one is opened. The
   // rule and the widths are every database workbench's (`useSideColumn`).
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const column = useSideColumn("databases.mongo.rail", frameWidth)
+  const { frame, column } = useSideColumn("databases.mongo.rail")
   const [railShown, setRailShown] = useViewState(`databases.${id}.mongo.rail`, true)
   // On a phone the frame shows one pane at a time and a bar at its foot
   // moves between them. It opens on the collections while none is chosen —

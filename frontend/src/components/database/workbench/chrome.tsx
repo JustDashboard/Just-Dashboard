@@ -19,6 +19,7 @@ import {
   SidebarLeftOpen,
 } from "@/components/icons"
 import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
@@ -365,26 +366,31 @@ function HeadMenu() {
  */
 export function useSideColumn(
   key: string,
-  frameWidth: number,
   size: { base: number; min: number; max: number } = RAIL_SIZE,
 ) {
+  const [frame, frameWidth, scale] = useColumnRoom()
   const windowWide = useBreakpoint("lg")
   const [stored, setStored, reset] = usePanelSize(key, size.base)
-  const max = sideMax(frameWidth, size)
+  const max = sideMax(frameWidth, size, scale)
   const width = clamp(stored, size.min, max)
-  const beside = sideBeside(frameWidth, clamp(stored, size.min, size.max), windowWide)
+  const beside = sideBeside(frameWidth, clamp(stored, size.min, size.max), windowWide, scale)
   return {
-    beside,
-    width,
-    min: size.min,
-    max,
-    setWidth: (px: number, commit?: boolean) => setStored(clamp(px, size.min, max), commit),
-    reset,
+    frame,
+    frameWidth,
+    scale,
+    column: {
+      beside,
+      width,
+      min: size.min,
+      max,
+      setWidth: (px: number, commit?: boolean) => setStored(clamp(px, size.min, max), commit),
+      reset,
+    },
   }
 }
 
 /** What `useSideColumn` hands its column. */
-export type SideColumn = ReturnType<typeof useSideColumn>
+export type SideColumn = ReturnType<typeof useSideColumn>["column"]
 
 /**
  * The head menu's word for a side column beside the work: "Hide the tables",

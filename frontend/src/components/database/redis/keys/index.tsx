@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Key, Layers } from "@/components/icons"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { useViewState } from "@/lib/view-state"
 import { useConfirm } from "@/components/confirm-dialog"
 import { PaneBar } from "@/components/phone-panes"
@@ -59,8 +58,7 @@ export function RedisKeys() {
   // The rail beside the key where the frame has room for both, and over it
   // where it has not: a phone shows the keys until one is opened, then the
   // key. The rule and the widths are every database workbench's.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const column = useSideColumn("databases.redis.rail", frameWidth)
+  const { frame, column } = useSideColumn("databases.redis.rail")
   const wide = column.beside
   const [railShown, setRailShown] = useViewState(`databases.${id}.redis.rail`, true)
   // On a phone the frame shows one pane at a time, with a bar at its foot:

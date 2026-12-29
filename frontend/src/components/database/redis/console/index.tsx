@@ -29,7 +29,6 @@ import {
   sideVerbs,
   useSideColumn,
 } from "@/components/database/workbench/chrome"
-import { useColumnWidth } from "@/hooks/use-column-width"
 
 const HELPER = { base: 320, min: 260, max: 520 }
 const NO_VERBS: Verb[] = []
@@ -71,8 +70,7 @@ export function RedisConsole() {
 
   // Every database workbench's rule for a side column (`useSideColumn`): the
   // commands stand beside the console while the console keeps its room.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const helper = useSideColumn("databases.redis.helper", frameWidth, HELPER)
+  const { frame, column: helper } = useSideColumn("databases.redis.helper", HELPER)
   const [helperShown, setHelperShown] = useViewState(`databases.${id}.redis.helper`, true)
   const [helperOver, setHelperOver] = useState(false)
   const helperVisible = view === "console" && (helper.beside ? helperShown : helperOver)

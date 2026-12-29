@@ -64,7 +64,9 @@ replaces the hand-typed `-mx-4`, `-mx-3` and `-mx-2`.
 `useColumnWidth` returns the column ref and width in CSS pixels. For a layout that must
 also react when the operator enlarges text, `useColumnRoom` returns the same pair plus a
 scale factor. Multiply the minimum readable width by that factor before deciding how many
-columns fit. Keep stored pane widths in CSS pixels.
+columns fit. Keep stored pane widths in CSS pixels. For a virtual grid or log that already
+measures its own viewport, `useTextScale` returns just the factor. At the default size
+the factor is one. Enlarging the root font to 200% doubles it.
 
 ## States
 

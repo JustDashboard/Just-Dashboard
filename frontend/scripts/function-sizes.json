@@ -30,7 +30,7 @@
       "Documents": 710
     },
     "src/components/database/query/index.tsx": {
-      "SqlQuery": 872
+      "SqlQuery": 869
     },
     "src/components/database/schema/table-view.tsx": {
       "TableView": 642
