@@ -146,9 +146,14 @@ test("an IPv6 uplink keeps both rates while a down tunnel reports its state", as
   const tunnel = topology.getByRole("link", { name: "WireGuard wg0" })
   for (const enlarged of [false, true]) {
     if (enlarged) await doubleNetworkText(page)
-    await expectTextFits(uplink.getByText(address, { exact: true }))
-    await expectTextFits(tunnel.getByText("down", { exact: true }))
-    await expectTextFits(uplink.getByText(/↓ .*B\/s ↑ .*B\/s/))
+    for (const text of [
+      uplink.getByText(address, { exact: true }),
+      uplink.getByText(/↓ .*B\/s ↑ .*B\/s/),
+      tunnel.getByText("down", { exact: true }),
+    ]) {
+      await text.scrollIntoViewIfNeeded()
+      await expectTextFits(text)
+    }
     await expect(tunnel).not.toContainText("B/s")
     for (const row of [uplink, tunnel]) {
       expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)

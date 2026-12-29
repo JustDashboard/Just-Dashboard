@@ -115,7 +115,7 @@ Backups' on a `StandingBar` (removed after 0.8.5). Backups and
 the Sites page's Certificates had also drawn a track under every row with a dot on it until 0.7.5, which
 went at the operator's request: the track had no scale, so the dot said less than the age beside
 it, a database never backed up was drawn at a place it did not have, and the track's hairline
-under each row's own rule read as a double line. Each database kept one hue (`fleetHues`) for the
+under each row's own rule read as a double line. Each database kept one hue for the
 line of its last hour on its card until that line went on 24 Nov 2026; the card's edge carries
 none (removed in 0.7.5 with every card's stripe, at the operator's request). Until 0.8.6 the cards could be laid across as a table and the page
 carried a picture of what the databases feed — two lanes of marks drawn the way Configuration
@@ -229,7 +229,7 @@ the database, and three columns of 12px label-and-value pairs that ran into each
 identity line and no tiles (the Databases rule above); what changed, block by block
 (`components/database/home/`):
 
-- **How it is used** (`picture.tsx`) is the Runtime map's three lanes on the page's own ground:
+- **How it is used** in `picture.tsx` (removed) drew the Runtime map's three lanes on the page's own ground:
   what reads the database on the left (the consumers route the cards listed, drawn with
   the fleet map's `ConsumerMark` (removed)), the database in the middle as its engine with its sessions and
   size, and on the right what it holds — a SQL engine's schemas summed from its table sizes

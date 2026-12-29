@@ -405,12 +405,21 @@ for (const touch of [false, true]) {
 
       for (const size of sizes) {
         await page.setViewportSize(size)
-        await expect(head.locator("[data-slot=workbench-tools]")).toBeVisible()
+        // Both phone orientations need a second line at double text. A full
+        // desktop still has room beside the name, clear of the Add button.
+        const tools = head.locator("[data-slot=workbench-tools]")
+        if (touch) await expect(tools).toBeVisible()
+        else await expect(tools).toHaveCount(0)
         await expectTextFits(status)
         await expect
           .poll(async () => {
             const button = (await add.boundingBox())!
-            return (await status.boundingBox())!.y >= button.y + button.height
+            const saved = (await status.boundingBox())!
+            return touch
+              ? saved.y >= button.y + button.height
+              : saved.x + saved.width <= button.x &&
+                  saved.y < button.y + button.height &&
+                  saved.y + saved.height > button.y
           })
           .toBe(true)
         await expectPressBox(add, touch ? 44 : 24)

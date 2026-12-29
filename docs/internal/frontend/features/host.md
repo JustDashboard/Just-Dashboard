@@ -1638,7 +1638,7 @@ that does something.
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
   is the page. **Create stack** checks the same 64-character name limit and allowed characters
-  as `validStackName`. It explains the default location of the starter `compose.yaml` beside
+  as `validStackName`. It explains the default location of the starter Compose file beside
   the optional directory field. Creation leaves the stack stopped.
   `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
   shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed,

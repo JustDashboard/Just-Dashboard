@@ -329,6 +329,6 @@ The service name takes the remaining space beside the compose verbs in `DimActio
 The network column went with the Overview in 0.9.22. The row still opens its container through
 `onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
 answers the pointer with the row wash (§16). `useColumnWidth` measures what is left after navigation.
-At `TABLE_WIDTH` (48rem) the readings fit across with room for the service name. At 64rem the
+At `SERVICE_TABLE_REM` (48rem) the readings fit across with room for the service name. At 64rem the
 table gains the ports column. The Ports table below always gives each binding in full. Below
 48rem the state and figures run under the name and the row's verbs.

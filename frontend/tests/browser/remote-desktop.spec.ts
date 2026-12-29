@@ -1587,7 +1587,11 @@ test("large type keeps the session and tools controls separate before and after 
   const disconnect = strip.getByRole("link", { name: "Disconnect" })
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(page.getByRole("navigation", { name: "Computers" })).toBeHidden()
+    // With the shell rail folded only the wider desk still has 40rem to
+    // keep Computers beside the session. Both use a sheet for the tools.
+    await expect(page.getByRole("navigation", { name: "Computers" })).toBeVisible({
+      visible: width === 1440,
+    })
     await expect(strip.getByText("office-pc", { exact: true })).toBeVisible()
     for (const control of [
       toggle,

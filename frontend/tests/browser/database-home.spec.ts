@@ -1039,7 +1039,9 @@ for (const [id, verb, first, second, example] of [
     await expect(header.getByRole("button", { name: "Connect" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Record slow operations" })).toHaveCount(0)
     const readers = block(page, "Read by")
-    await expect(readers).toContainText("permission denied for readers")
+    await expect(
+      readers.getByRole("alert").getByText("Permission denied for readers.", { exact: true }),
+    ).toBeVisible()
     await expect(block(page, second)).toContainText(example)
     await readers.getByRole("button", { name: "Try again" }).click()
     await expect(readers).toContainText("Nothing reads it yet")
