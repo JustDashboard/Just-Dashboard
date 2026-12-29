@@ -110,6 +110,15 @@ function DropdownMenuTrigger({
 
 type MenuContentProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content>
 
+type Level = { key: string; title: string; top: number }
+
+// A flyout beside an edge-to-edge list has nowhere to go. Keep one Radix
+// collection for roving focus and let the list render the selected level.
+export const DestinationPath = React.createContext<{
+  levels: Level[]
+  enter: (key: string, title: string) => void
+} | null>(null)
+
 /** Destinations and lists with several sections need room to scroll on a phone. */
 function DropdownMenuContent({ phoneTitle, ...props }: MenuContentProps & { phoneTitle?: string }) {
   return phoneTitle ? <Destinations title={phoneTitle} {...props} /> : <MenuContent {...props} />
@@ -118,10 +127,46 @@ function DropdownMenuContent({ phoneTitle, ...props }: MenuContentProps & { phon
 function Destinations({ title, children, ...props }: MenuContentProps & { title: string }) {
   const menu = React.useContext(MenuContext)
   const phone = usePhoneScreen()
-  const surface = usePhoneOverlay(phone && Boolean(menu?.open), () => menu?.toggle())
+  const open = phone && Boolean(menu?.open)
+  const list = React.useRef<HTMLDivElement>(null)
+  const [levels, setLevels] = React.useState<Level[]>([])
+  const current = levels.at(-1)
+  const returning = React.useRef<Level | null>(null)
+  const enter = (key: string, title: string) => {
+    returning.current = null
+    setLevels([...levels, { key, title, top: list.current?.scrollTop ?? 0 }])
+  }
+  const back = (event?: { preventDefault(): void }) => {
+    if (!current) return
+    event?.preventDefault()
+    returning.current = current
+    setLevels(levels.slice(0, -1))
+  }
+  const surface = usePhoneOverlay(open, () => (current ? back() : menu?.toggle()))
+  if (!open && current) setLevels([])
+
+  React.useLayoutEffect(() => {
+    const body = list.current
+    const previous = returning.current
+    returning.current = null
+    if (!open || !body || (!current && !previous)) return
+    body.scrollTop = previous?.top ?? 0
+    const target = previous
+      ? body.querySelector<HTMLElement>(`[data-branch="${CSS.escape(previous.key)}"]`)
+      : body.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: "nearest" })
+  }, [open, current])
+
   return (
     <MenuContent
       {...props}
+      aria-label={current?.title ?? props["aria-label"]}
+      onEscapeKeyDown={current ? back : props.onEscapeKeyDown}
+      onKeyDown={(event) => {
+        if (current && event.key === "ArrowLeft") back(event)
+        else props.onKeyDown?.(event)
+      }}
       ref={phone ? surface : props.ref}
       data-phone-screen={phone ? "destinations" : undefined}
       className={cn(
@@ -131,9 +176,14 @@ function Destinations({ title, children, ...props }: MenuContentProps & { title:
     >
       {phone ? (
         <>
-          <DestinationHeader title={title} back={<DropdownMenuItem textValue="Back" />} />
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
-            {children}
+          <DestinationHeader
+            title={current?.title ?? title}
+            back={<DropdownMenuItem textValue="Back" onSelect={current ? back : undefined} />}
+          />
+          <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+            <DestinationPath.Provider value={{ levels, enter }}>
+              {children}
+            </DestinationPath.Provider>
           </div>
         </>
       ) : (

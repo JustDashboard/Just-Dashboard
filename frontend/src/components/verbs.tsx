@@ -1,8 +1,8 @@
 "use client"
 
-import { Fragment } from "react"
+import { Fragment, useContext } from "react"
 import Link from "next/link"
-import { Check, MoreHorizontal } from "@/components/icons"
+import { Check, ChevronRight, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { DimActions, IconAction, PlainActions, RowActions } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,7 @@ import {
   ContextMenuSubTrigger,
 } from "@/components/ui/context-menu"
 import {
+  DestinationPath,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -391,6 +392,16 @@ export type VerbMenuParts = {
  * down.
  */
 export function VerbItems({ kind, ...entries }: MenuEntries & { kind: "dropdown" | "context" }) {
+  const path = useContext(DestinationPath)
+  if (kind === "dropdown" && path?.levels.length) {
+    // Resolve against the live actions so a change of capability or selection
+    // also applies while a submenu is open.
+    let verbs = "groups" in entries ? entries.groups.flat() : entries.verbs
+    for (const level of path.levels) {
+      verbs = verbs.find((verb) => verb.key === level.key)?.submenu ?? []
+    }
+    return <VerbItemList verbs={verbs} parts={PARTS.dropdown} />
+  }
   return <VerbItemList {...entries} parts={PARTS[kind]} />
 }
 
@@ -432,6 +443,28 @@ export function VerbItemList({
  */
 function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const { Item, Shortcut, Sub, SubTrigger, SubContent } = parts
+  const path = useContext(DestinationPath)
+  if (verb.submenu && path && parts === PARTS.dropdown) {
+    const enter = (event: { preventDefault(): void }) => {
+      event.preventDefault()
+      if (!verb.disabled) path.enter(verb.key, verb.label)
+    }
+    return (
+      <DropdownMenuItem
+        disabled={verb.disabled}
+        data-branch={verb.key}
+        aria-haspopup="menu"
+        onSelect={enter}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") enter(event)
+        }}
+      >
+        {verb.mark}
+        <MenuItemText>{verb.label}</MenuItemText>
+        <ChevronRight className="ml-auto size-4" />
+      </DropdownMenuItem>
+    )
+  }
   if (verb.submenu) {
     return (
       <Sub>

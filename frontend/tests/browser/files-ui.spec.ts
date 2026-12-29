@@ -2916,8 +2916,7 @@ test.describe("Files on a phone", () => {
   const listing = (page: Page) => page.getByRole("region", { name: "Folder contents" })
   const places = (page: Page) => page.getByRole("navigation", { name: "Places" })
   const inspector = (page: Page) => page.locator("[data-files-inspector]")
-  // A mouse crossing the parent menu can dismiss a left-opening submenu.
-  // On a phone each choice is a tap, with no hover between levels.
+  // Exercise the same taps a phone uses to enter and pick from each list.
   const pick = async (page: Page, ...names: string[]) => {
     await page.getByRole("button", { name: "More", exact: true }).tap()
     const choices = ["View", "Sort by", "Colour all folders"].includes(names[0])
@@ -3585,6 +3584,39 @@ test.describe("Files on a phone", () => {
     await page.getByRole("button", { name: "More", exact: true }).tap()
     await page.getByRole("menuitem", { name: "Sort by" }).tap()
     await expect(choices.getByRole("menuitemcheckbox", { name: /^Size/ })).toBeChecked()
+  })
+
+  test("folder choices take one screen and Back restores the same row", async ({ page }) => {
+    await mockFiles(page)
+    await openFiles(page)
+    const more = page.getByRole("button", { name: "More", exact: true })
+    const root = page.getByRole("menu", { name: "More", exact: true })
+    const view = root.getByRole("menuitem", { name: "View", exact: true })
+    const choices = page.getByRole("menu", { name: "View", exact: true })
+    const tiles = choices.getByRole("menuitemcheckbox", { name: "Tiles", exact: true })
+    const back = choices.getByRole("menuitem", { name: "Back", exact: true })
+    await more.tap()
+    await expectPhoneScreen(root, "destinations", PHONE.width, PHONE.height)
+    await view.tap()
+    await expectPhoneScreen(choices, "destinations", PHONE.width, PHONE.height)
+    await expect(page.getByRole("menu")).toHaveCount(1)
+    await expect(page.getByRole("menuitem", { name: "Sort by" })).toHaveCount(0)
+    await expectPressBox(back)
+    await expectPressBox(tiles)
+    await back.tap()
+    await expect(view).toBeFocused()
+    await view.press("ArrowRight")
+    await expect(choices.getByRole("menuitemcheckbox").first()).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(view).toBeFocused()
+
+    await view.tap()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(choices, "destinations", 844, 390)
+    await expectPressBox(tiles)
+    await tiles.tap()
+    await expect(page.locator("[data-file-grid]")).toBeVisible()
+    await expect(more).toBeFocused()
   })
 
   test("how the wide strip moves and draws the folder is a word in More", async ({ page }) => {
