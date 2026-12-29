@@ -613,6 +613,31 @@ test.describe("on a phone", () => {
 })
 
 for (const viewport of [DESK, PHONE]) {
+  test(`Logs follows the sidebar link, Back and Forward at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await mockProject(page)
+    await page.goto("/deploy/7/logs?view=insights")
+    const phone = viewport === PHONE
+    const selected = async (name: string) => {
+      const views = page.getByRole(phone ? "navigation" : "tablist", { name: "Log view" })
+      await expect(
+        views.getByRole(phone ? "button" : "tab", { name, exact: true }),
+      ).toHaveAttribute(phone ? "aria-current" : "aria-selected", phone ? "page" : "true")
+    }
+    await selected("Insights")
+    if (phone) await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    const sidebar = page.getByRole("navigation", { name: "Sidebar" })
+    await sidebar.locator('a[href="/deploy/7/logs"]').click()
+    await expect(page).toHaveURL(/\/deploy\/7\/logs$/)
+    await selected("Requests")
+    await page.goBack()
+    await expect(page).toHaveURL(/\/deploy\/7\/logs\?view=insights$/)
+    await selected("Insights")
+    await page.goForward()
+    await expect(page).toHaveURL(/\/deploy\/7\/logs$/)
+    await selected("Requests")
+  })
+
   test(`a read-only account is offered no rule to add, at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await mockProject(page)

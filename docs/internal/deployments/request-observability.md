@@ -884,14 +884,13 @@ itself. Its verbs are **Open in Output**, History a minute either side on that c
 it is gone), and Events scoped to two minutes either side. The address says which view, the moment of
 the view on screen (each view keeps its own: Events' two minutes around a request does not leak into
 Output, whose moment is kept for the tab with the History it opened), the service on Output, and the
-request query in the API's own words, through `history.replaceState` as the host Logs page does: they
-were read on arrival and never written, so pressing the tab changed nothing in the address bar and a
-reload landed back on Requests with the scoping gone — and a link to the minute a deployment broke is
-exactly the thing somebody pastes into a chat. `?service=` alone opens Output on that container, which
-is what a Runtime service's and the game console's Logs verbs send. The request query is kept for the
-tab too (`deploy.<id>.requests`), and a preset window is resolved at every poll rather than when it
-was chosen, so half an hour on "Last hour" is still the last hour and the export asks the rows' own
-question.
+request query in the API's own words. Changes inside Logs use `history.replaceState` so recording the
+current view neither restarts the workbench nor adds a history entry. Links, Back and Forward can
+change just the query while Logs stays open. Read that address as a new visit, including the
+sidebar's bare link to Requests for a routed project or Output for a worker. `?service=` alone opens
+Output on that container, which is what a Runtime service's and the game console's Logs verbs send.
+The tab remembers the request query (`deploy.<id>.requests`). Each poll resolves a preset window
+again, so half an hour on "Last hour" is still the last hour and the export covers the visible range.
 
 **Output** (`project-output.tsx`) is the service logs every page embeds, flush in the page's pane:
 one source per container the runtime reports — the live release's first, the one readiness follows or
