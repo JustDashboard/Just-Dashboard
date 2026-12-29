@@ -90,6 +90,15 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   environment, never its arguments or the checkout's configuration, given only to git running as the
   dashboard in a repository of its own (never to a git of the folder's account, whose own Git settings
   could send it elsewhere), and the token is revoked when the clone ends. See [Connecting GitHub](docs/guides/github.md).
+- Local Git uses the server's Git credentials. For a reviewed **Push and open** request, the server
+  checks the local comparison commits and the effective push destination before publishing the
+  reviewed commit to the named branch. A fork must belong to the signed-in GitHub user and point
+  to the target repository as its parent. This check does not fetch changes from the remote.
+- On the database settings page, only a dashboard administrator can see a saved value waiting
+  for a restart, where the engine supplies one. The server omits that value for settings it
+  identifies as sensitive, including for administrators. For other accounts, it also hides
+  the running value and default of a sensitive setting. A saved value does not guarantee that
+  the database will accept it on restart.
 - Every state-changing request lands in the audit log.
 - The Files page keeps the earlier contents of each file it saves over, so a save can be undone. They
   are copies of whatever those files held, `.env` files and keys included, kept under the data
