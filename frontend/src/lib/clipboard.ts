@@ -42,7 +42,11 @@ function canCopyPending(): boolean {
  * copy-on-select in the terminal, where a toast on every drag would be
  * unusable.
  */
-export async function copyText(text: CopySource, announce?: string): Promise<boolean> {
+export async function copyText(
+  text: CopySource,
+  announce?: string,
+  onRefused?: (message: string) => void,
+): Promise<boolean> {
   let cancelled = false
   try {
     if (typeof text === "function" && canCopyPending()) {
@@ -60,7 +64,10 @@ export async function copyText(text: CopySource, announce?: string): Promise<boo
       await navigator.clipboard.writeText(value)
     }
   } catch {
-    if (!cancelled) notify.error("Could not copy", undefined, { description: REFUSED })
+    if (!cancelled) {
+      if (onRefused) onRefused(REFUSED)
+      else notify.error("Could not copy", undefined, { description: REFUSED })
+    }
     return false
   }
   if (announce) notify.success(announce)

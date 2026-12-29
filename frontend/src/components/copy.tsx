@@ -27,14 +27,16 @@ export function CopyButton({
   label,
   size = "xs",
   className,
+  onRefusalChange,
 }: {
   text: string
   /** What the button copies, for a screen reader: "Copy command". */
   label: string
   size?: "xs" | "sm"
   className?: string
+  onRefusalChange?: (message: string | null) => void
 }) {
-  const { copy, copied } = useCopy()
+  const { copy, copied } = useCopy({ onRefusalChange })
   return (
     <Button
       type="button"

@@ -202,6 +202,9 @@ it with `aria-keyshortcuts`. The key parser and palette behaviour are covered by
 `CredentialValue` puts a `CopyButton` beside the value's label and shows the complete,
 selectable text below. It uses a read-only text area for a multiline key. A feature may
 supply a local download action. The value stays available after a failed or successful copy.
+If the clipboard refuses the write, `CredentialValue` places the manual selection advice
+in a live `Notice` below the value. A floating message can cover the buttons that guard
+the only copy on a small phone. A successful retry clears the notice.
 The owning dialog clears it on deliberate dismissal. See
 [protecting one-time results](overlays-confirm.md#protecting-one-time-results).
 
@@ -219,9 +222,10 @@ For the usual tick or toast, `useCopy().copy` and `copyText` also accept a funct
 `copyPending` when the browser supports it and fall back to a plain text write when that is
 all it offers. Return `null` from the function to cancel a stale copy silently.
 
-- `CopyButton({ text, label, size })`: an outline button, the word Copy turning into Copied with a
+- `CopyButton({ text, label, size, onRefusalChange })`: an outline button, the word Copy turning into Copied with a
   tick. For a command, a code or a URL a dialog hands the reader, where the button is the next
-  thing to press.
+  thing to press. Supply `onRefusalChange` when the owner shows the clipboard advice inline.
+  Only the latest attempt updates it, with the message on refusal or null on success.
 - `CopyAction({ text, label, reveal })`: the copy icon as an `IconAction`, whose icon becomes a tick.
   For a row's or a value's action.
 - `CopyValue({ value, label, framed, wrap })`: a mono value with its `CopyAction`. `framed` draws the

@@ -45,7 +45,8 @@ title link and the separate menu remain usable at enlarged text sizes.
 - `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by
   `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). The menu comes last.
 - `children`: a second band at the card's full width. Use it for status, ownership or controls
-  that need their own line on narrow cards.
+  that need their own line on narrow cards. Moving readings between this band and `trailing`
+  keeps the title and action controls mounted so a dialog can return focus after rotation.
 
 `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) sits inside a 1px edge. At the default text
 size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text can wrap.

@@ -224,8 +224,16 @@ test.describe("MCP server", () => {
     const secret = dialog.getByText(SECRET, { exact: true })
     await expect(secret).toBeVisible()
     await expect(secret).toHaveCSS("user-select", "all")
+    await expect(dialog.getByRole("alert").filter({ hasText: "Could not copy" })).toBeVisible()
+    await secret.click()
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(SECRET)
     await page.keyboard.press("Escape")
-    await dialog.getByRole("button", { name: "Close", exact: true }).last().click()
+    const footer = dialog.locator("[data-overlay-footer]")
+    await expect(footer.getByRole("button", { name: "Go back" })).toBeFocused()
+    await expect(
+      page.locator("[data-sonner-toast]").filter({ hasText: "Could not copy" }),
+    ).toHaveCount(0)
+    await footer.getByRole("button", { name: "Close", exact: true }).click()
     await expect(dialog.getByText("Server URL")).toBeVisible()
     await expect(page.locator("body")).not.toContainText(SECRET)
     await dialog.getByRole("button", { name: "Done" }).click()

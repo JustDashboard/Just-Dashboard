@@ -884,7 +884,10 @@ test.describe("a replacement on a phone", () => {
   }) => {
     const { calls } = await mockKeys(page)
     await page.goto("/account/keys")
+    // Give the app router ownership of this entry before simulating navigation.
+    await expect(rows(page)).toHaveCount(4)
     await page.evaluate(() => window.history.pushState(null, "", "/account/keys#keys"))
+    await expect(page).toHaveURL(/\/account\/keys#keys$/)
     await action(page, "github-actions", "Replace key")
     await page.getByRole("button", { name: "Create replacement" }).tap()
     const result = page.getByRole("dialog", { name: "Your new key" })
@@ -912,6 +915,10 @@ test.describe("a replacement on a phone", () => {
     await expectPressBox(close)
     await close.tap()
     await expect(result).toHaveCount(0)
+    const original = rows(page).filter({ hasText: keyTokens[0].prefix })
+    await expect(
+      original.getByRole("button", { name: "More actions for github-actions" }),
+    ).toBeFocused()
     await expect(page.locator("body")).not.toContainText(key)
     expect(calls.map((call) => call.method)).toEqual(["POST"])
     expect(

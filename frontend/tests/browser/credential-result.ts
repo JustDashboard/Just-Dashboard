@@ -17,10 +17,15 @@ export async function checkCredentialResult(dialog: Locator, label: string, samp
     })
   }, sample)
   await copy.press("Enter")
-  await expect(page.getByText("Could not copy", { exact: true })).toBeVisible()
+  const refusal = dialog.getByRole("alert").filter({ hasText: "Could not copy" })
+  await expect(refusal).toContainText("Select the text and copy it by hand.")
+  await expect(
+    page.locator("[data-sonner-toast]").filter({ hasText: "Could not copy" }),
+  ).toHaveCount(0)
   await expect(dialog).toBeVisible()
   await copy.press("Space")
   await expect(copy).toHaveText("Copied")
+  await expect(refusal).toHaveCount(0)
 
   const stay = dialog.getByRole("button", { name: "Go back" })
   await page.keyboard.press("Escape")

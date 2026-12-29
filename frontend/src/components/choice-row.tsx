@@ -274,14 +274,10 @@ export function ChoiceRow({
           className,
         )}
       >
-        {children ? (
-          <>
-            <div className={cn("flex min-w-0", lineClass)}>{line}</div>
-            {children}
-          </>
-        ) : (
-          line
-        )}
+        {/* Keep the launcher's DOM node through a rotation. A dialog may
+            still need to give focus back to it after the readings move. */}
+        <div className={children ? cn("flex min-w-0", lineClass) : "contents"}>{line}</div>
+        {children}
       </div>
     </>
   )
