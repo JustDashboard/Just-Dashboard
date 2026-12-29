@@ -299,6 +299,8 @@ handles the handoff.
 A `Tooltip` gives an icon control its name. A pointer can move onto the bubble (WCAG 1.4.13).
 Keyboard focus opens the tip via `:focus-visible`. A tap can focus the control after the finger
 lifts in WebKit. Opening the tip then can intercept the click, especially above a short keyboard.
+The default 8px offset keeps the arrow clear of the press area around a compact icon, including
+when a reader switches from keyboard to touch with the hint still open.
 `navigation.spec.ts` checks Pin at the moment the tap becomes a click, then tabs back to read its tip.
 A strip the pointer scrubs, such as the deploy insights day strip, passes
 `disableHoverableContent`, or the last bar's bubble holds while the pointer crosses to the next. A

@@ -4199,11 +4199,21 @@ test.describe("touch controls for MySQL sessions and indexes", () => {
     await visit(page, "/databases/2/performance?view=locks")
     const cancel = page.getByRole("button", { name: "Cancel the statement of session 201" })
     const terminate = page.getByRole("button", { name: "Terminate session 201" })
-    for (const width of [320, 360, 390, 430, 820]) {
+    for (const width of [320, 360, 390, 430, 820, 1280, 1720]) {
       await page.setViewportSize({ width, height: 844 })
       await cancel.scrollIntoViewIfNeeded()
       await expectPressBoxes(cancel.or(terminate))
     }
+    await cancel.focus()
+    await page.keyboard.press("Tab")
+    await expect(terminate).toBeFocused()
+    await expect(page.getByRole("tooltip")).toHaveText("Terminate session 201")
+    await expectPressBoxes(cancel.or(terminate))
+    await page.keyboard.press("Shift+Tab")
+    await expect(cancel).toBeFocused()
+    await expect(page.getByRole("tooltip")).toHaveText("Cancel the statement of session 201")
+    await expectPressBoxes(cancel.or(terminate))
+    await page.keyboard.press("Escape")
     for (const [control, command] of [
       [cancel, "Cancel statement"],
       [terminate, "Terminate session"],

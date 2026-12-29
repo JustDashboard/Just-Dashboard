@@ -635,8 +635,7 @@ function CommandTip({ children }: { children: React.ReactNode }) {
                 style={tip.at}
               />
             </TooltipTrigger>
-            {/* Leave the 6px touch padding around the 32px icon clear of the arrow. */}
-            <TooltipContent sideOffset={8}>{tip.words}</TooltipContent>
+            <TooltipContent>{tip.words}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
       )}
