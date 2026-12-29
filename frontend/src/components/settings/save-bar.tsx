@@ -306,7 +306,6 @@ function SaveBar({
 }) {
   const all = Object.values(entries)
   const dirty = all.filter((entry) => entry.dirty)
-  const changes = dirty.reduce((sum, entry) => sum + Math.max(entry.changes, 1), 0)
   const invalid = dirty.some((entry) => entry.invalid)
   const saving = phase === "saving" || all.some((entry) => entry.saving)
   const visible = dirty.length > 0 || phase !== "idle"
@@ -332,6 +331,7 @@ function SaveBar({
   // until its saved value is read back — and that is not an edit left over.
   const done = phase === "saved"
   const shown = done || dirty.length === 0 ? saved : dirty
+  const changes = shown.reduce((sum, entry) => sum + Math.max(entry.changes, 1), 0)
   // A form that says these itself is the only one on its page that does.
   const verb = shown.find((entry) => entry.verb)?.verb ?? "Save"
   const note = shown.find((entry) => entry.note)?.note

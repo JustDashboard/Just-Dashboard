@@ -1,4 +1,5 @@
 import { choosePageView, openPageViews } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   blocks,
@@ -310,8 +311,17 @@ for (const width of [1280, 1240, 820, 390]) {
     // The strip is the last visit's while the reads are out.
     await openPageViews(page)
     await expect(strip.getByRole("tab")).toHaveCount(5)
+    // The phone list is a separate screen. Read the cards and measure
+    // the picker in the page under it with that screen closed.
+    const picker = page.locator('[data-slot="page-view-picker"]')
+    const compact = await picker.isVisible()
+    if (compact) {
+      await page.keyboard.press("Escape")
+      await expect(picker).toBeFocused()
+    }
+    const controls = [line, compact ? picker : strip]
     await stillFrame(page)
-    const before = await Promise.all([line, strip].map((part) => part.boundingBox()))
+    const before = await Promise.all(controls.map((part) => part.boundingBox()))
     const engines = view(page).getByRole("list", { name: "Engines" })
     const cards = engines.locator("[data-slot=engine-row]")
     const tableBefore = await engines.boundingBox()
@@ -321,7 +331,7 @@ for (const width of [1280, 1240, 820, 390]) {
     await expect(line).toContainText("3 engines watching")
     await expect(cards.first()).toContainText("banned now")
     await stillFrame(page)
-    const after = await Promise.all([line, strip].map((part) => part.boundingBox()))
+    const after = await Promise.all(controls.map((part) => part.boundingBox()))
     expect(after.map((box) => [box!.y, box!.height])).toEqual(
       before.map((box) => [box!.y, box!.height]),
     )
@@ -1909,9 +1919,16 @@ test("a jail's findings and actions are readable wide or narrow", async ({ page 
       `${width}`,
     ).toBe(true)
     await drift.click()
-    const detail = page.getByRole("dialog", { name: "5 attempts now, 3 after restart" })
+    const title = "5 attempts now, 3 after restart"
+    const detail = page.getByRole("dialog", { name: width === 390 ? "Finding details" : title })
+    if (width === 390) {
+      await expectPhoneScreen(detail, "task", width, 1000)
+      await expect(detail).toContainText(title)
+    }
     await expect(detail).toContainText(sshdPolicy.findings[0].text)
     await page.keyboard.press("Escape")
+    await expect(detail).toHaveCount(0)
+    await expect(drift).toBeFocused()
     const name = page.locator("dt").filter({ hasText: /^iptables-multiport$/ })
     await expect(name).toBeVisible()
     const cut = await name

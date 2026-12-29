@@ -3603,6 +3603,7 @@ test.describe("settings and the danger zone", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click()
     // The rename has landed and the checkout's change waits; the reader goes back to the list.
     await expect.poll(() => mock.remotes.length).toBe(1)
+    await expect(page.getByText("Saving 1 change…", { exact: true })).toBeVisible()
     await page.getByRole("main").getByRole("link", { name: "GitHub", exact: true }).click()
     await expect(page).toHaveURL(/\/github\?account=1$/)
     answer()

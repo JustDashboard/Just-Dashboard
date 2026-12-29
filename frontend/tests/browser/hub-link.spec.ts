@@ -1936,6 +1936,13 @@ test("script approval pins the reviewed revision in a separate step and can be r
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
   const review = page.getByRole("button", { name: "Review weekly-check" })
   const modal = page.getByRole("dialog", { name: "Review script" })
+  // At phone width the receipt can cover the last row. A pointer left
+  // over it after Save also pauses the notification's dismissal timer.
+  const closeReceipt = async (text: string) => {
+    const toast = page.locator("[data-sonner-toast]").filter({ hasText: text })
+    await toast.getByRole("button", { name: "Close toast" }).click()
+    await expect(toast).toHaveCount(0)
+  }
   await review.click()
   await expect(modal).toContainText("hub.tailed39ba.ts.net")
   await expect(modal).toContainText(scriptContext.identity)
@@ -1948,10 +1955,12 @@ test("script approval pins the reviewed revision in a separate step and can be r
   await modal.getByRole("button", { name: "Save" }).click()
   await expect(page.getByText("Saved", { exact: true })).toBeVisible()
   expect(writes).toEqual([{ serverId, revision, approved: false }])
+  await closeReceipt("Revision saved")
   await review.click()
   await modal.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByText("Approved", { exact: true })).toBeVisible()
   expect(writes[1]).toEqual({ serverId, revision, approved: true })
+  await closeReceipt("Approved weekly-check")
   await review.click()
   await modal.getByRole("button", { name: "Revoke" }).click()
   await expect(page.getByText("Not saved", { exact: true })).toBeVisible()

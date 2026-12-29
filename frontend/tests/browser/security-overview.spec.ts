@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { exposure } from "./network-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
@@ -768,9 +769,14 @@ test("a finding's sentence opens whole inside the screen, on a phone and at a de
     await page.goto("/security")
     await readFindings(page)
     const row = page.locator("[data-finding='exposure.open']")
-    const trigger = row.getByRole("button", { name: "The dashboard is open to the internet" })
+    const title = "The dashboard is open to the internet"
+    const trigger = row.getByRole("button", { name: title })
     await trigger.click()
-    const pop = page.getByRole("dialog", { name: "The dashboard is open to the internet" })
+    const pop = page.getByRole("dialog", { name: width === 390 ? "Finding details" : title })
+    if (width === 390) {
+      await expectPhoneScreen(pop, "task", width, 844)
+      await expect(pop).toContainText(title)
+    }
     await expect(pop).toContainText("admits every address on the internet before sign-in")
     await page.evaluate(() => document.fonts.ready)
     const box = await pop.evaluate((el) => {
@@ -784,20 +790,19 @@ test("a finding's sentence opens whole inside the screen, on a phone and at a de
         tall: el.scrollHeight > el.clientHeight + 1,
       }
     })
-    // Its border stands inside the screen with a gutter, every word of it is
-    // drawn, and it is never taller than the room it has.
-    expect(box.left).toBeGreaterThanOrEqual(8)
-    expect(box.right).toBeLessThanOrEqual(width - 8)
     expect(box.bottom).toBeLessThanOrEqual(844)
     expect(box.cut).toBe(false)
     expect(box.tall).toBe(false)
     if (width > 390) {
+      expect(box.left).toBeGreaterThanOrEqual(8)
+      expect(box.right).toBeLessThanOrEqual(width - 8)
       // At a desk it stands where it always did: under the title, at its start.
       const start = (await trigger.boundingBox())!.x
       expect(Math.abs(box.left - start)).toBeLessThan(1)
     }
     await page.keyboard.press("Escape")
     await expect(pop).toHaveCount(0)
+    await expect(trigger).toBeFocused()
   }
 })
 

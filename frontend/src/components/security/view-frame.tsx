@@ -100,7 +100,9 @@ export function ReadingView({
       className={cn(
         VIEW_SCROLL,
         PANEL_INSET,
-        "has-[[data-slot=settings-index]]:scroll-pt-10",
+        // Keep absolutely positioned form controls inside this scrolling view
+        // after the opening animation releases its containing block.
+        "relative has-[[data-slot=settings-index]]:scroll-pt-10",
         open && "animate-rise",
       )}
     >
