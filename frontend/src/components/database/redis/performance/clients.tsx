@@ -163,7 +163,7 @@ export function ClientsView({
         ) : (
           <PerformanceReadings
             label="Connected clients"
-            tableFrom={750}
+            tableFrom={840}
             compact={() =>
               shown.map((client) => (
                 <CompactReading
@@ -238,8 +238,8 @@ export function ClientsView({
                 <TableBody>
                   {shown.map((client) => (
                     <TableRow key={client.id}>
-                      <TableCell className="py-1.5">
-                        <span className="flex items-center gap-2">
+                      <TableCell className="py-1.5 whitespace-normal">
+                        <span className="flex flex-wrap items-center gap-2 wrap-anywhere">
                           {mark(client)}
                           <span className="font-mono">{client.addr}</span>
                           {client.name && (
@@ -253,10 +253,12 @@ export function ClientsView({
                           {badges(client)}
                         </span>
                       </TableCell>
-                      <TableCell className="font-mono text-muted-foreground">
+                      <TableCell className="font-mono wrap-anywhere whitespace-normal text-muted-foreground">
                         {client.user ?? "—"}
                       </TableCell>
-                      <TableCell className="font-mono">{client.command || "—"}</TableCell>
+                      <TableCell className="font-mono wrap-anywhere whitespace-normal">
+                        {client.command || "—"}
+                      </TableCell>
                       <TableCell className="numeric text-right">db{client.db}</TableCell>
                       <TableCell className="numeric text-right text-muted-foreground">
                         {duration(client.ageSeconds)}

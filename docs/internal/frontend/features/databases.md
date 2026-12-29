@@ -366,10 +366,12 @@ step carries the SQL or interruption warning for the next action.
 Redis and MongoDB database readings switch to one row per database when their column gets
 narrow (`ops/performance-readings.tsx`). Open the row for the other measurements, or use
 *Open* to reach that database in Data. Redis client rows include the address, last command
-and connection state. The current client has no Disconnect action. While Clients is open
-its count is the list's. Command rows show the selected ranking and failures, with an
-unreported count distinct from zero. Closing a detail returns to that reading in the same
-order. Wide panels keep their comparison columns.
+and connection state. The compact list keeps the actions beside each client through
+landscape phone widths. In the table, long addresses, names and commands wrap before
+they can push the actions out of view. The current client has no Disconnect action.
+While Clients is open its count is the list's. Command rows show the selected ranking
+and failures, with an unreported count distinct from zero. Closing a detail returns to
+that reading in the same order. Wide panels keep their comparison columns.
 
 In MongoDB Slow operations, **Profiler database** opens a full screen on a phone.
 Choosing a database updates `?db=` and reads its profiler settings and operations.

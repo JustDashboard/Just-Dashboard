@@ -3017,6 +3017,18 @@ test.describe("compact Redis readings", () => {
     await expect(worker).toContainText("blocked")
     await expect(worker).toContainText("BLPOP")
     await expect(list.getByRole("button", { name: /Actions for/ })).toHaveCount(1)
+    // A landscape phone has room for the readings but used to lose Disconnect
+    // beyond the right edge. Long IPv6 addresses must also fit at a desk.
+    await page.setViewportSize({ width: 844, height: 390 })
+    const actions = list.getByRole("button", { name: /Actions for client 7 / })
+    await actions.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(actions)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    const disconnect = page.getByRole("button", { name: "Disconnect worker" })
+    await expect(disconnect).toBeVisible()
+    const table = page.locator('[data-slot="table-container"]').filter({ has: disconnect })
+    await expect(table).toContainText(address)
+    expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 })
       await expectPressBox(worker)
@@ -3029,7 +3041,7 @@ test.describe("compact Redis readings", () => {
     await expect(dialog).toContainText("Memory")
     await page.keyboard.press("Escape")
     await expect(worker).toBeFocused()
-    await list.getByRole("button", { name: /Actions for client 7 / }).click()
+    await actions.click()
     await page.getByRole("menuitem", { name: "Disconnect" }).click()
     await expect(dialog).toContainText(address)
     expect(redis.asked("/redis/clients/kill")).toHaveLength(0)
