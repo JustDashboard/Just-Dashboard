@@ -256,8 +256,10 @@ manifest matches the job's remote destination. An unconfirmed account or SFTP ke
 Key export records an event. Neither proves that a copy will be available elsewhere. The page
 never reads private keys, starts a restore or changes a schedule. Its links go to the job, run,
 coverage, key, health report, host alerts or Version page where the operator can act. The Coverage
-and Backup key links scroll once their panels are visible. Encrypted archives keep the key panel
-visible even when the local key is missing.
+and Backup key links use the [shell's section navigation](../shell.md#links-to-a-section).
+The Backup key link waits for the first results or errors for Jobs, Coverage and the key. Both
+lists can move the heading as they load. Docker icons fill existing space and never delay the jump.
+Encrypted archives keep the key panel visible even when the local key is missing.
 
 **Implementation:** `src/app/(dashboard)/dashboard/recovery/page.tsx`,
 `components/recovery/checklist.ts`, its unit tests and `tests/browser/recovery-checklist.spec.ts`.
@@ -1051,7 +1053,8 @@ Cmd+Enter share Commit's eligibility checks and stay inactive during another ope
 When Changes has at most 24rem of height, the files and commit form share one scroller.
 In a narrow column, the author and Amend move above the commit buttons. In a partial diff,
 `DiffView` reserves at least 24px under a mouse and 44px under a finger for each selectable
-line or chunk. The checkboxes stay in a sticky gutter.
+line or chunk. The sticky gutter leaves 4px for the adjacent resize handle, including
+when the diff scrolls sideways.
 `git-landscape.spec.ts` checks Stage, Unstage, author and commit in three short windows.
 `git-features.spec.ts` checks both press sizes and the line number sent after a tap near the
 lower edge of a checkbox.

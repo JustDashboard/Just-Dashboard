@@ -430,7 +430,11 @@ scrolling at 320px.
 Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts`, `deploy-touch.spec.ts` and
 `phone-overlays.spec.ts`.
 
-The Automatic deployment section on General carries the GitHub commit-status switch. `/deploy/drains`
+The Automatic deployment section on General carries the GitHub commit-status switch.
+The `#automatic-deployment` link waits for the first branch watch response before
+handing focus to the form or the unavailable message.
+
+`/deploy/drains`
 (`components/deploy/log-drains-page.tsx`, its sentences in `log-drains.ts`, its state word, figure and
 line in `log-drain-state.ts`) reads as Notifications does: one line per drain, drawn as the service it
 sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and

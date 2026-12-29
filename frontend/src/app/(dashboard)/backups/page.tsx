@@ -305,6 +305,7 @@ export default function BackupsPage() {
         />
 
         <BackupKeyPanel
+          sectionPending={jobs.loading || coverage.loading}
           encrypting={list.some((job) => job.encrypt)}
           importing={list.some((job) => job.imported)}
           confirm={confirm}

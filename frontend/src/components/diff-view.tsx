@@ -110,8 +110,10 @@ export function DiffView({
             key={i}
             className={cn(
               "grid w-max min-w-full",
+              // The adjacent column's resize handle reaches 4px into this
+              // pane. Keep that strip clear even after scrolling sideways.
               selection
-                ? "grid-cols-[var(--jd-selection)_var(--jd-gutter)_var(--jd-gutter)_1fr] [--jd-selection:1.75rem] *:content-center pointer-coarse:[--jd-selection:var(--control-regular)]"
+                ? "grid-cols-[var(--jd-selection)_var(--jd-gutter)_var(--jd-gutter)_1fr] [--jd-selection:max(32px,2rem)] *:content-center pointer-coarse:[--jd-selection:max(52px,3.25rem)]"
                 : "grid-cols-[var(--jd-gutter)_var(--jd-gutter)_1fr]",
             )}
             style={{ background: ROW_TINT[row.kind] }}

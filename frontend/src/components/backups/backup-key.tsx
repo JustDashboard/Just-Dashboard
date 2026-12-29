@@ -39,10 +39,13 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"]
  * that cannot be taken back: nothing can recall a copy once it has been saved.
  */
 export function BackupKeyPanel({
+  sectionPending,
   encrypting,
   confirm,
   importing = false,
 }: {
+  /** The lists above the key can still move it out of view. */
+  sectionPending: boolean
   encrypting: boolean
   confirm: Confirm
   /** Jobs were imported, so a key from another server may be what opens them. */
@@ -108,7 +111,7 @@ export function BackupKeyPanel({
   return (
     <Panel
       id="backup-key"
-      data-section-pending={key.loading || undefined}
+      data-section-pending={sectionPending || key.loading || undefined}
       aria-label="Backup key"
       className="scroll-mt-6"
     >
