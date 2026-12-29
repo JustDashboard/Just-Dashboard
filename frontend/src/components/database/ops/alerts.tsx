@@ -208,7 +208,7 @@ export function Alerts() {
 
   return (
     <SectionFrame section="alerts">
-      <Panel ref={rulesPanel} plain aria-label="Alert rules">
+      <Panel ref={rulesPanel} aria-label="Alert rules">
         <PanelHeader
           title="Alerts"
           count={data ? rules.length : undefined}
@@ -327,7 +327,7 @@ export function Alerts() {
       </Panel>
 
       {data && (
-        <Panel plain aria-label="Recent alerts">
+        <Panel aria-label="Recent alerts">
           <PanelHeader title="Recent alerts" />
           {data.events.length === 0 ? (
             <EmptyNote className="px-0 pt-3 pb-0 text-left">

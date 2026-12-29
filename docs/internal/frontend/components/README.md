@@ -45,7 +45,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Section` | [Section head](section-head.md) | `components/section.tsx` | A titled group of blocks inside a page: the title and content. | keep |
 | `Page`, `PAGE_FOOT` | [Surfaces](surfaces.md) | `components/page.tsx` | The frame every page renders into: one measure, gutter and rhythm; `fill` for a page whose content is the viewport. | keep |
 | `WORKBENCH_WAITING` | [Workbench](workbench.md) | `components/page.tsx` | A workbench page's loading state, as the class list of a `LoadingPanel plain`: the surface's ground with rows, no frame against the sheet's edge. | keep |
-| `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The content block: a header on its own ground; `plain` drops the frame. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
+| `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | A plain content block. Use `framed` for an edge. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
 | `Pane`, `PaneHeader`, `PaneFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The framed working region of a page (a rail, a tree, a console), its strips tinted. | keep |
 | `PaneSection` | [Surfaces](surfaces.md) | `components/panel.tsx` | An eyebrow-titled section inside a pane, a hairline under each. | keep |
 | `Well` | [Surfaces](surfaces.md) | `components/panel.tsx` | A recessed ground inside a body, for a value set apart. | keep |
@@ -245,7 +245,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Switch` | [Forms and settings](forms.md) | `components/ui/switch.tsx` | An on/off switch; in a form it sits in an `OptionRow` or `SwitchRow`. | keep |
 | `Textarea` | [Forms and settings](forms.md) | `components/ui/textarea.tsx` | A multi-line text field. | keep |
 | `settleOrder`, `sameOrder`, `OVERTAKE` | [Readings](readings.md) | `lib/settle-order.ts` | The order that holds between frames: a part moves up only once it clearly passes the one above. The Docker overview's cards hold their order by it. | keep |
-| `ChartPanel`, `ChartPlaceholder` | [Readings](readings.md) | `components/chart-panel.tsx` | A chart's head, plot and legend, and its empty state. | keep |
+| `ChartPanel`, `ChartPlaceholder` | [Readings](readings.md) | `components/chart-panel.tsx` | A plain chart section with its head, plot, legend and empty state. | keep |
 | `LiveFigure`, `LiveBytes`, `LandedFigures` | [Readings](readings.md) | `components/live-figure.tsx` | A socket-fed figure that glides to each value, its unit kept beside it. | keep |
 | `HUE` | [Readings](readings.md) | `components/live-figure.tsx` | Each measure's colour, wherever it is drawn. | keep |
 | `CoreBars`, `SeriesKey`, `StreamState` | [Readings](readings.md) | `components/live-figure.tsx` | Every core's share, the key before a reading's name, and whether the socket is live. | keep |
@@ -460,11 +460,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   44px and a line of its own below `sm`). **None of the heading primitives takes a
   `description`** — see rule 5 in [`design-system.md`](../design-system.md).
 - `components/panel.tsx` — `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter`; `Pane`,
-  `PaneHeader`, `PaneFooter`; `Well`. A **panel** is *the* content block: a framed surface with a header
-  on its own ground, with space below the title. `Panel plain` is the same anatomy with no frame, for a list that is the
-  whole of a section — but **not for a table**, whose panel keeps its frame because the grid owns a
-  scroll region and a boundary you cannot see is one that lies about where the data ends (§2);
-  `interactive` is the hover a panel-as-link takes. A **pane** is the same frame,
+  `PaneHeader`, `PaneFooter`; `Well`. A **panel** is a plain block of content
+  with space below its title. Use `Panel framed` for a scrolling table so the reader can
+  see where its rows end (§2). A destination uses `framed interactive` for its hover. A **pane** is the same frame,
   for a working region of the page rather than a block of content on it — a session rail, a file
   tree, a log console — and its strips keep a faint tint. Neither lifts; the distinction is semantic
   and shows in how the two are composed and in their header heights.

@@ -292,7 +292,6 @@ export function RuntimeUsage({
           <Section title="Processor and memory">
             <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
               <ChartPanel
-                plain
                 title="Utilisation"
                 actions={busy}
                 rows={rows}
@@ -307,7 +306,6 @@ export function RuntimeUsage({
                 height={190}
               />
               <ChartPanel
-                plain
                 title="Memory"
                 rows={rows}
                 series={memSeries}
@@ -331,7 +329,6 @@ export function RuntimeUsage({
               <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
                 {hasNetwork && (
                   <ChartPanel
-                    plain
                     title="Throughput"
                     rows={rows}
                     series={netSeries}
@@ -347,7 +344,6 @@ export function RuntimeUsage({
                 )}
                 {hasDisk && (
                   <ChartPanel
-                    plain
                     title="Disk throughput"
                     rows={rows}
                     series={diskSeries}
@@ -368,7 +364,6 @@ export function RuntimeUsage({
           <Section title="Processes and data moved">
             <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
               <ChartPanel
-                plain
                 title="Processes"
                 rows={rows}
                 series={pidsSeries}
@@ -637,7 +632,7 @@ function DataMoved({ stats, running }: { stats?: ContainerStats; running: boolea
     1,
   )
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Data moved"
         actions={<span className="text-hint text-muted-foreground">since it started</span>}

@@ -100,7 +100,7 @@ export function LocksView({ activity }: { activity: PollState<DbActivityResponse
   )
 
   return (
-    <Panel plain aria-label="Locks" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Locks" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {stops.dialog}
       <PanelHeader title="Who is waiting on whom" actions={<Stale poll={locks} />} />
       <Read patience poll={locks} what="the locks" skeleton={<LoadingPanel plain rows={4} />}>

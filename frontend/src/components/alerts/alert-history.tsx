@@ -33,7 +33,7 @@ export function AlertHistory<
   firing: (event: E) => boolean
 }) {
   return (
-    <Panel data-slot="alert-history" plain aria-label="Recently told">
+    <Panel data-slot="alert-history" aria-label="Recently told">
       <PanelHeader
         title="Recently told"
         className={PAIRED_HEAD}

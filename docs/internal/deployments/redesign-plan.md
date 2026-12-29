@@ -46,7 +46,7 @@ removes the containers:
   a plain list above the fleet.
 - **Create:** the page is titled "New project"; the three ways in are the product's view tab
   strip rather than toggle buttons. The import form and the "Start with something ready" catalogue
-  are plain (`Panel plain`, `RowList`). The configure step opens with a one-line source row instead
+  are plain (`Panel`, `RowList`). The configure step opens with a one-line source row instead
   of a step indicator and a titled box, and its sections — settings, environment variables, database,
   public address — are titled and ruled rather than framed. Preflight findings keep their frame.
 - **Project overview:** the preview and its facts sit on the page; branch and deploy-on-push are two

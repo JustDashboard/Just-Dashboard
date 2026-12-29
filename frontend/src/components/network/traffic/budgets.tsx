@@ -74,7 +74,7 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
     if (count !== undefined && count !== remembered) remember(count)
   }, [count, remembered, remember])
   return (
-    <Panel plain aria-label="Transfer budgets">
+    <Panel aria-label="Transfer budgets">
       <PanelHeader
         title="Transfer budgets"
         actions={

@@ -392,14 +392,7 @@ export function Backups() {
         </FormNote>
       )}
 
-      <Panel
-        plain
-        aria-label="Dumps"
-        ref={frame}
-        data-dumps=""
-        tabIndex={-1}
-        className="outline-none"
-      >
+      <Panel aria-label="Dumps" ref={frame} data-dumps="" tabIndex={-1} className="outline-none">
         <PanelHeader
           title="Dumps"
           count={data ? files.length : undefined}

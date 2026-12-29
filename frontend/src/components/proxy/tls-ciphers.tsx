@@ -94,7 +94,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
   if (!admin) return null
   if (!deep)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Cipher suites"
           actions={
@@ -113,7 +113,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
     )
   if (cancelled)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" actions={<TurnOff onClick={() => ask(false)} />} />
         <PanelBody className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="text-body text-muted-foreground">
@@ -127,7 +127,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
     )
   if (result.loading || againOver)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" />
         <PanelBody>
           <ScanProgress
@@ -139,7 +139,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
     )
   if (result.error || !result.data)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" actions={<TurnOff onClick={() => ask(false)} />} />
         <PanelBody className="space-y-3">
           {result.error && <ErrorState error={result.error} />}
@@ -152,7 +152,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
   const report = result.data
   if (!report.reachable)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" actions={<TurnOff onClick={() => ask(false)} />} />
         <PanelBody>
           <Notice tone="danger" icon={CrossCircle} title="The deep scan could not connect">
@@ -206,7 +206,7 @@ function DeepReport({
   return (
     <div className="grid animate-rise items-start gap-8 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
       <div className="min-w-0 space-y-8">
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Deep scan" actions={<TurnOff onClick={onTurnOff} />} />
           <PanelBody className="space-y-3">
             <p className="text-hint text-muted-foreground">
@@ -247,7 +247,7 @@ function SuitesPanel({ deep }: { deep: DeepScan }) {
   const total = versions.reduce((sum, v) => sum + v.count, 0)
   const groups = suiteGroups(deep, filter)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Cipher suites" />
       {total > 0 && (
         <Toolbar className="flex-col items-stretch gap-2 pt-3 sm:flex-row sm:items-center sm:justify-between">
@@ -334,7 +334,7 @@ function VersionGroup({ version }: { version: VersionSuites }) {
 function KeyExchangePanel({ deep }: { deep: DeepScan }) {
   const browser = browserGroupReading(deep)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Key exchange" />
       <PanelBody flush>
         <RowList aria-label="Key exchange">
@@ -380,7 +380,7 @@ function KeyExchangePanel({ deep }: { deep: DeepScan }) {
 /** HTTP/2, HTTP/3, resumption, and what a client naming no site gets. */
 function ConnectionPanel({ deep }: { deep: DeepScan }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Connection" />
       <PanelBody flush>
         <RowList aria-label="Connection">

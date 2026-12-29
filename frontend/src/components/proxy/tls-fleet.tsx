@@ -292,7 +292,7 @@ function TLSFleetPage() {
         onCancel={admin ? console_.cancel : undefined}
       />
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Names"
           actions={

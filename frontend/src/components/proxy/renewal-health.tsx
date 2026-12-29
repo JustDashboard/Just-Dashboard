@@ -213,7 +213,7 @@ export function useRenewalRuns(enabled: boolean) {
 
 export function RenewalRuns({ id, log }: { id?: string; log: ReturnType<typeof useRenewalRuns> }) {
   return (
-    <Panel plain id={id} aria-label="Renewal runs" className="scroll-mt-6">
+    <Panel id={id} aria-label="Renewal runs" className="scroll-mt-6">
       <PanelHeader
         title="Runs"
         actions={

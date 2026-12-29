@@ -900,7 +900,7 @@ function FirewallDefaults({
           void saveAll?.()
         }}
       >
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Defaults" actions={settingStatus({ dirty: staged.length > 0 })} />
           <PanelBody>
             <div className="divide-y divide-hairline">

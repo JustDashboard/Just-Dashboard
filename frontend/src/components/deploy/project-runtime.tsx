@@ -325,7 +325,7 @@ export function ProjectRuntime() {
 
   return (
     <div ref={column} className="@container/runtime space-y-6">
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Services"
           actions={
@@ -417,7 +417,7 @@ export function ProjectRuntime() {
         />
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Domains"
           actions={
@@ -479,7 +479,7 @@ export function ProjectRuntime() {
           readings beside its name: inside the project's own navigation that
           is the extra-large width, not the large one. */}
       <div className="grid gap-6 @4xl/runtime:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Storage"
             actions={
@@ -513,7 +513,7 @@ export function ProjectRuntime() {
           </PanelBody>
         </Panel>
 
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Backups"
             actions={
@@ -548,7 +548,7 @@ export function ProjectRuntime() {
         !dependencies ||
         dependencies.status !== "available" ||
         dependencies.items.length > 0) && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Dependencies"
             actions={

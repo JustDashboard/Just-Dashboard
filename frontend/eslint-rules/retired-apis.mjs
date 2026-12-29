@@ -198,6 +198,11 @@ const RULES = {
     message:
       "The clipboard is reached through lib/clipboard.ts (copyText, copyTextQuietly, copyPending, pasteText, canPaste), which checks that there is one and says the one sentence when there is not. A copy control is CopyButton, CopyIdentifier, CopyAction or CopyValue from components/copy.tsx, and useCopy (hooks/use-copy) gives a tick of its own (components/values.md).",
   },
+  "panel-plain": {
+    homes: [],
+    message:
+      "Panel is plain by default. Omit plain on Panel and ChartPanel. Add framed on Panel where the section needs an edge (components/surfaces.md).",
+  },
   "copy-control": {
     homes: [src("components[\\\\/]copy\\.tsx$")],
     message:
@@ -320,6 +325,7 @@ const rule = {
     const foreign = (name) => RETIRED_NAMES[name] && RETIRED_NAMES[name].home !== self
     // The names this file may no longer give, when it is a module that gave them.
     const given = RETIRED_FROM[self]
+    const panels = new Set()
 
     const classList = (node, text) => {
       if (typeof text !== "string" || text.length === 0) return
@@ -363,6 +369,11 @@ const rule = {
           if (specifier.type !== "ImportSpecifier") continue
           const name = specifier.imported.name ?? specifier.imported.value
           const local = specifier.local.name
+          if (
+            (from === "@/components/panel" && name === "Panel") ||
+            (from === "@/components/chart-panel" && name === "ChartPanel")
+          )
+            panels.add(local)
           if (name === "FactDot" || name === "HostFact") report("fact-dot", specifier)
           if (name === "HostIdentity" || local === "HostIdentity")
             report("host-identity", specifier)
@@ -446,6 +457,7 @@ const rule = {
             report("tab-strip", node)
           return
         }
+        if (panels.has(name) && hasProp(node, "plain")) report("panel-plain", node)
         if (name === "ToggleGroup" && literalProp(node, "type") !== "multiple")
           report("toggle-group", node)
         if (name === "DropdownMenuTrigger" && draws(node.parent, (n) => MORE_GLYPH.test(n)))

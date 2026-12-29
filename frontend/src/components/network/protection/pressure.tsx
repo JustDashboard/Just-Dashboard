@@ -168,7 +168,6 @@ export function ConnectionTable({
 
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-h-[19.5rem] [&>*]:min-w-0">
         <ChartPanel
-          plain
           title="Tracked connections, last day"
           rows={tableRows}
           series={TABLE_SERIES}
@@ -182,7 +181,6 @@ export function ConnectionTable({
           height={160}
         />
         <ChartPanel
-          plain
           title="Refused by a full table"
           actions={
             pressure?.stats && (
@@ -216,7 +214,7 @@ export function ConnectionTable({
         ))}
       </div>
 
-      <Panel plain aria-label="What the shares point at">
+      <Panel aria-label="What the shares point at">
         <PanelHeader
           title="What the shares point at"
           actions={

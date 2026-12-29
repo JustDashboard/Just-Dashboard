@@ -135,7 +135,7 @@ export function CleanupPanel({
     // Plain: a decision laid out as rows on the page, with the figure it adds
     // up to on a footer rule. The frame it used to carry made the one panel on
     // the overview that asks for a decision look like the ones that report.
-    <Panel plain className={cn("animate-rise", className)}>
+    <Panel className={cn("animate-rise", className)}>
       <PanelHeader title="Docker cleanup" />
       <PanelBody flush>
         {loading && !data ? (

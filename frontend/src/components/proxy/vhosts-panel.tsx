@@ -1146,7 +1146,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           action={newSite}
         />
       ) : (
-        <Panel plain aria-label="Sites">
+        <Panel aria-label="Sites">
           <SiteToolbar
             searchRef={searchRef}
             query={filter}

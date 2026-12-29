@@ -158,7 +158,7 @@ export function StackPreviewView({
         <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
         {/* Only the desktop table needs a frame. The compact list shares the column edges. */}
-        <Panel plain aria-label="Services">
+        <Panel aria-label="Services">
           <PanelHeader title="Services" count={data ? services.length : undefined} />
           <PanelBody flush>
             {!data ? (
@@ -219,7 +219,7 @@ export function StackPreviewView({
               filePath={filePath}
               workingDir={workingDir}
             />
-            <Panel plain aria-label="Volumes">
+            <Panel aria-label="Volumes">
               <PanelHeader
                 title="Volumes"
                 count={data.volumesKept.length + data.volumesRemoved.length}
@@ -327,7 +327,7 @@ function FileChanges({
     .reduce((sum, c) => ({ added: sum.added + c.added, removed: sum.removed + c.removed }))
   const changed = preview.diff.length > 0 || others.length > 0
   return (
-    <Panel plain aria-label="Compose file changes">
+    <Panel aria-label="Compose file changes">
       <PanelHeader
         title="File changes"
         actions={

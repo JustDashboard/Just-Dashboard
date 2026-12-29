@@ -186,7 +186,7 @@ export function CertificatesPage() {
         <ViewTabList label="Views of the certificates" views={views} value={shown} />
 
         <TabsContent value="certificates" className="space-y-8">
-          <Panel plain aria-label="Installed certificates">
+          <Panel aria-label="Installed certificates">
             {certs.loading && !certs.data ? (
               <InventoryLoading />
             ) : certs.error && !certs.data ? (
@@ -282,7 +282,7 @@ export function CertificatesPage() {
               {work.providers.loading && !work.providers.data ? (
                 <LoadingRows rows={4} />
               ) : work.providers.error ? (
-                <Panel plain>
+                <Panel>
                   <PanelHeader title="DNS challenge providers" />
                   <PanelBody flush>
                     <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
@@ -561,7 +561,7 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
           does not wait on whether certbot is here, so nothing moves when
           that read lands. */}
       {work.caddyRenews && <CaddyRenewals />}
-      <Panel plain aria-label="Renewal schedule" className={COLUMN}>
+      <Panel aria-label="Renewal schedule" className={COLUMN}>
         <PanelHeader
           title={caddyOnly ? "certbot" : "Schedule"}
           actions={
@@ -628,7 +628,7 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
       </Panel>
 
       {certbot.data && !certbotGone && (
-        <Panel plain aria-label="certbot's certificates" className={COLUMN}>
+        <Panel aria-label="certbot's certificates" className={COLUMN}>
           <PanelHeader
             title="certbot's certificates"
             actions={
@@ -680,7 +680,7 @@ function CaddyRenewals() {
     .filter((cert) => cert.source === "caddy" && !cert.error)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
   return (
-    <Panel plain aria-label="Certificates Caddy renews" className={COLUMN}>
+    <Panel aria-label="Certificates Caddy renews" className={COLUMN}>
       <PanelHeader
         title="Renewed by Caddy"
         actions={

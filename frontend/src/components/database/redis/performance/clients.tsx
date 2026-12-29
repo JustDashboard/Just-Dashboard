@@ -135,7 +135,7 @@ export function ClientsView({
   )
 
   return (
-    <Panel plain aria-label="Connected clients" className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Connected clients" className="focus-ring" {...RETURNS_FOCUS}>
       {dialog}
       <PanelHeader
         title="Connected clients"

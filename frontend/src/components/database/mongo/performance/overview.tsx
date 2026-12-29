@@ -112,7 +112,7 @@ export function OverviewView({
   const cached = latest(rows, "cacheBytes")
 
   const serverPanel = (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="The server" />
       <PanelBody>
         {!server ? (
@@ -162,7 +162,6 @@ export function OverviewView({
         <>
           <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
-              plain
               stacked
               title="Operations"
               actions={
@@ -181,7 +180,6 @@ export function OverviewView({
               note={waiting}
             />
             <ChartPanel
-              plain
               title="Connections"
               actions={
                 <ChartReadings>
@@ -209,7 +207,6 @@ export function OverviewView({
             />
             {hasCache && (
               <ChartPanel
-                plain
                 title="Cache"
                 actions={
                   <ChartReadings>
@@ -233,7 +230,6 @@ export function OverviewView({
               />
             )}
             <ChartPanel
-              plain
               title="Documents"
               actions={
                 <ChartReadings>
@@ -257,7 +253,6 @@ export function OverviewView({
               note={waiting}
             />
             <ChartPanel
-              plain
               title="Time an operation takes"
               actions={
                 <ChartReadings>
@@ -281,7 +276,6 @@ export function OverviewView({
               note="Shown once an operation of each kind has run between two readings."
             />
             <ChartPanel
-              plain
               title="Network"
               actions={
                 <ChartReadings>
@@ -321,7 +315,7 @@ export function OverviewView({
         {serverPanel}
       </div>
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Databases on this server"
           actions={<Stale error={databases.data ? databases.error : undefined} />}

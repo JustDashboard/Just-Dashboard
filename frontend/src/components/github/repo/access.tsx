@@ -89,7 +89,7 @@ function AccessYou() {
   })
   const grant = grantWords(repo.installation.permissions)
   return (
-    <Panel plain aria-label="You">
+    <Panel aria-label="You">
       <PanelHeader title="You" count={roleWord(repo.role)} className={HEAD} />
       <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
         <p className="text-body" data-slot="github-access-allowed">
@@ -243,7 +243,7 @@ function AccessPeople() {
   const unreadable = data && !data.readable
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel plain aria-label="Collaborators">
+      <Panel aria-label="Collaborators">
         <PanelHeader
           title="Collaborators"
           className={HEAD}
@@ -429,7 +429,7 @@ function Invitations({
   const cancelReason = usePeopleReason(true)
   const now = useNow(60_000)
   return (
-    <Panel plain aria-label="Invitations">
+    <Panel aria-label="Invitations">
       <PanelHeader title="Invitations" count={invitations.length} />
       <PanelBody flush>
         <RowList data-slot="github-invitations">

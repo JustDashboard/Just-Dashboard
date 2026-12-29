@@ -40,7 +40,7 @@ function InventorySection({
   children: ReactNode
 }) {
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader
         title={title}
         actions={

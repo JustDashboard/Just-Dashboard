@@ -45,7 +45,7 @@ export function Block({
   children: React.ReactNode
 }) {
   return (
-    <Panel plain aria-label={title} className={className}>
+    <Panel aria-label={title} className={className}>
       <PanelHeader
         title={title}
         count={count}

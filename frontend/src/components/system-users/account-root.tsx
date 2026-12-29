@@ -89,7 +89,7 @@ export function RootPanel() {
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel plain aria-label="Root access">
+      <Panel aria-label="Root access">
         <PanelHeader title="Root access" />
         <PanelBody flush>
           {user.rootRoutes.length === 0 ? (
@@ -137,7 +137,7 @@ export function RootPanel() {
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label="Groups">
+      <Panel aria-label="Groups">
         <PanelHeader
           title="Groups"
           actions={

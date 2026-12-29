@@ -74,7 +74,7 @@ export function ContainerRecent({
   const product = containerProduct(detail)
 
   return (
-    <Panel plain className="animate-rise">
+    <Panel className="animate-rise">
       <PanelHeader
         title="Recent"
         actions={

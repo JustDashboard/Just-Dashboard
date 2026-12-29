@@ -111,7 +111,6 @@ export function OverviewView({
     <div className="space-y-8">
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 [&>*]:min-w-0">
         <ChartPanel
-          plain
           title="Throughput"
           actions={
             <ChartReadings>
@@ -129,7 +128,6 @@ export function OverviewView({
           note={waiting}
         />
         <ChartPanel
-          plain
           title="Memory"
           actions={
             <ChartReadings>
@@ -149,7 +147,6 @@ export function OverviewView({
           note="The server does not report its memory."
         />
         <ChartPanel
-          plain
           title="Lookups"
           actions={
             <ChartReadings>
@@ -173,7 +170,6 @@ export function OverviewView({
           note={waiting}
         />
         <ChartPanel
-          plain
           title="Clients"
           actions={
             <ChartReadings>
@@ -199,7 +195,6 @@ export function OverviewView({
           yTicks={clientScale.ticks}
         />
         <ChartPanel
-          plain
           title="Network"
           actions={
             <ChartReadings>
@@ -223,7 +218,6 @@ export function OverviewView({
           note={waiting}
         />
         <ChartPanel
-          plain
           title="Keys leaving"
           actions={
             <ChartReadings>
@@ -254,7 +248,7 @@ export function OverviewView({
       </p>
 
       <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Databases"
             actions={<Stale error={server.data ? server.error : undefined} />}
@@ -293,7 +287,7 @@ export function OverviewView({
         </Panel>
 
         {engine.can("latency") && (
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Latency spikes" />
             <PanelBody flush className="group-data-[plain]/panel:-mx-4">
               {latency.error && !latency.data ? (

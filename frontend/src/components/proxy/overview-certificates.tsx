@@ -63,7 +63,7 @@ export function OverviewCertificates({
   }, [list, waiting, landed, rememberWaiting])
 
   return (
-    <Panel plain aria-label="Certificates">
+    <Panel aria-label="Certificates">
       <PanelHeader
         title="Certificates"
         count={

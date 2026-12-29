@@ -17,7 +17,7 @@ import {
 export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
   const status = changeStatus(change)
   return (
-    <Panel plain aria-label="Latest network change">
+    <Panel aria-label="Latest network change">
       <PanelHeader
         title="Latest network change"
         actions={<Status tone={status.tone} label={status.label} />}

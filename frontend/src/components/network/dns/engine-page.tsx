@@ -340,7 +340,7 @@ function Engine({ account, id }: { account: number; id: string }) {
                     {/* Kept in the document under a review, so a draft is there to come back to. */}
                     <div hidden={Boolean(change)} className="flex min-w-0 flex-col gap-8">
                       <DNSServiceChangeForm view={view.data} stale={!fresh} onReview={review} />
-                      <Panel plain aria-label="Retained native changes">
+                      <Panel aria-label="Retained native changes">
                         <PanelHeader
                           title="Retained changes"
                           actions={

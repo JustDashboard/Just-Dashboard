@@ -48,7 +48,7 @@ export function StatementsPanel({
   const { items, state } = useTopStatements(id, { limit: TOP })
   const data = state.data
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader
         title={title}
         count={data?.supported ? `${millis(data.totalMs)} of statement time counted` : undefined}

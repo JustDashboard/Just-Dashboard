@@ -382,7 +382,7 @@ function Configuration() {
       />
 
       {uninstallRun && (
-        <Panel plain className="settings-column animate-rise">
+        <Panel className="settings-column animate-rise">
           <PanelHeader title={removing ? "Uninstalling" : "Last uninstall"} />
           <PanelBody>
             <UninstallProgress

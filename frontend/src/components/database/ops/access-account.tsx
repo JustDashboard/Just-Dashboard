@@ -313,7 +313,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
                 />
               </div>
             ) : privileges.data || privileges.error ? (
-              <Panel plain aria-label="Grants" className="animate-rise">
+              <Panel aria-label="Grants" className="animate-rise">
                 <PanelHeader title="Grants" />
                 <PanelBody className="space-y-3 pt-3">
                   <ServerGrants
@@ -375,7 +375,7 @@ function GrantsSkeleton() {
   return (
     <div className="space-y-8" aria-hidden>
       {["Member of", "Grants"].map((title) => (
-        <Panel plain key={title}>
+        <Panel key={title}>
           <PanelHeader title={title} />
           <PanelBody className="space-y-2.5 pt-3">
             {(title === "Grants" ? [52, 40, 64] : [24]).map((width) => (

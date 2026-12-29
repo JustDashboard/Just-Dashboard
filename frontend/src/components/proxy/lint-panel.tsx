@@ -70,7 +70,7 @@ export function ConfigLintView({
   }
   if (lint.error) return <ErrorState error={lint.error} onRetry={lint.refresh} />
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={lint.data ? plural(findings.length, "finding") : "Findings"}
         actions={

@@ -148,7 +148,7 @@ export function DatabaseReady({
 
   if (inSheet) {
     return (
-      <Panel plain className="animate-rise">
+      <Panel className="animate-rise">
         <PanelHeader title={title} actions={state} />
         <PanelBody className="space-y-4">{details}</PanelBody>
         <SidePanelFooter>{actions}</SidePanelFooter>

@@ -383,7 +383,7 @@ export function RequestTester() {
       {result && hop && (
         <div className="flex min-w-0 animate-rise flex-col gap-6 md:gap-8">
           {result.hops.length > 1 || result.stopped ? (
-            <Panel plain>
+            <Panel>
               <PanelHeader
                 title="Redirect chain"
                 actions={
@@ -508,7 +508,7 @@ function HopDetail({
           </Notice>
         )}
         {hop.status !== undefined && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="Response headers"
               actions={
@@ -527,7 +527,7 @@ function HopDetail({
           </Panel>
         )}
         {hop.status !== undefined && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="Body"
               actions={
@@ -551,7 +551,7 @@ function HopDetail({
         )}
       </div>
       <div className="min-w-0 space-y-8">
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Request" />
           <PanelBody>
             <DetailList>

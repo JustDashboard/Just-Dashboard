@@ -392,7 +392,7 @@ function PullVerbs({
 function PullChecks({ pull }: { pull: GitHubPullDetail }) {
   if (pull.checksReadable && pull.checks.length === 0) return null
   return (
-    <Panel plain aria-label="Checks">
+    <Panel aria-label="Checks">
       <PanelHeader
         level={3}
         title="Checks"
@@ -432,7 +432,7 @@ function PullReviews({ pull }: { pull: GitHubPullDetail }) {
   const now = useNow(60_000)
   if (pull.reviews.length === 0) return null
   return (
-    <Panel plain aria-label="Reviews">
+    <Panel aria-label="Reviews">
       <PanelHeader level={3} title="Reviews" count={pull.reviews.length} />
       <PanelBody flush>
         <ul className="divide-y divide-hairline" data-slot="github-reviews">

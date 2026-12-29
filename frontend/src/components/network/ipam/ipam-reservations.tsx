@@ -67,7 +67,7 @@ export function IPAMReservations({
   const { ref, wide } = useNetworkColumns("sm")
   const held = reservations.filter((row) => row.state !== "released").length
   return (
-    <Panel plain aria-label="Reservations">
+    <Panel aria-label="Reservations">
       <PanelHeader
         title="Reservations"
         actions={
@@ -211,7 +211,7 @@ export function IPAMCoverageTable({
   const gaps = coverage.filter((row) => row.state !== "observed").length
   if (!loading && coverage.length === 0 && limitations.length === 0) return null
   return (
-    <Panel plain aria-label="Coverage">
+    <Panel aria-label="Coverage">
       <PanelHeader
         title="Coverage"
         count={

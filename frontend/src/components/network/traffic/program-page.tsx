@@ -239,7 +239,7 @@ function ProgramBody({
         )}
       </DetailList>
 
-      <Panel plain aria-label={`Where program ${id} is attached`}>
+      <Panel aria-label={`Where program ${id} is attached`}>
         <PanelHeader
           title="Attached to"
           actions={
@@ -299,7 +299,7 @@ function ProgramBody({
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label={`Maps of program ${id}`}>
+      <Panel aria-label={`Maps of program ${id}`}>
         <PanelHeader
           title="Maps"
           actions={

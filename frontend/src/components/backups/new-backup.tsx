@@ -504,7 +504,7 @@ function DraftSummary({
       `${inputs.pauseContainers.join(", ")} ${inputs.pauseContainers.length === 1 ? "is" : "are"} paused while the archive is written.`,
   ].filter(Boolean) as string[]
   return (
-    <Panel plain aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
+    <Panel aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
       <PanelHeader title="This backup" />
       <PanelBody flush className="pt-3">
         <dl className="flex min-w-0 flex-col gap-4 text-body">

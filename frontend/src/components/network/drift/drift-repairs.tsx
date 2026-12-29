@@ -59,7 +59,7 @@ export function DriftRepairs({
   const byObservation = new Map(rows.map((row) => [row.id, row]))
   const picked = plan.items.filter((item) => selected.includes(item.id))
   return (
-    <Panel plain aria-label="Owned repair plan">
+    <Panel aria-label="Owned repair plan">
       <PanelHeader
         title="Owned repair plan"
         actions={

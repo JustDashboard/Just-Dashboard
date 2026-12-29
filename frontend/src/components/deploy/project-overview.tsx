@@ -226,7 +226,7 @@ export function ProjectOverview() {
   ]
   blocks.push([
     "production",
-    <Panel key="production" plain>
+    <Panel key="production">
       <PanelHeader
         title={deployment.environmentName}
         actions={
@@ -371,7 +371,7 @@ export function ProjectOverview() {
         hasPulls ? "grid min-w-0 gap-8 2xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" : "min-w-0"
       }
     >
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Recent deployments"
           link={{ href: `/deploy/${project.projectId}/deployments`, label: "View all" }}
@@ -403,7 +403,7 @@ export function ProjectOverview() {
       </Panel>
 
       {info && hasPulls && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Pull requests"
             link={

@@ -127,7 +127,7 @@ export function TailnetMachines({
     { key: "offline", label: "Offline", count: machines.length - online },
   ]
   return (
-    <Panel ref={ref} plain>
+    <Panel ref={ref}>
       <PanelHeader
         title="Machines"
         actions={

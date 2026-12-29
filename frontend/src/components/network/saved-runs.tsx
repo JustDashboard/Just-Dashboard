@@ -251,7 +251,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
           }
         />
       ) : (
-        <Panel plain aria-label="Runs">
+        <Panel aria-label="Runs">
           <PanelHeader
             title="Runs"
             actions={

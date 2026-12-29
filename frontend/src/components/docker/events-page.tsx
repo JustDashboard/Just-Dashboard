@@ -455,13 +455,7 @@ export function EventsPage() {
             </Panel>
 
             {/* The feed scrolls with the page, so only its rows need dividers. */}
-            <Panel
-              plain
-              aria-label="Events"
-              id="docker-events"
-              tabIndex={-1}
-              className="scroll-mt-4"
-            >
+            <Panel aria-label="Events" id="docker-events" tabIndex={-1} className="scroll-mt-4">
               <PanelHeader
                 title="Events"
                 count={eventCount < inWindow.length && plural(eventCount, "event")}

@@ -69,7 +69,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
     .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
 
   return (
-    <Panel plain ref={measure} className="@container/sessions">
+    <Panel ref={measure} className="@container/sessions">
       <PanelHeader
         title="Other sessions"
         count={others.length > 0 && plural(others.length, "session")}

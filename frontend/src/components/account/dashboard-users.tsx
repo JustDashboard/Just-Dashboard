@@ -477,7 +477,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
         onScope={narrow}
         action={<CreateDashboardUserDialog onDone={refresh} />}
       />
-      <Panel plain ref={list} className="scroll-mt-6">
+      <Panel ref={list} className="scroll-mt-6">
         <PanelHeader
           title="Accounts"
           actions={phone ? filters : undefined}

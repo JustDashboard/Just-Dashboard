@@ -257,7 +257,7 @@ function Lead({
   const refused = refusal && refusal.at === state.updatedAt ? refusal.words : undefined
 
   return (
-    <Panel plain data-slot="stack-lead">
+    <Panel data-slot="stack-lead">
       <PanelHeader
         title={state.title}
         // A stack made from an older template runs that one until it adds
@@ -540,7 +540,7 @@ function Setup({ state }: { state: SmartStackState }) {
   const shown = groups.reduce((total, group) => total + group.steps.length, 0)
   const done = groups.reduce((total, group) => total + group.done, 0)
   return (
-    <Panel plain data-slot="stack-setup">
+    <Panel data-slot="stack-setup">
       <PanelHeader
         title="Setup"
         count={shown > 0 ? `${done} of ${shown} done` : undefined}
@@ -718,7 +718,7 @@ function StepDetail({ step }: { step: SmartStackStep }) {
 function Limits({ limitations }: { limitations: string[] }) {
   if (limitations.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="What this stack does not do" />
       <PanelBody className="pt-3">
         <ul

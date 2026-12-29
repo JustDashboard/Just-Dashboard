@@ -231,7 +231,7 @@ export default function DashboardVersionPage() {
       {error && <ErrorState error={error} />}
 
       {run && (
-        <Panel plain className="animate-rise">
+        <Panel className="animate-rise">
           <PanelHeader title={running ? "Updating" : "Last update"} />
           <PanelBody>
             <UpdateProgress run={run} log={report.log} restarting={restarting} />
@@ -239,7 +239,7 @@ export default function DashboardVersionPage() {
         </Panel>
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Version history"
           actions={

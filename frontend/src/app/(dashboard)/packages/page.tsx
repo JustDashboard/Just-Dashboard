@@ -300,7 +300,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
           />
           {/* An interrupted transaction can make the database unreadable.
                     The host's log is still useful for finding out why. */}
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Package log" />
             <PanelBody flush>
               <PackageLogView product={product} />

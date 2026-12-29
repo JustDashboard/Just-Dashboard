@@ -231,7 +231,7 @@ export function AlertsWatched<K extends string>({
 }) {
   const enabled = judging(rules, absent)
   return (
-    <Panel plain aria-label="What the rules watch">
+    <Panel aria-label="What the rules watch">
       <PanelHeader title="What the rules watch" />
       <ReadingLines data-slot="alerts-watched">
         {kinds.areas.map((area) => (

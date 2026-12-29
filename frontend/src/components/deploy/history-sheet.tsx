@@ -114,7 +114,7 @@ export function DeliveryDays<T>({
     else days.set(name, [row])
   }
   return (
-    <Panel plain className="space-y-4">
+    <Panel className="space-y-4">
       {Array.from(days, ([day, members]) => (
         <HistoryGroup key={day} label={day} count={members.length}>
           <RowList reflow aria-label={`${label}, ${day}`}>

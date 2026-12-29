@@ -325,7 +325,7 @@ function NamespaceOverview({
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {hostEnds.length > 0 && (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="From this host" />
           <PanelBody>
             <ul className="flex flex-wrap gap-2" aria-label="Devices on this host that lead in">
@@ -341,7 +341,7 @@ function NamespaceOverview({
         </Panel>
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Devices" />
         <PanelBody>
           {d.devicesRead.state !== "ok" ? (
@@ -370,7 +370,7 @@ function NamespaceOverview({
         </PanelBody>
       </Panel>
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Resolver" />
         <PanelBody>
           {d.dnsRead.state !== "ok" || !d.dns ? (
@@ -393,7 +393,7 @@ function NamespaceOverview({
         </PanelBody>
       </Panel>
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Listening" />
         <PanelBody>
           {d.listenersRead.state !== "ok" ? (

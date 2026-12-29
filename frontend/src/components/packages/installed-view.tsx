@@ -83,7 +83,7 @@ export function InstalledView({
   const packages = rows.slice(0, MAX_ROWS)
   const filtered = Boolean(query || software || scope !== "all")
   return (
-    <Panel ref={measure} plain aria-label="Installed software" className="gap-4">
+    <Panel ref={measure} aria-label="Installed software" className="gap-4">
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3">
           <SearchInput

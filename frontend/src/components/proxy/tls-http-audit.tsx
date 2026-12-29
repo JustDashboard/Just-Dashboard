@@ -20,7 +20,7 @@ export function TLSResponseHeaders({ http }: { http: HTTPScan }) {
     .join(" · ")
   const all = headers.map((header) => `${header.name}: ${header.value}`).join("\n")
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Response headers"
         actions={

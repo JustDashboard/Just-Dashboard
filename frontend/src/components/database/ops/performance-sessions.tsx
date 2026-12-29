@@ -141,7 +141,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
   }
 
   return (
-    <Panel plain aria-label="Sessions" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Sessions" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {stopping.dialog}
       <PanelHeader
         title="Sessions"
@@ -559,7 +559,7 @@ function RunningQueries() {
     })
 
   return (
-    <Panel plain aria-label="Running queries" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Running queries" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {dialog}
       <PanelHeader title="Running queries" actions={<Stale poll={queries} />} />
       <Read

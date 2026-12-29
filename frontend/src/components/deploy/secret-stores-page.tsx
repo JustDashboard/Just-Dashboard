@@ -277,7 +277,7 @@ export function SecretStoresPage() {
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
-      <Panel plain aria-busy={stores.loading}>
+      <Panel aria-busy={stores.loading}>
         <header data-slot="panel-header" className="space-y-1">
           <IdentityHeader
             slot="stores-identity"

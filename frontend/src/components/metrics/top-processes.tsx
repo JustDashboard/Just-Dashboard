@@ -119,7 +119,7 @@ export function TopProcesses({
   }
 
   return (
-    <Panel plain className={className}>
+    <Panel className={className}>
       <PanelHeader
         title="Top processes"
         actions={

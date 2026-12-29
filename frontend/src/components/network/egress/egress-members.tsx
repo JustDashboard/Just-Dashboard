@@ -231,7 +231,7 @@ function CarryingTag({ group, member }: { group: EgressGroup; member: EgressMemb
  */
 function Bindings({ group }: { group: EgressGroup }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Bound to" />
       <PanelBody>
         <ul aria-label="What each member is bound to" className="divide-y divide-hairline">
@@ -332,7 +332,7 @@ function FailoverHelp({ group }: { group: EgressGroup }) {
 /** Keep targets and the effect of a switch visible beside the member bindings. */
 function ProbeSettings({ group }: { group: EgressGroup }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Probes and connections" />
       <PanelBody>
         <DetailList size="body" stackOnNarrow>

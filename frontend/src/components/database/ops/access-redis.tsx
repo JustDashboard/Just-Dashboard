@@ -101,7 +101,7 @@ export function RedisAccess() {
   }
   return (
     <SectionFrame section="access">
-      <Panel plain aria-label="Users" ref={frame}>
+      <Panel aria-label="Users" ref={frame}>
         <PanelHeader
           title="Users"
           actions={

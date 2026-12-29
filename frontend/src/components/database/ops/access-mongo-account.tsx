@@ -204,7 +204,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
               users.error ? (
                 <ErrorState what="the user" error={users.error} onRetry={users.refresh} />
               ) : (
-                <Panel plain aria-hidden>
+                <Panel aria-hidden>
                   <PanelHeader title="Roles" />
                   <PanelBody className="space-y-2.5 pt-3">
                     {[38, 30].map((width) => (
@@ -218,7 +218,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                 It may have been dropped, or the name in the link is misspelt.
               </NoSuchAccount>
             ) : (
-              <Panel plain aria-label="Roles" className="animate-rise">
+              <Panel aria-label="Roles" className="animate-rise">
                 <PanelHeader
                   title="Roles"
                   actions={

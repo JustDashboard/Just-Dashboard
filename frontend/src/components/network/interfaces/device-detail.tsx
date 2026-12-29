@@ -69,7 +69,7 @@ function DetailBody({
 /** Every error counter the kernel keeps for the link, the ones that counted anything. */
 export function DeviceErrors({ detail }: { detail: DetailRead }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Link errors" />
       <PanelBody>
         <DetailBody detail={detail} rows={2}>

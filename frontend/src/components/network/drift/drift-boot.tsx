@@ -79,7 +79,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
       : undefined,
   ].filter(Boolean)
   return (
-    <Panel plain aria-label="Boot unit">
+    <Panel aria-label="Boot unit">
       <PanelHeader title="Boot unit" />
       <PanelBody className="@container/boot">
         <div

@@ -348,7 +348,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
     )
 
   return (
-    <Panel plain aria-label="Point-in-time recovery" ref={frame} data-pitr="">
+    <Panel aria-label="Point-in-time recovery" ref={frame} data-pitr="">
       <PanelHeader
         title={
           <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">

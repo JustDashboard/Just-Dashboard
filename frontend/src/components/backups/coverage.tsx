@@ -74,7 +74,7 @@ export function CoveragePanel({
   const unavailable = Object.entries(report?.unavailable ?? {})
 
   return (
-    <Panel plain id="coverage" data-section-pending={loading || undefined} className="scroll-mt-6">
+    <Panel id="coverage" data-section-pending={loading || undefined} className="scroll-mt-6">
       <PanelHeader
         title="Coverage"
         count={

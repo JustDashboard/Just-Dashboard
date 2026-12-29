@@ -206,7 +206,7 @@ export function AddressLive({
             <Notice title="TCP counters could not be read">{d.countersError}</Notice>
           )}
 
-          <Panel plain aria-label="Live sockets">
+          <Panel aria-label="Live sockets">
             <PanelHeader
               title="Live sockets"
               actions={
@@ -252,7 +252,7 @@ export function AddressLive({
             </PanelBody>
           </Panel>
 
-          <Panel plain aria-label="Closed in the last 15 minutes">
+          <Panel aria-label="Closed in the last 15 minutes">
             <PanelHeader
               title="Closed in the last 15 minutes"
               actions={
@@ -446,7 +446,7 @@ function Layers({
     [history.data?.rows, address],
   )
   return (
-    <Panel plain aria-label="Across the layers">
+    <Panel aria-label="Across the layers">
       <PanelHeader title="Across the layers" />
       <PanelBody flush className="pt-3">
         <ChoiceList>

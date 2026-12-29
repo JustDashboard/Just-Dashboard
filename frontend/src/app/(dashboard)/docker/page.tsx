@@ -400,7 +400,7 @@ export default function DockerOverviewPage() {
         </div>
 
         <div className="grid min-w-0 items-start gap-x-10 gap-y-8 xl:grid-cols-2">
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title={
                 <span className="inline-flex items-center gap-1.5">
@@ -453,7 +453,7 @@ export default function DockerOverviewPage() {
           ) : (
             disk.data && (
               // Plain, like everything around it: a bar and a legend are a reading.
-              <Panel plain className="animate-rise">
+              <Panel className="animate-rise">
                 <PanelHeader title="Disk" link={{ href: "/docker/images", label: "Images" }} />
                 <PanelBody className="space-y-3">
                   <DiskSummary usage={disk.data} />
@@ -505,7 +505,7 @@ export default function DockerOverviewPage() {
  */
 function FirstRun({ canDeploy }: { canDeploy: boolean }) {
   return (
-    <Panel plain className="animate-rise">
+    <Panel className="animate-rise">
       <PanelHeader
         title="Nothing is running on this server yet"
         actions={

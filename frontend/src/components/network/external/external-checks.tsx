@@ -367,7 +367,7 @@ export function CheckReading({
 }) {
   const result = check.result
   return (
-    <Panel plain aria-label="Selected check" id="external-check" className="scroll-mt-6">
+    <Panel aria-label="Selected check" id="external-check" className="scroll-mt-6">
       <PanelHeader
         title={
           <span className="flex min-w-0 items-center gap-2">

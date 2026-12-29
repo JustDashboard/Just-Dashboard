@@ -403,7 +403,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
               </>
             }
           />
-          <Panel plain className="settings-column">
+          <Panel className="settings-column">
             <PanelHeader title="Set up a tunnel" />
             <PanelBody>
               <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />

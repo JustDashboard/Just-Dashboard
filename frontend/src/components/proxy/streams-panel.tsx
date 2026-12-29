@@ -471,7 +471,7 @@ export function StreamsPage() {
         </Notice>
       )}
 
-      <Panel plain aria-label="Forwards">
+      <Panel aria-label="Forwards">
         <PanelHeader
           title="Forwards"
           count={

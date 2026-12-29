@@ -114,7 +114,7 @@ export function MongoAccess() {
         }))}
       >
         <TabsContent value={view}>
-          <Panel plain aria-label="Accounts" ref={frame}>
+          <Panel aria-label="Accounts" ref={frame}>
             <PanelHeader
               title={view === "users" ? "Users" : "Roles"}
               actions={

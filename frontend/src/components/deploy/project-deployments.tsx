@@ -575,7 +575,7 @@ export function ProjectDeployments() {
       />
 
       <div ref={list} className="scroll-mt-6">
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Deployments"
             actions={
@@ -844,7 +844,7 @@ function LegacyRecovery({
     [projectId],
   )
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Recovery" />
       <PanelBody flush>
         {commits.loading && !commits.data ? (

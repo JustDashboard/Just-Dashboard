@@ -383,6 +383,9 @@ series.
 - `chart-panel.tsx` — the header/chart/legend shape and the empty state. A series with no numbers anywhere
   in the window is **dropped rather than drawn flat at zero**, which is what makes a kernel without PSI
   say so instead of reporting three healthy zeroes.
+- `ChartPanel` is a plain section. Its empty message stays on the same ground as the
+  plot. The chart body remounts when the first readings land and stays mounted on a
+  refresh. `ChartPlaceholder` still accepts `plain` when used on its own.
 - `ChartPanel` keeps its title as a heading even when `titleHidden` is set. Only hide it when
   a nearby selector visibly names the chart, as on a phone with several traffic devices.
 - `series-legend.tsx` — Min, Mean, Max and Now. Max reads the peak column where available so a

@@ -170,7 +170,7 @@ function SystemGroups() {
       {error && !data ? (
         <ReadFailed error={error} onRetry={refresh} />
       ) : (
-        <Panel plain>
+        <Panel>
           <PanelToolbar>
             <SearchInput
               value={query}

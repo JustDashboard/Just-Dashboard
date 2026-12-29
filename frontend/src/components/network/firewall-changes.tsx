@@ -228,7 +228,7 @@ export function FirewallHistoryPanel() {
   )
   const limits = history.data?.limits ?? []
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           <span className="inline-flex items-center gap-1.5">
@@ -319,7 +319,7 @@ export function FirewallPlanTray({
   }
   const losses = current ? accessLosses(current.checks) : []
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Plan"
         actions={

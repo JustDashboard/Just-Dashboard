@@ -219,7 +219,6 @@ export function ConnectExisting({
   return (
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-fill xl:items-stretch">
       <Panel
-        plain
         id={`${id}-catalogue`}
         tabIndex={-1}
         className="min-w-0 scroll-mt-4 max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"

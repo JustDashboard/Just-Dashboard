@@ -534,7 +534,7 @@ export function DnsProvidersPanel({
     p.hasCredentials || certs.some((c) => c.dnsProvider === p.name)
   const ranked = [...providers].sort((a, b) => Number(inUseOf(b)) - Number(inUseOf(a)))
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="DNS challenge providers" />
       <PanelBody flush>
         <ul className="divide-y divide-hairline">
@@ -727,7 +727,7 @@ export function AcmeAccountsPanel({
   // The panel and, beside it, the marker that keeps what follows it in the
   // column off the page until the accounts are counted: a line for each.
   return [
-    <Panel key="accounts" plain>
+    <Panel key="accounts">
       <PanelHeader title="ACME accounts" />
       <PanelBody flush>
         {accounts.error ? (

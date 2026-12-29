@@ -361,7 +361,6 @@ export function DatabaseCreation({
     // scrolls the catalogue away.
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-fill xl:items-stretch">
       <Panel
-        plain
         id={`${id}-catalogue`}
         aria-label="Engines"
         tabIndex={-1}

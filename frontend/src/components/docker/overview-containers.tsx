@@ -113,7 +113,7 @@ export function ContainerCards({
   return (
     // A container of its own, so the head's figures are said as far as the
     // column it stands in has room for (`HeadFigures`).
-    <Panel plain aria-label="Containers" className="@container">
+    <Panel aria-label="Containers" className="@container">
       <PanelHeader
         title={
           <span className="inline-flex items-center gap-1.5">

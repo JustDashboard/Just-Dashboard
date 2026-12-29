@@ -64,7 +64,7 @@ export function RunResult({ run }: { run: DiagnosticRun }) {
         </div>
       )}
       {Boolean(run.result?.records?.length) && (
-        <Panel plain aria-label="Structured result">
+        <Panel aria-label="Structured result">
           <PanelHeader title="Structured records" />
           <PanelBody>
             <Well className="max-h-72 break-all whitespace-pre-wrap">
@@ -218,7 +218,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
           </Detail>
         )}
       </DetailList>
-      <Panel plain aria-label="Bounded tool evidence">
+      <Panel aria-label="Bounded tool evidence">
         <PanelHeader title="Tool output" />
         <PanelBody className="space-y-3">
           {run.error && run.hasResult && (

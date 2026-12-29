@@ -178,7 +178,7 @@ export function IndexesView() {
     </span>
   )
   return (
-    <Panel plain aria-label="Indexes" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Indexes" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {maintenance.dialogs}
       <PanelHeader
         title="Indexes"

@@ -298,7 +298,7 @@ export function LogDrainsPage() {
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Log drains" />
-      <Panel plain aria-busy={drains.loading}>
+      <Panel aria-busy={drains.loading}>
         <IdentityHeader
           slot="panel-header"
           label="About log drains"

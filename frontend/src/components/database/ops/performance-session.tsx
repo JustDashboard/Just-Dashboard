@@ -319,7 +319,7 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
   const running = status === "active" || status === "blocked"
   return (
     <div className="space-y-8" data-slot="session-activity">
-      <Panel plain aria-label="Statement">
+      <Panel aria-label="Statement">
         <PanelHeader title={running && !ended ? "Statement" : "Last statement"} />
         <PanelBody>
           {session.query ? (
@@ -331,7 +331,7 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
           )}
         </PanelBody>
       </Panel>
-      <Panel plain aria-label="Timing">
+      <Panel aria-label="Timing">
         <PanelHeader title="Timing" />
         <PanelBody>
           <DetailList>
@@ -435,7 +435,7 @@ function Others({
 }) {
   const { id } = useDatabase()
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader
         title={title}
         actions={<span className="numeric text-hint">{pids.length}</span>}

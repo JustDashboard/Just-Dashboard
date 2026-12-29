@@ -771,7 +771,6 @@ function ArchiveBrowser({
 
   return (
     <Panel
-      plain
       onKeyDown={(event) => {
         // The filter consumes Escape first. From an empty field or the list,
         // clear the file selection before letting the workspace leave the run.

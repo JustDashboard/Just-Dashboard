@@ -128,7 +128,8 @@ shared component owns it, and a name kept only so that its callers could move: `
 drawn as its own item in a line of facts), `host-identity` (the identity header's old name),
 `tab-strip` (a view strip by hand), `toggle-group` (a raw single toggle group), `more-menu` (a
 "more" menu by hand), `clipboard` (the clipboard reached past `lib/clipboard.ts`), `copy-control` (a
-copy control declared beside its caller), `list-skeleton` (a list of cards imitated while it loads),
+copy control declared beside its caller), `panel-plain` (the retired `plain` prop on `Panel` and
+`ChartPanel`), `list-skeleton` (a list of cards imitated while it loads),
 `sweep` (a sweep bar by hand), `status-dot` (a status dot by hand), `stat-grid` (the retired
 metric tile components, including on Security), `icon-button` (an icon-only button),
 `back-link` (a back link built as a constant), `route-params` (a route segment decoded by hand) and

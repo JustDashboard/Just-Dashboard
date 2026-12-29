@@ -415,7 +415,7 @@ function Generators({ beside }: { beside: boolean }) {
           armedAtStart={seedHere}
         />
       ) : (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title={
               <span className="flex min-w-0 flex-wrap items-center gap-x-2.5">

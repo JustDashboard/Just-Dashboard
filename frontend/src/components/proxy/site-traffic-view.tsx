@@ -262,7 +262,7 @@ function TrafficPage() {
           under the reader; a host with no nginx has no error log to tab to. */}
       {sites?.length === 0 && nginx ? (
         // No site has nothing to rank: nginx's own log is all there is.
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Error log" />
           <PanelBody>
             <ErrorsView
@@ -527,7 +527,6 @@ function HourChart({ hour }: { hour: EdgeHour | undefined }) {
   )
   return (
     <ChartPanel
-      plain
       title="Requests"
       actions={
         // Held while the hour is read, so the title line keeps its height.

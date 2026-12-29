@@ -137,6 +137,16 @@ const RETIRED = [
     `export const copy = (t) => navigator.clipboard.writeText(t)`,
     `export const copy = (t) => copyText(t)`,
   ],
+  [
+    "panel-plain",
+    'import { Panel as Block } from "@/components/panel"; const view = <Block plain />',
+    'import { Panel as Block } from "@/components/panel"; const view = <Block framed={ready} />',
+  ],
+  [
+    "panel-plain",
+    'import { ChartPanel } from "@/components/chart-panel"; const chart = <ChartPanel plain={wide} />',
+    jsx(`<><PanelHeader plain /><Well plain /><LoadingPanel plain /><ChartPlaceholder plain /></>`),
+  ],
   ["copy-control", `function CopyLine() { return null }`, `function CopiedPart() { return null }`],
   [
     "list-skeleton",

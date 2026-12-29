@@ -262,7 +262,7 @@ export default function BackupsPage() {
         )}
 
         {list.length > 0 && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="Jobs"
               actions={

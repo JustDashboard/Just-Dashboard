@@ -463,7 +463,7 @@ export function OnlineImport() {
           </div>
 
           {imports.length > 0 && (
-            <Panel plain aria-label="Imports">
+            <Panel aria-label="Imports">
               <PanelHeader
                 title={
                   <span className="flex items-baseline gap-2">

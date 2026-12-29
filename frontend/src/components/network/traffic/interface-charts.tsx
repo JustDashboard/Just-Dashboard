@@ -602,7 +602,6 @@ function DeviceChart({
       style={plot(lead, compact)}
     >
       <ChartPanel
-        plain
         title={compact ? `${title} · ${ROLE_LABEL[link.role]}` : title}
         titleHidden={compact}
         actions={compact ? undefined : actions}

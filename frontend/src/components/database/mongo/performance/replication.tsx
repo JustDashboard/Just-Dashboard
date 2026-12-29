@@ -98,7 +98,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
           The replica set could not be read again just now: {replication.error.message}
         </p>
       )}
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title={`Members of ${data.setName ?? "the replica set"}`}
           actions={
@@ -207,7 +207,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
         </PanelBody>
       </Panel>
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Replication log" />
         <PanelBody>
           {!oplog ? (

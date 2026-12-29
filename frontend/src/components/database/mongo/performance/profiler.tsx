@@ -130,7 +130,7 @@ export function ProfilerView({
 
   if (profiler.error && !data) {
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Slow operations" actions={picker} />
         <ErrorState retryable error={profiler.error} onRetry={profiler.refresh} className="mt-4" />
       </Panel>
@@ -157,7 +157,7 @@ export function ProfilerView({
   const entries = data.entries
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Slow operations" actions={picker} />
       {profiler.error && (
         <p role="status" className="pt-3 text-hint text-warning">

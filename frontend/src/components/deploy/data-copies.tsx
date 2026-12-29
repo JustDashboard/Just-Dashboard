@@ -331,7 +331,7 @@ export function DataCopiesPanel({
 
   return (
     <div id="data-copies" className="scroll-mt-6">
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Data copies"
           actions={
@@ -688,7 +688,7 @@ export function RunDataCopies({
   const mine = copies.filter((copy) => copy.afterRunId === runId)
   if (mine.length === 0) return null
   return (
-    <Panel plain aria-label="Side copies">
+    <Panel aria-label="Side copies">
       <PanelHeader title="Side copy of the database" />
       <PanelBody flush>
         <RowList aria-label="Side copies of this rollback">

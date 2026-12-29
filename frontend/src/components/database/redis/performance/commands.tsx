@@ -93,7 +93,7 @@ export function CommandsView({ redis }: { redis: Redis }) {
         subject="command statistics"
         onRetry={stats.refresh}
       />
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Commands"
           actions={

@@ -352,7 +352,7 @@ function SystemUsers() {
       ) : (
         /* A plain block: each row owns its edge, and a frame around them is one
          more box saying nothing (§7). */
-        <Panel plain>
+        <Panel>
           <PanelToolbar>
             {chosen.length > 0 ? (
               <div data-slot="bulk-bar" className="flex min-w-0 flex-wrap items-center gap-2">

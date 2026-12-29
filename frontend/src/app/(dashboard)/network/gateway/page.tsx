@@ -232,7 +232,7 @@ export default function NetworkGatewayPage() {
         <ErrorState error={gateway.error!} onRetry={gateway.refresh} />
       ) : (
         <>
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Port forwards">
               <Carried
                 count={view?.forwards.length}
@@ -259,7 +259,7 @@ export default function NetworkGatewayPage() {
             </PanelBody>
           </Panel>
 
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="NAT"
               // The counter help reaches 14px above its line and Share reaches 6px below.

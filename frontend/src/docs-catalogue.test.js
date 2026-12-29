@@ -124,7 +124,7 @@ function catalogueOf(markdown) {
 const excused = (status) => /^(new|retired)\b/.test(status)
 
 // The PascalCase names a page writes in backticks outside fenced code, with their lines: a bare
-// name (`Panel`, `Panel.Header`, `useless()` is not one) or the tag of an element (`<Panel plain>`).
+// name (`Panel`, `Panel.Header`, `useless()` is not one) or the tag of an element (`<Panel framed>`).
 // All capitals (`README`, `URL`) is an abbreviation, not a name.
 function backtickedNames(markdown) {
   const found = []

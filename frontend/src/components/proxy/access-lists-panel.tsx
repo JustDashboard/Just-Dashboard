@@ -118,7 +118,7 @@ export function AccessListsPanel() {
   return (
     <>
       {/* An access explanation names a shared list as its owner and links here. */}
-      <Panel plain id="access-lists" aria-label="Access lists" className="scroll-mt-6">
+      <Panel id="access-lists" aria-label="Access lists" className="scroll-mt-6">
         <PanelHeader
           title="Access lists"
           count={lists.length > 0 && plural(lists.length, "list")}

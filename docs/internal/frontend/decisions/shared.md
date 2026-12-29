@@ -33,6 +33,15 @@ folder, because that is when they existed.
 | `WireFlow` (removed), `WireLane` (removed), `WireLaneTitle` (removed), `WireMarks` (removed), `MoreTile` (removed) | the parts every hub-shaped and hand-laid wiring picture was drawn with, and their phone form | 0.9.22, once the Network and Proxy pages lost their pictures (#749) and nothing drew one; the project Overview's chain is laid with `WireNode`, `WireMark` and `AnimatedBeam` alone |
 | `WireLink` (removed), `WireLabel` (removed), `UpdateWire` (removed) | a mark that was a link and a caption along a line, for the pictures that went; and the update notice's and dialog's line with a pulse between the installed and the newest version | 0.9.22 (#746): nothing called the first two, and the two versions are said in words, "0.9.21 to 0.9.22" |
 
+## Plain panels by default (28 Dec 2026)
+
+Every panel that needs an edge now asks for `framed`. The inventory included conditional
+frames around tables and responsive layouts, focus attributes spread onto database panels
+and pointer and focus handlers on Timers. These props stay with the same section. Chart
+panels always drew a plain section, including their empty state. Removing the forwarding
+prop leaves the plot's remount on first data intact. Header, well and loading options
+belong to their own components.
+
 ## Which unused component exports to keep (28 Dec 2026)
 
 The route inventory at `f9c32b5d06cb` found 43 exports without a path from a known entry.

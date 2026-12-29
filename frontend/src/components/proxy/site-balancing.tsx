@@ -54,7 +54,7 @@ function PoolPanel({ pool, evidence }: { pool: UpstreamPool; evidence: PoolEvide
     : "nginx's log"
   const title = pool.name ? `Balancing · ${pool.name}` : "Balancing"
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader title={title} actions={<Status tone={verdict.tone} label={verdict.label} />} />
       <PanelBody>
         <div className="min-w-0 space-y-3">

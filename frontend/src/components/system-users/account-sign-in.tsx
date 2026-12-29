@@ -76,7 +76,7 @@ export function SignInPanel() {
     refresh()
   }
   return (
-    <Panel plain aria-label="Sign-in">
+    <Panel aria-label="Sign-in">
       <PanelHeader
         title="Sign-in"
         actions={

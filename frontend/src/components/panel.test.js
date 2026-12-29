@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { Panel, PanelHeader, PaneSection } from "./panel"
+import { Panel, PanelBody, PanelHeader, PaneSection } from "./panel"
+import { ChartPanel } from "./chart-panel"
 import { Section } from "./section"
 import { FormSection } from "./form"
 
@@ -93,27 +94,50 @@ describe("Section and FormSection draw the one head", () => {
 })
 
 describe("Panel", () => {
-  test("framed says the frame; plain and framed are opposite", () => {
-    expect(renderToStaticMarkup(h(Panel, null))).toContain("data-framed")
-    expect(renderToStaticMarkup(h(Panel, { plain: true }))).toContain("data-plain")
-    const framed = renderToStaticMarkup(h(Panel, { framed: true }))
+  test("a panel is plain until its caller asks for an edge", () => {
+    const draw = (props) =>
+      renderToStaticMarkup(h(Panel, props, h(PanelBody, { flush: true, scroll: true }, "Rows")))
+    const plain = draw(null)
+    expect(draw({ framed: false })).toBe(plain)
+    expect(plain).toContain("data-plain")
+    expect(plain).not.toContain("data-framed")
+    expect(plain).not.toContain("rounded-xl")
+    const framed = draw({ framed: true })
     expect(framed).toContain("data-framed")
+    expect(framed).not.toContain("data-plain")
     expect(framed).toContain("rounded-xl border")
-    const off = renderToStaticMarkup(h(Panel, { framed: false }))
-    expect(off).toContain("data-plain")
-    expect(off).not.toContain("rounded-xl")
+    // A frame can come and go as a reading lands. The body still owns the scroll.
+    expect(framed.slice(framed.indexOf(">"))).toBe(plain.slice(plain.indexOf(">")))
   })
 
   test("a frame drops its sides on a phone page, except a panel you press", () => {
-    expect(renderToStaticMarkup(h(Panel, null))).toContain(
-      "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)]",
-    )
-    expect(renderToStaticMarkup(h(Panel, { interactive: true }))).not.toContain(
-      "max-sm:-mx-[var(--page-inset,1.25rem)]",
-    )
-    expect(renderToStaticMarkup(h(Panel, { plain: true }))).not.toContain(
-      "max-sm:-mx-[var(--page-inset,1.25rem)]",
-    )
+    const bleed = "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)]"
+    expect(renderToStaticMarkup(h(Panel, { framed: true }))).toContain(bleed)
+    const link = renderToStaticMarkup(h(Panel, { framed: true, interactive: true }))
+    expect(link).not.toContain(bleed)
+    expect(link).toContain("hover:border")
+    expect(renderToStaticMarkup(h(Panel, null))).not.toContain(bleed)
+  })
+})
+
+describe("ChartPanel", () => {
+  test("the first readings arrive in the same plain frame as the empty window", () => {
+    const series = [{ key: "n", label: "Readings", color: "var(--color-primary)" }]
+    const draw = (rows) => renderToStaticMarkup(h(ChartPanel, { title: "Readings", rows, series }))
+    for (const empty of [draw([]), draw([{ ts: 1 }])]) {
+      expect(empty).toContain("data-plain")
+      expect(empty).toContain("Nothing recorded in this window.")
+      expect(empty).not.toContain("border-dashed")
+      expect(empty).not.toContain("animate-rise")
+    }
+    const plotted = draw([
+      { ts: 1, n: 1 },
+      { ts: 2, n: 2 },
+    ])
+    expect(plotted).toContain("data-plain")
+    expect(plotted).not.toContain("data-framed")
+    expect(plotted).toContain("animate-rise")
+    expect(plotted).not.toContain("Nothing recorded in this window.")
   })
 })
 

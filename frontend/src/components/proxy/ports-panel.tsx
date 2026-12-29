@@ -161,7 +161,7 @@ function PortsLoading() {
         state={<Status tone="unknown" label="Reading" />}
         facts={<TextShimmer>Reading the sockets…</TextShimmer>}
       />
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Listening sockets" />
         <ListToolbar
           className="mb-3"
@@ -563,7 +563,7 @@ function PortsView() {
         </Notice>
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Listening sockets"
           count={visible.length === all.length ? all.length : `${visible.length} of ${all.length}`}

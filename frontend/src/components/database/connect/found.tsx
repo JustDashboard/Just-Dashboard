@@ -53,7 +53,7 @@ export function FoundHere({
   }
 
   return (
-    <Panel plain className="min-w-0 xl:flex xl:h-full xl:min-h-0 xl:flex-col">
+    <Panel className="min-w-0 xl:flex xl:h-full xl:min-h-0 xl:flex-col">
       <PanelHeader
         title="On this server"
         actions={

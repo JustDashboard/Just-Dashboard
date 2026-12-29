@@ -374,7 +374,7 @@ export function GrantsMatrix({
         />
       )}
 
-      <Panel plain aria-label="Grants" className={foot}>
+      <Panel aria-label="Grants" className={foot}>
         <PanelHeader
           title="Grants"
           actions={
@@ -624,7 +624,7 @@ function GrantMemberships({
 
   if (roles.length === 0 && inRoles.length === 0) return null
   return (
-    <Panel plain aria-label="Member of" data-slot="memberships">
+    <Panel aria-label="Member of" data-slot="memberships">
       <PanelHeader
         title="Member of"
         actions={

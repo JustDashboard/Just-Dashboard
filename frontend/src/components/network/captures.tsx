@@ -170,7 +170,7 @@ export function Captures() {
           }
         />
       ) : (
-        <Panel plain aria-label="Captures">
+        <Panel aria-label="Captures">
           <PanelHeader
             title="Captures"
             count={list ? runs.length : undefined}

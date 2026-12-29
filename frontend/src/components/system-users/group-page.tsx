@@ -519,7 +519,7 @@ function GroupOverview({
 
   return (
     <div className="flex min-w-0 animate-rise flex-col gap-8 pb-6">
-      <Panel plain aria-label="What it gives">
+      <Panel aria-label="What it gives">
         <PanelHeader title="What it gives" />
         <PanelBody>
           <DetailList size="body" labelWidth="fixed" stackOnNarrow>
@@ -542,7 +542,7 @@ function GroupOverview({
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label="Members">
+      <Panel aria-label="Members">
         <PanelHeader
           title="Members"
           count={people.length}
@@ -576,7 +576,7 @@ function GroupOverview({
       </Panel>
 
       {group.sudoRules.length > 0 && (
-        <Panel plain aria-label="Rules">
+        <Panel aria-label="Rules">
           <PanelHeader
             title="Rules"
             actions={

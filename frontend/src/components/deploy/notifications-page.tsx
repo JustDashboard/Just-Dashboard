@@ -796,7 +796,7 @@ export function NotificationsPage() {
           (channels.loading || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
         )}
       >
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title={admin && channels.data && !list.length ? "Choose a service" : "Channels"}
             count={
@@ -1081,7 +1081,7 @@ function RecentMessages({
   ).length
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Recent messages"
         count={

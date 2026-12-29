@@ -533,7 +533,7 @@ function TLSReport() {
         <div className="flex min-w-0 animate-rise flex-col gap-6 md:gap-8">
           <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
             <div className="min-w-0 space-y-8">
-              <Panel plain>
+              <Panel>
                 <PanelHeader
                   title="Findings"
                   actions={<SeverityCounts findings={scan.findings} />}
@@ -559,7 +559,7 @@ function TLSReport() {
                 </PanelBody>
               </Panel>
               {scan.checks.length > 0 && <GradeChecks checks={scan.checks} />}
-              <Panel plain>
+              <Panel>
                 <PanelHeader
                   title={
                     <>
@@ -598,7 +598,7 @@ function TLSReport() {
                 </PanelBody>
               </Panel>
               {scan.http?.service === "other" && (
-                <Panel plain>
+                <Panel>
                   <PanelHeader title="HTTP behaviour" />
                   <PanelBody flush>
                     <RowList>
@@ -622,7 +622,7 @@ function TLSReport() {
                 </Panel>
               )}
               {scan.http && scan.http.service !== "other" && (
-                <Panel plain>
+                <Panel>
                   <PanelHeader title="HTTP behaviour" />
                   <PanelBody flush>
                     <RowList>
@@ -729,7 +729,7 @@ function TLSReport() {
             </div>
             <div className="min-w-0 space-y-8">
               {scan.origin && <TLSServedBy origin={scan.origin} onRescan={rescan} admin={admin} />}
-              <Panel plain>
+              <Panel>
                 <PanelHeader title="Live certificate" />
                 <PanelBody>
                   <DetailList>
@@ -801,7 +801,7 @@ function TLSReport() {
                   </DetailList>
                 </PanelBody>
               </Panel>
-              <Panel plain>
+              <Panel>
                 <PanelHeader title="Chain as presented" />
                 <PanelBody flush>
                   <ol className="ml-4 border-l border-hairline pl-6">
@@ -1171,7 +1171,7 @@ function FindingLink({ id }: { id: string }) {
  */
 function GradeChecks({ checks }: { checks: GradeCheck[] }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           <>
@@ -1391,7 +1391,7 @@ function CopyDetail({
  */
 function Reproduce({ scan }: { scan: TLSScan }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Reproduce" />
       <PanelBody>
         <ul className="space-y-3">
@@ -1688,7 +1688,7 @@ function AdvancedScan({
 function AddressesPanel({ scan }: { scan: TLSScan }) {
   const addresses = scan.addresses ?? []
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Addresses" />
       <PanelBody flush>
         {scan.addressesError ? (
@@ -1832,7 +1832,7 @@ function PreloadPanel({
 }) {
   const parent = preload.domain && preload.domain !== domain ? preload.domain : undefined
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           <>

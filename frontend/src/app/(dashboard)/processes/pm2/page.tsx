@@ -346,7 +346,7 @@ function PM2Applications() {
         />
 
         {daemons.length > 1 && (
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Daemons" />
             <PanelBody flush>
               <RowList>

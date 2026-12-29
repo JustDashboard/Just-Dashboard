@@ -84,7 +84,6 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
   }
   return (
     <ChartPanel
-      plain
       title={title}
       rows={rows}
       series={TREND_SERIES}

@@ -473,7 +473,7 @@ export function GitHubAppPanel({
   }
 
   return (
-    <Panel plain id="github-app" className="@container scroll-mt-6">
+    <Panel id="github-app" className="@container scroll-mt-6">
       <PanelHeader
         title="GitHub App"
         actions={

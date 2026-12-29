@@ -75,7 +75,7 @@ export function NewThing() {
               </ChoiceGrid>
             </FlowPanelBody>
           </FlowPanel>
-          <Panel plain>
+          <Panel>
             <PanelHeader title="So far" />
             <PanelBody><ChosenFacts draft={draft} /></PanelBody>
           </Panel>
@@ -148,7 +148,7 @@ height. The command is the full width at the foot of the surface.
    current while retrying a connection to a container that has started. Settings are read-only
    at that point.
 4. **Pick the one focused surface.** The thing being decided on this screen becomes a `FlowPanel`.
-   Everything else on the page stays a `Panel plain` — supporting facts do not get depth, and a
+   Everything else on the page stays a `Panel` — supporting facts do not get depth, and a
    second `FlowPanel` is the pass failing.
 5. **Find the command.** One brand-faced button in `FlowActions`, or choices whose edges light. If
    the screen has neither, the reader cannot tell what advances it.

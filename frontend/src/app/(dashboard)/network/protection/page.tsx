@@ -297,7 +297,7 @@ export default function NetworkProtectionPage() {
             <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 md:gap-8">
               <TableReading view={view} />
 
-              <Panel plain id="blocklists" className="scroll-mt-6">
+              <Panel id="blocklists" className="scroll-mt-6">
                 <PanelHeader title="Blocklists">
                   <SectionFact>
                     {totals && totals.lists > 0 && (
@@ -357,7 +357,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="limits" className="scroll-mt-6">
+              <Panel id="limits" className="scroll-mt-6">
                 <PanelHeader
                   title="Rate limits"
                   actions={
@@ -407,7 +407,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="exceptions" className="scroll-mt-6">
+              <Panel id="exceptions" className="scroll-mt-6">
                 <PanelHeader
                   title="Exceptions"
                   actions={
@@ -439,7 +439,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="never-refused" className="scroll-mt-6">
+              <Panel id="never-refused" className="scroll-mt-6">
                 <PanelHeader
                   title="Never refused"
                   actions={

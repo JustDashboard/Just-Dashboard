@@ -268,7 +268,7 @@ export function PackageOverview({
         <Notice title="This one cannot be removed from here">{detail.protected}</Notice>
       )}
       {(about || facts) && (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="About" />
           <PanelBody className="space-y-4">
             {about && (
@@ -351,7 +351,7 @@ function ViewSection({
   children: React.ReactNode
 }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title={title} count={count} />
       <PanelBody className="space-y-3">{children}</PanelBody>
     </Panel>

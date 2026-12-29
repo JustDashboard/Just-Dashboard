@@ -126,7 +126,7 @@ function PeerSide({
     title === "Devices" ? "more device" : "more site",
   )
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader title={title} count={peers.length} />
       <PanelBody>
         {peers.length === 0 ? (
@@ -239,7 +239,7 @@ export function TunnelPeersWaiting({ whole = false }: { whole?: boolean }) {
       {(["Devices", "Sites"] as const).map((title) => {
         const rows = title === "Devices" ? kept.devices : kept.sites
         return (
-          <Panel plain key={title}>
+          <Panel key={title}>
             <PanelHeader title={title} />
             <PanelBody>
               {rows === 0 ? (

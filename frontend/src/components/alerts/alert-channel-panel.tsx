@@ -14,7 +14,7 @@ export function AlertChannelPanel({
   ...tests
 }: React.ComponentProps<typeof ChannelTests> & { waiting?: boolean }) {
   return (
-    <Panel data-slot="alert-channel-panel" plain aria-label="Channels">
+    <Panel data-slot="alert-channel-panel" aria-label="Channels">
       <PanelHeader
         title="Channels"
         className={PAIRED_HEAD}

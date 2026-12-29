@@ -53,7 +53,7 @@ export function DeviceList({
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {groups.map((group) => (
-        <Panel plain key={group.key}>
+        <Panel key={group.key}>
           <PanelHeader
             title={group.title}
             actions={

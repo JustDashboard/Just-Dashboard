@@ -77,7 +77,7 @@ export function HeartbeatPanel({
   }
 
   return (
-    <Panel plain aria-label="Server heartbeat">
+    <Panel aria-label="Server heartbeat">
       <PanelHeader
         title="Server heartbeat"
         actions={

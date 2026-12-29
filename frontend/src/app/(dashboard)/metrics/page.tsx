@@ -484,7 +484,6 @@ export default function MetricsPage() {
               swapColor={HUE.disk}
             />
             <ChartPanel
-              plain
               title="Memory and swap"
               actions={<MemoryReading snapshot={snapshot} />}
               rows={rows}
@@ -511,7 +510,6 @@ export default function MetricsPage() {
         <Section title="Network">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
-              plain
               title="Throughput"
               rows={rows}
               series={netSeries}
@@ -524,7 +522,6 @@ export default function MetricsPage() {
               height={180}
             />
             <ChartPanel
-              plain
               title="Sockets"
               actions={<SocketReading snapshot={snapshot} />}
               rows={rows}
@@ -539,7 +536,6 @@ export default function MetricsPage() {
           </div>
           <div className="grid gap-8 lg:grid-cols-3 [&>*]:min-w-0">
             <ChartPanel
-              plain
               title="Resent segments"
               actions={<ConnectionReading snapshot={snapshot} />}
               rows={rows}
@@ -552,7 +548,6 @@ export default function MetricsPage() {
               note={live ? RECORDED_ONLY : note}
             />
             <ChartPanel
-              plain
               title="Connection RTT"
               rows={rows}
               series={rttSeries}
@@ -564,7 +559,6 @@ export default function MetricsPage() {
               note={live ? RECORDED_ONLY : note}
             />
             <ChartPanel
-              plain
               title="Failed connections"
               rows={rows}
               series={failureSeries}
@@ -587,7 +581,6 @@ export default function MetricsPage() {
               axes invite the reader to relate two lines that have nothing to
               do with each other. */}
             <ChartPanel
-              plain
               title="Capacity"
               rows={storage.rows as { ts: number }[]}
               series={storageSeries}
@@ -602,7 +595,6 @@ export default function MetricsPage() {
               thresholds={DISK_THRESHOLD}
             />
             <ChartPanel
-              plain
               title="Disk throughput"
               rows={rows}
               series={ioSeries}
@@ -615,7 +607,6 @@ export default function MetricsPage() {
               height={165}
             />
             <ChartPanel
-              plain
               title="Disk operations"
               rows={rows}
               series={iopsSeries}
@@ -627,7 +618,6 @@ export default function MetricsPage() {
               note={note}
             />
             <ChartPanel
-              plain
               title="Disk latency and busy time"
               rows={rows}
               series={latencySeries}
@@ -665,7 +655,6 @@ export default function MetricsPage() {
         <Section title="Saturation">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
-              plain
               title="Pressure"
               actions={<PressureReading snapshot={snapshot} />}
               rows={rows}
@@ -684,7 +673,6 @@ export default function MetricsPage() {
               }
             />
             <ChartPanel
-              plain
               title="Load average"
               actions={<ProcessReading snapshot={snapshot} />}
               rows={rows}
@@ -1039,7 +1027,6 @@ function ProcessorPanel({
 
   return (
     <ChartPanel
-      plain
       title="Utilisation"
       rows={rows}
       series={breakdown ? cpuModeSeries : cpuSeries}
@@ -1101,7 +1088,6 @@ function InodePanel({
 }) {
   return (
     <ChartPanel
-      plain
       title="Inodes"
       rows={rows}
       series={series}

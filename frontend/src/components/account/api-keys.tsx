@@ -274,7 +274,7 @@ function CallExample() {
   const origin = useApiOrigin()
   const { copy, copied } = useCopy()
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Call the API"
         actions={
@@ -612,7 +612,7 @@ export function ApiKeysView({
         />
       ) : (
         <>
-          <Panel plain ref={measure} id="keys" className="scroll-mt-6">
+          <Panel ref={measure} id="keys" className="scroll-mt-6">
             <PanelHeader
               title="In use"
               actions={
@@ -688,7 +688,7 @@ export function ApiKeysView({
           </Panel>
           {spent.length > 0 && (
             <Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>
-              <Panel plain className="@container/history">
+              <Panel className="@container/history">
                 <PanelHeader
                   title="Revoked or expired"
                   actions={

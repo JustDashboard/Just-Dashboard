@@ -424,7 +424,7 @@ function InProgressPanel({
   const now = useNow(1000)
   const queued = work.filter((item) => item.queuePosition).length
   return (
-    <Panel plain aria-labelledby="in-progress-title">
+    <Panel aria-labelledby="in-progress-title">
       <PanelHeader
         title={<span id="in-progress-title">In progress</span>}
         actions={

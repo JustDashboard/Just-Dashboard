@@ -107,7 +107,6 @@ export function BackupKeyPanel({
 
   return (
     <Panel
-      plain
       id="backup-key"
       data-section-pending={key.loading || undefined}
       aria-label="Backup key"

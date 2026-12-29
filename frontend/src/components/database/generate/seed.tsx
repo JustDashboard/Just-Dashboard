@@ -269,7 +269,7 @@ export function SeedPanel({
   const writable = plan?.tables.filter((t) => !t.problem && t.rows > 0) ?? []
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           <span className="flex min-w-0 items-center gap-2.5">

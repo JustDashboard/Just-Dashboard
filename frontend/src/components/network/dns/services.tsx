@@ -111,7 +111,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
   const setups = provisions.data ?? []
   return (
     <>
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Connected engines"
           actions={
@@ -193,7 +193,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
           is one (or its read failed), and reviewing a first one is in the
           page's menu rather than a second empty list under the first. */}
       {(setups.length > 0 || provisions.error) && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Owned setups"
             actions={

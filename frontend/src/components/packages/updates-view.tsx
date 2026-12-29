@@ -106,7 +106,7 @@ export function UpdatesView({
     ? [...report.packages].sort((a, b) => Number(b.security) - Number(a.security))
     : report.packages
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Available updates"
         count={

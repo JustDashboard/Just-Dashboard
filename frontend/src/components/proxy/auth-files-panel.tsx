@@ -117,7 +117,7 @@ export function AuthFilesPanel() {
 
   return (
     <>
-      <Panel plain aria-label="Password files">
+      <Panel aria-label="Password files">
         <PanelHeader
           title="Password files"
           actions={

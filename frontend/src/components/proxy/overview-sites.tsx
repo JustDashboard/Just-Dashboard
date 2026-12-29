@@ -143,7 +143,7 @@ export function OverviewSites({
   return (
     // A container of its own, so a card's readings are drawn as far as the
     // column it stands in has room for them.
-    <Panel plain aria-label="Sites" className="@container">
+    <Panel aria-label="Sites" className="@container">
       <PanelHeader
         title="Sites"
         // A control's height before the upstream check answers, so the cards

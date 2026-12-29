@@ -30,7 +30,7 @@ narrow screen it wraps under the title rather than pushing the page sideways.
 
 | The block is | Use | Not |
 | --- | --- | --- |
-| one block of content on a page: a list, a reading, a table | `Panel plain` + `PanelHeader` | a `Section` around one panel |
+| one block of content on a page: a list, a reading, a table | `Panel` with `PanelHeader`, adding `framed` for a scrolling table | a `Section` around one panel |
 | a group of several panels or blocks that belong together (account, a certificate's facts, a unit's views) | `Section` | a `Panel` holding panels |
 | a part of a dialog's or sheet's form | `FormSection` | a bold `<p>` over the fields |
 | a part of a page that is a form (settings) | `FormSection aside` in `FormSections`. The rule between sections is the one `FormSections` draws, so this head draws none under itself | `Section` |
@@ -59,7 +59,7 @@ under it.
 A head carries no description (§5, `standard.md`) and no icon (§14).
 
 ```tsx
-<Panel plain>
+<Panel>
   <PanelHeader
     title="Containers"
     count={containers.length}

@@ -187,7 +187,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
       ) : (
         !overview.error && <GameIdentitySkeleton />
       )}
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Players"
           actions={

@@ -534,7 +534,7 @@ export function SourceGit({
           cliCount={listing || repos.error ? undefined : fromCli.length}
           partial={pickable.length > 0 && Boolean(appRepos.error || app.error)}
         />
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Or paste a Git URL" />
           <PanelBody>
             <form
@@ -642,7 +642,7 @@ function GitHubConnections({
     installations.some((one) => one.account.toLowerCase() === cliLogin?.toLowerCase())
   const unconnected = stage === "create" || stage === "install" ? stage : undefined
   return (
-    <Panel plain className="animate-rise">
+    <Panel className="animate-rise">
       <PanelHeader
         title="GitHub"
         className="xl:@4xl/setup:mt-2.5"

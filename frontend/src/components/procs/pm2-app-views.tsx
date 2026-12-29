@@ -77,7 +77,7 @@ export function PM2AppInstances({
   const { can } = useAuth()
   const workers = useMemo(() => [...app.instances].sort((a, b) => a.id - b.id), [app.instances])
   return (
-    <Panel plain className="gap-4 pb-6">
+    <Panel className="gap-4 pb-6">
       <PanelHeader
         title={
           <>

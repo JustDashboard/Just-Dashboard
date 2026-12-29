@@ -27,7 +27,7 @@ import type { DeploymentRuntimeServices } from "../../src/lib/types"
  * `deploy-ui.spec.ts` protected on `deployment-overview.tsx`,
  * `deployment-workspace.tsx`, `deployment-runtime.tsx`, `deployment-logs.tsx`,
  * `deployment-console.tsx` and `deployment-game.tsx` — the selectors changed
- * with the redesign (real routes, `Row`/`Panel plain`, `VerbActions` menus),
+ * with the redesign (real routes, `Row`/`Panel`, `VerbActions` menus),
  * the behaviours did not.
  */
 
