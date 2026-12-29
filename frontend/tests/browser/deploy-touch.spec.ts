@@ -175,6 +175,19 @@ test("enlarged text keeps the pending deployment, domain and last switch in reac
   await expect(days).toBeInViewport({ ratio: 0.99 })
 })
 
+test("the preview address keeps its full press above Deploy preview", async ({ page }) => {
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/settings/automation/previews/51")
+  const about = page.getByRole("region", { name: "About pr-42" })
+  const address = about.getByRole("link", { name: "jd-host.tail1234.ts.net:21000" })
+  const deploy = about.getByRole("button", { name: "Deploy preview" })
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectPressBox(address)
+    await expectPressBox(deploy)
+  }
+})
+
 test("the enlarged preview address and actions fit on a small phone", async ({ page }) => {
   await mockProject(page, { showcase: true })
   await page.setViewportSize({ width: 320, height: 770 })

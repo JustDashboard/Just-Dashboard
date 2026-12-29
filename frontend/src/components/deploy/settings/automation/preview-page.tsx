@@ -153,7 +153,7 @@ function PreviewDetail({
             <FormFact label="Environment">#{preview.environmentId}</FormFact>
             <FormFact label="Updated">{relativeTime(preview.updatedAt)}</FormFact>
           </FormFacts>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint @max-3xl/preview:col-span-full @max-3xl/preview:[&_.truncate]:whitespace-normal">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint @max-3xl/preview:col-span-full @max-3xl/preview:pointer-coarse:has-[a]:min-h-[36px] @max-3xl/preview:[&_.truncate]:whitespace-normal">
             {address && (
               <AddressLine
                 url={address}

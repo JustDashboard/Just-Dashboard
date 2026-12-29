@@ -69,8 +69,8 @@ environment opens at full width with a link back to Automation. Its header shows
 revision and any *tailnet* or *production variables* tags above the runs. Once published, its
 address has a dedicated 44px touch target. It stays inline in the preview card so long addresses
 can truncate. Below 48rem of detail width, revision, environment, time and actions move below
-the preview name. The address can use its own line. Preview and DNS record pages keep shortcut
-help beside Back on desktop.
+the preview name. On a touch screen the address has room for its full press above **Deploy
+preview**. Preview and DNS record pages keep shortcut help beside Back on desktop.
 On media sources, DNS record creation and the project assistant the page owns the primary
 command. The project menu keeps Deploy or the link to the current run. On a phone the run
 header pairs its state with elapsed time and the deployment number. The current step is in
