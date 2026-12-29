@@ -1043,6 +1043,13 @@ and watch which engines report rather than skip. Publish the containers on
 other ports and set the variables instead wherever 5432, 3306 or 6379 is
 already somebody's server.
 
+For the restart review, point `JD_TEST_POSTGRES_DSN` at a disposable PostgreSQL
+fixture and run `go test ./internal/api -run '^TestLiveAPIOpsPostgres$/only_the_administrator_sees_the_pending_startup_value' -count=1 -v`.
+It needs a superuser and the unmodified default of 64 for `max_locks_per_transaction`.
+The test stores 65, reloads the configuration and checks who can see each value
+without restarting the server. Cleanup reloads 64 to clear the pending flag
+before removing the temporary override.
+
 On a server shared between runs, point `JD_TEST_MSSQL_DSN` at a database of the
 run's own: the workbench tests name every table they make `jdwb_…`, the
 operations suite works in a database called `jd_b3`, and the dump tests make a
