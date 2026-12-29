@@ -46,7 +46,10 @@ Overview's picks, in `readme-model.test.js`).
   so a reload of it stays there. An address naming a place but no view (`?pull=42`) opens the view
   the place is in, written in the same way (`repoTabShown`). A `?tab=` naming no view opens the
   Overview. `?tab=branches` lands on Commits and `?tab=collaborators` on Access, the views
-  that hold them since 0.9.22 (`REPO_TAB_MOVED`, `repoTabOf`). A view keeps its own place beside it
+  that hold them since 0.9.22 (`REPO_TAB_MOVED`, `repoTabOf`). On a phone, `?tab=branches` keeps
+  the branch list open through reload and Back. The remembered view is Commits. Switching the
+  two panes replaces the address and keeps the selected branch. Picking a different branch
+  opens its history in one pushed entry, so Back returns to the list. A view keeps its own place beside it
   (`?pull=`, `?issue=`, `?branch=`, `?workflow=`, and a list's `?state=` and `?label=`,
   `REPO_VIEW_PARAMS`), which the page drops when the reader moves to another view; a press on another
   view's thing (a pull request on the Overview) goes through the context's `openView`, pushed so Back

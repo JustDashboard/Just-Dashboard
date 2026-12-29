@@ -127,7 +127,7 @@ function RepoBody({
   const router = useRouter()
   const search = useSearchParams()
   const [address, setAddress] = useDetailTab(REPO_TAB_ADDRESSES, { remember: REMEMBERED_VIEW })
-  const [remembered] = useViewState<string>(REMEMBERED_VIEW, "overview")
+  const [remembered, remember] = useViewState<string>(REMEMBERED_VIEW, "overview")
   // An old address to Branches or Collaborators lands on the view that holds
   // it now, and a bare one met again after moving about is the Overview's.
   const asked = search.get("tab")
@@ -144,8 +144,14 @@ function RepoBody({
   // the Overview the one a reload of it opens on.
   useEffect(() => {
     const unwritten = asked === null && tab !== "overview"
+    // Branches is a pane inside Commits. Remember the view without rewriting
+    // the pane's address before the repository has finished loading.
+    if (address === "branches" && asked !== null) {
+      if (remembered !== tab) remember(tab)
+      return
+    }
     if (unwritten || tab !== repoTabOf(address) || remembered !== tab) setAddress(tab)
-  }, [tab, address, asked, remembered, setAddress])
+  }, [tab, address, asked, remembered, remember, setAddress])
   // A rename's save moves this server's checkouts before the page follows
   // it, which can take a while: the page follows only while it is still
   // open, and onto the view shown by then, not the one Save was pressed on.
@@ -384,7 +390,7 @@ function RepoLoaded({
           )}
         </TabsContent>
         <TabsContent value="commits" className={pane("commits")}>
-          {tab === "commits" && <RepoCommitsWorkbench />}
+          {tab === "commits" && <RepoCommitsWorkbench showPane={setTab} />}
         </TabsContent>
         <TabsContent value="pulls" className={pane("pulls")}>
           {tab === "pulls" && <RepoPullsWorkbench />}

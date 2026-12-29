@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { GitBranch, ShieldCheck } from "@/components/icons"
 import { SourceCommit } from "@/components/git/glyphs"
@@ -48,14 +47,12 @@ const COMMIT_ROW = "h-14 @max-xs/tool:h-auto @max-xs/tool:min-h-24"
  * one pane at a time over a bar: Commits first, Branches first for the old
  * `?tab=branches` address, and a press on a branch shows its history.
  */
-export function RepoCommitsWorkbench() {
+export function RepoCommitsWorkbench({ showPane }: { showPane: (pane: Stop) => void }) {
   const { repo } = useRepo()
   const search = useSearchParams()
   const [param, setParam] = useOpenParam("branch")
   const branch = param || repo.defaultBranch
-  const [shown, setShown] = useState<Stop>(() =>
-    search.get("tab") === "branches" ? "branches" : "commits",
-  )
+  const shown = search.get("tab") === "branches" ? "branches" : "commits"
   const { rowRef, side, most, resize, resetWidth } = useSideColumn(
     "github.repo.branches",
     SIDE,
@@ -67,7 +64,7 @@ export function RepoCommitsWorkbench() {
   // than writing `?branch=main`.
   const pick = (name: string) => {
     if (name !== branch) setParam(name === repo.defaultBranch ? null : name)
-    setShown("commits")
+    else if (shown === "branches") showPane("commits")
   }
 
   return (
@@ -110,7 +107,7 @@ export function RepoCommitsWorkbench() {
           { key: "commits", label: "Commits", icon: <SourceCommit /> },
         ]}
         active={shown}
-        onPick={setShown}
+        onPick={showPane}
       />
     </>
   )

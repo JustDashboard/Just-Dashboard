@@ -1211,6 +1211,42 @@ test.describe("the views", () => {
     await expect(page.getByRole("separator", { name: "Branches width" })).toBeHidden()
   })
 
+  test("a phone keeps Branches through reload and returns to it after a branch visit", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const list = `${API}&tab=branches`
+    const history = `${API}&tab=commits&branch=release%2F2.4`
+    const bar = page.getByRole("navigation", { name: "Commits" })
+    const branches = bar.getByRole("button", { name: "Branches" })
+    const entries = page.locator("[data-slot=github-branches]")
+    const log = page.locator("[data-slot=github-commits]")
+    await page.goto(list)
+    await expect(entries).toBeVisible()
+    await expect(page).toHaveURL(list)
+    await page.reload()
+    await expect(branches).toHaveAttribute("aria-current", "page")
+    await entries.getByRole("button", { name: /^release\/2\.4/ }).click()
+    await expect(log).toContainText("Pin the 2.4 tax tables")
+    await expect(log).toBeVisible()
+    await expect(page).toHaveURL(history)
+    await page.goBack()
+    await expect(page).toHaveURL(list)
+    await expect(entries).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL(history)
+    await expect(log).toBeVisible()
+    await branches.click()
+    await expect(page).toHaveURL(`${list}&branch=release%2F2.4`)
+    await entries.getByRole("button", { name: /^release\/2\.4/ }).click()
+    await expect(page).toHaveURL(history)
+    await expect(log).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(list)
+    await expect(entries).toBeVisible()
+  })
+
   test("a branch the address names that GitHub does not know says so, with the way to the default", async ({
     page,
   }) => {

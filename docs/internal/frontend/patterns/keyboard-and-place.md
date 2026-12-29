@@ -178,7 +178,7 @@ to the window below the break so the pane has a height to be the whole of. These
 | The server map | `lg` | Systems, Map, Inspector | the canvas |
 | A deployment run | `lg` | Logs, Steps, Step details, plus Summary on touch screens under 30rem tall | Logs while it runs, else Steps (how it ended over its steps) |
 | A database's Logs | `lg` | Live, History, Insights, its queries and the source's own views | the view the address or the tab last read |
-| A GitHub repository's Commits | `lg` | Branches, Commits | Commits; Branches for the old `?tab=branches` address. A press on a branch shows its history |
+| A GitHub repository's Commits | `lg` | Branches, Commits | Commits by default. Branches keeps `?tab=branches` on reload and Back. A press on a branch shows its history |
 | A GitHub repository's Actions | `lg` | Workflows, Runs | Runs (picking a workflow returns to them); no bar when there are no workflows |
 
 Logs and the tools run to the screen's edges below `md` and open on the thing the page is for; picking a

@@ -76,6 +76,8 @@ export function useOpenParam(name: string): [string | null, (value: string | nul
   const set = useCallback(
     (next: string | null) => {
       const params = new URLSearchParams(window.location.search)
+      // Open the history in one step so Back still has the branch list to return to.
+      if (name === "branch" && params.get("tab") === "branches") params.set("tab", "commits")
       if (next === null) params.delete(name)
       else params.set(name, next)
       const query = params.toString()
