@@ -14,8 +14,8 @@ positioned against the viewport, outside the body’s padding. Keep the height a
 within the space Radix reports, including for a submenu beside a cutout.
 
 For a list of destinations, give `DropdownMenuContent` or `VerbMenu` a `phoneTitle`.
-`VerbMenu` also uses its label as the title when the remaining verbs span more than
-one section (a change of `group`, including an unnamed first section). Keep short
+`VerbMenu` also uses its label as the title when `hasMenuSections` finds a change
+of `group` among the remaining actions. An unnamed first section counts. Keep short
 commands beside their row. A separator before Delete alone does not need a screen.
 The [phone screen](overlays-confirm.md#the-phone) keeps the list's keyboard behaviour
 and adds Back as the first item. Use menu items for every action that the arrow keys
