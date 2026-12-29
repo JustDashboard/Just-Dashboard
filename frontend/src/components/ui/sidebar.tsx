@@ -3,7 +3,7 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 import { cva, type VariantProps } from "class-variance-authority"
-import { SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
+import { ArrowLeft, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { Slot } from "radix-ui"
 
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -18,6 +18,7 @@ import { keepMovedFocus } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -308,30 +309,48 @@ function Sidebar({
   )
 }
 
-function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
+function SidebarTrigger({
+  backTo,
+  className,
+  onClick,
+  ...props
+}: React.ComponentProps<typeof Button> & {
+  /** Inside phone navigation the trigger goes back one level or closes the sheet. */
+  backTo?: string
+}) {
   const { toggleSidebar, isMobile, open, openMobile } = useSidebar()
   const showing = isMobile ? openMobile : open
 
-  return (
+  const trigger = (
     <Button
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon"
-      aria-label="Toggle the sidebar"
-      aria-expanded={showing}
+      aria-label={backTo ? `Back to ${backTo}` : "Toggle the sidebar"}
+      aria-expanded={backTo ? undefined : showing}
       className={cn("size-7", className)}
       onClick={(event) => {
         onClick?.(event)
+        if (backTo || event.defaultPrevented) return
         // Tapping a button does not give it focus in every browser.
         if (isMobile && !openMobile) event.currentTarget.focus({ preventScroll: true })
         toggleSidebar()
       }}
       {...props}
     >
-      {showing ? <SidebarLeftClose /> : <SidebarLeftOpen />}
+      {backTo ? (
+        <ArrowLeft aria-hidden className="size-5" />
+      ) : showing ? (
+        <SidebarLeftClose />
+      ) : (
+        <SidebarLeftOpen />
+      )}
     </Button>
   )
+  // The phone's Back button receives focus on entry. A tooltip would consume
+  // the first Escape. SheetClose lets a nested group handle Back first.
+  return backTo ? <SheetClose asChild>{trigger}</SheetClose> : trigger
 }
 
 function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {

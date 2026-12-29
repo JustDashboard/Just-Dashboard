@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  ArrowLeft,
   Pin,
   ChevronDown,
   ChevronLeft,
@@ -74,7 +73,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
@@ -463,19 +461,18 @@ export function AppSidebar() {
             no toggle, so its edge leaves the first workspace control clear. */}
         <div className="flex h-9 min-w-0 items-center gap-2 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col">
           {phone && (
-            // Back receives focus on entry. A tooltip here would take the first Escape.
-            <Button
+            <SidebarTrigger
               ref={back}
               type="button"
-              variant="ghost"
-              size="icon"
-              data-slot="sidebar-trigger"
-              aria-label={drilled ? `Back to ${parent.title ?? "All pages"}` : "Back to page"}
-              onClick={drilled ? stepOut : () => setOpenMobile(false)}
+              backTo={drilled ? (parent.title ?? "All pages") : "page"}
+              onClick={(event) => {
+                if (drilled) {
+                  event.preventDefault()
+                  stepOut()
+                }
+              }}
               className="-my-1.5 -ml-1.5 size-11 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            >
-              <ArrowLeft aria-hidden className="size-5" />
-            </Button>
+            />
           )}
           {/* On a server linked to a Just Hub the row names this server and
               opens the others; unlinked it is the wordmark, untouched. */}

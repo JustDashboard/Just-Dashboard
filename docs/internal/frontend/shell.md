@@ -72,8 +72,10 @@ mark 28px tall. The version follows the text size when it fits, and below 18rem 
 to screen readers. On a phone the strip opens a full navigation screen. The controls clear
 all four safe edges, including when turned sideways. The header, navigation, notices and
 account scroll together within the visible height, even when the keyboard pans the screen.
-The named Back button takes focus on entry. It opens no tooltip, so one press of Escape
-closes navigation and returns focus to the strip.
+The named Back button takes focus on entry. Use `SidebarTrigger` with `backTo` inside
+the screen. It acts as the sheet's close button unless a nested group handles the press
+to return to its parent. It opens no tooltip, so one press of Escape closes navigation
+and returns focus to the strip.
 On wider displays the drawer adds the leading inset to the rail width and leaves a strip
 of backdrop. The permanent rail keeps its width.
 
