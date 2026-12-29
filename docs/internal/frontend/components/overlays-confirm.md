@@ -63,6 +63,8 @@ Transparent borders put the controls inside the safe edges while the colour reac
 Keep one scrolling body. A single arrow sits at the leading edge of the title. Name it
 **Close** when it leaves a task and **Back** when it returns to a previous step. Search
 keeps Cancel beside the field. A short question (`variant="alert"`) keeps its compact frame.
+Keep the exit animation name across breakpoints and shorten its duration on a phone.
+Radix needs the end event to remove a panel that was already closing as the screen turned.
 
 Use `phoneTitle` on a task's `Popover` root, a destination's `DropdownMenuContent` or a
 section-switching `Select`. A task opens with the common modal header. A navigation list

@@ -1398,7 +1398,9 @@
     box-shadow: none;
     translate: none;
     transition: none;
-    animation: none;
+    /* Radix unmounts on the named exit's end. Clearing its name mid-turn
+     * leaves a closed desktop panel intercepting the whole phone screen. */
+    animation-duration: 0.01ms;
 
     &[data-state="open"] {
       animation: var(--animate-drill);
