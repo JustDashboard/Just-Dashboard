@@ -103,6 +103,34 @@ let current: { key: string; pinned: boolean; close: () => void } | null = null
 // that single focus event so it neither reopens one tip nor closes the other.
 const returningFocus = new WeakSet<HTMLElement>()
 
+// Radix pauses a dialog's focus scope while a child popover is mounted. An
+// explanation can leave focus on the mark instead, including during its
+// fade. Keep Tab looping at the two edges of that dialog for that interval.
+function keepDialogLoop(dialog: HTMLElement, event: KeyboardEvent) {
+  if (
+    event.key !== "Tab" ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey
+  )
+    return
+  const stops = Array.from(dialog.querySelectorAll<HTMLElement>("*")).filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(":disabled") &&
+      !el.closest("[inert]") &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === "visible",
+  )
+  const first = stops[0]
+  const last = stops.at(-1)
+  if (event.target !== (event.shiftKey ? first : last)) return
+  event.preventDefault()
+  const next = event.shiftKey ? last : first
+  next?.focus()
+}
+
 export function Explain(props: ExplainProps) {
   const { label, entry, side = "top", align = "center", className, contentClassName } = props
   const face = props.face ?? "icon"
@@ -215,6 +243,16 @@ export function Explain(props: ExplainProps) {
   const asTip = opened === "hover" || opened === "focus"
   const describedBy = asTip ? bodyId : undefined
 
+  const guardDialog = React.useCallback((content: HTMLDivElement | null) => {
+    if (!content) return
+    const dialog = mark.current?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')
+    if (!dialog) return
+    // A second explanation can open before the first has finished fading.
+    const loop = (event: KeyboardEvent) => keepDialogLoop(dialog, event)
+    dialog.addEventListener("keydown", loop)
+    return () => dialog.removeEventListener("keydown", loop)
+  }, [])
+
   // A press can pin an already open tooltip without mounting a new focus scope.
   // Once Radix measures the available height, long text needs focus for Page
   // Down and End. Leave a short dialog or a focused control where it is.
@@ -280,6 +318,7 @@ export function Explain(props: ExplainProps) {
       )}
       <PopoverPrimitive.Portal container={usePortalContainer()}>
         <PopoverPrimitive.Content
+          ref={guardDialog}
           data-slot="explain-content"
           data-opened={opened ?? undefined}
           role={asTip ? "tooltip" : "dialog"}
