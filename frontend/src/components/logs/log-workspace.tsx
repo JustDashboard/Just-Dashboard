@@ -904,7 +904,11 @@ function HistoryChart({
     )
   }
   return (
-    <Disclosure quiet summary="Timeline" className="shrink-0 border-b border-hairline px-3">
+    <Disclosure
+      quiet
+      summary="Timeline"
+      className="shrink-0 border-b border-hairline px-3 pointer-coarse:mt-0.5"
+    >
       {chart}
     </Disclosure>
   )

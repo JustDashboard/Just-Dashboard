@@ -211,9 +211,9 @@ three views in the address (`?tab=`): the lists, limits,
 exceptions and trusted addresses as one-height rows, the connection table (administrators), and the
 kernel's protections as a settings column on the shared save bar. Staged kernel changes survive
 view switches. Leaving Protection from any view asks before discarding them.
-On a phone each blocklist shows
-its state and network count. Open the editor for packet totals, fetch errors and enforcement
-evidence (`network-protection.spec.ts`). The URL of a preset identifies a Spamhaus or FireHOL
+On a phone each blocklist shows its state and network count. Open the editor for packet
+totals, fetch errors and enforcement evidence. The country picker keeps each checkbox’s
+44px touch target inside its row and the scrolling list (`network-protection.spec.ts`). The URL of a preset identifies a Spamhaus or FireHOL
 feed, so a custom list name cannot supply its logo. Protection adds service-profile limits
 with a ceiling for everyone and meter occupancy. From `sm`, a limit with at least two samples
 shows the busiest minute's refusal count over the last 24 hours beside the cumulative count.

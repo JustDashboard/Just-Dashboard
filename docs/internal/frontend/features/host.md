@@ -1120,6 +1120,8 @@ and a switch for every process in it, and its memory, processor and task limits 
 `systemctl set-property` until the next boot or kept); below `xl` the page is the one pane and
 scrolls as a whole. Reload unit files (`daemon-reload`) is also on the table's identity line.
 On a touch screen, **Runs** and its refresh button each have a separate 44px target.
+In **Environment → Also read**, each file and the main process have their own press target,
+even when a path wraps across several lines.
 The same controls appear in the journal views on the DNS and VPN pages.
 
 Scheduled: the machine's identity line (its distribution as its mark, the account's jobs and how
@@ -1584,6 +1586,8 @@ that does something.
   Containers page is since 0.9.22 (no band, no frame): Docker's identity line (how many images, the
   layers' size, how many are in use and untagged; the registry's verdict narrowing the list to what
   has an update; Pull as its command and Build behind the menu), then the list, which is the page.
+  In **Build an image**, the base image and cache switches keep separate touch targets when
+  the options wrap onto two lines.
   `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
   Check now, and Reclaim. The count and registry time keep their own phone line while Reclaim
   loads. Below are the use chips (**Filters** on a phone) (In use; Not in use and Untagged while there is one)

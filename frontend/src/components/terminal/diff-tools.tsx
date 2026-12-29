@@ -126,7 +126,7 @@ export function DiffTools({
         )
       ) : (
         <>
-          <div className="flex min-h-9 shrink-0 items-center gap-3 border-b border-hairline px-3">
+          <div className="flex min-h-9 shrink-0 items-center gap-3 border-b border-hairline px-3 pointer-coarse:py-2">
             <span className="numeric text-xs text-foreground">{plural(files.length, "file")}</span>
             <span className="numeric text-xs font-medium text-success">+{totals.additions}</span>
             <span className="numeric text-xs font-medium text-destructive">
@@ -136,7 +136,11 @@ export function DiffTools({
             <IconAction label="Unfold every file" className="size-7" onClick={() => setAll(true)}>
               <ChevronDoubleDown />
             </IconAction>
-            <IconAction label="Fold every file" className="size-7" onClick={() => setAll(false)}>
+            <IconAction
+              label="Fold every file"
+              className="size-7 pointer-coarse:ml-1"
+              onClick={() => setAll(false)}
+            >
               <ChevronDoubleUp />
             </IconAction>
           </div>
@@ -203,7 +207,7 @@ function FileSection({
         aria-expanded={open}
         onClick={onToggle}
         title={change.from ? `${change.from} → ${change.path}` : change.path}
-        className="sticky top-0 z-raised flex w-full min-w-0 items-center gap-2 bg-card px-3 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+        className="sticky top-0 z-raised flex w-full min-w-0 items-center gap-2 bg-card px-3 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
       >
         <ChevronDown
           aria-hidden

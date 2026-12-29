@@ -1050,9 +1050,11 @@ Cmd+Enter share Commit's eligibility checks and stay inactive during another ope
 
 When Changes has at most 24rem of height, the files and commit form share one scroller.
 In a narrow column, the author and Amend move above the commit buttons. In a partial diff,
-`DiffView` gives each selectable line or chunk a 44px touch row and a matching sticky gutter.
+`DiffView` reserves at least 24px under a mouse and 44px under a finger for each selectable
+line or chunk. The checkboxes stay in a sticky gutter.
 `git-landscape.spec.ts` checks Stage, Unstage, author and commit in three short windows.
-`git-features.spec.ts` checks the selected line number sent after a tap near its lower edge.
+`git-features.spec.ts` checks both press sizes and the line number sent after a tap near the
+lower edge of a checkbox.
 
 Branches opens on a search box that narrows its local branches,
 remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
@@ -1114,7 +1116,15 @@ opens on its own screen so zooming the chart leaves room for the lines on return
 From `md` the search options stay inline.
 On a touch screen the regular expression and case controls each have 44px of space beside
 the search field, including when the full toolbar is visible on a tablet.
-The source rail toggle also has its own 44px beside the first view.
+The source rail toggle also has its own 44px beside the first view. In stack logs the
+Timeline control starts below the level chips' touch targets.
+
+History and Insights keep one zoom button per time interval. If those buttons need
+more than the available width at 44px each on touch, swipe the columns sideways.
+A thin overview above them keeps the full window visible and marks the part in view.
+The times follow the visible columns as they scroll or receive keyboard focus.
+A tap, Enter or Space zooms to one interval. With a mouse, drag across several to
+zoom to the whole span.
 
 A database and a scheduled job put readings on the lens row's chips. Insights keeps the
 histogram separate from the readings. Errors and Warnings still filter the lines. A breakdown
@@ -1343,7 +1353,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   new tab. In the full editor, the same action checks for unsaved changes before leaving.
   The second tab is **Git** (`git-tools.tsx`): the repository the shell is in. A strip names the
   branch (with the git mark, and ahead/behind) as a button that opens the branch list, and links
-  **Open in Git** to `/git?repo=<path>`; under it three chips choose the view (`terminal.tools.git`):
+  **Open in Git** to `/git?repo=<path>`. Three chips below it choose the view (`terminal.tools.git`).
+  On touch screens the branch, link, view chips, fold controls and file headings each have a
+  separate 44px target.
   - **Changes** (`diff-tools.tsx`) is the diff, and only that — *what have I changed?* A strip says
     how many files and how many lines added and removed, with fold-all and unfold-all; then every
     changed file under its name — the status letter in its colour (M amber, A and untracked green, D

@@ -487,6 +487,8 @@ export function ServiceEnvironment({
   const files = environmentFiles(p.EnvironmentFiles)
   const pass = words(p.PassEnvironment)
   const unset = words(p.UnsetEnvironment)
+  const link =
+    "inline-flex min-h-6 max-w-full min-w-6 items-center rounded-sm wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-8 pb-6">
       <EnvironmentSection
@@ -496,14 +498,14 @@ export function ServiceEnvironment({
       />
       {(files.length > 0 || pass.length > 0 || unset.length > 0 || unit.mainPid) && (
         <Section title="Also read">
-          <DetailList>
+          <DetailList className="items-baseline">
             {files.length > 0 && (
               <Detail label={files.length > 1 ? "Files" : "File"}>
                 {files.map((file) => (
                   <span key={file.path} className="block">
                     <Link
                       href={`/files?path=${encodeURIComponent(file.path)}`}
-                      className="font-mono hover:underline"
+                      className={cn(link, "font-mono")}
                     >
                       {file.path}
                     </Link>
@@ -528,7 +530,7 @@ export function ServiceEnvironment({
               <Detail label="As it runs">
                 <Link
                   href={`/processes/${unit.mainPid}?tab=environment`}
-                  className="text-foreground hover:underline"
+                  className={cn(link, "text-foreground")}
                 >
                   Its main process&apos;s environment, PID {unit.mainPid}
                 </Link>

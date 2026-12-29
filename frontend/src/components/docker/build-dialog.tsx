@@ -153,8 +153,8 @@ export function BuildDialog({
           </Field>
         </div>
 
-        <div className="flex flex-wrap gap-4">
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap gap-4 pointer-coarse:gap-y-0">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
             <Switch
               disabled={runner.running}
               checked={pull}
@@ -163,7 +163,7 @@ export function BuildDialog({
             />
             Fetch newer base images first
           </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
             <Switch
               disabled={runner.running}
               checked={noCache}

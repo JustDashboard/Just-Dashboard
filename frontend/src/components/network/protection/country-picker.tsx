@@ -68,7 +68,8 @@ export function CountryPicker({
             const on = chosen.has(code.toLowerCase())
             return (
               <li key={code}>
-                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-row-hover">
+                {/* Keep the checkbox's full 44px press inside the scroller's left edge. */}
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-row-hover pointer-coarse:min-h-11 pointer-coarse:pl-3.5">
                   <Checkbox
                     checked={on}
                     disabled={!on && full}

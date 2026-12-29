@@ -104,13 +104,13 @@ export function GitTools({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2 py-1.5">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2 py-1.5 pointer-coarse:min-h-12">
         <button
           type="button"
           title={`${repo.path} — switch branch`}
           aria-label={`On ${branch || "a detached HEAD"}, switch branch`}
           onClick={() => setView("branches")}
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 focus-ring transition-colors hover:bg-row-hover"
+          className="hit-area flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 focus-ring transition-colors hover:bg-row-hover"
         >
           <ProductGlyph id="git" />
           <span className="min-w-0 truncate font-mono text-xs text-foreground">
@@ -122,7 +122,7 @@ export function GitTools({
         <span className="flex-1" />
         <Link
           href={`/git?repo=${encodeURIComponent(repo.path)}`}
-          className="mr-1 inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring transition-colors hover:text-foreground"
+          className="hit-area mr-1 inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring transition-colors hover:text-foreground"
         >
           Open in Git
           <ArrowUpRight aria-hidden className="size-3" />
@@ -131,7 +131,7 @@ export function GitTools({
       <div
         role="group"
         aria-label="Git view"
-        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2"
       >
         <FilterChip selected={view === "changes"} onClick={() => setView("changes")}>
           Changes
