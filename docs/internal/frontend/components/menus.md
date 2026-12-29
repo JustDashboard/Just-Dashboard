@@ -13,8 +13,11 @@ adds the four insets from the root stylesheet and updates on rotation. A portal 
 positioned against the viewport, outside the body’s padding. Keep the height and width
 within the space Radix reports, including for a submenu beside a cutout.
 
-For a list of destinations, give `DropdownMenuContent` or `VerbMenu` a `phoneTitle`. Its
-[phone screen](overlays-confirm.md#the-phone) keeps the list's keyboard behaviour
+For a list of destinations, give `DropdownMenuContent` or `VerbMenu` a `phoneTitle`.
+`VerbMenu` also uses its label as the title when the remaining verbs span more than
+one section (a change of `group`, including an unnamed first section). Keep short
+commands beside their row. A separator before Delete alone does not need a screen.
+The [phone screen](overlays-confirm.md#the-phone) keeps the list's keyboard behaviour
 and adds Back as the first item. Use menu items for every action that the arrow keys
 must reach. A press on a phone completes before the list opens so releasing the
 pointer cannot choose a row underneath it. A click without a pointer works too.

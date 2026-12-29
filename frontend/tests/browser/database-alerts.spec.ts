@@ -767,7 +767,10 @@ test.describe("database alerts", () => {
 
     await rules(page).getByRole("button", { name: "Add alert" }).click()
     const sheet = page.getByRole("dialog", { name: "Add alert" })
-    await sheet.getByRole("button", { name: /^Replication behind/ }).click()
+    await sheet
+      .getByRole("radiogroup", { name: "Alert kind" })
+      .getByRole("radio", { name: /^Replication behind/ })
+      .click()
     await sheet.getByLabel("Alert line").fill("30")
     await sheet.getByRole("switch", { name: /on-call/ }).click()
     await expect(sheet.getByText(/more than 30 s behind/)).toBeVisible()

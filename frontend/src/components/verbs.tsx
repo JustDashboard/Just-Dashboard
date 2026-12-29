@@ -270,6 +270,14 @@ export function VerbBar({
 /** Files groups commands with separators alone. Named sections use a flat list and `group`. */
 type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
 
+/** An unheaded first section can sit above the named ones. Inspect only the
+ * actions left after permissions and inline controls have taken their share.
+ * A separator between short commands alone doesn't make a section. */
+export function hasMenuSections(verbs: readonly MenuVerb[]) {
+  const first = verbs[0]?.group
+  return verbs.some((verb) => verb.group !== first)
+}
+
 /** An editor also has radio groups, checkboxes and commands that leave the menu open. */
 type MenuControls = {
   children: React.ReactNode
@@ -295,7 +303,7 @@ export function VerbMenu({
   /** A short toolbar can leave more room beside its trigger than above or below it. */
   side?: "top" | "right" | "bottom" | "left"
   label?: string
-  /** A list of destinations fills the phone. Row commands stay beside their trigger. */
+  /** Give destinations a screen even when there is only one section. */
   phoneTitle?: string
   /** Set false when a verb opens an inline field that takes focus during the press. */
   modal?: boolean
@@ -323,7 +331,10 @@ export function VerbMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        phoneTitle={phoneTitle}
+        phoneTitle={
+          phoneTitle ??
+          ("verbs" in entries && hasMenuSections(entries.verbs ?? []) ? label : undefined)
+        }
         align={align ?? "end"}
         side={side}
         className={cn("[--menu-min:--spacing(44)]", contentClassName)}

@@ -348,7 +348,9 @@ export function FileManagerStrip(props: StripProps) {
         >
           {props.showInspector ? <SidebarRightClose /> : <SidebarRightOpen />}
         </IconAction>
-        {compact && <VerbMenu label="More" variant="outline" groups={props.moreVerbs} />}
+        {compact && (
+          <VerbMenu label="More" phoneTitle="Files" variant="outline" groups={props.moreVerbs} />
+        )}
       </div>
     </PaneHeader>
   )

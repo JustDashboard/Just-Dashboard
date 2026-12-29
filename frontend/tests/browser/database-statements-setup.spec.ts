@@ -581,7 +581,7 @@ test("the states of the setup, for the record @shots", async ({ page }) => {
   await mockSetup(page, { "GET 1/statements": () => ({ ...COUNTED, since: MINUTES_AGO(47) }) })
   await visit(page, STATEMENTS_VIEW)
   await expect(statements).toContainText("SELECT * FROM orders WHERE customer_id = $1")
-  await expect(statements).toContainText("since 47m")
+  await expect(statements).toContainText("counted from 47m")
   await still(page)
   await page.screenshot({ path: `${shots}/setup-done-1440.png` })
 

@@ -12,10 +12,11 @@ If your browser offers **Add to Home Screen** or **Install**, use it to open Jus
 in its own window. It starts at the Overview and asks you to sign in when needed. Your server
 must be reachable.
 
-Open navigation or **Search** from the top strip. On a phone, navigation, search, forms
-and the **View** list fill the screen, even when you turn the phone sideways. The arrow
-takes you back one step. In search, **Cancel** returns you to the button you used. Where
-your browser supports it, the phone's Back button leaves search before navigation.
+Open navigation or **Search** from the top strip. On a phone, navigation, search, forms,
+the **View** list and actions with several sections fill the screen, even when you turn
+the phone sideways. The arrow takes you back one step. In search, **Cancel** returns
+you to the button you used. Where your browser supports it, the phone's Back button
+leaves search before navigation.
 
 Use **View** above a page to switch views. In workspaces such as Logs and Git, switch
 panes with the bottom bar. Save and Discard stay above the home indicator. Short questions

@@ -110,8 +110,7 @@ function DropdownMenuTrigger({
 
 type MenuContentProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content>
 
-/** Only lists of destinations take over the screen. Contextual row actions
- * stay by the item they operate on. */
+/** Destinations and lists with several sections need room to scroll on a phone. */
 function DropdownMenuContent({ phoneTitle, ...props }: MenuContentProps & { phoneTitle?: string }) {
   return phoneTitle ? <Destinations title={phoneTitle} {...props} /> : <MenuContent {...props} />
 }

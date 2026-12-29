@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectNetworkDetail } from "./network-detail"
 import { doubleNetworkText } from "./network-reflow"
 import { expectTextFits } from "./text-fit"
@@ -594,10 +595,18 @@ test("a veth hands off to the namespace it leads into and a container's to the i
   )
 
   const container = await openDevice(page, "veth6e4f828")
-  await container.getByRole("button", { name: "More for veth6e4f828" }).click()
+  const more = container.getByRole("button", { name: "More for veth6e4f828" })
+  const menu = page.getByRole("menu", { name: "More for veth6e4f828" })
+  await more.click()
+  await expect(menu).not.toHaveAttribute("data-phone-screen")
   await expect(
     page.getByRole("menuitem", { name: "Investigate a connection from postgres" }),
   ).toHaveAttribute("href", "/network/investigate?container=postgres")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await more.click()
+  await expectPhoneScreen(menu, "destinations", 390, 844)
   await page.getByRole("menuitem", { name: "Open postgres’s namespace" }).click()
   await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/container\/postgres$/)
 })

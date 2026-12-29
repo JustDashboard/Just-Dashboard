@@ -2682,6 +2682,44 @@ test("parameters that cannot be read say so and are tried again", async ({ page 
   await expect(parameters.getByRole("button", { name: /Resource Usage/ })).toBeVisible()
 })
 
+test.describe("database actions on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("sections fill the phone through rotation and Back keeps the current database", async ({
+    page,
+  }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/backups")
+    const actions = page.getByRole("button", { name: "Actions for shop", exact: true })
+    await actions.tap()
+    const menu = page.getByRole("menu", { name: "Actions for shop", exact: true })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    const back = menu.getByRole("menuitem", { name: "Back", exact: true })
+    await expectPressBoxes(back)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(menu, "destinations", 844, 390)
+    const forget = menu.getByRole("menuitem", { name: "Forget this connection" })
+    await forget.scrollIntoViewIfNeeded()
+    await expectPressBoxes(forget)
+    await expectPressBoxes(back)
+    await back.tap()
+    await expect(actions).toBeFocused()
+    await expect(page).toHaveURL(/\/databases\/1\/backups$/)
+
+    await actions.tap()
+    await forget.tap()
+    await expect(menu).toBeHidden()
+    await expect(dialog(page)).toContainText("Removes the saved connection")
+    await dialog(page).getByRole("button", { name: "Cancel" }).tap()
+    await expect(dialog(page)).toBeHidden()
+    expect(server.sent.some((one) => one.request.startsWith("DELETE "))).toBe(false)
+    await actions.tap()
+    await menu.getByRole("menuitem", { name: "Settings", exact: true }).tap()
+    await expect(page).toHaveURL(/\/databases\/1\/settings(?:\/[^?]+)?$/)
+    await expect(menu).toBeHidden()
+  })
+})
+
 test("the database's menu backs it up, opens its settings and forgets it, for the role that may", async ({
   page,
 }) => {
@@ -2693,6 +2731,7 @@ test("the database's menu backs it up, opens its settings and forgets it, for th
   })
   await visit(page, "/databases/1/backups")
   await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
+  await expect(page.getByRole("menu")).not.toHaveAttribute("data-phone-screen")
   await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Forget this connection" })).toBeVisible()
   await page.getByRole("menuitem", { name: "Back up now" }).click()

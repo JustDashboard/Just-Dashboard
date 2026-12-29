@@ -66,10 +66,11 @@ keeps Cancel beside the field. A short question (`variant="alert"`) keeps its co
 
 Use `phoneTitle` on a task's `Popover` root, a destination's `DropdownMenuContent` or a
 section-switching `Select`. A task opens with the common modal header. A navigation list
-keeps the same items and keyboard behaviour under a `DestinationHeader`. The wider layout
+or a [menu with several named sections](menus.md) keeps the same items and keyboard
+behaviour under a `DestinationHeader`. The wider layout
 can still open beside its trigger. Give a search through models, units, zones, profiles
 or services its own screen so the results have room above a keyboard. A field's short
-choices, a hint and a row's command menu stay local. Keep the same state, permissions,
+choices, a hint and a row's short command menu stay local. Keep the same state, permissions,
 links and actions in both presentations.
 When the desk version has a named return action, give the root its `phoneBackLabel` and
 let the common arrow carry that name. The phone content has `data-screen-content`. Use it

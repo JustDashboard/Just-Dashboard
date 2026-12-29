@@ -3029,7 +3029,15 @@ test.describe("Files on a phone", () => {
     await expectPressBox(back)
     await back.tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", home)
-    if (compact) await toolbar.getByRole("button", { name: "More", exact: true }).tap()
+    if (compact) {
+      await toolbar.getByRole("button", { name: "More", exact: true }).tap()
+      await expectPhoneScreen(
+        page.getByRole("menu", { name: "More", exact: true }),
+        "destinations",
+        width,
+        height,
+      )
+    }
     const forward = compact
       ? page.getByRole("menuitem", { name: "Forward", exact: true })
       : toolbar.getByRole("button", { name: "Forward to next folder" })
