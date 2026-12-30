@@ -891,11 +891,13 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   expect(await sideways(page)).toBeLessThanOrEqual(1)
   await page.getByRole("button", { name: "Back to the steps" }).click()
   await expect(first).toBeFocused()
-  await first.press("Enter")
-  await expect(stepPane(page)).toBeVisible()
-  await page.evaluate(() => history.back())
-  await expect(first).toBeFocused()
-  await expect(page).toHaveURL(/#in-place$/)
+  for (const row of [first, steps(page).nth(2).getByRole("button")]) {
+    await row.press("Enter")
+    await expect(page.getByRole("button", { name: "Back to the steps" })).toBeFocused()
+    await page.evaluate(() => history.back())
+    await expect(row).toBeFocused()
+    await expect(page).toHaveURL(/#in-place$/)
+  }
   await first.click()
   await page.getByLabel("Filter the steps").fill("nothing matches")
   await expect(page.getByText(/No step matches/)).toBeVisible()

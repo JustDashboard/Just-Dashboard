@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Eye, EyeOff, Layers } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
@@ -89,13 +89,19 @@ export function ImageLayersView({
   const opening = openingStep(rows)
   const current = selected ?? rows.find((step) => step.step === opening)
   const showingDetail = opened && !!selected
+  const returning = useRef(false)
   const back = () => {
+    returning.current = true
     setOpened(false)
-    requestAnimationFrame(() =>
-      list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(),
-    )
   }
   const visibleBack = usePhonePaneBack(back)
+  // Browser Back can arrive a frame before React reveals the list. Only an
+  // explicit return should move focus. Filtering also closes the detail.
+  useLayoutEffect(() => {
+    if (opened || !returning.current) return
+    returning.current = false
+    list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+  }, [opened])
 
   if (steps.length === 0) {
     return (

@@ -242,6 +242,7 @@ test.describe("the list", () => {
     test(`every account is one height at ${width}, whatever it has`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await open(page, "/system-users")
+      await expect(cards(page)).toHaveCount(7)
       await risen(page)
       // root has no full name and no box, ubuntu never signed in, alex is disabled.
       await expectOneHeight(page.getByRole("list", { name: "Accounts" }).locator("> li"))
