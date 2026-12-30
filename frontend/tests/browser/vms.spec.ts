@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { choosePageView, openPageViews } from "./page-views"
 import { risen } from "./risen"
 import { AWS_ID, INCUS_ID, mockVMs, vmTarget } from "./vms-fixture"
@@ -539,8 +539,46 @@ test("running creation blocks only its own provider, even on a deep link", async
   await expect.poll(() => stops).toEqual(["POST"])
 })
 
+// A locator tap or a trial click would scroll the field into view and hide an overlap.
+async function expectExposedInput(input: Locator) {
+  await expect
+    .poll(() =>
+      input.evaluate(async (field) => {
+        await new Promise(requestAnimationFrame)
+        const box = field.getBoundingClientRect()
+        const x = box.left + box.width / 2
+        return [box.top + 1, box.bottom - 1].every((y) => document.elementFromPoint(x, y) === field)
+      }),
+    )
+    .toBe(true)
+}
+
 test.describe("phone VM pages", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the image alias stays clear of the commands on a landscape phone", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    const { requests } = await mockVMs(page)
+    await page.goto("/vms/new?provider=incus&step=source")
+    const alias = input(page, "Image alias")
+    await expect(alias).toBeVisible()
+    await risen(page)
+    await expectExposedInput(alias)
+    const box = (await alias.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(alias).toBeFocused()
+    await alias.fill("ubuntu/24.04/cloud")
+    await expectExposedInput(alias)
+    await button(page, "Continue").tap()
+    await expect(input(page, "Name")).toBeVisible()
+    await page.goBack()
+    await expect(alias).toHaveValue("ubuntu/24.04/cloud")
+    await expect(alias).toBeFocused()
+    await risen(page)
+    await expectExposedInput(alias)
+    expect(requests.some(({ method }) => method === "POST")).toBe(false)
+  })
+
   for (const [width, height] of [
     [812, 375],
     [844, 390],
@@ -561,19 +599,7 @@ test.describe("phone VM pages", () => {
       await expect(name).toBeFocused()
       await risen(page)
 
-      // A tap or a trial click would scroll the field into view, hiding a bad restoration.
-      await expect
-        .poll(() =>
-          name.evaluate(async (field) => {
-            await new Promise(requestAnimationFrame)
-            const box = field.getBoundingClientRect()
-            const x = box.left + box.width / 2
-            return [box.top + 1, box.bottom - 1].every(
-              (y) => document.elementFromPoint(x, y) === field,
-            )
-          }),
-        )
-        .toBe(true)
+      await expectExposedInput(name)
       expect(requests.some(({ method }) => method === "POST")).toBe(false)
     })
   }
