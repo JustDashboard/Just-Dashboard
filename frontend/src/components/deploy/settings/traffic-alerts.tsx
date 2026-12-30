@@ -135,7 +135,7 @@ export function TrafficAlerts({
   automation,
 }: {
   projectId: number
-  automation: Pick<Automation, "alerts" | "channels">
+  automation: Pick<Automation, "alerts" | "channels" | "previewsPending">
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
@@ -239,6 +239,7 @@ export function TrafficAlerts({
   return (
     <SettingSection
       id="alerts"
+      sectionPending={automation.previewsPending || alerts.loading || channels.loading}
       title="Traffic alerts"
       state={
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">

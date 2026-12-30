@@ -174,12 +174,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                     </div>
                   </header>
                   <SidebarInset id={CONTENT_ID} className="min-h-0 overflow-hidden">
-                    {/* The scroll lives here rather than on the document, which lets a
-              page ask for the remaining height (`<Page fill>`) instead of
-              growing past the viewport. */}
+                    {/* Keep absolute form inputs and screen reader text in this
+                        scrolling pane. If they extend the outer main, a section link
+                        can scroll both boxes and leave a blank area below the page. */}
                     <div
                       data-workspace-shell-scroll
-                      className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+                      className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
                     >
                       {/* A folder coloured in Files is that colour on every page
                   that draws it, not only on the one that coloured it. */}

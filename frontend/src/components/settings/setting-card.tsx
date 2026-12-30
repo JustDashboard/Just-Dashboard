@@ -116,6 +116,7 @@ export function SettingForm({
  */
 export function SettingSection({
   id,
+  sectionPending,
   title,
   state,
   status,
@@ -126,6 +127,8 @@ export function SettingSection({
 }: {
   /** A scroll target, for a link from elsewhere into this section. */
   id?: string
+  /** Keep a section link waiting while the initial reads can still move its heading. */
+  sectionPending?: boolean
   title: React.ReactNode
   state?: React.ReactNode
   status?: React.ReactNode
@@ -138,6 +141,7 @@ export function SettingSection({
     <FormSection
       aside
       id={id}
+      sectionPending={sectionPending}
       data-slot="setting"
       className={className}
       title={tone === "danger" ? <span className="text-destructive">{title}</span> : title}

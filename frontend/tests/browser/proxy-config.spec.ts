@@ -27,6 +27,37 @@ async function openPage(page: Page, path = "/proxy/config") {
   return writes
 }
 
+test("the Unknown hosts link leaves the full phone screen available for reading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await mockConfigViews(page)
+  await page.route("**/api/v1/proxy/default-site", (route) =>
+    json(route, {
+      installed: false,
+      pageDir: "/var/www/html",
+      covers: ["*:80", "*:443"],
+      answering: [],
+      others: [],
+      uncovered: [],
+    }),
+  )
+  const section = page.locator("#unknown-hosts")
+  const pane = page.locator("[data-workspace-shell-scroll]")
+  const check = async () => {
+    await expect(section.getByRole("heading", { name: "Unknown hosts" })).toBeFocused()
+    await expect(section.getByText(/acme-challenge/)).toBeVisible()
+    await expect(section).toBeInViewport({ ratio: 1 })
+    await expect(page.locator("main#content")).toHaveJSProperty("scrollTop", 0)
+    await expect(pane).toBeInViewport({ ratio: 1 })
+  }
+  await page.goto("/proxy/config?tab=settings#unknown-hosts")
+  await check()
+  await page.reload()
+  await check()
+})
+
 for (const width of [1280, 390]) {
   test(`the page opens on nginx's directory and the way nginx walks it, at ${width}`, async ({
     page,

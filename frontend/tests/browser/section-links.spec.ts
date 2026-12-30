@@ -17,6 +17,7 @@ for (const width of [1440, 390]) {
         .first()
       await expect(heading).toBeFocused()
       await expect(heading).toBeInViewport({ ratio: 1 })
+      await expect(page.locator("[data-workspace-shell-scroll]")).toBeInViewport({ ratio: 1 })
     }
     await check("health-checks")
     await page.reload()
@@ -52,6 +53,43 @@ for (const width of [1440, 390]) {
     await expect(heading).toBeInViewport({ ratio: 1 })
   })
 
+  test(`the Traffic alerts link waits for the rows above it at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProject(page, { showcase: true })
+    const release = Promise.withResolvers<void>()
+    const held = new Set<string>()
+    for (const path of [
+      "environments/12/triggers",
+      "environments/12/schedules",
+      "previews",
+      "previews/approvals",
+    ]) {
+      await page.route("**/api/v1/deploy/7/" + path, async (route) => {
+        held.add(path)
+        await release.promise
+        await route.fallback()
+      })
+    }
+    const heading = page.getByRole("heading", { name: "Traffic alerts", exact: true })
+    const rule = page.getByText("more than 1% of requests fail over 5 min")
+    try {
+      await page.goto("/deploy/7/settings/automation#alerts")
+      await expect.poll(() => held.size).toBe(4)
+      await expect(rule).toBeVisible()
+      await expect(heading).not.toBeFocused()
+    } finally {
+      release.resolve()
+    }
+    const add = page.getByRole("button", { name: "Add alert", exact: true })
+    await expect(heading).toBeFocused()
+    await expect(add).toBeInViewport({ ratio: 1 })
+    await expect(rule).toBeInViewport({ ratio: 1 })
+    await page.reload()
+    await expect(heading).toBeFocused()
+    await expect(add).toBeInViewport({ ratio: 1 })
+    await expect(rule).toBeInViewport({ ratio: 1 })
+  })
+
   test(`a firewall fragment reaches the status without touching enforcement at ${width}px`, async ({
     page,
   }) => {
@@ -68,6 +106,17 @@ for (const width of [1440, 390]) {
     expect(writes.filter((request) => request.path.startsWith("/firewall"))).toEqual([])
   })
 }
+
+test("the policy rules link keeps the phone's scrolling pane in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNetwork(page)
+  await page.goto("/network/routing?tab=overview#policy-rules")
+  const rules = page.locator("#policy-rules")
+  await expect(rules.getByRole("heading").first()).toBeFocused()
+  await expect(rules).toBeInViewport({ ratio: 1 })
+  await expect(page.locator("main#content")).toHaveJSProperty("scrollTop", 0)
+  await expect(page.locator("[data-workspace-shell-scroll]")).toBeInViewport({ ratio: 1 })
+})
 
 test("scrolling while a section is waiting cancels its pending handoff", async ({ page }) => {
   await mockWorkbench(page)

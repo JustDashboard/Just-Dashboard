@@ -37,8 +37,10 @@ The authenticated workspace is keyed by account ID. Session recovery for a diffe
 its providers and pages after account working-state cleanup, removing mounted editor buffers and held
 sessions. Recovery for the same account keeps those mounts and their drafts.
 
-**The scroll container is on the `SidebarInset`, not the document.** That is what lets a page ask for
-the remaining height (`<Page fill>`) instead of growing past the viewport.
+**The pane inside `SidebarInset` owns the scroll.** A page can ask for the remaining height
+(`<Page fill>`). Keep `data-workspace-shell-scroll` positioned. It contains absolutely positioned
+form inputs and screen reader text so they scroll with their rows. If they extend the outer
+`main`, a section link can move both containers and leave part of the phone screen blank.
 
 **The first Tab on every page is "Skip to content"** (`SkipToContent` in
 `(dashboard)/layout.tsx`). It stands above the window until it has the focus. Enter moves the
@@ -91,7 +93,10 @@ then retraces groups opened in navigation, then returns to the page. See
 link or history traversal. The route chooses its own tab and decides whether the operator can
 see the section. Give the destination an `id`, register the fragment in `sections` and use the
 page's usual scroll margin. If a heading arrives before the panel is ready, set
-`data-section-pending` until the first reading settles. The shell waits for a visible box, scrolls
+`data-section-pending` until the first reading settles. On a `SettingSection` or `FormSection`,
+pass `sectionPending`. Include earlier rows that can still shift the destination. For example,
+Traffic alerts waits for the webhook, schedule and preview lists above it, and Unknown hosts
+waits for its settings to replace the loading rows. The shell waits for a visible box, scrolls
 it into view once and focuses its heading. The firewall link targets the status text.
 Pending navigation expires after 30 seconds and yields to a new address, scrolling, a press or
 keyboard input. Polling leaves the reader in place. Sign-in, board imports, validation, selections

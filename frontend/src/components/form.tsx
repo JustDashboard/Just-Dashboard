@@ -341,6 +341,7 @@ export function FieldRow({
  */
 export function FormSection({
   id,
+  sectionPending,
   title,
   hint,
   actions,
@@ -352,6 +353,8 @@ export function FormSection({
 }: {
   /** A scroll target, for a page that sends a reader to one of its sections. */
   id?: string
+  /** Keep the anchor in the page while the shell waits for its final position. */
+  sectionPending?: boolean
   title: React.ReactNode
   /**
    * @deprecated A line under a title is a description, and titles carry none
@@ -417,6 +420,7 @@ export function FormSection({
     return (
       <section
         id={id}
+        data-section-pending={sectionPending || undefined}
         data-slot={slot}
         className={cn(
           "w-full max-w-3xl min-w-0 scroll-mt-6 space-y-4 py-8 first:pt-0 last:pb-0",
@@ -429,7 +433,12 @@ export function FormSection({
     )
   }
   return (
-    <section id={id} data-slot={slot} className={cn("min-w-0 space-y-3", className)}>
+    <section
+      id={id}
+      data-section-pending={sectionPending || undefined}
+      data-slot={slot}
+      className={cn("min-w-0 space-y-3", className)}
+    >
       {head}
       {children}
     </section>

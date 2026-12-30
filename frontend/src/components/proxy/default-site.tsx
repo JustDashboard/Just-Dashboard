@@ -190,6 +190,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
   return (
     <SettingSection
       id="unknown-hosts"
+      sectionPending={loading}
       title="Unknown hosts"
       status={settingStatus({ dirty })}
       actions={

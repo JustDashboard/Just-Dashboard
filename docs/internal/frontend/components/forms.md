@@ -50,6 +50,9 @@ and a screen reader hears its hint and its error wherever it is.
   field 8px clear of the measured [bottom stack](overlays-confirm.md#the-bottom-stack-save-bar-and-docks).
 - **`SettingSection`**: a `FormSection aside`: an h2, under it what the section currently is as data
   (`state`), at its far end one `settingStatus` and the section's small outline buttons.
+  Both components accept `sectionPending` alongside `id` for a [link to a section](../shell.md#links-to-a-section).
+  Set it only while the initial reads can still move the heading or change the section's height.
+  A later refresh leaves the reader where they are.
 - **`DangerRows` and `DangerRow`**: the danger zone's one frame in `border-rule-danger`, a hairline
   between acts; each act is an optional mark (what it is done to, drawn as itself), an h3 title, one
   sentence, its facts, and its one button beside them.

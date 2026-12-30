@@ -279,6 +279,7 @@ export function Previews({
   return (
     <SettingSection
       id="previews"
+      sectionPending={automation.previewsPending}
       title="Preview environments"
       state={
         previewTriggers.length === 0
