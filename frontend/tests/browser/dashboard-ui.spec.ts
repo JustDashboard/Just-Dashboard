@@ -1344,7 +1344,10 @@ test.describe("the usage count on Configuration", () => {
       await expect(control).toBeFocused()
       await expect(control).toBeDisabled()
       await page.keyboard.press("Space")
-      await panel(page).getByText("Count this server", { exact: true }).click()
+      // A normal Playwright click waits for the pending switch to become enabled.
+      // Press its label while the first response is still held.
+      await panel(page).getByText("Count this server", { exact: true }).click({ force: true })
+      expect(submitted).toBe(1)
     } finally {
       release()
     }
