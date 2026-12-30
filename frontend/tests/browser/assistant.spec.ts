@@ -575,9 +575,10 @@ async function pasteScreenshot(page: Page, width = 2400, height = 1200) {
         )
         const data = new DataTransfer()
         data.items.add(new File([blob], "screenshot.png", { type: "image/png" }))
-        element.dispatchEvent(
-          new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-        )
+        // Firefox ignores clipboardData passed to the synthetic event's constructor.
+        const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(paste, "clipboardData", { value: data })
+        element.dispatchEvent(paste)
       },
       { width, height },
     )
