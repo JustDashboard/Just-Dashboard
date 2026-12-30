@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request, type Route } from "@playwright/t
 import { instruction, mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
 import {
   deployment,
+  gotoStep,
   json,
   mockDraftJourney,
   mockProject,
@@ -2315,10 +2316,7 @@ test("what the person types while it saves is kept over its read-back, and saved
   await panel.getByRole("button", { name: "Ask", exact: true }).click()
   await expect.poll(turns).toBe(2)
   // The form is not locked while it works: Back goes to the first step.
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const name = page.getByLabel("Project name")
   await name.fill("shop-two")
   // Continue only moves on a step, so it is not held either.
@@ -2361,10 +2359,7 @@ test("a branch changed while it works is read once it is done, at the draft's re
   await expect.poll(turns).toBe(2)
   // Its call holds the revision it read when the answer began.
   const holds = state.revision
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const branch = page.getByRole("combobox", { name: "Branch" })
   await branch.click()
   await page.getByRole("option", { name: "next" }).click()
@@ -2410,10 +2405,7 @@ test("a branch changed and changed back while it works ends on the one chosen la
   await panel.getByRole("textbox", { name: "Ask the assistant" }).fill("Use 8080")
   await panel.getByRole("button", { name: "Ask", exact: true }).click()
   await expect.poll(turns).toBe(2)
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const branch = page.getByRole("combobox", { name: "Branch" })
   await branch.click()
   await page.getByRole("option", { name: "next" }).click()
@@ -2457,10 +2449,7 @@ test("a question waiting in the queue goes only once the person's edits are save
   await box.fill("Use 8080")
   await panel.getByRole("button", { name: "Ask", exact: true }).click()
   await expect.poll(turns).toBe(2)
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   await page.getByLabel("Project name").fill("shop-two")
   // Sent while it answers, the next question waits its turn.
   await box.fill("Then 9090")
@@ -2558,10 +2547,7 @@ test("what is typed while the panel's first save is out is kept over the first r
   await page.locator("[data-slot='setup-assistant-offer']").click()
   const panel = page.locator("[data-slot='setup-assistant']")
   // The panel's first save is out; the person goes to the name and changes it.
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const name = page.getByLabel("Project name")
   await name.fill("shop-two")
   release()
