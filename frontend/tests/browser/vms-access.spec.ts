@@ -131,6 +131,12 @@ test("connection form binds credentials to a session and revision and forgets th
   await upload(document)
   await expect(submitForm).toBeEnabled()
   await noStoredCredential(page, token)
+  // An incomplete edit must not submit the earlier file behind the mask.
+  await page.locator("input[aria-label='Service account document']").fill("partial")
+  await expect(page.getByText("Paste the complete document or choose a file.")).toBeVisible()
+  await expect(submitForm).toBeDisabled()
+  await expect(page.getByText("Document ready", { exact: true })).toHaveCount(0)
+  await upload(document)
   await submitForm.click()
   const fold = page.getByText("Cloud connection", { exact: true })
   await fold.click()

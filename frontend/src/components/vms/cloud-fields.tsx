@@ -187,10 +187,10 @@ export function SecretDocument({
         }}
         onChange={(event) => {
           generation.current++
-          if (event.target.value.length === 0) {
-            setError("")
-            change("")
-          } else setError("Paste the complete document or choose a file.")
+          // Typing or editing the mask invalidates the earlier document.
+          // Only a complete paste or file read may supply the next one.
+          setError(event.target.value ? "Paste the complete document or choose a file." : "")
+          change("")
         }}
       />
       {value ? (
