@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test"
 import { mockProject } from "./deploy-fixture"
 import { mockProxy } from "./proxy-fixtures"
 
+const pauseExplanationExit =
+  '[data-slot="explain-content"][data-state="closed"] { animation-play-state: paused }'
+
 test("hovering another mark leaves the pinned explanation open", async ({ page }) => {
   await mockProject(page)
   await page.goto("/deploy/7/settings/runtime")
@@ -37,9 +40,7 @@ test("focus returning after Escape leaves the next explanation under the pointer
   await expect(pinned).toBeInViewport()
 
   // Hold the exit until the next hover has opened, even on a slow worker.
-  await page.addStyleTag({
-    content: '[data-slot="explain-content"][data-state="closed"] { animation-play-state: paused }',
-  })
+  await page.addStyleTag({ content: pauseExplanationExit })
   await pinned.click()
   const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
   await dialog.press("Escape")
@@ -178,6 +179,8 @@ for (const width of [390, 1440]) {
         ["variables", "Import .env", "Import a .env"],
       ]) {
         await page.goto(`/deploy/7/settings/${path}`)
+        // A tooltip left behind on blur would swallow Escape until its fade finished.
+        await page.addStyleTag({ content: pauseExplanationExit })
         const opener = page.getByRole("button", { name: action, exact: true })
         await opener.focus()
         await opener.press("Enter")

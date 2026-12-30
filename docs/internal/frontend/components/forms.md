@@ -504,8 +504,9 @@ Hovering another mark cannot replace a pinned explanation, even if the page scro
 under the pointer. Escape returns focus to its mark without reopening the tip. If the pointer
 has already opened a neighbouring tip during the fade, that tip stays open when focus returns.
 Tabbing away and back opens the original tip again. In a dialog, Tab and Shift+Tab stay inside
-even when the first or last control opens an explanation. A reader who has moved to another control keeps focus
-there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
+even when the first or last control opens an explanation. When focus moves on, the unpinned tip
+closes without a fade so a single Escape reaches the dialog. A reader who has moved to another
+control keeps focus there (`tooltip-focus.spec.ts`). A long explanation wraps and scrolls on the available
 side of its trigger. Pinning it gives the overflowing text keyboard focus for Page Down
 and End. Keep the pointer outside the scroll area so it stays aligned with the trigger.
 

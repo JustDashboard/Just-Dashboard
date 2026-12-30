@@ -94,6 +94,7 @@ type Opened = "hover" | "focus" | "press"
 /** How long a resting mouse waits before it opens, and how long it is away before it closes. */
 const OPEN_MS = 80
 const CLOSE_MS = 150
+const DIALOG = '[role="dialog"], [role="alertdialog"]'
 
 /** A deliberate press holds its place across incidental pointer movement. */
 let current: { key: string; pinned: boolean; close: () => void } | null = null
@@ -137,6 +138,7 @@ export function Explain(props: ExplainProps) {
   const key = React.useId()
   const bodyId = `${key}-explain`
   const [opened, setOpened] = React.useState<Opened | null>(null)
+  const [skipExit, setSkipExit] = React.useState(false)
   // How it last opened, kept past the close: the close's focus rule reads it
   // after the state has already gone back to null.
   const how = React.useRef<Opened | null>(null)
@@ -160,6 +162,9 @@ export function Explain(props: ExplainProps) {
       if (current && current.key !== key) current.close()
       current = { key, pinned: next === "press", close }
       how.current = next
+      // A fading popover still owns Escape in Radix. Once focus leaves a tip,
+      // the next Escape belongs to the dialog. A pinned explanation owns its own exit.
+      setSkipExit(next !== "press" && !!mark.current?.closest(DIALOG))
       setOpened(next)
     },
     [key, close],
@@ -245,7 +250,7 @@ export function Explain(props: ExplainProps) {
 
   const guardDialog = React.useCallback((content: HTMLDivElement | null) => {
     if (!content) return
-    const dialog = mark.current?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')
+    const dialog = mark.current?.closest<HTMLElement>(DIALOG)
     if (!dialog) return
     // A second explanation can open before the first has finished fading.
     const loop = (event: KeyboardEvent) => keepDialogLoop(dialog, event)
@@ -367,6 +372,7 @@ export function Explain(props: ExplainProps) {
               ? [popoverSurfaceClasses, "w-80 wrap-anywhere"]
               : "flex max-h-(--radix-popover-content-available-height) w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] flex-col rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
             contentClassName,
+            skipExit && "data-[state=closed]:animate-none!",
           )}
         >
           {/* The frame includes its padding in the height limit. Scroll only
