@@ -13,7 +13,8 @@ A control center for every database on the server, even the ones nothing has con
 - Sort the cards by problems, name, size, sessions or oldest backup. Group them by location, engine or environment, or choose **None** for one list.
 - Use a card’s **⋯ → Connect…** to see connection examples with the password hidden. An administrator signed in directly can copy the connection URL from the menu. Dashboard records that read in the audit log. For SQLite the menu copies the file path.
 - Each time you open **Connect**, the password starts hidden. Switching between a direct connection and its pooler hides it again.
-- Under **Found on this server**, scan again or connect the servers that are ready. Before granting access on this host, check the account and privileges shown. If the account already exists, the server may reset its password.
+- Under **Found on this server**, scan again or connect the servers that are ready. When both methods are offered, you can switch between **Make an account** and **I know a password** before connecting. Your draft stays in the form.
+- Before granting access on this host, check the account and privileges shown. If the account already exists, the server may reset its password.
 - Key browser and console for Redis, documents and pipelines for MongoDB
   (server-side JavaScript is blocked, and reading server parameters, logs, operations or sessions
   through the console requires an administrator)

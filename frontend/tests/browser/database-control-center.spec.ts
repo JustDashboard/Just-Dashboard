@@ -1385,6 +1385,33 @@ test.describe("found on this server", () => {
   })
 
   for (const entry of ["/databases", "/databases/new?mode=found"]) {
+    test(`both sign-in methods stay available after switching on a phone from ${entry}`, async ({
+      page,
+    }) => {
+      const server = await mockFleet(page)
+      await page.setViewportSize({ width: 320, height: 568 })
+      await page.goto(entry)
+      await page.getByRole("button", { name: "Connect postgresql@17-main" }).click()
+      const dialog = page.getByRole("dialog")
+      const methods = dialog.getByRole("group", { name: "How to sign in" })
+      const make = methods.getByRole("button", { name: "Make an account from this server" })
+      const known = methods.getByRole("button", { name: "I know a password" })
+
+      await dialog.getByLabel("Account to make").fill("reporting")
+      await known.click()
+      await expect(dialog.getByLabel("Password", { exact: true })).toBeVisible()
+      await expect(known).toHaveAttribute("aria-pressed", "true")
+      await expect(make).toBeVisible()
+
+      await make.press("Enter")
+      await expect(dialog.getByLabel("Account to make")).toHaveValue("reporting")
+      await expect(make).toBeFocused()
+      await expect(make).toHaveAttribute("aria-pressed", "true")
+      await expect(known).toBeVisible()
+      expect(server.bodies("POST /databases/host/grant")).toEqual([])
+      expect(server.bodies("POST /databases/host")).toEqual([])
+    })
+
     test(`the host account review follows its privilege and sign-in mode from ${entry}`, async ({
       page,
     }) => {

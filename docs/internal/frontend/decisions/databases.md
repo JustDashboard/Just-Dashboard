@@ -145,6 +145,13 @@ carry: the failure block holds the figures' height, and the figures and the fact
 line that cuts a whole item rather than wraps, so cards on shelves standing side by side (separate
 grids) still line up.
 
+The fleet and *Add a database* open the same `FoundConnectDialog`. When the server offers two
+ways to sign in, keep both choices available as the fields below them change. These cards use
+the grid's viewport columns and need no container queries. `@container-normal` keeps Chromium
+from dropping both cards from the layout and the accessibility tree on a change of method.
+`database-control-center.spec.ts` switches back with the keyboard from both entry points and
+checks that the account draft survives without a request to create it.
+
 ## The section's pages (§15)
 
 The Databases section omits the top metric-card sections on every page. The control center starts

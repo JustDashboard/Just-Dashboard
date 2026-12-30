@@ -262,7 +262,14 @@ export function FoundConnectDialog({
         )}
 
         {choice && (
-          <ChoiceGrid columns={2} role="group" aria-label="How to sign in">
+          // These two cards use no container queries. With inline-size containment,
+          // Chromium can collapse both to zero height when the fieldset changes.
+          <ChoiceGrid
+            className="@container-normal"
+            columns={2}
+            role="group"
+            aria-label="How to sign in"
+          >
             <ChoiceCard
               verb={accounts ? "Make an account from this server" : "Read its password"}
               selected={mode === "account"}
