@@ -169,7 +169,7 @@ export function RestorePitr({
             min={toLocalInput(covers.from)}
             value={moment}
             onChange={(event) => setMoment(event.target.value)}
-            className="w-64 max-w-full font-mono"
+            className="numeric w-auto max-w-full"
           />
         </Field>
       )}

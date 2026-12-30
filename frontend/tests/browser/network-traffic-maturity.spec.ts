@@ -3,6 +3,7 @@ import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
+import { expectDateTimeFits } from "./native-date-time"
 import { blocks, ebpf, liveRoute, openMaturity as open } from "./network-traffic-maturity-fixture"
 
 // Traffic, bandwidth and shaping, and the Connections page's operator
@@ -321,6 +322,20 @@ test("programs say what a read could not see and list UDP peers without byte cou
 
 test.describe("traffic sampling on a narrow phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("both ends of a range fit the native date and time", async ({ page }) => {
+    await open(page, [])
+    await visit(page, "/network/traffic")
+    await page.getByRole("radio", { name: "Range" }).click()
+    const range = page.getByRole("form", { name: "Recorded range" })
+    const from = range.getByLabel("From")
+    const to = range.getByLabel("To")
+    await from.fill("2026-10-01T08:00")
+    await to.fill("2026-10-01T21:30")
+    await to.blur()
+    await expectDateTimeFits(from)
+    await expectDateTimeFits(to)
+  })
 
   test("missed connections open without following Socket history", async ({ page }) => {
     await open(page, [])

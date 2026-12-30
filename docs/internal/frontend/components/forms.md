@@ -170,6 +170,13 @@ Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s gu
 stacks below `sm`. `SecretField` keeps its whole value editable. The action labels give way
 to icons in a narrow field. Below 16rem the actions share a row under the input, within
 the same border. Each keeps a 44px touch target and its accessible name.
+
+When a native date and time field sits beside other controls, let the browser size it for the
+locale, font and precision. Recovery and Traffic use `numeric w-auto max-w-full` on `Input`.
+This keeps the month, seconds where applicable and AM/PM visible together. A fixed width can hide
+a segment even when the input reports no overflow. The browser tests in `database-pitr.spec.ts`
+and `network-traffic-maturity.spec.ts` compare the field to its intrinsic width after an edit.
+
 A danger act's button goes full width under its sentence. The pending strip folds its items under its
 headline. Each linked change and the link to the current deployment get separate 44px
 targets. Where a field has an explanation, the label row reserves room for its full press

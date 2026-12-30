@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { SHOP, mockDatabases, pitrOff, type DatabaseMock } from "./database-fixture"
+import { expectDateTimeFits } from "./native-date-time"
 
 /**
  * Point-in-time recovery on a PostgreSQL server's Backups page.
@@ -769,6 +770,36 @@ test("at 390 pixels the panel fits the width and keeps its commands", async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
     false,
   )
+})
+
+test.describe("choosing a recovery time on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the native date and time fit after editing the seconds", async ({ page }) => {
+    await mockPitr(page, {
+      "GET /databases/1/pitr": archiving(),
+      "POST /databases/1/pitr/restore": {
+        container: NEW_COPY,
+        port: 5434,
+        backup: "base_0000000100000000000000F2",
+        backupAt: ago(401),
+        settings: { archive_mode: "off", recovery_target_action: "promote" },
+      },
+    })
+    await visit(page)
+    await panel(page).getByRole("button", { name: "Recover to a moment" }).click()
+    await dialog(page)
+      .getByRole("button", { name: /^A moment/ })
+      .click()
+    const field = dialog(page).getByLabel("Moment, in this browser's time")
+    const { local } = await momentAgo(page, 90)
+    await field.fill(local)
+    await field.blur()
+    await expect(field).toHaveValue(local)
+    await expectDateTimeFits(field)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expectDateTimeFits(field)
+  })
 })
 
 test("point-in-time recovery screenshots @shots", async ({ page }) => {

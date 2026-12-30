@@ -142,7 +142,7 @@ function RangeForm({
           type="datetime-local"
           value={from}
           onChange={(event) => setFrom(event.target.value)}
-          className="w-52 font-mono"
+          className="numeric w-auto max-w-full"
         />
       </Field>
       <Field label="To" htmlFor="traffic-range-to" error={problem}>
@@ -151,7 +151,7 @@ function RangeForm({
           type="datetime-local"
           value={to}
           onChange={(event) => setTo(event.target.value)}
-          className="w-52 font-mono"
+          className="numeric w-auto max-w-full"
         />
       </Field>
       <Button type="button" size="sm" variant="outline" onClick={onCancel}>
