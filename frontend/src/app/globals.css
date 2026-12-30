@@ -54,6 +54,13 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
+  /* WebKit can scroll just the selected text into view. Above a bar or dock
+     leave room for the rest of the field and its ring, even at 200% text.
+     With an empty stack keep the ordinary half-rem inset. */
+  --focus-scroll-padding: calc(
+    var(--bottom-stack, 0px) + clamp(0.5rem, var(--bottom-stack, 0px), 1.25rem)
+  );
+
   /* The rail and phone bar sit behind the page. Keep the canvas in sync
      with the installed app's launch screen and browser chrome. */
   --ground: oklch(0.134 0.0051 262.32); /* #07080a */
@@ -1026,7 +1033,7 @@
      needs the same clearance as the shell. */
   [data-workspace-shell-scroll],
   [data-detail-scroll] {
-    scroll-padding-bottom: calc(var(--bottom-stack, 0px) + 0.5rem);
+    scroll-padding-bottom: var(--focus-scroll-padding);
   }
 
   /* Tailwind v4 dropped the browser's pointer cursor on buttons, which leaves

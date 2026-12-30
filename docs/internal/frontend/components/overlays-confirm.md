@@ -351,9 +351,12 @@ it covers anything else.
 - **What the page gets.** The stack publishes `--bottom-occupied` (what the bars cover) and
   `--bottom-stack` (the top of everything, docks included) on the root. The `Toaster`
   (`ui/sonner.tsx`) stands 12px above the whole stack. The shell and any scroller marked
-  `data-detail-scroll` use `--bottom-stack` plus 0.5rem for `scroll-padding-bottom` in
-  `globals.css`. This keeps a field reached by Tab clear of held sessions and conversations
-  even when no save bar is open. From `xl` a detail page scrolls its body under a fixed
+  `data-detail-scroll` use `--focus-scroll-padding` in `globals.css`. This reserves 0.5rem
+  with an empty stack and up to 1.25rem above the stack when a bar or dock is present.
+  WebKit can scroll just the selected text into view. The extra room keeps the field and
+  its focus ring clear of a conversation even without a save bar. The regression test in
+  `assistant.spec.ts` tabs into Application port from Command argv with the chat still open.
+  From `xl` a detail page scrolls its body under a fixed
   header, so the body's scroller needs the same clearance. Give a new frame that scrolls
   its own body under a floating bar the attribute. To let the last row actually scroll past
   a dock or wrapped bar, a scrolling `Page` also grows its bottom padding to clear the whole

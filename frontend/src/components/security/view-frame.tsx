@@ -33,7 +33,7 @@ export const HEAD_LINE = "border-b-0 pb-0"
  * The stack already includes a sticky save bar in sshd's Settings.
  */
 export const VIEW_SCROLL =
-  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-stack,0px)+0.5rem)]"
+  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] scroll-pb-(--focus-scroll-padding)"
 
 /**
  * The fixed head of the frame, its

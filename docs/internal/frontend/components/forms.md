@@ -394,9 +394,10 @@ review hides the covered actions from screen readers until it closes.
 sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
 and save bar together in the space left by the view list. The provider inside `SettingsColumn`
 is `inline` so the bar stays under the fields as the list gives way to the picker.
-An inline bar still joins the bottom stack. `VIEW_SCROLL` uses `--bottom-stack` plus 0.5rem
-for `scroll-padding-bottom` so a directive reached by keyboard clears both the bar and
-any floating conversation or remote session.
+An inline bar still joins the bottom stack. `VIEW_SCROLL` uses the shell's
+[`--focus-scroll-padding`](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)
+so a directive reached by keyboard clears both the bar and any floating conversation
+or remote session.
 
 **A database's Settings are that shape too, as pages.** They were one page of six sections under a
 sticky strip of anchors, and the section a reader most often came for — the danger zone, one
