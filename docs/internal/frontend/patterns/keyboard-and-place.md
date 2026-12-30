@@ -160,7 +160,11 @@ on a short touch screen with 32rem for the bar, a
 count on a glyph's shoulder, clear of the home indicator, not drawn from the break up: a `nav` of
 buttons with the stop on screen `aria-current="page"`, its words at the hint size) and `PaneBack` in the
 head of a page a row opened. The page keeps its own state for which pane is shown, and the frame is held
-to the window below the break so the pane has a height to be the whole of. These pages are on it:
+to the window below the break so the active pane fills the available height.
+
+For a local detail that replaces a list on phones, connect `usePhonePaneBack` to the visible
+return control or the editor. A hidden pane releases the step. The hook creates no history
+entry. Leave URL-backed panes to the router. See [Phone Back](../components/overlays-confirm.md#the-phone).
 
 | Page | Break | Stops | Opens on |
 | --- | --- | --- | --- |

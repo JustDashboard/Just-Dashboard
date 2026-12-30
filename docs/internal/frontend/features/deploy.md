@@ -399,6 +399,8 @@ The readers of a shared variable, a drain's delivery record and a secret store's
 or readers open in a popover at a desk and on a full screen on a phone. Closing returns
 focus to the count or state that opened it. Reading the details and closing them leave
 the row's editor closed. A shared secret stays hidden.
+Shared variables and secret stores group reader rows by project with `readersByProject`
+in `deploy/readers-by-project.ts`. The details keep their own links and permission checks.
 
 **Copy reference** always copies the reference, even with the value visible. Below 20.625rem
 of available list width it joins the existing row menu to leave more room for the key. Readers

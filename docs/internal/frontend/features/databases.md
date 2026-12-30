@@ -43,6 +43,10 @@ line in their own frame. A statement, table, session or account keeps a compact 
 over its own identity line, with the state beside the name, the Open command, Connect and the menu.
 Import opens on its own question. A missing page names the database and links to its Home.
 
+`DatabaseVerbs` in `shell/database-verbs.tsx` owns the connection actions and confirmation.
+The workbench passes its trigger and page actions first. The header and strip use the same
+menu with the same account permissions.
+
 Performance across all engines, MongoDB Access (Users and Roles), and the account, statement,
 session and table detail pages use `ViewTabs pageViews`. The view list stands beside the content
 when the desktop has room for both. A View picker replaces it on narrower pages. A single view
@@ -424,6 +428,9 @@ Monitor describes data exposure and server cost before each start. In compact Pu
 listening folds the publisher while preserving its fields. The log follows the newest
 message through a resize unless the reader has scrolled up. Opening the command
 reference keeps the prompt, transcript position and numbered database.
+Command suggestions use the space above the prompt. Their own list scrolls to follow the
+arrow keys even in landscape. Tab completes the selection. `database-redis.spec.ts` checks
+the active option stays visible after the suggestions outgrow the available height.
 
 On short touch screens Data and Schema keep actions beside the database when the header
 has 28rem or the screen reaches `sm`. From `sm` up, if enlarged text leaves less than
@@ -564,6 +571,12 @@ view creation.
 In the MongoDB command reference and the Redis Pub/Sub channel list a touch row has the full
 44px for its own press. It fills the command prompt or the channel field. Running the command
 or publishing the message is a separate action.
+
+MongoDB **Aggregations → Command** shows the reference alongside the prompt from `lg`.
+Below `lg`, **Command reference** opens a `SidePanel` that fills a phone. Rotation keeps
+the search. Back preserves the draft and returns focus to the trigger. Choosing a command
+focuses the prompt. A reader can search without a prompt or Run action. These cases live
+in `tests/browser/database-mongo.spec.ts`.
 
 In SQL Query the touch resize grip sits in the command strip, clear of Run. A mouse can
 still drag the divider between editor and results. A touch window under 30rem tall

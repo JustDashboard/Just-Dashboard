@@ -6,6 +6,7 @@ their colours from one module, `components/tone.ts`.
 **Members:**
 
 - `Status`, `StatusDot` and `StatusWords` in `components/status-dot.tsx`.
+- `PendingStatus` in `components/pending-status.tsx`.
 - `VerdictButton` in `components/verdict-button.tsx`.
 - `Tag` in `components/tag.tsx`.
 - `Tone`, `DotTone`, `OutcomeTone`, `Verdict`, `toneFor`, and the fill and ink maps, in

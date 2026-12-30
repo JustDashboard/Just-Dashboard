@@ -394,6 +394,8 @@ Record/client controls in `service-policy-form.tsx` extend that scope with A/AAA
 explicit unsigned Primary-zone records and TTL, and existing Pi-hole client group assignments.
 The closed actions are `override_add`, `override_remove`, `record_add`, `record_remove` and
 `client_groups`, validated by `lib/network/dns-service-policy.ts` and the retained DTO parser.
+The client and domain forms share `GroupChoices`. `NativeReading` in `service-reading.tsx`
+shows the native state and its evidence in inventory and filter views.
 Authoritative zone reads show unsupported RR types without offering edits. Empty group membership
 is an explicit request. Drafts survive field/native refusals; error summaries focus and link to the
 associated controls. Retained review polls `/changes/{id}/current` for the selected native policy,

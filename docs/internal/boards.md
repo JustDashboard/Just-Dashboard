@@ -175,6 +175,10 @@ the page title and facts. The identity line wraps on narrow screens.
 
 ## Server cards and embeds
 
+On desktop the picker sits beside the mounted canvas. On a phone **Add server item** opens
+**Add from this server** as a full screen in both orientations. Back restores focus to the
+trigger without adding a card.
+
 The insert panel reads the deployment list and database fleet through their existing authenticated
 APIs. It can place a card for this host, an unarchived deployment project, or a saved database
 connection, centred in the visible canvas at the current zoom. A card is an Excalidraw embed whose link
@@ -253,3 +257,4 @@ relay with real sockets. `lib/board/files.test.js`, `lib/board/embeds.test.js` a
 editor against a mock of the handlers, the live room included through a routed WebSocket.
 It checks a populated preview with a long name and measures contrast and press targets on the
 welcome menu at double text size on desktop and in both phone orientations.
+It also rotates the open server picker and returns to the drawing with Back.

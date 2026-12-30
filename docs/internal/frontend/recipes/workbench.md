@@ -54,6 +54,10 @@ and above, 10px above the 24px title line keeps the status button clear of the t
 The picker has 16px above it and 8px below. Check the visible height of the reading before
 scrolling and the same panel after rotating back (`tests/browser/detail-frame.spec.ts`).
 
+For a resource with standard workspace shortcuts, `DetailWorkspace` supplies the frame.
+Register the keyed resource’s refresh with `useDetailRefresh` so switching resources also
+switches the target of F5.
+
 - Put `ViewTabList` first in `Tabs pageViews="focus"`. From `xl` with 1024px of inner width, the list
   takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px
   above the panel. When the available views are still loading, `PageViewsWaiting` reserves
@@ -143,6 +147,9 @@ pane. The standalone frame fills the screen. The top strip keeps
 the back arrow, the name and the command as an icon; the tools move behind the `⋯`. A canvas pans
 with one finger and pinches to zoom. The pages on the bar and their stops are listed in
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md).
+
+For in-place detail on phones, [`usePhonePaneBack`](../components/overlays-confirm.md#the-phone)
+connects device Back to the same return action while its control is visible.
 With enlarged type the head and pane bar keep compact spacing, leaving more room for the
 pane. Check the first and last commands and move between panes at 200% text size.
 

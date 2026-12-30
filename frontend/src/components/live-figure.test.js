@@ -1,7 +1,23 @@
 import { describe, expect, test } from "bun:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { LiveBytes, LiveFigure } from "./live-figure"
+import { LiveBytes, LiveFigure, StreamState } from "./live-figure"
+
+describe("StreamState", () => {
+  for (const [connection, connectedLabel, text, live] of [
+    ["open", undefined, "Live", true],
+    ["open", "Online", "Online", true],
+    ["connecting", "Online", "Connecting…", false],
+    ["closed", undefined, "Reconnecting…", false],
+    ["error", "Online", "Reconnecting…", false],
+  ]) {
+    test(`${connection} reads ${text} and only an open stream pulses`, () => {
+      const html = renderToStaticMarkup(createElement(StreamState, { connection, connectedLabel }))
+      expect(html.replace(/<[^>]*>/g, "")).toBe(text)
+      expect(html.includes("animate-breathe")).toBe(live)
+    })
+  }
+})
 
 describe("LiveFigure", () => {
   test("keeps the space before its unit inside a flex parent", () => {

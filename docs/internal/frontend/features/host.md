@@ -412,7 +412,8 @@ redirects there): its identity line with Pull or Tag and the rest in a menu, and
 the registry, check time when known, moving tag and **Check** action. The containers made from the
 image and its largest layers follow. Layers shows each build step, with
 the selected step beside the list when the tool has 696px or more. In a narrower panel a
-step opens with a back arrow. Configuration holds the settings and their inspect document.
+step opens with a back arrow. The arrow and supported phone Back both return focus to the
+selected step. Configuration holds the settings and their inspect document.
 `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
@@ -823,7 +824,9 @@ the status on a wide screen and fills the screen on a phone. Restarting is manua
 **Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
 confirmed upgrades and **Operations** for opening past and running jobs, including the actor
 that started each one. Selecting a job brings its console into view even from deep in the
-inventory. Both the inventory and package detail load the log reader on first use of **Log**
+inventory. With recent jobs on a phone, **Package actions** and **Operations** each have a
+full screen. Back from Operations returns to Package actions. Both the inventory and package
+detail load the log reader on first use of **Log**
 (`lazy-log-view.tsx`). The installed table's links skip automatic route
 prefetch so the browser need not request a detail page for every package in view. The header shows no command or recent-job chips.
 
@@ -1871,6 +1874,10 @@ that does something.
   All five Docker detail pages share `DetailFrame` and `DetailHead` with the GitHub repository
   page and [VM details](vms.md). A short touch screen puts the back arrow beside the identity and leaves the active
   view mounted across rotation.
+  Container, image, network and volume details use `DetailWorkspace`. Each keyed view
+  registers its own refresh through `useDetailRefresh`. Stacks keep their own workspace
+  controls. `docker/shared.tsx` supplies `ProjectDot` for ownership and `BulkNames` for the
+  confirmation list. `docker/shared.test.js` checks the mark and the eight-name limit.
   Overview, Usage and Environment are reading views. Their scroll area includes the gutter
   used by row highlights and the edges of phone tables. The reading column stays aligned with
   the tool views. Overview reserves six rows for Recent. A failed refresh marks the affected
@@ -2005,6 +2012,8 @@ that does something.
   below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
   where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
+  Container and image configuration share `LabelsButton` in `docker-configuration.tsx`.
+  Its visible label is **Show**. Its accessible name includes the count.
   **Docker inspect** (`DockerInspectSection` in `container-inspect-tab.tsx`, logic in `inspect.ts`)
   sits at the foot of the column and expands into a framed inspector with its own section rail
   beside the document from `@2xl/inspect` and a section picker on narrower screens. The selected

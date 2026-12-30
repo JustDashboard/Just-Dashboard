@@ -99,6 +99,10 @@ embed; the shape library is kept on the server and packs from libraries.excalidr
 downloaded by it; Describe a diagram writes Mermaid through the assistant's provider; the menu and
 the empty canvas are the dashboard's
 
+On a phone **Add server item** opens a full-screen picker in either orientation. The
+canvas stays mounted. Back returns without adding a card. A wider desktop keeps the picker
+beside the canvas. `boards-ui.spec.ts` covers rotation, focus return and the desktop column.
+
 **Implementation:** `components/boards/`, `lib/board/boards.ts`, `lib/board/*.ts`,
 `lib/drawing-preview.ts` and `tests/browser/boards-ui.spec.ts`. See the [drawing contract](../../boards.md).
 
@@ -142,6 +146,8 @@ until edited. **Back** returns to the list and reopening the address form keeps 
 the address clears the username, domain and password. Picking a different computer starts a fresh
 sign-in. The flow shows where to turn on Remote Desktop or Screen Sharing for that system, watches
 the port until it answers, then saves the sign-in.
+`remote-desktop/instructions.tsx` supplies the ordered steps for adding a computer,
+setting up Sunshine, pairing and recovering the stream.
 
 A session uses the terminal's workspace with the live screen between the computers and the
 session tools. The top bar toggles the computers and shows the computer, mode and round trip,
@@ -1116,6 +1122,11 @@ same selection. Choosing a different unit opens its journal. **View** opens a fu
 phones for time and display choices, **Copy all lines** and **Clear lines**. On phones this
 workbench and stack logs wrap lines by default and fold History's **Timeline**. An explicit **Wrap** choice
 applies across panes.
+
+In Requests and Queries, the visible Back control and supported device Back return to the
+selected row and its scroll position. When both panes fit there is no local Back step.
+`tests/browser/logs-views.spec.ts` checks the return while the keyboard is open.
+
 On short landscape touch screens below `lg` the same two panes share a bar. From 32rem
 wide, the bar fits the labels beside their icons in 44px.
 The source name and Export stay above a single row for mode, time window, search and
@@ -1355,6 +1366,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   closes a clean file. Escape from the diff returns to the editor. Closing a dirty file asks
   before discarding and focuses Cancel. Enter applies only to the focused button inside that
   confirmation, so input to the shell cannot discard an edit.
+  Only a visible file editor registers `usePhonePaneBack`. Device Back leaves the diff first,
+  then asks before discarding a draft. While saving, the file stays open. A hidden editor
+  keeps its draft without taking Back from the shell.
   The Terminal, Git and full editor file trees share `ConfirmRequest` and `ConfirmDialog` for removal.
   The tree reports the result once and keeps the undo action for a move to Trash. Terminal
   announces the question as an alert dialog and starts on Cancel.
@@ -1581,7 +1595,8 @@ containment. It also checks pane detachment, one-tab groups, actual tab drags in
 live overlay movement/cancellation, nested drops and menu placement with unchanged socket attachments.
 `tests/browser/terminal-diff.spec.ts` checks the working folder link, menu keyboard focus and the
 standalone shell's shorter menu on touch screens in both orientations. It switches panes with
-a file draft, verifies Cancel and Discard, and delays a save until after an undo.
+a file draft, exercises Back with the editor visible and hidden, verifies Cancel and Discard,
+and delays a save until after an undo.
 `lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.

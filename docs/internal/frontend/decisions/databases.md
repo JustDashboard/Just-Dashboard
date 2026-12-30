@@ -283,7 +283,7 @@ of the identity line, where it arrived late and wrapped it. A sentence under a b
 on its title's line with the whole of it on the pointer ("share of runtime since 42d ago", "by
 rows", "of the last 20 kept · slower than 100 ms"). The header keeps one brand-faced command (*Open
 data*, in the engine's own word) and *Connect* as the one outline verb; *Query* is a word in the `⋯`
-menu, on every page of the database, a workbench's own head included (`useOpenVerbs`).
+menu, on every page of the database, a workbench's own head included (`DatabaseVerbs`).
 
 **A database's Performance took the home's shape in 0.7.5**, at the operator's request — "more
 alive, more real logos and colouring" — because beside the new home it read as the grey page of the

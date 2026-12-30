@@ -617,7 +617,10 @@ that route returning (see the decisions page).
   and any covering ranges. Multiple sources show a count even if their names are clipped.
   The identity gives the distinct total and the list gives the number matching a search or filter.
   Source details are read-only. Release, Look up and Block for good stay in
-  the row's menu when permitted. Past eight rows there is a search and a holder filter.
+  the row's menu when permitted. With more than eight entries, search by address or jail and
+  filter by **Held by**. On phones the choices wrap. While either filter is active, both
+  controls and the selected source stay available through a shorter refresh or zero matches.
+  `security-intrusion.spec.ts` covers the same selection at 844, 390 and 320px.
   The table marks "your address" and offers no block for it. Two readers behind one NAT share
   that mark here, in Logins, in a jail's bans and in CrowdSec's decisions. A truncated list
   states the 500-entry limit. **Blocked now** and a jail's **Banned now** show the full address

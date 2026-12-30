@@ -576,6 +576,32 @@ for (const width of [1280, 1720]) {
   })
 }
 
+for (const width of [390, 1440]) {
+  test(`a pending start belongs to the one service at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const mocks = await mockServices(page)
+    const release = Promise.withResolvers<void>()
+    await page.route("**/api/v1/systemd/postgresql.service/start", async (route) => {
+      await release.promise
+      await route.fallback()
+    })
+    await page.goto("/processes/services")
+    const row = page.locator("[data-workspace-item='postgresql.service']:visible")
+    const start = row.getByRole("button", { name: "Start", exact: true })
+    const pending = page.locator("[data-slot=pending-status]:visible")
+    try {
+      await start.click()
+      await expect(pending).toHaveCount(1)
+      await expect(row.locator("[data-slot=pending-status]")).toHaveText("Starting…")
+    } finally {
+      release.resolve()
+    }
+    await expect.poll(() => mocks.actions).toEqual(["postgresql.service/start"])
+    await expect(pending).toHaveCount(0)
+    await expect(start).toBeEnabled()
+  })
+}
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 

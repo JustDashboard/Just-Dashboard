@@ -561,6 +561,12 @@ test.describe("on a touch screen", () => {
     await expect(page.getByRole("group", { name: "Git view" })).toBeVisible()
     await bar.getByRole("button", { name: "Terminal" }).tap()
     await expect(page.locator(".xterm-helper-textarea:visible")).toBeFocused()
+    // Files stays mounted to keep the draft. Its Back step only belongs to the visible pane.
+    await page.evaluate(() => history.pushState(null, "", "#working-shell"))
+    await expect(dirty).toBeHidden()
+    await page.evaluate(() => history.back())
+    await expect(page).toHaveURL(/#in-place$/)
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
     await files.tap()
     await expect(dirty).toBeVisible()
     const close = diff.locator("..").getByRole("button", { name: "Close", exact: true })

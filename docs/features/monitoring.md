@@ -58,7 +58,7 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
 - A server with no systemd, Docker or PM2 says so in one sentence with the next step, on Services, Scheduled, the logs and the map
 - **Stream** shows **Live** once the source responds. If the source ends, the viewer shows any lines held during a pause and offers **Reconnect**. It retries a dropped connection automatically.
 - On a phone, switch between **Log** and **Sources** at the foot. Tap the source name for details or **Filters** to narrow the log.
-- Open a request or database statement to inspect it beside the list. On a phone, use **Back** to return to the same row. In **Runs**, tap the count of identical runs to choose one and read its journal.
+- Open a request or database statement to inspect it beside the list. On a phone, tap **Back** or use the phone’s Back gesture where supported to return to the same row and scroll position. In **Runs**, tap the count of identical runs to choose one and read its journal.
 - Every service shows its own logs on its own page
 
 <table>

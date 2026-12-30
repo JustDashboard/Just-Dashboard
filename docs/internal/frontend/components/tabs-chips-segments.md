@@ -8,6 +8,8 @@ phone's bar between panes. Five controls that look alike in a screenshot and do 
 `Segments` (`components/segments.tsx`); `WindowPicker` (`components/window-picker.tsx`); `PaneBar`
 (`components/phone-panes.tsx`, whose frame is in [`workbench.md`](workbench.md)).
 
+`DetailWorkspace` and `useDetailRefresh` live in `components/detail-workspace.tsx`.
+
 ## Which one
 
 | The reader is choosing | Use | Role a screen reader hears | Not |

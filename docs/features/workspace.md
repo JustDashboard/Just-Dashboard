@@ -11,6 +11,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - A real terminal whose sessions survive the tab closing and dashboard restarts
 - Split panes and drag-and-drop docking. On a narrow terminal, open **Terminal actions** to run Codex or Claude.
 - Switch from **Files** to **Git** or **Terminal** and return to your draft. Closing an edited file asks before discarding unsaved changes.
+- In **Files** on phones that support device Back, go back once to leave **Diff** and again to close the file. If you have unsaved edits, choose **Cancel** to keep editing.
 - Use **Terminal actions** to copy the selection, save scrollback or clear the active pane. **Open working folder** takes you to Files when the shell reports its directory.
 
 ## Files and Git
@@ -71,7 +72,8 @@ account list. Switching accounts keeps the current view, such as **Pull requests
 
 ## Drawings and computers
 
-- Excalidraw: drawings you edit together live, with live cards for the host, projects and databases, a shared shape library from libraries.excalidraw.com, diagrams written from a description, and each drawing listed as a thumbnail of itself
+- In Excalidraw, edit drawings together, use the shared shape library from libraries.excalidraw.com and make diagrams from a description. Each drawing has a thumbnail.
+- Choose **Add server item** to place a live card for the host, a project or a database. On a phone, **Add from this server** fills the screen in either orientation. **Back** returns to the drawing without adding a card.
 - In Remote Desktop, pick a Windows PC, Mac or Linux desktop on your tailnet, or choose **Enter address** for another computer the server can reach.
 - In the session tools, choose **Remote Desktop**, **Screen Sharing** or **VNC**, depending on the computer, for control and clipboard access. Remote Desktop (RDP) also supports file transfers. Choose **Stream** for video from Sunshine. Both modes list live performance readings as they arrive. If a stream has no picture after 30 seconds, choose **Use Control** to switch back.
 

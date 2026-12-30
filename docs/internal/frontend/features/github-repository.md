@@ -21,7 +21,8 @@ Overview's picks, in `readme-model.test.js`).
 
 ## The frame
 
-- **The repository header.** `Workspace` names the page "Repository". Refresh reads the repository
+- **The repository header.** `DetailWorkspace` names the page "Repository". The keyed body
+  registers its refresh through `useDetailRefresh`. Refresh reads the repository
   and increments the context's `round`, which each view's lists follow. The back link to
   `/github?account=<connection>` and the shortcuts' `?` sit above the identity line.
   On a short touch screen the back arrow moves beside the name.

@@ -1947,7 +1947,8 @@ same browser history entry as the original question.
 
 The Requests and Queries readers share `components/logs/inspection.tsx`. A selected record
 opens beside the list when there is room or occupies the pane with a Back control. Arrow keys
-walk the current results and Escape returns focus to the row. A record that falls out of the
+walk the current results. Escape and the visible Back control return focus to the row.
+Supported phone Back does the same while the inspector replaces the list. A record that falls out of the
 window stays readable without neighbours. A trip into History remembers the selected key,
 scroll offsets and action in memory for the return to that source.
 
