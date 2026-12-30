@@ -578,6 +578,30 @@ test.describe("phone VM pages", () => {
   })
 })
 
+for (const view of ["overview", "snapshots"]) {
+  test(`guest ${view} keeps row targets inside its scrolling pane`, async ({ page }) => {
+    await mockVMs(page)
+    await page.goto(`/vms/incus/${INCUS_ID}?tab=${view}`)
+    const pane = page.getByRole("tabpanel")
+    if (view === "overview") {
+      await expect(pane.getByText("Resources", { exact: true })).toBeVisible()
+    } else {
+      await expect(button(page, "Create snapshot")).toBeVisible()
+    }
+
+    // The frame itself can fit while the panel scrolls sideways by the row's margin.
+    for (const width of [1440, 844, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 844 ? 390 : 844 })
+      if (width === 320) {
+        await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      }
+      await risen(page)
+      const overflow = await pane.evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect.soft(overflow, `${view} at ${width}px`).toBeLessThanOrEqual(1)
+    }
+  })
+}
+
 // A narrow fleet row should leave secondary facts off whole instead of
 // truncating the provider, project, image and address all at once.
 test.describe("VM layouts", () => {

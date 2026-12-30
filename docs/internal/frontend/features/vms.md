@@ -17,7 +17,9 @@ and the [registers](../patterns/registers.md).
 
 - Fleet, provider and machine pages use the reading register. The provider directory and per-provider
   setup share the same reported readiness. Keep an unavailable source visible alongside healthy
-  results. A readable Incus or LXD service can lack a VM driver. Show the provider warning and
+  results. Guest Overview and Snapshots use `READING_SCROLL` on their tab panels so rows stay
+  inside the scrolling area on rotation and at 200% text.
+  A readable Incus or LXD service can lack a VM driver. Show the provider warning and
   use the reported creation mode to decide whether to offer **New VM**. The process observer
   has its own view, separate from the managed count. Machine rows
   expose the state and identity before secondary facts and keep actions in the row menu on phones.

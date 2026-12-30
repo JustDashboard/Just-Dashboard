@@ -60,6 +60,9 @@ scrolling and the same panel after rotating back (`tests/browser/detail-frame.sp
   the same space.
 - Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel. Both start
   at the same left edge. Centre narrow forms inside that panel, up to 48rem (D8).
+- Use `READING_SCROLL` on a scrolling tab that contains plain rows, including VM, container
+  and stack details. It reserves the row margins. Check the tab panel's own scroll width
+  in landscape and at 200% text as well as the page width.
 - On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`. It keeps the
   layout of `WORKBENCH_PANE` and gives the tool, its header and sticky rows the page background.
   Use `CONFIGURATION_HEADER` for image layers, network members and a

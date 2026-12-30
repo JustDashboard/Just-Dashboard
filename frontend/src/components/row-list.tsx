@@ -39,11 +39,12 @@ export function RowList({
  * words on both sides, or it reads as a bar that begins exactly where the
  * text does. `Row` applies this itself; a row laid out by hand (a disk line,
  * an event) takes the same three classes so it lines up with the rows it sits
- * between. The Containers list is in no panel, so it takes the bleed always
+ * between. At large text sizes the row cannot reach past the page's capped
+ * inset. The Containers list is in no panel, so it takes the bleed always
  * (`docker/container-list.tsx`).
  */
 export const ROW_BLEED =
-  "group-data-[plain]/panel:-mx-3 group-data-[plain]/panel:rounded-md group-data-[plain]/panel:px-3"
+  "group-data-[plain]/panel:[--row-bleed:min(--spacing(3),var(--page-inset,0.75rem))] group-data-[plain]/panel:-mx-(--row-bleed) group-data-[plain]/panel:rounded-md group-data-[plain]/panel:px-(--row-bleed)"
 
 /**
  * The bleed a table takes inside a plain panel: the cells' own gutter (`px-4`)

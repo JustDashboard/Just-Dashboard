@@ -311,8 +311,9 @@ above it. **Focus** switches to the picker and expands the tool across the sheet
 same view mounted. **Exit focus** restores the available layout. Every panel starts at the
 same left edge. Settings columns are centred within their panels. Each tool owns its scrolling.
 `DOCKER_TOOL` in `docker/detail-views.ts` keeps the panes and toolbars on the page background.
-`DOCKER_SCROLL` uses the page's inset for a phone's reading and configuration panels,
-including Compose, so their edges still meet the screen when text is enlarged.
+`DETAIL_SCROLL` from `detail-frame.tsx` uses the page's inset for a phone's configuration
+panels, including Compose. Container and stack readings share `READING_SCROLL` with guest
+overviews and snapshots to leave room for the row margins.
 Configuration views on containers, images, volumes and networks open directly on the centred
 settings column with contextual Reveal and Edit actions on the opening section's head and an
 expandable **Docker inspect** section at the foot (`docker-configuration.tsx`,

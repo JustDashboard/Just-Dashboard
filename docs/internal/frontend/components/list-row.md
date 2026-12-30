@@ -32,6 +32,8 @@ and each line merely links to its detail, as an activity feed does.
 - `children`: anything else, drawn after the trailing slot inside the same face.
 - The face is `px-5 py-3`: 44px with one line, 60px with a second line or a 32px mark and a second
   line. Inside a plain `Panel` it takes `ROW_BLEED`, so its wash reaches a step past the words.
+  The negative margin and inner padding share one measure capped at the page inset.
+  This keeps the text aligned and the row inside the panel at 200% text.
 
 When the list can give a row more room, `<RowList reflow>` lets the title and subtitle wrap
 below 16rem of list width. The trailing slot takes the full line underneath. Recent activity,
