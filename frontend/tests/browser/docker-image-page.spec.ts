@@ -751,7 +751,7 @@ for (const width of [1440, 390]) {
     await openPageViews(page)
     const strip = tabs(page)
     const boxes = async () => {
-      // On a phone the list scales into place as the picker opens.
+      // Wait for the phone picker to finish opening before comparing positions.
       await stillFrame(page)
       return {
         line: await line.boundingBox(),
@@ -774,9 +774,15 @@ for (const width of [1440, 390]) {
 
     release()
     await expect(line.getByText("nginx:1.27-alpine")).toBeVisible()
-    await expect(section(page, "Source")).toContainText("Docker Hub")
     await expect(strip.getByRole("tab", { name: /^Layers/ })).toHaveText(/^Layers\s*\d+$/)
     expect(await boxes()).toEqual(before)
+
+    // The phone picker keeps the page behind it out of the accessibility tree.
+    if (width === 390) {
+      await page.keyboard.press("Escape")
+      await expect(page.locator('[data-slot="page-view-picker"]')).toBeFocused()
+    }
+    await expect(section(page, "Source")).toContainText("Docker Hub")
   })
 }
 
