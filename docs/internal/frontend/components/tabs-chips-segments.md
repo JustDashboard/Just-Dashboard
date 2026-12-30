@@ -131,7 +131,7 @@ and loaded positions, wait for `stillFrame(page)` in `tests/browser/risen.ts`, a
 network and Intrusion specs do. This keeps the exact bounds checks meaningful throughout
 the transition between waiting and loaded content.
 
-Use `pageViews="focus"` for Docker and GitHub details with full-height tools.
+Use `pageViews="focus"` for Docker, VM and GitHub details with full-height tools.
 `DetailFrame` and `DetailHead` keep the identity aligned with the list. On a short touch
 screen the back arrow sits beside the identity and retains the parent link's accessible name.
 Keep 16px after the identity. A link in its last line of facts reaches 14px below that line

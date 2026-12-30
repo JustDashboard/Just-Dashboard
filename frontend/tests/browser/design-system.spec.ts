@@ -12,6 +12,7 @@ import { mockLogins } from "./security-logins-fixture"
 import { mockNetwork } from "./network-fixture"
 import { mockPM2 } from "./pm2-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
+import { INCUS_ID, mockVMs } from "./vms-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
 import { FILE_VOLUMES, mockVolumeFiles } from "./docker-volume-files-fixture"
 import { IMAGES, mockImages } from "./docker-images-fixture"
@@ -1592,6 +1593,9 @@ const IDENTITY_LINES =
   "[data-layout=project], [data-slot=host-identity], [data-slot=project-header], [data-slot$=-identity]"
 
 const IDENTITY_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = [
+  ["/vms", mockVMs],
+  ["/vms/incus", mockVMs],
+  [`/vms/incus/${INCUS_ID}`, mockVMs],
   ["/deploy/7", (page) => mockProject(page, { showcase: true })],
   ["/deploy/7/settings/general", (page) => mockProject(page, { showcase: true })],
   [`/docker/containers/${N8N}?tab=overview`, (page) => mockContainerPage(page)],

@@ -87,7 +87,7 @@ var agentStreamHandlers = map[string]bool{
 	"containerStream": true, "containerStatStream": true, "containerExec": true, "imagePull": true,
 	"imageBuild": true, "stackRun": true, "dockerEventStream": true, "jobStream": true, "logStream": true,
 	"remoteDesktopSession": true, "systemStream": true, "terminalAttach": true,
-	"fileWatch": true,
+	"fileWatch": true, "virtualMachineConsole": true, "virtualMachineDisplay": true,
 }
 
 const whyStream = "a live stream (a WebSocket), which a request and its answer cannot hold; take the person to its page"
@@ -95,6 +95,9 @@ const whyStream = "a live stream (a WebSocket), which a request and its answer c
 // agentExcludedRoutes are single routes the assistant does not make, by method
 // and pattern under /api/v1 with no trailing slash.
 var agentExcludedRoutes = map[string]string{
+	"PUT /vms/{provider}/connection":          "a cloud API credential belongs to its owner and must never pass through a model",
+	"DELETE /vms/{provider}/connection":       "the owner disconnects a cloud account on its provider page",
+	"GET /vms/{provider}/choices":             "only the owner can use a cloud connection",
 	"POST /deploy/{id}/runs/{run}/diagnosis":  "it asks the model about the run; read the run itself (recent_runs, run_transcript)",
 	"POST /boards/diagram":                    "it asks the model to draw; describe the drawing in words instead",
 	"POST /dashboard/uninstall":               "uninstalling the dashboard is the person's own press, on its page",
@@ -190,6 +193,7 @@ var agentAreaBlurbs = map[string]string{
 	"systemd":         "systemd services and timers",
 	"terminal":        "terminal sessions (their windows, not their keystrokes)",
 	"tokens":          "API keys",
+	"vms":             "inspect local virtual machines, providers, resources and snapshots",
 }
 
 // agentExclusion is why the assistant does not make a route, if it does not.
@@ -197,6 +201,11 @@ func agentExclusion(method, pattern, handler string) string {
 	trimmed := strings.TrimSuffix(pattern, "/")
 	if why, ok := agentExcludedRoutes[method+" "+trimmed]; ok {
 		return why
+	}
+	// VM changes depend on a freshly reviewed target, source or install
+	// plan. A model never receives the tokens that bind that review.
+	if method == http.MethodPost && strings.HasPrefix(trimmed, "/vms/") {
+		return "review this change on the virtual machine or provider page"
 	}
 	if agentStreamHandlers[handler] {
 		return whyStream
@@ -278,6 +287,7 @@ func buildAPICatalogue(root chi.Routes, doc *openapiDocument) *apiCatalogue {
 		"signing in, the password, the second factor, passkeys, sessions and making an API key",
 		"uninstalling the dashboard, its just-dashboard.com link, its Just Hub connection and its usage count",
 		"live streams: a terminal, a container's exec, Remote Desktop, log and event streams",
+		"cloud VM connections, virtual machine changes and provider installations",
 		"webhooks, the MCP endpoint and other machines' routes",
 	}
 	return cat

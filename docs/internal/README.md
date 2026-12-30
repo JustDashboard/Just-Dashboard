@@ -94,6 +94,7 @@ strategy, and feature ownership behind those rules.
 - [`backend/observability-security.md`](backend/observability-security.md) — metrics, exposure, login history, sshd and its pending apply,
   firewall/fail2ban policy, merged blocks, CrowdSec enforcement, Suricata setup, the access boundary,
   and six package managers.
+- [`backend/vms.md`](backend/vms.md) — local managers, personal cloud accounts, provider setup, guest operations and consoles.
 - [`backend/docker-files-logs.md`](backend/docker-files-logs.md) — Docker, compose, file management,
   archives, previews, log discovery/search/tailing, the lenses that read each kind of log, and the
   service logs every page embeds.

@@ -9,6 +9,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 ## The server
 
 - Browse installed packages, find software and review updates on apt, dnf, yum, zypper, pacman or apk. Security fixes appear first when the host identifies them. Select **Reboot required** to see which packages need a restart.
+- Only one dashboard package job can make changes at a time. This includes system upgrades, Certbot and [VM provider installations](../guides/vms.md). Wait for a running job to finish before reviewing the next one.
 - Compare the installed and proposed versions together, even on a phone. Long versions wrap so you can read the full distribution suffix. Open a package and read **Overview → About** while its installed files and manual load. If that lookup fails, retry it from **Files** or **Manual**.
 - **Package actions → Operations** shows running and completed jobs, including upgrades requested by a connected Just Hub with permission to install updates.
 - In **System users**, open an account and select an SSH key’s name or **No label** to inspect its fingerprint, file and restrictions. The key’s menu holds **Copy public key** and any changes you can make. **Give to other accounts** shows the fingerprint before you choose recipients. If some copies fail, only those accounts stay selected for retry.

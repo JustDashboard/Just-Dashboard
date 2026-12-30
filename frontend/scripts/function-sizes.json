@@ -96,9 +96,9 @@
       "RemoteSession": 739
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1399,
-      "XtermPane › useEffect(…)": 611,
-      "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 595
+      "XtermPane": 1393,
+      "XtermPane › useEffect(…)": 605,
+      "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 589
     }
   }
 }

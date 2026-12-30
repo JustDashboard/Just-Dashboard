@@ -48,9 +48,11 @@ type Line struct {
 
 // Job is one operation, past or present.
 type Job struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"`
-	Title string `json:"title"`
+	// OwnerID restricts operations on personal cloud accounts to their owner.
+	OwnerID int64  `json:"-"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
 	// Target names what it acted on, so a list of five renewals is readable.
 	Target    string     `json:"target,omitempty"`
 	Status    Status     `json:"status"`
@@ -71,8 +73,13 @@ type Job struct {
 	Capability auth.Capability `json:"capability,omitempty"`
 }
 
+// Recorder receives a job and its retained output. Adoption only needs the
+// terminal write because the original dashboard already recorded the start.
+type Recorder func(Job, []Line) error
+
 // Spec describes a job before it runs.
 type Spec struct {
+	OwnerID   int64
 	Kind      string
 	Title     string
 	Target    string
@@ -85,7 +92,12 @@ type Spec struct {
 	Timeout time.Duration
 	// Record saves the start before any work, then the outcome with the
 	// retained output. A failed first write must leave nothing to reconcile.
-	Record func(Job, []Line) error
+	Record Recorder
+	// DetachedRecorder names the outcome recorder to restore after a restart.
+	// It is a nonsecret lookup hint, never an actor or authorization.
+	DetachedRecorder string
+	// StartExclusiveWithAdmission runs this before publishing the job.
+	admit func(id string) bool
 }
 
 // ExitError carries the exit status of a command run outside Emitter.RunCmd,
@@ -158,7 +170,8 @@ type entry struct {
 	// exclusive is a job started with StartExclusive, and cancelling that
 	// it was asked to stop.
 	exclusive, cancelling, finishing bool
-	record                           func(Job, []Line) error
+	record                           Recorder
+	detachedRecorder                 string
 	textBytes                        int
 }
 
@@ -166,7 +179,8 @@ type entry struct {
 type Manager struct {
 	mu      sync.RWMutex
 	entries map[string]*entry
-	order   []string // newest last, for pruning and listing
+	order   []string       // newest last, for pruning and listing
+	pending map[string]Job // reserved during admission, not yet jobs to list or stop
 	log     *slog.Logger
 	// detachDir holds detached commands' transcripts; empty until Detach.
 	detachDir string
@@ -183,8 +197,10 @@ func (m *Manager) Start(spec Spec, run Runner) Job {
 	return job
 }
 
-// StartExclusive begins a job unless one whose kind starts with prefix is
-// still running, in which case it starts nothing and returns that one.
+// StartExclusive begins a job unless another of the same owner with a kind
+// starting with prefix is running or reserved. It returns that job on conflict.
+// Server-wide jobs have owner zero. Package manager jobs also exclude each
+// other across families, so a certbot install holds both turns at once.
 //
 // Some tools cannot run twice at once: a second certbot fails on the lock the
 // first holds, and on a page with a console the new job would replace the
@@ -192,6 +208,29 @@ func (m *Manager) Start(spec Spec, run Runner) Job {
 // two clicks, or two tabs, from both getting through.
 func (m *Manager) StartExclusive(prefix string, spec Spec, run Runner) (Job, bool) {
 	return m.StartExclusiveContext(context.Background(), prefix, spec, run)
+}
+
+// StartExclusiveWithAdmission reserves the turn before admit spends a budget
+// or stores a related job. A conflict skips admit. An admission error leaves
+// no job behind and is returned to the caller unchanged.
+func (m *Manager) StartExclusiveWithAdmission(prefix string, spec Spec, admit func(id string) error, run Runner) (Job, bool, error) {
+	var err error
+	spec.admit = func(id string) bool {
+		err = safego.Try(m.log, "admitting job", func() error { return admit(id) })
+		return err == nil
+	}
+	job, started := m.StartExclusive(prefix, spec, run)
+	return job, started, err
+}
+
+// The kind survives a dashboard restart, including in older detached records.
+func usesPackageManager(kind string) bool {
+	return strings.HasPrefix(kind, "packages.") || kind == "updates.apply" || kind == "certbot.install"
+}
+
+func (j Job) conflicts(prefix string, spec Spec) bool {
+	return j.Status == StatusRunning && j.OwnerID == spec.OwnerID &&
+		(strings.HasPrefix(j.Kind, prefix) || usesPackageManager(j.Kind) && usesPackageManager(spec.Kind))
 }
 
 // StartExclusiveContext ties the work to its owner's lifetime. Browser
@@ -205,24 +244,47 @@ func (m *Manager) StartExclusiveContext(parent context.Context, exclusive string
 	m.mu.Lock()
 	if exclusive != "" {
 		for _, other := range m.order {
-			if job := m.entries[other].snapshotJob(); job.Status == StatusRunning && strings.HasPrefix(job.Kind, exclusive) {
+			if job := m.entries[other].snapshotJob(); job.conflicts(exclusive, spec) {
+				m.mu.Unlock()
+				return job, false
+			}
+		}
+		for _, job := range m.pending {
+			if job.conflicts(exclusive, spec) {
 				m.mu.Unlock()
 				return job, false
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(parent, spec.Timeout)
 	// Answered with this value, not read back from the entry after the go
 	// below: a runner that returns at once could be over by then, and the job
 	// console (useJobConsole, frontend/src/components/job-console.tsx) opens a
 	// job's stream only while it runs, so a job handed over finished would show
 	// no output and never fire onSuccess.
 	job := Job{
-		ID: newID(), Kind: spec.Kind, Title: spec.Title, Target: spec.Target,
+		ID: newID(), Kind: spec.Kind, Title: spec.Title, Target: spec.Target, OwnerID: spec.OwnerID,
 		Status: StatusRunning, StartedAt: time.Now().UTC(), StartedBy: spec.StartedBy, Capability: spec.Capability,
 	}
+	if spec.admit != nil {
+		// Storage can block. Keep other jobs available while the reservation
+		// excludes competing starts, then replace it under the same lock.
+		if m.pending == nil {
+			m.pending = make(map[string]Job)
+		}
+		m.pending[job.ID] = job
+		m.mu.Unlock()
+		ok := spec.admit(job.ID)
+		m.mu.Lock()
+		delete(m.pending, job.ID)
+		if !ok {
+			m.mu.Unlock()
+			return Job{}, false
+		}
+	}
+	ctx, cancel := context.WithTimeout(parent, spec.Timeout)
 	e := m.registerLocked(job, cancel, exclusive != "")
 	e.record = spec.Record
+	e.detachedRecorder = spec.DetachedRecorder
 	m.mu.Unlock()
 
 	// Publish the start marker before returning an id. Keep storage I/O
@@ -240,10 +302,12 @@ func (m *Manager) StartExclusiveContext(parent context.Context, exclusive string
 
 // register adds a running job. Adopt uses it for a job whose id and start
 // time an earlier run of this process chose.
-func (m *Manager) register(job Job, cancel context.CancelFunc, exclusive bool) *entry {
+func (m *Manager) register(job Job, cancel context.CancelFunc, exclusive bool, marker string, record Recorder) *entry {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.registerLocked(job, cancel, exclusive)
+	e := m.registerLocked(job, cancel, exclusive)
+	e.detachedRecorder, e.record = marker, record
+	return e
 }
 
 func (m *Manager) registerLocked(job Job, cancel context.CancelFunc, exclusive bool) *entry {
@@ -294,7 +358,13 @@ func (m *Manager) run(ctx context.Context, cancel context.CancelFunc, e *entry, 
 	m.mu.Unlock()
 	if err != nil && m.log != nil {
 		job := e.snapshotJob()
-		m.log.Warn("job failed", "id", job.ID, "kind", job.Kind, "target", job.Target, "err", err)
+		if job.OwnerID != 0 {
+			// A personal provider job can name private resources in both
+			// its target and its error. The owner can inspect the job.
+			m.log.Warn("job failed", "id", job.ID, "kind", job.Kind)
+		} else {
+			m.log.Warn("job failed", "id", job.ID, "kind", job.Kind, "target", job.Target, "err", err)
+		}
 	}
 }
 

@@ -173,6 +173,11 @@ with `ShortcutList` and ends with the single-key switch (`SingleKeySwitch`). The
 `XtermPane` is an xterm.js terminal on a PTY over a socket: raw bytes both ways, resize as a control
 message, the palette read from the theme's tokens through a probe (xterm understands neither
 `oklch()` nor `var()`), and WebGL contexts rationed so a hidden pane falls back to the DOM renderer.
+The [VM console](../features/vms.md) uses the same pane. It can supply a one-use login response
+to a server challenge. Keep terminal input blocked until that handshake completes and discard the
+response if the connection closes. Use `onReconnect` when a manual retry requires new connection
+details or another credential prompt. Changing the query on a healthy connection reopens the socket.
+
 `CodeEditor` is Monaco on the dashboard's palette, its ground the container's (`.monaco-host`), with
 one schema-aware completion provider per language. Both the editor and the read-only file comparison
 use `EditorLoading` while the browser loads the React component and then Monaco. The same spinner

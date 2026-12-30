@@ -1868,7 +1868,7 @@ that does something.
   when one mapping and the count of extra ports fit. Opening a port leaves the container selection
   alone. `container-overview.tsx` leaves runtime settings to Configuration.
   All five Docker detail pages share `DetailFrame` and `DetailHead` with the GitHub repository
-  page. A short touch screen puts the back arrow beside the identity and leaves the active
+  page and [VM details](vms.md). A short touch screen puts the back arrow beside the identity and leaves the active
   view mounted across rotation.
   Overview, Usage and Environment are reading views. Their scroll area includes the gutter
   used by row highlights and the edges of phone tables. The reading column stays aligned with

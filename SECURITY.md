@@ -81,6 +81,23 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   account, a key, a cookie) goes to Prowlarr in that request only: the dashboard keeps no copy,
   audits the source's name alone, masks it out of Prowlarr's answer, and the dashboard's assistant
   may not send one.
+- [Virtual machines](docs/guides/vms.md) reads this host's local managers. Limited users can change
+  a guest's power state. An administrator can install providers, create and remove machines, change
+  resources and open consoles. Host package installation and guest access are privileged operations.
+  Review packages, images, clone sources, storage and networks before confirming. Use trusted media.
+- Cloud VM connections belong to the locally signed-in administrator who saved them. Their credentials
+  are encrypted under the master key. Tokens, hub sign-ins, other users and the assistant cannot use
+  those connections through the VM API or follow private creation jobs. Account separation does not
+  protect against someone who controls this host, the database and the master key. Revoke credentials
+  at the provider on offboarding. Each new request using a saved connection checks the owner's
+  administrator access and connection revision. Requests already sent can complete. Removing a
+  connection leaves its resources and billing intact.
+- VM console access requires the terminal capability and an enabled terminal. A guest can report an
+  address it does not own. Verify the SSH fingerprint through an independent channel before signing in.
+  The server handles an SSH private key for that connection only. The Libvirt display uses a socket
+  supplied by the hypervisor. The dashboard opens no VNC listener. The shared audit records operations
+  and connections, including local guest identities and local SSH destinations. Cloud machine actions
+  use opaque references. Console traffic and login keys are excluded from these records.
 - The GitHub page acts on GitHub only as the person who connected their own GitHub account, through
   this dashboard's own GitHub App (no personal access tokens). A connection is used only by the
   dashboard account that made it, administrators included. The App's client secret and private key

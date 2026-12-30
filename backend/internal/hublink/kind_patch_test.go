@@ -28,8 +28,9 @@ type fakePatch struct {
 	planErr error
 	before  map[string]string
 	plans   []UpgradePlan
-	// started is the actors upgrades were started as, and their job ids.
-	started []string
+	// startErr refuses a planned upgrade at admission.
+	startErr error
+	started  []string
 	// done ends WaitUpgrade with what is sent; gone answers ErrUpgradeGone.
 	done chan error
 	gone bool
@@ -79,11 +80,20 @@ func (f *fakePatch) PlanUpgrade(_ context.Context, securityOnly bool) (UpgradePl
 	return p, nil
 }
 
-func (f *fakePatch) StartUpgrade(_ UpgradePlan, actor string) string {
+func (f *fakePatch) StartUpgrade(_ UpgradePlan, actor string, admit func(id string) error) error {
+	if f.startErr != nil {
+		return f.startErr
+	}
+	f.mu.Lock()
+	id := fmt.Sprintf("run-%d", len(f.started)+1)
+	f.mu.Unlock()
+	if err := admit(id); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.started = append(f.started, actor)
-	return fmt.Sprintf("run-%d", len(f.started))
+	return nil
 }
 
 func (f *fakePatch) WaitUpgrade(ctx context.Context, _ string) error {
@@ -414,6 +424,20 @@ func TestAnUpgradeTheHostCannotDoIsRefusedWithItsWord(t *testing.T) {
 		if len(f.spentBy()) != 0 || len(f.started) != 0 || len(jobsOf(t, e)) != 0 {
 			t.Fatal("a refused upgrade spent the budget, started or left a job")
 		}
+	}
+}
+
+func TestAnUpgradeLosingAdmissionSpendsNothingAndLeavesNoJob(t *testing.T) {
+	f := newFakePatch()
+	f.startErr = accountlink.RefuseWith(accountlink.ReasonBusy, "a package install started while planning")
+	e, _ := newPatchEnv(t, f, accountlink.ScopeMaintain)
+	e.svc.Start(t.Context())
+	res := send(t, e, ulid(1), KindPackagesUpgrade, `{"securityOnly":false}`)
+	if res.Status != "refused" || string(res.Data) != `{"reason":"busy"}` || res.Error != f.startErr.Error() {
+		t.Fatalf("result = %+v (%s)", res, res.Data)
+	}
+	if len(f.spentBy()) != 0 || len(f.started) != 0 || len(jobsOf(t, e)) != 0 {
+		t.Fatal("losing admission spent the budget, started or left a job")
 	}
 }
 

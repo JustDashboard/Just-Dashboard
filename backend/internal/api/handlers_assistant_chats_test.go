@@ -17,6 +17,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/vms"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -664,6 +665,27 @@ func TestAssistantMasksServerCredentialsWithoutADeployment(t *testing.T) {
 	if err := s.Store.SetSetting(t.Context(), assistantRingKey, seal(`{"profiles":[{"key":"provider-test-value"}]}`)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.Store.DB.Exec(`INSERT INTO users(id, username, password_hash, role, created_at)
+		VALUES(101,'first-vm-owner','x','admin',1), (102,'second-vm-owner','x','admin',1)`); err != nil {
+		t.Fatal(err)
+	}
+	accounts := vms.NewAccounts(s.Store, s.Sealer)
+	revision, err := accounts.Save(t.Context(), 101, "aws", vms.CloudCredentials{
+		"region": "us-east-1", "accessKeyId": "amber-example", "secretAccessKey": "lilac-example", "sessionToken": "olive-example",
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const serviceAccount = `{"private_key_id":"fixture-id","private_key":"-----BEGIN PRIVATE KEY-----\r\nquiet-first-line\r\nquiet-second-line\r\n-----END PRIVATE KEY-----\r\n"}`
+	if _, err := accounts.Save(t.Context(), 102, "gce", vms.CloudCredentials{
+		"project":        "visible-project",
+		"serviceAccount": serviceAccount,
+	}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Store.DB.Exec("UPDATE users SET disabled = 1 WHERE id = 102"); err != nil {
+		t.Fatal(err)
+	}
 	masker, err := new(agentSecrets).get(t.Context(), s)
 	if err != nil {
 		t.Fatal(err)
@@ -679,6 +701,26 @@ func TestAssistantMasksServerCredentialsWithoutADeployment(t *testing.T) {
 		if got := agentMaskText(text, masker); !strings.Contains(got, deploy.DiagnosisMasked) {
 			t.Error("missing credential mask")
 		}
+	}
+	for _, text := range []string{
+		"amber-example", "lilac-example", "olive-example", serviceAccount,
+		"quiet-first-line", "quiet-second-line", "quiet-first-linequiet-second-line",
+	} {
+		if got := agentMaskText("visible-project "+text+" us-east-1", masker); got != "visible-project "+deploy.DiagnosisMasked+" us-east-1" {
+			t.Error("an unlabelled VM credential was exposed or ordinary project metadata was masked")
+		}
+	}
+	if _, err := s.Store.DB.Exec("UPDATE vm_connections SET credentials_enc='unreadable' WHERE owner_user_id=101"); err != nil {
+		t.Fatal(err)
+	}
+	if partial, err := new(agentSecrets).get(t.Context(), s); err == nil || partial != nil {
+		t.Fatal("an unreadable VM credential left a partial mask")
+	}
+	if err := accounts.Delete(t.Context(), 101, "aws", revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := new(agentSecrets).get(t.Context(), s); err != nil {
+		t.Fatal("masking did not recover after removing the damaged connection", err)
 	}
 	if _, err := s.Store.DB.Exec("UPDATE backup_jobs SET secrets_enc='unreadable'"); err != nil {
 		t.Fatal(err)

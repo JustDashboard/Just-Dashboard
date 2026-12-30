@@ -696,7 +696,7 @@ function Configuration() {
               <SwitchRow
                 leading={<ProductGlyph id="terminal" className="size-4" />}
                 title="Web terminal"
-                info="A root shell in the browser. Off removes the routes, not just the page."
+                info="A root shell in the browser. Turning this off also disables VM shells, SSH, serial consoles and graphical displays."
                 checked={draft.terminalEnabled}
                 disabled={!editable}
                 onCheckedChange={(value) => set("terminalEnabled", value)}
