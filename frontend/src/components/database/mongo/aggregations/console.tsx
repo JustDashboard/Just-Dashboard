@@ -333,7 +333,7 @@ export function ConsoleView({
     <div data-slot="mongo-console" className="flex min-h-0 min-w-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {(narrow || referenceOpen) && (
-          <div className="flex shrink-0 items-center border-b border-hairline px-1.5">
+          <div className="flex shrink-0 items-center border-b border-hairline px-1.5 pointer-coarse:py-1">
             <Button
               size="sm"
               variant="ghost"

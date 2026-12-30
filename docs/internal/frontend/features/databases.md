@@ -581,10 +581,11 @@ In the MongoDB command reference and the Redis Pub/Sub channel list a touch row 
 or publishing the message is a separate action.
 
 MongoDB **Aggregations → Command** shows the reference alongside the prompt from `lg`.
-Below `lg`, **Command reference** opens a `SidePanel` that fills a phone. Rotation keeps
-the search. Back preserves the draft and returns focus to the trigger. Choosing a command
-focuses the prompt. A reader can search without a prompt or Run action. These cases live
-in `tests/browser/database-mongo.spec.ts`.
+Below `lg`, **Command reference** opens a `SidePanel` that fills a phone. On touch screens
+the reference row leaves room for the View picker above it. Each control receives its own
+44px press area. Rotation preserves the search. Back keeps the draft and returns focus
+to the trigger. Choosing a command focuses the prompt. A reader can search without a prompt
+or Run action. These cases live in `tests/browser/database-mongo.spec.ts`.
 
 In SQL Query the touch resize grip sits in the command strip, clear of Run. A mouse can
 still drag the divider between editor and results. A touch window under 30rem tall
