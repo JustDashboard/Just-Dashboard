@@ -100,12 +100,15 @@ test.describe("the frame", () => {
     const view = page.getByRole("tabpanel", { name: /^Settings/ })
     await expectSettingsColumn(settings, view)
     const column = (await settings.boundingBox())!
-    const before = await view.boundingBox()
+    // The scroll area extends past the reading column to keep edge switches tappable.
+    // The tool shares its height, but aligns with the edges of the content inside it.
+    const before = (await view.boundingBox())!
+    const { x, width } = (await view.locator(":scope > div").boundingBox())!
     expect((await page.locator("[data-slot=page]").boundingBox())!.width).toBe(1640)
     await page.getByRole("tab", { name: "Commits" }).click()
     const panel = page.getByRole("tabpanel", { name: "Commits", exact: true })
     await expect(panel).toBeVisible()
-    expect(await panel.boundingBox()).toEqual(before)
+    expect(await panel.boundingBox()).toEqual({ ...before, x, width })
     await expectToolFrame(page, panel)
     await page.getByRole("tab", { name: /^Settings/ }).click()
     await expect(description).toHaveValue("Keep this draft")
