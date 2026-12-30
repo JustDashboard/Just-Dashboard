@@ -1545,8 +1545,11 @@ test.describe("the views", () => {
     expect(new Set(titles).size).toBe(1)
     // With every workflow listed, each run names its own.
     await expect(runs.getByRole("listitem").first()).toContainText("CI ·")
-    // The title opens the run on GitHub, in this tab, with no arrow.
-    const link = runs.getByRole("link", { name: "Bill annual plans on the renewal date" }).first()
+    // Keep the changing age in the description so the link has a stable name.
+    const link = runs
+      .getByRole("link", { name: "Bill annual plans on the renewal date", exact: true })
+      .first()
+    await expect(link).toHaveAccessibleDescription(/^CI · main · push · mira-dev · /)
     await expect(link).toHaveAttribute("href", "https://github.com/northwind/api/actions/runs/9103")
     await expect(link).not.toHaveAttribute("target", /.*/)
     await expectPressBox(link, 24)

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { RotateCounterClockwise, StopCircle } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -159,6 +159,8 @@ function RunRow({
   onChanged: () => void
 }) {
   const state = runState(run)
+  const title = useId()
+  const details = useId()
   return (
     <li data-run={run.id} className={ROW}>
       <Status
@@ -171,12 +173,14 @@ function RunRow({
       <a
         href={run.htmlUrl}
         rel="noopener noreferrer"
+        aria-labelledby={title}
+        aria-describedby={details}
         className="group/run hit-area min-w-0 flex-1 rounded-sm focus-ring"
       >
-        <span className="block truncate text-body font-medium group-hover/run:underline">
+        <span id={title} className="block truncate text-body font-medium group-hover/run:underline">
           {run.title || run.name}
         </span>
-        <span className="block truncate text-hint text-muted-foreground">
+        <span id={details} className="block truncate text-hint text-muted-foreground">
           {workflow && <>{workflow} · </>}
           <span className="font-mono">{run.branch}</span> · {run.event}
           {run.actor && ` · ${run.actor}`} ·{" "}
