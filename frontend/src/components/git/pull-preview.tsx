@@ -23,7 +23,7 @@ import {
 } from "@/components/git/pull-state"
 import { IconAction } from "@/components/icon-action"
 import { EmptyNote, ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { Hold, LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -226,6 +226,9 @@ export function PullPreview({
           <EmptyNote dense>Checks unavailable without the head commit.</EmptyNote>
         ) : null}
 
+        {/* Checks can resolve to a single note or a list. Start the conversation
+            read in parallel, but keep the tabs from moving under a press. */}
+        {p && <Hold until={!checks.loading} />}
         {p && (
           <PullReview
             key={p.number}
@@ -380,7 +383,9 @@ function ChecksSection({
           Could not list checks: {errorMessage(checks.error)}
         </p>
       )}
-      {checks.loading && !checks.data && <LoadingRows className="px-3 pb-2" rows={2} />}
+      {checks.loading && !checks.data && (
+        <LoadingRows label="Reading checks" className="px-3 pb-2" rows={2} />
+      )}
       {!checks.error && checks.data && rows.length === 0 && (
         <EmptyNote dense>No checks on this commit.</EmptyNote>
       )}

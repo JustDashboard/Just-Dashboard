@@ -978,6 +978,13 @@ the summary arrives. Its count is the number of checkouts with open requests.
 Each wrapped filter line owns a full 44px touch row. Inside a checkout the
 Changes and GitHub tabs also keep space for their counts during refresh.
 
+A pull request preview starts reading checks and comments together. The first checks response
+reveals the review tabs and the first conversation response reveals the comment form. This keeps
+the controls from moving while the reader reaches for them. The shared [loading rule](../components/states.md#loading)
+releases each wait after four seconds even if a read is slow. Later refreshes leave the form
+in place. `git-features.spec.ts` delays both responses and checks that a draft survives a visit
+to **Files changed**.
+
 The repository's row needs 868px for all three columns. The file tree takes at least 208px,
 the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
 **Show repository views** switch the left column between the tree and the list while the preview

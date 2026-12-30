@@ -19,7 +19,7 @@ import { Segments } from "@/components/segments"
 import { DiffView } from "@/components/diff-view"
 import { FileIcon } from "@/components/file-icon"
 import { ErrorState, Notice } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { Hold, LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { ViewTabList } from "@/components/tabs"
@@ -422,7 +422,7 @@ export function PullReview({
         ) : (
           <div className="space-y-2.5 px-4 py-3">
             {conversation.error && <ErrorState error={conversation.error} />}
-            {conversation.loading && <LoadingRows rows={3} />}
+            {conversation.loading && <LoadingRows rows={3} label="Reading comments" />}
             {conversation.data && entries.length === 0 && (
               <p className="text-hint text-muted-foreground">
                 No comments yet — be the first to say something below.
@@ -468,6 +468,7 @@ export function PullReview({
         )}
       </TabsPrimitive.Content>
 
+      {ctx.canControl && <Hold until={!conversation.loading} />}
       {ctx.canControl && (
         <form
           aria-label={`Comment on #${pull.number}`}

@@ -638,6 +638,50 @@ async function openAction(page: Page, name: string) {
   await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click()
 }
 
+for (const [width, reducedMotion] of [
+  [390, "reduce"],
+  [1440, "no-preference"],
+] as const) {
+  test(`pull review controls wait for the reading above them at ${width}`, async ({ page }) => {
+    await fixture(page, false, "github")
+    await page.setViewportSize({ width, height: 844 })
+    await page.emulateMedia({ reducedMotion })
+    const base = "/git/github/pulls/7"
+    const checks = await heldResponse(page, base + "/checks", [], 200, "GET")
+    const comments = await heldResponse(
+      page,
+      base + "/conversation",
+      { entries: [], hasMore: false },
+      200,
+      "GET",
+    )
+    const conversation = page.getByRole("tab", { name: "Conversation" })
+    const box = page.getByRole("form", { name: "Comment on #7" })
+    try {
+      await page.goto("/git?repo=%2Fsrv%2Fapp&pull=7")
+      // Both reads start together. Each answer releases only the controls below it.
+      await expect.poll(() => [checks.calls(), comments.calls()]).toEqual([1, 1])
+      await expect(conversation).toBeHidden()
+      checks.release()
+      await expect(conversation).toBeVisible()
+      await expect(box).toBeHidden()
+      const tab = (await conversation.boundingBox())!
+      comments.release()
+      await expect(box).toBeVisible()
+      expect((await conversation.boundingBox())!.y).toBeCloseTo(tab.y, 0)
+    } finally {
+      checks.release()
+      comments.release()
+    }
+    await box.getByRole("textbox", { name: "Comment", exact: true }).fill("Keep this draft")
+    await page.getByRole("tab", { name: /Files changed/ }).click()
+    await conversation.click()
+    await expect(box.getByRole("textbox", { name: "Comment", exact: true })).toHaveValue(
+      "Keep this draft",
+    )
+  })
+}
+
 test("pull request files and conversation stay in the preview", async ({ page }) => {
   const seen = await fixture(page, false, "github")
   await page.goto("/git?repo=%2Fsrv%2Fapp")
