@@ -42,9 +42,13 @@ and the [registers](../patterns/registers.md).
   the socket. A new snapshot can change the target token on an otherwise identical guest. Keep
   the text session alive and use the new token only when the reader asks to reconnect. Key login
   always requires a fresh submission.
+- `SecretDocument` accepts a complete paste or file for cloud credentials and SSH keys.
+  Editing the mask discards the previous document and invalidates pending file reads.
 - The display client dynamically imports the local noVNC package. `display-client.tsx` owns connection events and
   disposal. `src/lib/vms-display.ts` handles display input. The graphical surface receives keyboard
-  events only when focused. Keep view-only, disconnect and focus release accessible from the keyboard.
+  events only when focused. The phone keyboard sends committed text once. Keep composition drafts
+  and the keys that select a candidate in the browser. Keep view-only, disconnect and focus release
+  accessible from the keyboard.
   Third-party notices and source information live under `public/licenses/novnc.txt`.
 - Feature key `vms` lives in `src/lib/features.ts` and the signed-in shell nav. Command search only
   requests `/vms?local=1`. Searching for a connected cloud guest is a deliberate visit to this area.

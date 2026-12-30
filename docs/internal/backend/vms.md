@@ -26,7 +26,9 @@ one account by its numeric user ID. Hub sessions, tokens and assistant dispatch 
 An unauthorized inventory omits cloud providers entirely. Cloud mutations reuse the same action routes
 and capability checks. The credential routes explicitly refuse hub sessions. VM responses with inventory,
 setup or credentials must not be cached by intermediaries. The assistant catalogue offers local reads
-only. Keep both socket handlers in `agentStreamHandlers` and all VM writes out of model dispatch.
+only. Return setup details and media descriptions to the assistant without the install plan value,
+media selection IDs or machine review token. Redact a copy so cached media remain usable by people.
+Keep both socket handlers in `agentStreamHandlers` and all VM writes out of model dispatch.
 
 ## Discovery and operations
 
@@ -54,14 +56,26 @@ only. Keep both socket handlers in `agentStreamHandlers` and all VM writes out o
   device index or API base URL. Keep unavailable actions out of the driver response and reject
   unsupported changes server-side. A vendor write can still race an independent operator after the
   final read. A stable storage reference cannot establish that the bytes on disk are unchanged. Do not blindly replay a timed-out write.
+- For a cloud resize, verify the original plan as well as the CPU and memory allocation. Different
+  processor families may offer the same allocation. Recheck the guest after paging through sizes,
+  including EC2 disk and interface attachments. OCI compares the reviewed instance fields,
+  including its image and shape, before using the latest ETag for the conditional write.
+- Linode replaces its only manual snapshot on creation. Recheck the slot and active backups after
+  the network lookup, immediately before submitting a snapshot. On UpCloud, recheck the server
+  and disk attachments after paging through backups before power changes or deletion.
 - `runner.go` resolves fixed host tools with `hostexec`, explicit arguments, a controlled environment
   and bounded output. Root's VirtualBox and Workstation clients need a host systemd scope so their
   children can outlive the dashboard container. Their daemon startup must never fall back to the
   container cgroup. Check trusted registry and storage ownership before acting on file-backed IDs.
+  For Workstation, bind VMX disk attachments and saved state to the review separately from the
+  snapshot database. Recheck the attachments in the last inventory before calling `vmrun`.
 - `libvirt_media.go` enumerates trusted read-only ISO files and the active default directory pool.
   Bind image identity, pool, network and boot method to the selection. Create a new volume. The serial
   path uses `virt-install --location`. The graphical path uses `--cdrom` and `vnc,listen=none`.
   Installation runs inside the guest after job completion.
+- `libvirt_xml.go` binds disk source attributes, nested endpoints, backing chains and external
+  data files to the guest review without exposing them in the API. Leave cloning and internal
+  snapshots of images with separate data files to the native manager.
 
 ## Credentials, jobs and audit
 

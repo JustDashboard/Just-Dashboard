@@ -29,8 +29,9 @@ restrictions first. On the provider page, review the proposed changes and prereq
 **Install** is available, an administrator can start a package job. Wait for it to finish, follow the
 remaining setup steps and refresh. A detected command alone does not mean its service is ready.
 
-- The dashboard installer requires an x86-64 or ARM64 system with `/dev/kvm` and systemd. The
-  Libvirt and Incus recipes use the host's existing APT sources on eligible Debian or Ubuntu releases.
+- Installing a VM provider through the dashboard requires an x86-64 or ARM64 system with
+  `/dev/kvm` and systemd. The Libvirt and Incus recipes use the host's existing APT sources on
+  eligible Debian or Ubuntu releases.
   If the host reports a different distribution or its release cannot be identified, follow the manual
   setup instructions. The review needs current package lists and the distribution's `python3-apt`. It
   covers dependencies as well as the requested packages. A changed plan requires a fresh review.
@@ -80,8 +81,10 @@ there as well as in a manager when there is no reliable match. No process contro
    When the guest appears, open its console to complete the operating system installation. A successful
    job means the installer launched. If it fails, check for a partial domain or disk before retrying.
 
-For a clone, check the source and target storage first. Boot a clone on a safe network until you have
-checked static addresses, machine identity, login keys and any services that must run on only one host.
+For a clone, check the source and target storage first. Libvirt clones need independent disk images.
+Use Libvirt directly for clones or snapshots of images with separate data files.
+Boot a clone on a safe network until you have checked static addresses, machine identity, login keys
+and any services that must run on only one host.
 
 ## Follow a creation job
 
@@ -108,7 +111,7 @@ provider, affected resources and access attempts. Treat administrators with host
 
 | Provider and scope | Setup and limits |
 | --- | --- |
-| AWS EC2, one commercial Region | Access key and secret, plus the session token for temporary credentials. Inventory uses `ec2:DescribeInstances`. Stop checks `ec2:DescribeInstanceTypes` for local storage. IPv6 SSH needs subnet reads. Manage eligible on-demand instances, resize supported types and snapshot a single EBS root disk. Termination requires verified volume and interface attachment policies. Check which disks will be deleted. |
+| AWS EC2, one commercial Region | Access key and secret, plus the session token for temporary credentials. Inventory uses `ec2:DescribeInstances`. Stop checks `ec2:DescribeInstanceTypes` for local storage. IPv6 SSH needs subnet reads. The dashboard disables SSH for [EC2 managed instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-managed-instances.html). Manage eligible on-demand instances, resize supported types and snapshot a single EBS root disk. Termination requires the primary network interface and verified volume and interface attachment policies. Check which disks will be deleted. |
 | Microsoft Azure, one public-cloud resource group | Use a tenant, subscription and application credentials. Creation offers Dsv5 sizes and uses a generalized managed Linux image with only an OS disk, an unused NIC and an SSH public key. Power controls include restart and supported hibernation. Resize eligible deallocated guests within a compatible series and generation. Snapshots are crash-consistent VM restore points. Grant access to the restore point collection and its restore points. Recover in Azure. Shutdown alone leaves compute allocated and billable. |
 | Google Compute Engine, one project across zones | Use service account JSON or an OAuth access token. Create from an instance template in a selected zone. Review the template's network, service account and metadata first. Power, suspend, resize and machine images depend on configuration. Machine images and deletion of attached disks need `compute.disks.get`. Managed workers can be read-only. |
 | Oracle Cloud Infrastructure, one compartment and commercial region | Supply tenancy, user and compartment OCIDs, the registered fingerprint and its RSA API signing key. Use a separate guest SSH key. Start, force stop, resize or terminate eligible instances. Preemptible instances have no power, resize or delete controls. SSH needs VNIC reads. Termination keeps boot and block volumes. |

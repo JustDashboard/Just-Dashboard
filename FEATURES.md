@@ -15,7 +15,8 @@ workspaces. Open **Dashboard settings → Features** to add individual pages and
 Use the bookmark beside Search to pin a page or project above the main sidebar groups. Select a
 group heading to collapse it. Your browser remembers both choices separately for each account.
 On an existing host, [Server migration](docs/guides/install.md#review-one-service-at-a-time) guides
-you through managing containers, Compose projects, virtual machines, databases and proxy sites in place.
+you through managing containers, Compose projects, databases and proxy sites in place.
+Open [Virtual machines](docs/features/vms.md) to find existing guests.
 
 <table>
 <tr>
