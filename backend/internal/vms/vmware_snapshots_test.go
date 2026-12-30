@@ -10,7 +10,11 @@ import (
 
 func TestVMwareRejectsReplacedStorageAtReviewAndDispatch(t *testing.T) {
 	for _, action := range []string{"start", "restore", "delete-snapshot"} {
-		for _, phase := range []string{"review", "dispatch"} {
+		phases := []string{"review", "dispatch"}
+		if action != "start" {
+			phases = append(phases, "snapshot")
+		}
+		for _, phase := range phases {
 			t.Run(action+"/"+phase, func(t *testing.T) {
 				files := map[string]string{
 					vmwareLive:      vmwareConfig,
@@ -41,7 +45,21 @@ func TestVMwareRejectsReplacedStorageAtReviewAndDispatch(t *testing.T) {
 				}
 				hvCheckActions(t, m, []string{action}, nil)
 				change.TargetToken = m.TargetToken
-				files[vmwareLive] = strings.Replace(vmwareConfig, "sensitive.vmdk", "other.vmdk", 1)
+				replaced := strings.Replace(vmwareConfig, "sensitive.vmdk", "other.vmdk", 1)
+				if phase == "snapshot" {
+					// The last inventory still saw the reviewed disk, but
+					// the snapshot check opens the VMX once more.
+					read := d.read
+					d.read = func(path string) ([]byte, error) {
+						data, err := read(path)
+						if path == vmwareLive {
+							files[path] = replaced
+						}
+						return data, err
+					}
+				} else {
+					files[vmwareLive] = replaced
+				}
 				if phase == "review" {
 					err = s.Change(t.Context(), "vmware", id, change)
 				} else {

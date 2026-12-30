@@ -151,8 +151,9 @@ func TestLinodeSnapshotOnlyWhenSlotIsEmpty(t *testing.T) {
 	}
 }
 
-func TestLinodeSnapshotSlotFilledDuringNetworkLookup(t *testing.T) {
+func TestLinodeSnapshotSlotRecheckedAfterNetworkLookup(t *testing.T) {
 	occupied, posts := false, 0
+	backupsUnavailable := false
 	c := linodeTestClient(t, func(r *http.Request) (int, string) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v4beta/linode/instances/42":
@@ -160,6 +161,9 @@ func TestLinodeSnapshotSlotFilledDuringNetworkLookup(t *testing.T) {
 		case "GET /v4/linode/instances/42/disks":
 			return 200, linodePage(1, 1, 0, "")
 		case "GET /v4/linode/instances/42/backups":
+			if backupsUnavailable {
+				return http.StatusServiceUnavailable, ""
+			}
 			if occupied {
 				return 200, `{"automatic":[],"snapshot":{"current":{"id":90,"status":"successful","available":true},"in_progress":null}}`
 			}
@@ -180,9 +184,14 @@ func TestLinodeSnapshotSlotFilledDuringNetworkLookup(t *testing.T) {
 	if err != nil || !occupied {
 		t.Fatalf("detail: %v", err)
 	}
-	err = d.change(t.Context(), c, m, Change{Action: "snapshot", Snapshot: "checkpoint"})
+	change := Change{Action: "snapshot", Snapshot: "checkpoint"}
+	err = d.change(t.Context(), c, m, change)
 	if err != errConflict || posts != 0 {
 		t.Fatalf("replaced an existing snapshot: %v, %d posts", err, posts)
+	}
+	backupsUnavailable = true
+	if err := d.change(t.Context(), c, m, change); err == nil || err == errConflict || posts != 0 {
+		t.Fatalf("failed slot lookup: %v, %d posts", err, posts)
 	}
 }
 

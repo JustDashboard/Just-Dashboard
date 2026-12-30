@@ -283,6 +283,7 @@ func TestHetznerResizeChecksStorageFamilyAndAvailability(t *testing.T) {
 	writes := 0
 	current := server
 	changeDuringLookup := false
+	catalogueUnavailable := false
 	c := hetznerTestClient(t, func(method, uri, body string) (int, string) {
 		switch method + " " + uri {
 		case "GET /v1/servers?" + hetznerTestQuery:
@@ -290,6 +291,9 @@ func TestHetznerResizeChecksStorageFamilyAndAvailability(t *testing.T) {
 		case "GET /v1/servers/5":
 			return 200, `{"server":` + current + `}`
 		case "GET /v1/server_types?" + hetznerTestQuery:
+			if catalogueUnavailable {
+				return http.StatusServiceUnavailable, ""
+			}
 			if changeDuringLookup {
 				current = strings.Replace(server, `"off"`, `"running"`, 1)
 			}
@@ -319,6 +323,11 @@ func TestHetznerResizeChecksStorageFamilyAndAvailability(t *testing.T) {
 	if err := resize(); err != nil || writes != 1 {
 		t.Fatalf("resize failed: %v (%d writes)", err, writes)
 	}
+	catalogueUnavailable = true
+	if resize() == nil || writes != 1 {
+		t.Fatal("reused a previous server type after the catalogue lookup failed")
+	}
+	catalogueUnavailable = false
 	current = strings.Replace(server, "cpx22", "cx22", 1)
 	var other hetznerServer
 	if err := json.Unmarshal([]byte(current), &other); err != nil {
