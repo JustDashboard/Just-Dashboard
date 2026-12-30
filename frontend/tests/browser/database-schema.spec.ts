@@ -1747,8 +1747,12 @@ test("a maintenance command goes on while the reader looks at another reading", 
   const running = page.getByRole("status").filter({ hasText: "Analyze is running on orders" })
   await expect(running).toBeVisible()
 
-  // Another reading of the table, and another table: the request is not dropped.
-  await page.getByRole("tab", { name: /Columns/ }).click()
+  // The running status is shared by both readings. Wait for the Columns address
+  // to replace Statistics before following a link that adds a history entry.
+  const columns = page.getByRole("tab", { name: /Columns/ })
+  await columns.click()
+  await expect(page).toHaveURL(TABLE)
+  await expect(columns).toHaveAttribute("aria-selected", "true")
   await expect(running).toBeVisible()
   const tables = page
     .getByRole("navigation", { name: "Objects of this schema" })
@@ -1757,6 +1761,8 @@ test("a maintenance command goes on while the reader looks at another reading", 
   await expect(page.getByRole("heading", { name: "public.customers" })).toBeVisible()
   await expect(running).toBeHidden()
   await page.goBack()
+  await expect(page).toHaveURL(TABLE)
+  await expect(columns).toHaveAttribute("aria-selected", "true")
   await expect(running).toBeVisible()
   expect(dropped).toEqual([])
   expect(sent.maintenance).toHaveLength(1)
