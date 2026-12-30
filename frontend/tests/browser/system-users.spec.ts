@@ -1845,9 +1845,9 @@ test.describe("on a phone", () => {
   test("an account is one pane: its line, its views, no column of siblings", async ({ page }) => {
     await open(page, "/system-users/user/ion")
     await expect(page.locator("[data-slot='account-rail']")).toBeHidden()
+    await expect(page.getByRole("button", { name: "Next account" })).toHaveCount(0)
     await openPageViews(page)
     await expect(page.getByRole("tab", { name: "History" })).toBeInViewport()
-    await expect(page.getByRole("button", { name: "Next account" })).toHaveCount(0)
     await choosePageView(page, "Settings")
     await page.getByLabel("Full name").fill("Ion P.")
     await expect(saveBar(page)).toBeInViewport()
