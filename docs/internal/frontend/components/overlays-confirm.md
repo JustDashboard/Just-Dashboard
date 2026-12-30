@@ -292,6 +292,11 @@ what opened it. `ImageLightbox` is the one viewer on it: arrows, the keys or a s
 pictures, a click on a picture larger than the window shows it pixel for pixel, and a press on the
 ground closes it.
 
+In Assistant, `PromptInput` prepares attachments in parallel. Each thumbnail waits for earlier
+files in the same draft, including earlier pastes and drops. An unreadable image reports an error
+and leaves its number available to the next one. The viewer, removal controls and outgoing question
+all use that same order. `assistant.spec.ts` holds the first image until the second finishes.
+
 ## PaletteModal
 
 The search input is the header. On a phone the palette fills the screen. On wider screens the

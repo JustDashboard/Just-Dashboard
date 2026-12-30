@@ -586,6 +586,43 @@ async function pasteScreenshot(page: Page, width = 2400, height = 1200) {
 test.describe("the phone's image attachments", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
 
+  test("the preview and question keep paste order when the second image finishes first", async ({
+    page,
+  }) => {
+    const { sent } = await mockAssistant(page, [
+      [start, { type: "text", text: "Compared." }, done()],
+    ])
+    await page.goto("/deploy/7/assistant")
+    // Hold the first screenshot until the second has been encoded, without relying on file size
+    // or a timer to make the two reads finish in the opposite order.
+    await page.evaluate(() => {
+      const second = Promise.withResolvers<void>()
+      const decode = window.createImageBitmap.bind(window)
+      window.createImageBitmap = async (source: ImageBitmapSource) => {
+        const bitmap = await decode(source)
+        if (bitmap.width === 160) await second.promise
+        return bitmap
+      }
+      const close = ImageBitmap.prototype.close
+      ImageBitmap.prototype.close = function () {
+        if (this.width === 120) second.resolve()
+        close.call(this)
+      }
+    })
+    await pasteScreenshot(page, 160, 80)
+    await pasteScreenshot(page, 120, 80)
+    const previews = chat(page).locator("[data-slot=prompt-image] img")
+    await expect(previews).toHaveCount(2)
+    await expect(previews.first()).toHaveJSProperty("naturalWidth", 160)
+    await expect(previews.last()).toHaveJSProperty("naturalWidth", 120)
+    await ask(page, "Compare these screenshots")
+    await expect(chat(page)).toContainText("Compared.")
+    const images = sent[0].images as { data: string }[]
+    expect(images.map(({ data }) => Buffer.from(data, "base64").readUInt32BE(16))).toEqual([
+      160, 120,
+    ])
+  })
+
   test("opening and removing a picture have separate targets and keep the draft", async ({
     page,
   }) => {
