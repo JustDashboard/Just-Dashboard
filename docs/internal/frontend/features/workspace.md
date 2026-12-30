@@ -962,7 +962,9 @@ own: [`github.md`](github.md)). The checkouts under the git roots (`JD_GIT_ROOTS
 (`lib/git-repos.ts`), as repository cards under the chips All, Uncommitted, Behind, Unpushed,
 Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone for
 `service.control` and the GitHub account beside them. A selected checkout takes the whole page as
-its workspace (`repo-workspace.tsx`).
+its workspace (`repo-workspace.tsx`). The remote link stays clear of the draft button
+above it and the branch below it. Each history entry has its own full touch target.
+`git-features.spec.ts` checks both the remote and the draft with a mouse and on touch.
 
 An explicit `?tab=` selects the opening view. A pull request link opens GitHub.
 Choosing a view in the checkout updates the local `git.repo.tab` preference and leaves

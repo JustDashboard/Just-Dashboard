@@ -236,7 +236,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                             setName(r.name)
                           }}
                           className={cn(
-                            "flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover",
+                            "flex w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
                             url === r.cloneUrl && "bg-accent",
                           )}
                         >

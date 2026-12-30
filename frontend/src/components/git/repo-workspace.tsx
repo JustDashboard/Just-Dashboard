@@ -83,10 +83,10 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 
 type Tab = "changes" | "history" | "branches" | "github"
 
-// The remote sits 10px below the middle of the first row. Grow its touch
-// box over the checkout name, away from the branch button in the next row.
+// Give the remote its own line clear of a draft button. On a phone the
+// branch is directly below, so borrow space from the checkout name above.
 const REMOTE_LINK =
-  "pointer-coarse:-mt-6 pointer-coarse:-mb-1.25 pointer-coarse:pt-6 pointer-coarse:pb-1.25"
+  "min-h-6 min-w-6 content-center pointer-coarse:-mt-6 pointer-coarse:-mb-1.25 pointer-coarse:min-w-11 pointer-coarse:pt-6 pointer-coarse:pb-1.25"
 
 // A draft opens its own file. Keep that button beside the two lines covered
 // by the remote instead of letting it wrap between them.

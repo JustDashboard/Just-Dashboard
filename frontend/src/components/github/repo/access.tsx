@@ -5,6 +5,7 @@ import { Slash, UserMinus, UserPlus, Users } from "@/components/icons"
 import { Explain } from "@/components/explain"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
@@ -102,7 +103,7 @@ function AccessYou() {
             <a
               href={repo.installation.settingsUrl}
               rel="noopener noreferrer"
-              className="font-medium text-brand hover:underline"
+              className={`${INLINE_LINK} inline-block min-h-6 content-center font-medium text-brand pointer-coarse:min-h-11`}
             >
               Change what the App reaches on GitHub
             </a>

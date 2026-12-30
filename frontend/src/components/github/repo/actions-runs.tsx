@@ -50,8 +50,8 @@ const STATE = "w-22 shrink-0"
 
 /**
  * The runs of one workflow, or of every one, newest first, a row each of one
- * height: the state as a dot and its word, the run's title (a link to it on
- * GitHub), and a line of where it ran and who started it. While a run is
+ * height. The state has a dot and a word. The run's title and the line of
+ * where it ran and who started it form one link to GitHub. While a run is
  * still going the list is read again, so its dot turns to how it ended,
  * unless the reader has asked for more pages than the first.
  */
@@ -168,14 +168,14 @@ function RunRow({
         truncate
         className={STATE}
       />
-      <span className="min-w-0 flex-1">
-        <a
-          href={run.htmlUrl}
-          rel="noopener noreferrer"
-          className="block truncate rounded-sm text-body font-medium focus-ring hover:underline"
-        >
+      <a
+        href={run.htmlUrl}
+        rel="noopener noreferrer"
+        className="group/run hit-area min-w-0 flex-1 rounded-sm focus-ring"
+      >
+        <span className="block truncate text-body font-medium group-hover/run:underline">
           {run.title || run.name}
-        </a>
+        </span>
         <span className="block truncate text-hint text-muted-foreground">
           {workflow && <>{workflow} · </>}
           <span className="font-mono">{run.branch}</span> · {run.event}
@@ -184,7 +184,7 @@ function RunRow({
             {ago(Date.parse(run.createdAt), now)}
           </span>
         </span>
-      </span>
+      </a>
       <RunControls run={run} onChanged={onChanged} />
     </li>
   )

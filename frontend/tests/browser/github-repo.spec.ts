@@ -535,11 +535,13 @@ test.describe("the views", () => {
     await expect(facts).not.toContainText("Fork of")
     await expect(facts).not.toContainText("private")
 
+    await expectPressBox(page.getByRole("link", { name: "All commits" }), 24)
     const checkouts = about.locator("[data-slot=github-checkouts]")
     await expect(checkouts.getByRole("link", { name: "/srv/northwind-api" })).toHaveAttribute(
       "href",
       "/git?repo=%2Fsrv%2Fnorthwind-api",
     )
+    await expectPressBox(checkouts.getByRole("link", { name: "/srv/northwind-api" }), 24)
     // One checkout: no count in the head.
     await expect(about.getByRole("heading", { name: "On this server" })).toHaveText(
       "On this server",
@@ -1547,6 +1549,7 @@ test.describe("the views", () => {
     const link = runs.getByRole("link", { name: "Bill annual plans on the renewal date" }).first()
     await expect(link).toHaveAttribute("href", "https://github.com/northwind/api/actions/runs/9103")
     await expect(link).not.toHaveAttribute("target", /.*/)
+    await expectPressBox(link, 24)
 
     // Only the runs pane scrolls; the shell holds still.
     const shell = await page.evaluate(() => {
@@ -3784,6 +3787,31 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
     },
   )
 }
+
+test.describe("GitHub repository links on touch", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("the checkout, grant and run links keep their own touch targets", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    await expectPressBox(page.getByRole("link", { name: "All commits" }))
+    const pulls = page.getByRole("link", { name: "All pulls" })
+    await pulls.scrollIntoViewIfNeeded()
+    await expectPressBox(pulls)
+    const checkout = page.getByRole("link", { name: "/srv/northwind-api" })
+    await checkout.tap({ trial: true })
+    await expectPressBox(checkout)
+    for (const [url, name] of [
+      [`${API}&tab=access`, "Change what the App reaches on GitHub"],
+      [`${API}&tab=actions`, "Bill annual plans on the renewal date"],
+    ]) {
+      await page.goto(url)
+      const link = page.getByRole("link", { name }).first()
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+    }
+  })
+})
 
 test.describe("GitHub issue and pull headings on touch", () => {
   test.use({ hasTouch: true, isMobile: true })

@@ -406,14 +406,17 @@ function PullChecks({ pull }: { pull: GitHubPullDetail }) {
         ) : (
           <ul className="divide-y divide-hairline" data-slot="github-checks">
             {pull.checks.map((check, index) => (
-              <li key={`${check.name}-${index}`} className="flex h-10 min-w-0 items-center gap-2.5">
+              <li
+                key={`${check.name}-${index}`}
+                className="flex min-h-10 min-w-0 items-center gap-2.5 pointer-coarse:min-h-11"
+              >
                 <CheckMark check={check} />
                 <span className="min-w-0 flex-1 truncate text-body">{check.name}</span>
                 {check.detailsUrl && (
                   <a
                     href={check.detailsUrl}
                     rel="noopener noreferrer"
-                    className="shrink-0 rounded-sm text-hint text-brand focus-ring hover:underline"
+                    className="hit-area shrink-0 rounded-sm text-hint text-brand focus-ring hover:underline"
                   >
                     Details
                   </a>

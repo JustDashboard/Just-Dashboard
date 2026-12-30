@@ -477,7 +477,7 @@ export function GitHubPanel({
             <Tag key={d.projectId} asChild>
               <Link
                 href={`/deploy/${d.projectId}`}
-                className="inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                className="hit-area inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 deployed as {d.name}
               </Link>

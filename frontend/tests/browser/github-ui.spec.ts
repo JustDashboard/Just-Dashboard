@@ -448,9 +448,10 @@ test.describe("connected", () => {
     await expect(access.locator("[data-slot=github-installation]").nth(1)).toContainText(
       /northwind\s*Selected/,
     )
-    await expect(
-      access.getByRole("link", { name: "Change what northwind grants" }),
-    ).toHaveAttribute("href", /installations\/12/)
+    const change = access.getByRole("link", { name: "Change what northwind grants" })
+    await expect(change).toHaveAttribute("href", /installations\/12/)
+    await change.scrollIntoViewIfNeeded()
+    await expectPressBox(change, 24)
     await access.getByRole("button", { name: "Refresh access" }).click()
     await expect
       .poll(() => calls.filter((call) => call.path === "/github/connections/1/refresh").length)
@@ -482,6 +483,26 @@ test.describe("connected", () => {
 
 test.describe("the Overview on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("the links on adjacent activity and access rows keep separate tap targets", async ({
+    page,
+  }) => {
+    await mockGitHubPage(page)
+    await page.goto("/github")
+    const activity = page.getByRole("list", { name: "Recent activity" })
+    const access = page.getByRole("group", { name: "What the App can reach" })
+    const grants = access.getByRole("link", { name: /^Change what .* grants$/ })
+    await expect(grants).toHaveCount(3)
+    for (const link of [
+      activity.getByRole("link", { name: "retry-webhooks", exact: true }),
+      activity.getByRole("link", { name: "northwind/api", exact: true }).first(),
+      page.getByRole("link", { name: "mira.example.net" }),
+      ...(await grants.all()),
+    ]) {
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+    }
+  })
 
   test("enlarged repository names, actions and public activity keep separate tap targets", async ({
     page,

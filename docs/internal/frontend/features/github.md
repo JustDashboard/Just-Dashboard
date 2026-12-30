@@ -84,11 +84,14 @@ place while profile data arrives.
   five open of one filter as rows, its section head counting GitHub's total and leading to the
   view. Nothing open is one quiet line.
 - *Public activity* (`home/activity.tsx`): the last ten of `GET …/events` (public events only:
-  the App asks for no account permission, so GitHub hands over nothing private), one fixed-height line
-  each: the event's mark in GitHub's colour (merged violet, opened green, closed red, a star
+  the App asks for no account permission, so GitHub hands over nothing private). Each event fits on
+  one line on a desk. It shows the event's mark in GitHub's colour (merged violet, opened green, closed red, a star
   amber), the sentence (`eventWords`) with its object linked to GitHub, the repository (here when
   the page lists it, else GitHub) and how long ago. On a phone the repository and the time take a
-  second line under the sentence, at one height for every event.
+  second line under the sentence. Give each line 44px on touch. The event object and the
+  repository are separate links. The links for the profile site and for changing each
+  installation’s access have independent press boxes too. `github-ui.spec.ts` checks
+  these targets at the default text size and the activity links at twice that size.
 
 **Repositories**: the toolbar and every repository as a card.
 

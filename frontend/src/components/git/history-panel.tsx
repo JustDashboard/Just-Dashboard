@@ -348,7 +348,7 @@ export function HistoryPanel({
                   type="button"
                   aria-pressed={active === `commit:${c.sha}`}
                   onClick={() => onSelect({ kind: "commit", sha: c.sha, subject: c.subject, file })}
-                  className="min-w-0 flex-1 text-left focus-ring-inset"
+                  className="hit-area min-w-0 flex-1 text-left focus-ring-inset"
                 >
                   <span
                     className={cn(

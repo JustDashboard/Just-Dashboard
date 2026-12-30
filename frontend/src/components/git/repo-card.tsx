@@ -371,7 +371,7 @@ export function RepoCard({
                   document.getElementById(WORKTREES_SECTION)?.scrollIntoView({ block: "start" })
                 }
                 title="Listed under Worktrees, below the repositories"
-                className="flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground focus-ring hover:bg-accent hover:text-foreground"
+                className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground focus-ring hover:bg-accent hover:text-foreground"
               >
                 <SourceFork aria-hidden className="size-3.5" />
                 {plural(worktrees, "worktree")}

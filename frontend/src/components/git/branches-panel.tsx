@@ -998,7 +998,7 @@ function TagRow({
             type="button"
             disabled={!t.commit}
             onClick={() => t.commit && onSelect({ kind: "commit", sha: t.commit })}
-            className="truncate font-mono text-xs focus-ring-inset hover:underline"
+            className="min-h-6 min-w-6 truncate text-left font-mono text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             {t.name}
           </button>
