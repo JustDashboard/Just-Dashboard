@@ -549,6 +549,14 @@ SQL Data and MongoDB Documents share the pager's 44px touch arrows. The SQL page
 reserves space for the widest known page number. Without a total it grows as the reader types.
 The total can wrap below the field while the arrows stay on either side. On a short screen the Documents pane
 scrolls the query bar, missing-field note and pager together. The rows scroll within the table.
+
+After a Schema dialog closes, `schema/focus.ts` watches for the opener to disappear during
+a refresh. If that happens, focus moves to the selected tab or the object tree in the same
+workbench. A press, a key, another control taking focus or a change of database ends that
+watch. In particular, closing a later row menu with Escape returns to its Actions button.
+`focus.test.js` checks these sequences between timer ticks. `database-schema.spec.ts` checks
+the handoff after dropping a foreign key and opening the menu of a different index.
+
 In Schema, Edit and the row menu
 each have their own target. Table columns and routine parameters use `ReorderActions` in
 `schema/row-actions.tsx`. Move up, Move down and Remove each have 44px of room on touch
