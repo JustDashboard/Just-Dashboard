@@ -407,6 +407,11 @@ are dated evidence, not proof of current attachment ownership.
   record's question is kept under its owner's key (`deploy.<id>.requests`,
   `proxy.site.<name>.requests`), so a deployment's or a site's requests read the same question on its
   own page and on `/logs`.
+- `useLocationHash` reads the current fragment for DNS and the TLS report. Section links
+  subscribe with `subscribeHash` when they also need to move focus. A client link can change
+  the fragment without firing `hashchange`. On Back and Forward, wait for `popstate` before
+  opening the linked section so browser focus restoration cannot take focus away from it.
+
 - `useMetricsWindow` — the charts' window as a **stack**: zooming is exploratory, so the way out of five
   minutes is the hour it was inside, not the day you started from. Deliberately component state — a named
   range is a standing choice, a zoom is a question being asked now, and restoring yesterday's zoom shows an
