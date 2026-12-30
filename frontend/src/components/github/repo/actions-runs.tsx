@@ -44,9 +44,15 @@ const LIVE_EVERY = 15_000
 const SOON = 5_000
 const OWED = 3
 
-const ROW = "group flex h-14 min-w-0 items-center gap-3 px-3"
-/** The state's column: one width, so the titles beside it start on one line. */
-const STATE = "w-22 shrink-0"
+// When a run has too little room for three columns, keep the verb beside
+// both lines and put the state above the link. The text can still grow.
+const ROW = cn(
+  "group flex h-14 min-w-0 items-center gap-3 px-3",
+  "@max-xs/runs:grid @max-xs/runs:h-auto @max-xs/runs:min-h-[4.5rem] @max-xs/runs:compact-toolbar",
+  "@max-xs/runs:grid-cols-[minmax(0,1fr)_auto] @max-xs/runs:content-center @max-xs/runs:gap-y-0 @max-xs/runs:py-1.5",
+)
+const STATE = "w-22 shrink-0 @max-xs/runs:w-auto"
+const SUMMARY = "min-w-0 flex-1 @max-xs/runs:col-start-1"
 
 /**
  * The runs of one workflow, or of every one, newest first, a row each of one
@@ -118,7 +124,7 @@ export function ActionsRuns({
   return (
     <>
       <Stale form="strip" error={stale} subject="the runs" onRetry={runs.reload} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="@container/runs min-h-0 flex-1 overflow-y-auto">
         {runs.error && runs.items.length === 0 ? (
           <ErrorState error={runs.error} onRetry={runs.reload} retryable />
         ) : runs.loading && runs.items.length === 0 ? (
@@ -175,7 +181,7 @@ function RunRow({
         rel="noopener noreferrer"
         aria-labelledby={title}
         aria-describedby={details}
-        className="group/run hit-area min-w-0 flex-1 rounded-sm focus-ring"
+        className={cn(SUMMARY, "group/run hit-area rounded-sm focus-ring")}
       >
         <span id={title} className="block truncate text-body font-medium group-hover/run:underline">
           {run.title || run.name}
@@ -237,7 +243,7 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
   const icon = verbs.cancel ? <StopCircle /> : <RotateCounterClockwise />
   const label = verbs.cancel ? `Cancel run ${run.runNumber}` : `Re-run run ${run.runNumber}`
   return (
-    <DimActions>
+    <DimActions className="@max-xs/runs:col-start-2 @max-xs/runs:row-span-2 @max-xs/runs:row-start-1">
       {reason ? (
         <Blocked reason={reason}>
           <IconAction label={label} disabled>
@@ -280,7 +286,7 @@ function RunBones() {
           <span className={cn(STATE, "text-body")}>
             <Bone className="w-16" />
           </span>
-          <span className="min-w-0 flex-1">
+          <span className={SUMMARY}>
             <span className="block text-body">
               <Bone className={w} />
             </span>
