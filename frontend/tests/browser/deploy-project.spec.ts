@@ -123,7 +123,10 @@ for (const hasTouch of [false, true]) {
     }) => {
       await mockProject(page, { showcase: true })
       await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
+      // The release shows a plain ID until Docker supplies the copyable identity.
+      const listed = page.waitForResponse("**/api/v1/docker/containers/")
       await page.goto("/deploy/7/runtime")
+      await listed
       const list = page.getByRole("list", { name: "Runtime services" })
       const size = hasTouch ? 44 : 24
       await expectPressBox(list.getByRole("button", { name: /^Copy c0ffee/ }), size)
