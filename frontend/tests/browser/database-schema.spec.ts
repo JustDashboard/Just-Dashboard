@@ -2839,6 +2839,7 @@ test.describe("touch schema actions", () => {
       await expectPressBox(diagram.getByRole("button", { name: "Diagram options" }))
       if (width === 568) {
         await exportButton.tap()
+        await expectPhoneScreen(page.getByRole("menu"), "destinations", width, height)
         await expect(page.getByRole("menuitem", { name: "PNG" })).toBeVisible()
         await page.keyboard.press("Escape")
         const find = diagram.getByRole("textbox", { name: "Find a table or column" })
@@ -2964,6 +2965,31 @@ test.describe("touch schema reorder", () => {
 
 test.describe("phone relationships", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+
+  test("diagram actions and colours share a screen and return to the selected table", async ({
+    page,
+  }) => {
+    await mockSchema(page, { graphs: GRAPHS })
+    await page.goto("/databases/1/diagram?schema=public")
+    const screen = page.getByRole("menu")
+    await page.getByRole("button", { name: "Diagram options" }).tap()
+    await expectPhoneScreen(screen, "destinations", 320, 760)
+    await screen.getByRole("menuitem", { name: "Back", exact: true }).tap()
+    await showPane(page, "Tables")
+    await page.getByRole("button", { name: "Focus orders" }).tap()
+    const selected = page.getByRole("button", { name: "Actions for selected orders" })
+    await selected.tap()
+    await expectPhoneScreen(screen, "destinations", 320, 760)
+    await expect(screen).toHaveAccessibleName(/orders$/)
+    const colour = screen.getByRole("menuitem", { name: "Colour" })
+    await colour.tap()
+    await expect(screen).toHaveAccessibleName("Colour")
+    await expect(screen.getByRole("menuitemradio", { name: "None" })).toBeChecked()
+    await screen.getByRole("menuitem", { name: "Back", exact: true }).tap()
+    await expect(colour).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(selected).toBeFocused()
+  })
 
   for (const width of [320, 390]) {
     test(`a readable endpoint and its relation lead to the other table at ${width}px`, async ({

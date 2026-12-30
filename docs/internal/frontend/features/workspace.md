@@ -898,7 +898,9 @@ position, selection, byte count and save state above the code at every width. It
 grouped (`editor-toolbar.tsx`), with text size, indentation and the command palette in a menu.
 Below `lg` or with less than 56rem in the frame a bar at the foot switches between the tree and
 editor. Both stay mounted. The page moves Replace, formatting and review to **More editor commands**
-when the strip has less than 45rem, leaving Find, Undo and Save in reach. The header
+when the strip has less than 45rem, leaving Find, Undo and Save in reach. On a phone
+**Editor commands** fills the screen in both editors. **Indentation** opens the next
+level. Back restores the row and text size can be adjusted repeatedly. The header
 shows *Unsaved changes* while a draft is hidden by the tree or version history. Following a link
 or picking a dashboard Search result that leaves the file asks before discarding the draft.
 On touch screens the tree gives each entry and each adjacent action a separate 44px target.
@@ -1400,8 +1402,10 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   Search, snippets and terminal behaviour buttons are absent from the terminal page; search remains
   available through its shortcut. The workspace and standalone panes use one `TerminalActionsMenu`
   (`terminal/actions-menu.tsx`, a `VerbMenu`). Copy selection, Save scrollback, Keyboard shortcuts and
-  Clear screen act on the focused pane in the workspace or the console's own pane. On a short
-  touch screen the menu opens beside its button to leave room for every command. Clear returns
+  Clear screen act on the focused pane in the workspace or the console's own pane. On phones
+  the workspace gives **Terminal actions** and **Split terminal** a full screen. Selecting another
+  window shows its split directions in place. Back returns to that window in the list.
+  A standalone pane keeps its short list beside the button on a rotated phone. Clear returns
   keyboard focus to the terminal. Escape returns focus to the menu button. **Open working
   folder** links to the focused directory in Files when known. A standalone pane offers it only when
   given a directory and a handler. Docker consoles keep their own emulator controls. Deployment

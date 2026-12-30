@@ -9,7 +9,7 @@
       "LogsScreen": 567
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1057
+      "TerminalPage": 1055
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 575
@@ -18,10 +18,10 @@
       "ImportDialog": 706
     },
     "src/components/database/data/workbench.tsx": {
-      "TableWorkbench": 917
+      "TableWorkbench": 884
     },
     "src/components/database/diagram/er-diagram.tsx": {
-      "Canvas": 989
+      "Canvas": 987
     },
     "src/components/database/grid/data-grid.tsx": {
       "DataGrid": 1512

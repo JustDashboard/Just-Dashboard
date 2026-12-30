@@ -1,9 +1,7 @@
 "use client"
 
-import { MenuItemText } from "@/components/ui/menu-item-text"
-
 import { useState } from "react"
-import { ChevronDown, Download, Sparkles, Warning } from "@/components/icons"
+import { ChevronDown, Sparkles, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { DbExportFormat } from "@/lib/types"
 import { Sweep } from "@/components/loading"
@@ -15,14 +13,13 @@ import { MessageMark } from "@/components/message-mark"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { EXPORT_FORMATS, EXPORT_ROWS, EXPORT_ROWS_MAX } from "@/components/database/data/export"
+import { RowExportMenu } from "@/components/database/data/export-menu"
+import { EXPORT_ROWS } from "@/components/database/data/export"
 import { EngineMark } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { RunningCommand } from "@/components/database/kit/running-command"
@@ -588,45 +585,14 @@ function ExportMenu({
   truncated: boolean
   onExport: (format: DbExportFormat, limit: number) => void
 }) {
-  const { engine } = useDatabase()
   const [rows, setRows] = useState(EXPORT_ROWS)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="xs" variant="outline" aria-label="Export" pending={pending}>
-          <Download />
-          <span className="max-sm:hidden">Export</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <p className="px-2 pt-1.5 pb-1 text-hint text-muted-foreground">
-          {truncated
-            ? "Every row the statement returns, not only the ones shown"
-            : "Every row the statement returns"}
-          , up to {grouped(rows)}. The server runs it again as a read.
-        </p>
-        {engine.capabilities.exportFormats.map((format) => (
-          <DropdownMenuItem key={format} onSelect={() => onExport(format, rows)}>
-            <MenuItemText
-              hint={
-                <span className="text-hint text-muted-foreground">
-                  {EXPORT_FORMATS[format].detail}
-                </span>
-              }
-            >
-              <span className="w-20 shrink-0">{EXPORT_FORMATS[format].label}</span>
-            </MenuItemText>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={rows === EXPORT_ROWS_MAX}
-          onSelect={(event) => event.preventDefault()}
-          onCheckedChange={(checked) => setRows(checked === true ? EXPORT_ROWS_MAX : EXPORT_ROWS)}
-        >
-          Up to {grouped(EXPORT_ROWS_MAX)} rows
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <RowExportMenu
+      source={{ kind: "query", truncated }}
+      pending={pending}
+      rows={rows}
+      onRowsChange={setRows}
+      onExport={(format) => onExport(format, rows)}
+    />
   )
 }

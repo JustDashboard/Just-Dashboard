@@ -1,13 +1,10 @@
 "use client"
 
-import { MenuItemText } from "@/components/ui/menu-item-text"
-
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import {
   CloudUpload,
   Cross,
-  Download,
   Plus,
   RefreshClockwise,
   SidebarRightClose,
@@ -35,14 +32,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu"
 import {
   DataGrid,
   buildChanges,
@@ -68,7 +58,8 @@ import {
   useHeadMenu,
 } from "@/components/database/workbench/chrome"
 import { clamp } from "@/components/database/workbench/side-model"
-import { EXPORT_FORMATS, EXPORT_ROWS, EXPORT_ROWS_MAX } from "@/components/database/data/export"
+import { RowExportMenu } from "@/components/database/data/export-menu"
+import { EXPORT_ROWS } from "@/components/database/data/export"
 import { FilterBar } from "@/components/database/data/filter-bar"
 import { focusAfterDialog } from "@/components/database/data/focus"
 import {
@@ -637,56 +628,23 @@ export function TableWorkbench({
         </Button>
       )}
       {engine.capabilities.exportFormats.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="outline" pending={exporting}>
-              <Download />
-              <span data-verb-label="">Export</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            {/* A fact about what the menu's words will save, in the
-                  quiet voice: a sentence is not a group's name. */}
-            <p className="px-2 pt-1.5 pb-1 text-hint text-muted-foreground">
-              {filtered ? "The rows these filters match" : "Every row of the table"}, up to{" "}
-              {grouped(exportRows)}
-            </p>
-            {engine.capabilities.exportFormats.map((format) => (
-              <DropdownMenuItem key={format} onSelect={() => exportAs(format)}>
-                <MenuItemText
-                  hint={
-                    <span className="text-hint text-muted-foreground">
-                      {EXPORT_FORMATS[format].detail}
-                    </span>
-                  }
-                >
-                  <span className="w-20 shrink-0">{EXPORT_FORMATS[format].label}</span>
-                </MenuItemText>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            {/* The cap is the reader's to raise before the export,
-                  not only after one came back short. */}
+        <RowExportMenu
+          source={{ kind: "table", filtered }}
+          pending={exporting}
+          rows={exportRows}
+          onRowsChange={setExportRows}
+          onExport={exportAs}
+        >
+          {hidden && engine.can("exportColumns") && (
             <DropdownMenuCheckboxItem
-              checked={exportRows === EXPORT_ROWS_MAX}
+              checked={onlyShown}
               onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) =>
-                setExportRows(checked === true ? EXPORT_ROWS_MAX : EXPORT_ROWS)
-              }
+              onCheckedChange={(checked) => setOnlyShown(checked === true)}
             >
-              Up to {grouped(EXPORT_ROWS_MAX)} rows
+              Only the columns shown
             </DropdownMenuCheckboxItem>
-            {hidden && engine.can("exportColumns") && (
-              <DropdownMenuCheckboxItem
-                checked={onlyShown}
-                onSelect={(event) => event.preventDefault()}
-                onCheckedChange={(checked) => setOnlyShown(checked === true)}
-              >
-                Only the columns shown
-              </DropdownMenuCheckboxItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          )}
+        </RowExportMenu>
       )}
     </>
   ) : (

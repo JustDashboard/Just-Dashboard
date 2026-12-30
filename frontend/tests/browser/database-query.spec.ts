@@ -3,6 +3,7 @@ import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectTextFits } from "./text-fit"
 import { editorKey } from "./editor-key"
 
@@ -3363,6 +3364,26 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
 test.describe("SQL results on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Run options and query exports keep the statement and explain the export scope", async ({
+    page,
+  }) => {
+    await mockWork(page)
+    await openEditor(page)
+    await write(page, "select * from customers")
+    const screen = page.getByRole("menu")
+    await commands(page).getByRole("button", { name: "More ways to run" }).tap()
+    await expectPhoneScreen(screen, "destinations", 390, 844)
+    await screen.getByRole("menuitem", { name: "Back", exact: true }).tap()
+    await runButton(page).tap()
+    await results(page).getByRole("button", { name: "Export", exact: true }).tap()
+    await expectPhoneScreen(screen, "destinations", 390, 844)
+    await expect(screen).toContainText("The server runs it again as a read.")
+    await screen.getByRole("menuitemcheckbox", { name: "Up to 1,000,000 rows" }).tap()
+    await expect(screen).toContainText("Every row the statement returns, up to 1,000,000")
+    await screen.getByRole("menuitem", { name: "Back", exact: true }).tap()
+    await expect(results(page).getByRole("gridcell").first()).toBeVisible()
+  })
 
   test("enlarged text keeps Export, the last result tab and the first rows reachable", async ({
     page,

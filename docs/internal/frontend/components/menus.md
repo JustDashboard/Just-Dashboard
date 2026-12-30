@@ -152,6 +152,13 @@ Escape and Left return focus to the row that opened that level. Right enters it.
 Choosing an action closes the list and returns to the calling control. The desktop
 menu and a context menu still open their choices beside the parent.
 
+For controls such as the editor's **Indentation**, make `DropdownMenuBranch` a direct
+child of `DropdownMenuContent` or `VerbMenu` with a `phoneTitle`. Put the choices in the
+branch, use `title` for the heading and supply `trigger` if the row also shows a reading.
+Give a changing or repeated title a stable `branchKey`, as **Split terminal** does for
+each window. Keep the branch outside fragments and groups so the menu can read its
+current choices after a selection or a resize.
+
 Let action labels wrap. Keep a short count at the end with `ChipCount menu`. For a name
 and a reading such as disk use, `MenuItemText inlineHint` puts the reading beside the name
 when both fit and below it when space runs out. A normal `hint` stays below at every width.

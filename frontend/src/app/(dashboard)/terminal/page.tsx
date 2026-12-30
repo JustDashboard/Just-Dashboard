@@ -69,13 +69,11 @@ import {
 } from "@/lib/terminal/layout"
 import {
   DropdownMenu,
+  DropdownMenuBranch,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SessionRail } from "@/components/terminal/session-rail"
@@ -99,6 +97,13 @@ const AGENTS = {
 } as const
 
 const AGENT_IDS = Object.keys(AGENTS) as (keyof typeof AGENTS)[]
+
+const LAUNCHERS = AGENT_IDS.map((key) => ({
+  key,
+  label: `Run ${AGENTS[key].name}`,
+  group: "Run in this terminal",
+  hint: <span className="font-mono wrap-anywhere">{AGENTS[key].command}</span>,
+}))
 
 /** What a phone shows one of: the bar's stops. The last two are the tools column's two halves. */
 type PhonePane = "sessions" | "terminal" | ToolsTab
@@ -819,15 +824,13 @@ export default function TerminalPage() {
           dock={(id, direction) => activeWindow && dockWindow(id, activeWindow.id, direction)}
         />
         <TerminalActionsMenu
+          workspace
           disabled={!activeWindow}
           launchers={
             compactActions
-              ? AGENT_IDS.map((agent) => ({
-                  key: agent,
-                  label: `Run ${AGENTS[agent].name}`,
-                  group: "Run in this terminal",
-                  hint: <span className="font-mono wrap-anywhere">{AGENTS[agent].command}</span>,
-                  run: () => launchAgent(agent),
+              ? LAUNCHERS.map((item) => ({
+                  ...item,
+                  run: () => launchAgent(item.key),
                   disabled: creating,
                 }))
               : undefined
@@ -1199,6 +1202,23 @@ function SplitMenu({
   split: (direction: SplitDirection) => void
   dock: (id: string, direction: SplitDirection) => void
 }) {
+  const others = tabWindows.filter((window) => window.id !== activeTab)
+  const directions = (window?: Window) =>
+    (["left", "right", "up", "down"] as const).map((direction) => (
+      <DropdownMenuItem
+        key={direction}
+        disabled={
+          !canSplit(
+            pane,
+            direction,
+            window ? groups.find((tree) => layoutTab(tree) === window.id) : undefined,
+          )
+        }
+        onSelect={() => (window ? dock(window.id, direction) : split(direction))}
+      >
+        Split {direction}
+      </DropdownMenuItem>
+    ))
   return (
     <DropdownMenu>
       <Tooltip>
@@ -1212,6 +1232,7 @@ function SplitMenu({
         <TooltipContent>Split terminal</TooltipContent>
       </Tooltip>
       <DropdownMenuContent
+        phoneTitle="Split terminal"
         align="end"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -1219,47 +1240,22 @@ function SplitMenu({
         }}
       >
         <DropdownMenuLabel>Split focused terminal</DropdownMenuLabel>
-        {(["left", "right", "up", "down"] as const).map((direction) => (
-          <DropdownMenuItem
-            key={direction}
-            disabled={!canSplit(pane, direction)}
-            onSelect={() => split(direction)}
-          >
-            Split {direction}
-          </DropdownMenuItem>
-        ))}
-        {tabWindows.some((window) => window.id !== activeTab) && (
+        {directions()}
+        {others.length > 0 && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Move window into split</DropdownMenuLabel>
-            {tabWindows
-              .filter((window) => window.id !== activeTab)
-              .map((window) => (
-                <DropdownMenuSub key={window.id}>
-                  <DropdownMenuSubTrigger>
-                    {windowLabel(window, activity[window.id])}
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {(["left", "right", "up", "down"] as const).map((direction) => (
-                      <DropdownMenuItem
-                        key={direction}
-                        disabled={
-                          !canSplit(
-                            pane,
-                            direction,
-                            groups.find((tree) => layoutTab(tree) === window.id),
-                          )
-                        }
-                        onSelect={() => dock(window.id, direction)}
-                      >
-                        Split {direction}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ))}
           </>
         )}
+        {others.map((window) => (
+          <DropdownMenuBranch
+            key={window.id}
+            branchKey={window.id}
+            title={windowLabel(window, activity[window.id])}
+          >
+            {directions(window)}
+          </DropdownMenuBranch>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

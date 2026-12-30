@@ -334,7 +334,9 @@ Every page of the section opens on an identity line laid out as a project's head
 name with its state beside it, the facts under them, one command at the end and the rest behind
 `⋯`. The overview's command is Reload (Start while the engine is stopped), and Test config, Alerts,
 Refresh, Service details, Restart and Stop are in its menu (`useEngineCommands` and `EngineMenu` in
-`engine.tsx`). `VerbMenu` shows the age of the data beside Refresh using `Ago` with two
+`engine.tsx`). On a phone the service commands and links open as a full screen with Back.
+When Refresh is the only action it stays beside its button.
+`VerbMenu` shows the age of the data beside Refresh using `Ago` with two
 units after reads settle. Alerts in the menu carries the firing count even if the header
 runs out of space. When a source times out,
 the menu names it there even if the phone header has room for only the first alert. Alerts, Service details and

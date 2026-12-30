@@ -1,5 +1,5 @@
 import { choosePageView } from "./page-views"
-import { expectPhoneBack } from "./phone-screen"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { availability, json, mockProxy, user, vhosts } from "./proxy-fixtures"
@@ -736,6 +736,13 @@ test("the stopped engine's controls and a refusal fit a phone", async ({ page })
   await mockUnit(page, { ...failed, unitFileState: "disabled", enabled: false })
   await page.route("**/api/v1/proxy/engine/start", refusedBy("started"))
   await page.goto("/proxy")
+
+  const service = await inMenu(page, "Service details")
+  const actions = page.getByRole("menu")
+  await expectPhoneScreen(actions, "destinations", 390, 844)
+  await expect(service).toHaveAttribute("href", /\/processes\/services\//)
+  await actions.getByRole("menuitem", { name: "Back", exact: true }).click()
+  await expect(actions).toHaveCount(0)
 
   await page.getByRole("button", { name: "Last 30 journal lines" }).click()
   await expect(page.getByLabel("Journal")).toBeVisible()

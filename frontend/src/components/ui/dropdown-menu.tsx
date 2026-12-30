@@ -119,6 +119,54 @@ export const DestinationPath = React.createContext<{
   enter: (key: string, title: string) => void
 } | null>(null)
 
+type BranchProps = {
+  title: string
+  /** Use a stable key for a name that can change or repeat, such as a terminal title. */
+  branchKey?: string
+  trigger?: React.ReactNode
+  disabled?: boolean
+  className?: string
+  children: React.ReactNode
+}
+
+/** A direct child of the menu. Its choices replace the list on a phone. */
+function DropdownMenuBranch({
+  title,
+  branchKey = title,
+  trigger = title,
+  disabled,
+  className,
+  children,
+}: BranchProps) {
+  const path = React.useContext(DestinationPath)
+  if (!path) {
+    return (
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger disabled={disabled}>{trigger}</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className={className}>{children}</DropdownMenuSubContent>
+      </DropdownMenuSub>
+    )
+  }
+  const enter = (event: { preventDefault(): void }) => {
+    event.preventDefault()
+    if (!disabled) path.enter(branchKey, title)
+  }
+  return (
+    <DropdownMenuItem
+      disabled={disabled}
+      data-branch={branchKey}
+      aria-haspopup="menu"
+      onSelect={enter}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight") enter(event)
+      }}
+    >
+      {trigger}
+      <ChevronRight className="ml-auto size-4" />
+    </DropdownMenuItem>
+  )
+}
+
 /** Destinations and lists with several sections need room to scroll on a phone. */
 function DropdownMenuContent({ phoneTitle, ...props }: MenuContentProps & { phoneTitle?: string }) {
   return phoneTitle ? <Destinations title={phoneTitle} {...props} /> : <MenuContent {...props} />
@@ -131,6 +179,17 @@ function Destinations({ title, children, ...props }: MenuContentProps & { title:
   const list = React.useRef<HTMLDivElement>(null)
   const [levels, setLevels] = React.useState<Level[]>([])
   const current = levels.at(-1)
+  // Resolve the open branch from this render. Saving its children on entry
+  // would keep an old choice or even a window that has since closed.
+  const branch =
+    current &&
+    React.Children.toArray(children).find(
+      (child): child is React.ReactElement<BranchProps> =>
+        React.isValidElement<BranchProps>(child) &&
+        child.type === DropdownMenuBranch &&
+        (child.props.branchKey ?? child.props.title) === current.key,
+    )
+  const heading = branch?.props.title ?? current?.title
   const returning = React.useRef<Level | null>(null)
   const enter = (key: string, title: string) => {
     returning.current = null
@@ -161,7 +220,7 @@ function Destinations({ title, children, ...props }: MenuContentProps & { title:
   return (
     <MenuContent
       {...props}
-      aria-label={current?.title ?? props["aria-label"]}
+      aria-label={heading ?? props["aria-label"]}
       onEscapeKeyDown={current ? back : props.onEscapeKeyDown}
       onKeyDown={(event) => {
         if (current && event.key === "ArrowLeft") back(event)
@@ -177,12 +236,12 @@ function Destinations({ title, children, ...props }: MenuContentProps & { title:
       {phone ? (
         <>
           <DestinationHeader
-            title={current?.title ?? title}
+            title={heading ?? title}
             back={<DropdownMenuItem textValue="Back" onSelect={current ? back : undefined} />}
           />
           <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
             <DestinationPath.Provider value={{ levels, enter }}>
-              {children}
+              {branch ? branch.props.children : children}
             </DestinationPath.Provider>
           </div>
         </>
@@ -404,6 +463,7 @@ function DropdownMenuSubContent({
 
 export {
   DropdownMenu,
+  DropdownMenuBranch,
   DropdownMenuPortal,
   DropdownMenuTrigger,
   DropdownMenuContent,

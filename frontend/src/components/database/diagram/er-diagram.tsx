@@ -18,7 +18,6 @@ import "@xyflow/react/dist/style.css"
 import {
   ArrowLeftRight,
   ArrowUpDown,
-  Check,
   Cross,
   Download,
   EyeOff,
@@ -52,6 +51,7 @@ import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
+  DropdownMenuBranch,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -59,9 +59,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -359,7 +356,7 @@ function DiagramExport({
           {!shortTouch && "Export"}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent phoneTitle="Export diagram" align="end" className="w-48">
         <DropdownMenuLabel>A picture</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => void exportAs("png")}>PNG</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void exportAs("svg")}>SVG</DropdownMenuItem>
@@ -374,6 +371,36 @@ function DiagramExport({
     </DropdownMenu>
   )
   return shortTouch ? menu : <HeadVerbs>{menu}</HeadVerbs>
+}
+
+function TableColours({
+  value,
+  onChange,
+}: {
+  value?: DiagramColor
+  onChange: (color: DiagramColor | null) => void
+}) {
+  return (
+    <DropdownMenuRadioGroup
+      value={value ?? "none"}
+      onValueChange={(next) => onChange(DIAGRAM_COLORS.find((color) => color === next) ?? null)}
+    >
+      <DropdownMenuRadioItem value="none">
+        <span aria-hidden className="size-2.5 rounded-full border" />
+        None
+      </DropdownMenuRadioItem>
+      {DIAGRAM_COLORS.map((color) => (
+        <DropdownMenuRadioItem key={color} value={color}>
+          <span
+            aria-hidden
+            className="size-2.5 rounded-full"
+            style={{ background: `var(--tag-${color})` }}
+          />
+          <span className="capitalize">{color}</span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
 }
 
 type Menu = { table: DbGraphTable; x: number; y: number }
@@ -965,7 +992,11 @@ function Canvas({
                 {hiddenHere.length} hidden
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64 [--menu-limit:--spacing(80)]">
+            <DropdownMenuContent
+              phoneTitle="Hidden tables"
+              align="end"
+              className="w-64 [--menu-limit:--spacing(80)]"
+            >
               <DropdownMenuItem onSelect={() => show(hiddenHere.map((t) => t.id))}>
                 Show all
               </DropdownMenuItem>
@@ -992,7 +1023,7 @@ function Canvas({
               <span className="max-md:sr-only">Options</span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuContent phoneTitle="Diagram options" align="end" className="w-64">
             <DropdownMenuLabel>Canvas</DropdownMenuLabel>
             <DropdownMenuCheckboxItem
               checked={doc.grid}
@@ -1259,6 +1290,8 @@ function Canvas({
         </DropdownMenuTrigger>
         {menu && (
           <DropdownMenuContent
+            phoneTitle={nameOf(menu.table)}
+            aria-label={nameOf(menu.table)}
             align="start"
             className="w-60"
             onCloseAutoFocus={(event) => {
@@ -1266,7 +1299,7 @@ function Canvas({
               menuButton(menuFor.current)?.focus()
             }}
           >
-            <DropdownMenuLabel className="truncate font-mono text-xs">
+            <DropdownMenuLabel className="truncate font-mono text-xs phone-screen:hidden">
               {nameOf(menu.table)}
             </DropdownMenuLabel>
             <DropdownMenuItem
@@ -1300,39 +1333,31 @@ function Canvas({
             <DropdownMenuItem onSelect={() => setNoteFor(menu.table)}>
               {doc.notes[menu.table.id] ? "Edit note…" : "Add a note…"}
             </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                {/* The table's colour as its swatch, the one mark this menu draws. */}
-                <span aria-hidden className="flex size-4 items-center justify-center">
-                  <span
-                    className="size-2.5 rounded-full border"
-                    style={{
-                      background: doc.colors[menu.table.id]
-                        ? `var(--tag-${doc.colors[menu.table.id]})`
-                        : undefined,
-                    }}
-                  />
-                </span>
-                Colour
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-40">
-                <DropdownMenuItem onSelect={() => setColor(menu.table.id, null)}>
-                  <span aria-hidden className="size-2.5 rounded-full border" />
-                  None
-                </DropdownMenuItem>
-                {DIAGRAM_COLORS.map((c) => (
-                  <DropdownMenuItem key={c} onSelect={() => setColor(menu.table.id, c)}>
+            <DropdownMenuBranch
+              title="Colour"
+              className="w-40"
+              trigger={
+                <>
+                  {/* The table's colour as its swatch, the one mark this menu draws. */}
+                  <span aria-hidden className="flex size-4 items-center justify-center">
                     <span
-                      aria-hidden
-                      className="size-2.5 rounded-full"
-                      style={{ background: `var(--tag-${c})` }}
+                      className="size-2.5 rounded-full border"
+                      style={{
+                        background: doc.colors[menu.table.id]
+                          ? `var(--tag-${doc.colors[menu.table.id]})`
+                          : undefined,
+                      }}
                     />
-                    <span className="capitalize">{c}</span>
-                    {doc.colors[menu.table.id] === c && <Check className="ml-auto size-3.5" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+                  </span>
+                  Colour
+                </>
+              }
+            >
+              <TableColours
+                value={doc.colors[menu.table.id]}
+                onChange={(color) => setColor(menu.table.id, color)}
+              />
+            </DropdownMenuBranch>
             <DropdownMenuItem
               onSelect={() =>
                 void copyText(

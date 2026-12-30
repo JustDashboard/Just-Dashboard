@@ -296,7 +296,7 @@ export function PipelineView({
                 <ChevronDown className="size-3" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuContent phoneTitle="Saved pipelines" align="end" className="w-72">
               <DropdownMenuLabel>Pipelines saved for {collection}</DropdownMenuLabel>
               {saved.length === 0 ? (
                 <p className="px-2 py-3 text-hint text-muted-foreground">

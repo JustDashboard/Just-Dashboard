@@ -462,6 +462,13 @@ A new page starts at its first row. Changing the filters, sort order or page siz
 these positions when the new rows arrive. Below 18rem the SQL commands and result tabs
 use tighter spacing. The tabs scroll horizontally beside **Export**.
 
+**Export** in Data and Query shares `RowExportMenu` in `data/export-menu.tsx`. It lists the
+engine's formats and lets the reader set the row limit before choosing one. Data keeps the
+filters, order and optional choice of visible columns. Query explains that the server runs
+the read again. On a phone the export, run options, column settings, saved pipelines and
+earlier queries each use a full screen. Columns uses a single scroll area even when the
+list includes a search field.
+
 In SQL Data, **Peek at** reads the row a foreign key points to. **Choose** searches the
 referenced table and stages the key of the selected row. Each opens a full screen on
 a phone. Back returns to the field without changing the key.
@@ -479,6 +486,9 @@ row limit and the head's menu Format and Save. A schema's and a table's figures 
 facts, a table's Statistics are sentences, and the Diagram is zoomed and fitted from the maps' bar
 at the foot of its canvas (no minimap). On a short touch screen the Diagram controls scroll
 horizontally and include *Export the diagram*, leaving the height for the canvas.
+On a phone, diagram options, export, hidden tables and a table's actions fill the screen.
+**Colour** replaces the actions with a single choice list. Back returns to the colour row
+and closing the actions returns focus to the table's button.
 When Tables, Saved, Assistant, Objects, Keys or Collections fills the work area, only
 the visible pane and the frame controls accept focus. The editor, grid or key underneath
 keeps its draft and scroll position. At intermediate widths Assistant can cover both

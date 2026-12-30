@@ -606,6 +606,7 @@ export function EngineMenu({
   return (
     <VerbMenu
       label={label}
+      phoneTitle={service.length || lead.some((verb) => verb.href) ? label : undefined}
       groups={[
         [
           ...lead,

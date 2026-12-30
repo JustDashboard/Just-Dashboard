@@ -23,14 +23,12 @@ import { VerbMenu } from "@/components/verbs"
 import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
 import { Button } from "@/components/ui/button"
 import {
+  DropdownMenuBranch,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectItem } from "@/components/ui/select"
 
@@ -249,6 +247,7 @@ export function EditorToolbar({
 
       <VerbMenu
         label="More editor commands"
+        phoneTitle="Editor commands"
         variant="outline"
         contentClassName="w-56"
         onCloseAutoFocus={(event) => {
@@ -318,21 +317,26 @@ export function EditorToolbar({
         >
           Larger text
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            Indentation
-            <span className="numeric ml-auto text-hint text-muted-foreground">{indent} spaces</span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-36">
-            <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>
-              {INDENTS.map((size) => (
-                <DropdownMenuRadioItem key={size} value={size}>
-                  {size} spaces
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <DropdownMenuBranch
+          title="Indentation"
+          className="w-36"
+          trigger={
+            <>
+              Indentation
+              <span className="numeric ml-auto text-hint text-muted-foreground">
+                {indent} spaces
+              </span>
+            </>
+          }
+        >
+          <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>
+            {INDENTS.map((size) => (
+              <DropdownMenuRadioItem key={size} value={size}>
+                {size} spaces
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuBranch>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={!commands}

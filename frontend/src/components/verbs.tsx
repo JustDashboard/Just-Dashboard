@@ -2,7 +2,7 @@
 
 import { Fragment, useContext } from "react"
 import Link from "next/link"
-import { Check, ChevronRight, MoreHorizontal } from "@/components/icons"
+import { Check, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { DimActions, IconAction, PlainActions, RowActions } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,7 @@ import {
 import {
   DestinationPath,
   DropdownMenu,
+  DropdownMenuBranch,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -443,26 +444,22 @@ export function VerbItemList({
  */
 function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const { Item, Shortcut, Sub, SubTrigger, SubContent } = parts
-  const path = useContext(DestinationPath)
-  if (verb.submenu && path && parts === PARTS.dropdown) {
-    const enter = (event: { preventDefault(): void }) => {
-      event.preventDefault()
-      if (!verb.disabled) path.enter(verb.key, verb.label)
-    }
+  if (verb.submenu && parts === PARTS.dropdown) {
     return (
-      <DropdownMenuItem
+      <DropdownMenuBranch
+        title={verb.label}
+        branchKey={verb.key}
         disabled={verb.disabled}
-        data-branch={verb.key}
-        aria-haspopup="menu"
-        onSelect={enter}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowRight") enter(event)
-        }}
+        className="[--menu-min:--spacing(44)]"
+        trigger={
+          <>
+            {verb.mark}
+            <MenuItemText>{verb.label}</MenuItemText>
+          </>
+        }
       >
-        {verb.mark}
-        <MenuItemText>{verb.label}</MenuItemText>
-        <ChevronRight className="ml-auto size-4" />
-      </DropdownMenuItem>
+        <VerbItemList verbs={verb.submenu} parts={parts} />
+      </DropdownMenuBranch>
     )
   }
   if (verb.submenu) {

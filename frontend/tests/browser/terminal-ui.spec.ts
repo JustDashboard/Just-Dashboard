@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { expectPressBoxes } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 
 test.use({
   video: process.env.JD_TERMINAL_EVIDENCE
@@ -1590,6 +1591,34 @@ test.describe("terminal window tabs on touch screens", () => {
 
 test.describe("terminal shortcuts on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the phone keeps window directions and terminal actions on one screen", async ({ page }) => {
+    const { errors, creates } = await terminalFixture(page, "dom")
+    const screen = page.getByRole("menu")
+    const back = screen.getByRole("menuitem", { name: "Back", exact: true })
+    await page.getByRole("button", { name: "Split terminal", exact: true }).tap()
+    await expectPhoneScreen(screen, "destinations", 320, 640)
+    const other = screen.getByRole("menuitem", { name: "window-b" })
+    await other.tap()
+    await expect(screen).toHaveAccessibleName("window-b")
+    await expect(screen.getByRole("menuitem", { name: /^Split / })).toHaveCount(4)
+    await expect(other).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(other).toBeFocused()
+    await back.tap()
+    await expect(screen).toHaveCount(0)
+    const trigger = page.getByRole("button", { name: "Terminal actions", exact: true })
+    await trigger.tap()
+    await expectPhoneScreen(screen, "destinations", 320, 640)
+    await expect(screen.getByRole("menuitem", { name: /^Run Codex/ })).toBeVisible()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await screen.getByRole("menuitem", { name: "Clear screen" }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(terminalPane(page, "window-a").locator(".xterm-helper-textarea")).toBeFocused()
+    expect(creates).toEqual([])
+    expect(errors).toEqual([])
+  })
 
   test("record, unbind and reset have separate targets beside the shortcut", async ({ page }) => {
     const { errors } = await terminalFixture(page, "dom")

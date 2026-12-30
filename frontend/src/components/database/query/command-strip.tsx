@@ -158,7 +158,7 @@ export function CommandStrip({
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-72">
+              <DropdownMenuContent phoneTitle="Run options" align="start" className="w-72">
                 <DropdownMenuItem onSelect={() => onRun(false)}>
                   <span className="flex-1">Run the selection or statement</span>
                   <span className="text-hint text-muted-foreground">{keys.run}</span>

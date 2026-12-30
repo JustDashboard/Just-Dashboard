@@ -4188,6 +4188,33 @@ test.describe("the file editor on a phone", () => {
     await expect(page).toHaveURL(/notes\.md/)
   })
 
+  test("Indentation replaces the commands and returns to the same row after rotation", async ({
+    page,
+  }) => {
+    await openEditor(page)
+    const screen = page.getByRole("menu")
+    const indent = screen.getByRole("menuitem", { name: /^Indentation/ })
+    const back = screen.getByRole("menuitem", { name: "Back", exact: true })
+    await menu(page).tap()
+    await expectPhoneScreen(screen, "destinations", PHONE.width, PHONE.height)
+    await indent.tap()
+    await expect(screen).toHaveAccessibleName("Indentation")
+    await expect(screen.getByRole("menuitem", { name: "Commands" })).toHaveCount(0)
+    await expect(screen.getByRole("menuitemradio").first()).toBeFocused()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await expectPressBox(back)
+    await back.tap()
+    await expect(indent).toBeFocused()
+    await expect(indent).toBeInViewport({ ratio: 1 })
+    await indent.press("ArrowRight")
+    await expect(screen).toHaveAccessibleName("Indentation")
+    await page.keyboard.press("ArrowLeft")
+    await expect(indent).toBeFocused()
+    await back.tap()
+    await expect(menu(page)).toBeFocused()
+  })
+
   test("the commands the row has no room for are words in its menu", async ({ page }) => {
     await openEditor(page)
     await menu(page).click()
