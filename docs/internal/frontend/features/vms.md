@@ -24,6 +24,8 @@ and the [registers](../patterns/registers.md).
   Both search fields commit their pending filters on blur. A later history write can cancel navigation
   when a reader opens a machine or provider while the search is still settling.
 - Creation uses the flow register. The provider, current step and optional clone source can be linked.
+  Review uses a ruled `DetailList` so long values can wrap or stack below their labels.
+  The shared file `Input` in `SecretDocument` gives account and SSH key files a 44px touch target.
   Keep credentials, login material and configuration drafts out of URLs. `src/lib/vms-create.ts` owns
   validation and the shape sent to the server. Bind choices to the account that returned them. A
   change of source or account invalidates dependent selections. A linked Libvirt or VirtualBox
@@ -35,7 +37,9 @@ and the [registers](../patterns/registers.md).
   before showing a confirmation and preserve that review token on submit. Never silently retry a
   refused destructive action with the next poll's token. Distinguish snapshots sharing a name by
   ID and creation time and respect each snapshot's restore and deletion flags.
-- `Console` is an explicit-connection workbench. The text client uses `xterm-pane.tsx`. The SSH
+- `Console` is an explicit-connection workbench. In **Connection method** and **SSH authentication**,
+  the arrow keys move focus without clearing a draft. A click, Space or Enter selects the method.
+  Switching away from key authentication clears the key fields. The text client uses `xterm-pane.tsx`. The SSH
   key challenge consumes a one-use message before enabling terminal input. Recheck each open
   text session against the guest identity, running state and permitted access methods on refresh,
   even while hidden. A changed SSH address, withdrawn login method or identity conflict closes
