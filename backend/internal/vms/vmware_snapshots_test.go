@@ -8,6 +8,53 @@ import (
 	"testing"
 )
 
+func TestVMwareRejectsReplacedStorageAtReviewAndDispatch(t *testing.T) {
+	for _, action := range []string{"start", "restore", "delete-snapshot"} {
+		for _, phase := range []string{"review", "dispatch"} {
+			t.Run(action+"/"+phase, func(t *testing.T) {
+				files := map[string]string{
+					vmwareLive:      vmwareConfig,
+					vmwareInventory: `vmlist1.config = "` + vmwareLive + `"`,
+					vmwareLedger:    vmwareTestLedger("Before"),
+				}
+				d := vmwareWithFiles(files)
+				list := vmrunCall("Total running VMs: 0", "list")
+				snapshots := vmrunCall("Total snapshots: 1\nBefore", "listSnapshots", vmwareLive)
+				change := Change{Action: action, Snapshot: "Before"}
+				if action == "start" {
+					snapshots.out = "Total snapshots: 0"
+					change.Snapshot = ""
+				}
+				calls := []hvCall{list, snapshots}
+				if phase == "review" {
+					calls = append(calls, list, snapshots)
+				} else {
+					calls = append(calls, list)
+				}
+				r := hvScript(t, calls...)
+				s := newService(r, d)
+				defer s.Close()
+				id := vmwareID(vmwareLive, vmwareFields([]byte(vmwareConfig)))
+				m, err := s.Detail(t.Context(), "vmware", id)
+				if err != nil || m.TargetToken == "" {
+					t.Fatalf("guest detail: %+v, %v", m, err)
+				}
+				hvCheckActions(t, m, []string{action}, nil)
+				change.TargetToken = m.TargetToken
+				files[vmwareLive] = strings.Replace(vmwareConfig, "sensitive.vmdk", "other.vmdk", 1)
+				if phase == "review" {
+					err = s.Change(t.Context(), "vmware", id, change)
+				} else {
+					err = d.change(t.Context(), r, m, change)
+				}
+				if err != errConflict {
+					t.Fatalf("replaced disk accepted: %v", err)
+				}
+			})
+		}
+	}
+}
+
 func TestVMwareSnapshotReusedNameInvalidatesReviewAndDispatch(t *testing.T) {
 	for _, action := range []string{"restore", "delete-snapshot"} {
 		t.Run(action, func(t *testing.T) {

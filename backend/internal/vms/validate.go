@@ -51,7 +51,7 @@ func targetToken(provider, revision string, m Machine) string {
 	slices.SortFunc(networks, func(a, b Network) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.MAC, b.MAC), cmp.Compare(a.Network, b.Network), slices.Compare(a.Addresses, b.Addresses))
 	})
-	data, err := json.Marshal([]any{provider, revision, m.ID, m.identity, m.dependencyRevision,
+	data, err := json.Marshal([]any{provider, revision, m.ID, m.identity, m.dependencyRevision, m.vmxStorage,
 		m.Name, m.Project, m.State, m.CPUs, m.MemoryMiB, m.DiskGiB, m.Autostart, m.Display, snapshots, disks, networks})
 	if err != nil {
 		return ""

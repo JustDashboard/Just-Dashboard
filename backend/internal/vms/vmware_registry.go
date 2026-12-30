@@ -106,6 +106,19 @@ func vmwareID(path string, data map[string]string) string {
 	return "vmx-" + hex.EncodeToString(digest[:16])
 }
 
+// A replacement VMDK can keep the same slot, VM UUID and snapshot ledger.
+// Include disk and removable media settings without returning their paths.
+func vmwareStorageRevision(data map[string]string) string {
+	storage := make(map[string]string)
+	for key, value := range data {
+		device, _, _ := strings.Cut(key, ".")
+		if vmwareDisk.MatchString(device) || key == "checkpoint.vmstate" || key == "workingdir" || key == "nvram" {
+			storage[key] = value
+		}
+	}
+	return cloudDependencyRevision(storage)
+}
+
 func vmwareMachine(path string, data map[string]string, running bool) Machine {
 	m := Machine{ID: vmwareID(path, data), Name: data["displayname"], State: "stopped"}
 	if m.Name == "" {
@@ -121,6 +134,7 @@ func vmwareMachine(path string, data map[string]string, running bool) Machine {
 		return m
 	}
 	m.vmxPath = path
+	m.vmxStorage = vmwareStorageRevision(data)
 	m.identity = data["uuid.bios"]
 	m.CPUs, _ = strconv.Atoi(data["numvcpus"])
 	m.MemoryMiB, _ = strconv.Atoi(data["memsize"])

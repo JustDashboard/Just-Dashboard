@@ -109,7 +109,8 @@ func (d vmwareDriver) checked(ctx context.Context, m Machine) (map[string]string
 	}
 	data := vmwareFields(raw)
 	got := vmwareMachine(m.vmxPath, data, m.State == "running")
-	if got.vmxPath == "" || got.ID != m.ID || got.identity != m.identity || got.Name != m.Name || got.State != m.State {
+	if got.vmxPath == "" || got.ID != m.ID || got.identity != m.identity || got.Name != m.Name ||
+		got.State != m.State || got.vmxStorage != m.vmxStorage {
 		return nil, errConflict
 	}
 	return data, nil
@@ -226,7 +227,7 @@ func (d vmwareDriver) change(ctx context.Context, r runner, m Machine, c Change)
 	}
 	if !slices.ContainsFunc(fresh, func(candidate Machine) bool {
 		return candidate.ID == m.ID && candidate.identity == m.identity && candidate.Name == m.Name &&
-			candidate.vmxPath == m.vmxPath && candidate.State == m.State
+			candidate.vmxPath == m.vmxPath && candidate.vmxStorage == m.vmxStorage && candidate.State == m.State
 	}) {
 		return errConflict
 	}

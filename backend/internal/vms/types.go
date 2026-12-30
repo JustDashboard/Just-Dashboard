@@ -46,6 +46,7 @@ type Machine struct {
 	KeySSH             []string   `json:"keySSH,omitempty"`
 	ExternalID         string     `json:"externalId,omitempty"`
 	vmxPath            string     // Root-owned registry path, never a client-supplied file name.
+	vmxStorage         string     // VMX attachments can change independently of the snapshot database.
 	Cloud              bool       `json:"cloud,omitempty"`
 	Provider           string     `json:"provider"`
 	ID                 string     `json:"id"`

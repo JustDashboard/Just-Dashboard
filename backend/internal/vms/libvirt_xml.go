@@ -64,15 +64,23 @@ type libvirtDisk struct {
 	Snapshot string    `xml:"snapshot,attr"`
 	Shared   *struct{} `xml:"shareable"`
 	ReadOnly *struct{} `xml:"readonly"`
-	Backing  *struct{} `xml:"backingStore>source"`
-	Driver   struct {
+	Backing  struct {
+		Type     string `xml:"type,attr"`
+		Contents string `xml:",innerxml"`
+	} `xml:"backingStore"`
+	Driver struct {
 		Type string `xml:"type,attr"`
 	} `xml:"driver"`
 	Target struct {
 		Dev string `xml:"dev,attr"`
 	} `xml:"target"`
+	// A source can identify a device, pool volume or network endpoint.
+	// Keep the full reference private to the storage revision.
 	Source struct {
-		File string `xml:"file,attr"`
+		File       string     `xml:"file,attr"`
+		Attributes []xml.Attr `xml:",any,attr"`
+		Contents   string     `xml:",innerxml"`
+		DataStore  *struct{}  `xml:"dataStore"`
 	} `xml:"source"`
 }
 
@@ -156,8 +164,11 @@ func (d libvirtDomain) cloneable() bool {
 		if disk.Device == "cdrom" && disk.ReadOnly != nil {
 			continue
 		}
+		// An empty backingStore marks the end of the chain. A separate
+		// data file would leave the copy dependent on the original.
 		if disk.Device != "disk" || disk.Type != "file" || disk.Shared != nil || disk.ReadOnly != nil ||
-			disk.Backing != nil || !strings.HasPrefix(disk.Source.File, "/") {
+			disk.Backing.Type != "" || strings.TrimSpace(disk.Backing.Contents) != "" ||
+			disk.Source.DataStore != nil || !strings.HasPrefix(disk.Source.File, "/") {
 			return false
 		}
 		found = true
@@ -174,7 +185,8 @@ func (d libvirtDomain) canSnapshot() bool {
 		if disk.Device != "disk" || disk.ReadOnly != nil {
 			continue
 		}
-		if disk.Driver.Type != "qcow2" || disk.Shared != nil || (disk.Snapshot != "" && disk.Snapshot != "internal") {
+		if disk.Driver.Type != "qcow2" || disk.Shared != nil || disk.Source.DataStore != nil ||
+			(disk.Snapshot != "" && disk.Snapshot != "internal") {
 			return false
 		}
 		found = true

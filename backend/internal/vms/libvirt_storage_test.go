@@ -23,6 +23,55 @@ func TestLibvirtStorageBindsTargetsIndependentlyOfXMLOrder(t *testing.T) {
 	}
 }
 
+func TestLibvirtStorageBindsNonFileSourcesAndDependencies(t *testing.T) {
+	for _, tc := range []struct{ kind, source string }{
+		{"block", "<source dev='/dev/sensitive/old'/>"},
+		{"volume", "<source pool='sensitive' volume='old'/>"},
+		{"network", "<source protocol='rbd' name='sensitive/image'><host name='old'/></source>"},
+		{"file", "<source file='/sensitive/base'/><backingStore type='file'><source file='/sensitive/old'/></backingStore>"},
+		{"file", "<source file='/sensitive/base'><dataStore type='file'><source file='/sensitive/old'/></dataStore></source>"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			read := func(source string) []hvCall {
+				calls := libvirtSnapshotRead(libvirtSnapshotTable)
+				domain := strings.Replace(libvirtXML, "<disk type='file'", "<disk type='"+tc.kind+"'", 1)
+				calls[3].out = strings.Replace(domain, "<source file='/sensitive/image.qcow2'/>", source, 1)
+				return calls
+			}
+			calls := append(read(tc.source), read(strings.Replace(tc.source, "old", "new", 1))...)
+			s := newService(hvScript(t, calls...), libvirtDriver{})
+			defer s.Close()
+			m, err := s.Detail(t.Context(), "libvirt", hvUUID)
+			if err != nil || m.TargetToken == "" {
+				t.Fatalf("storage review: %v", err)
+			}
+			hvCheckActions(t, m, []string{"start"}, []string{"clone"})
+			if err := s.Change(t.Context(), "libvirt", hvUUID, Change{Action: "start", TargetToken: m.TargetToken}); err != errConflict {
+				t.Fatalf("accepted changed disk source: %v", err)
+			}
+		})
+	}
+}
+
+func TestLibvirtImageWithSeparateDataFile(t *testing.T) {
+	for _, tc := range []struct {
+		source      string
+		independent bool
+	}{
+		{"<source file='/image'/><backingStore/>", true},
+		{"<source file='/image'><dataStore type='file'><source file='/data'/></dataStore></source>", false},
+	} {
+		var d libvirtDomain
+		domain := strings.Replace(libvirtXML, "<source file='/sensitive/image.qcow2'/>", tc.source, 1)
+		if err := xml.Unmarshal([]byte(domain), &d); err != nil {
+			t.Fatal(err)
+		}
+		if d.cloneable() != tc.independent || d.canSnapshot() != tc.independent {
+			t.Errorf("wrong clone or snapshot availability for %s", tc.source)
+		}
+	}
+}
+
 // Each manager reads detail when the request reaches its queue, then checks
 // storage immediately before mutation. A swap at either point must fail.
 // The script ends at the read, so any mutation is also a test failure.
