@@ -136,8 +136,11 @@ Use `pageViews="focus"` for Docker, VM and GitHub details with full-height tools
 screen the back arrow sits beside the identity and retains the parent link's accessible name.
 Keep 16px after the identity. A link in its last line of facts reaches 14px below that line
 on touch and needs to clear the view picker.
-The frame can scroll when a warning or the keyboard takes room from the active panel. `READING`
-and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
+The frame can scroll when a warning or the keyboard takes room from the active panel.
+Use `DETAIL_SCROLL` on the scrolling panel to keep the page inset available to its rows.
+For Docker and VM readings, `READING_SCROLL` limits that space to 0.75rem from `sm` up
+so rows in a plain panel can extend into the gutter without adding a horizontal scrollbar.
+`READING` and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
 gives the tool the whole width without changing the URL or unmounting the panel. When the
 controls have less than 18rem the Focus button keeps its icon and accessible name, giving
 the remaining room to the active view. Verify
