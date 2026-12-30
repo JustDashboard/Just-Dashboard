@@ -83,6 +83,11 @@ func (i vmInstaller) setup(w http.ResponseWriter, r *http.Request) error {
 		}
 		p.Reason = refusal.Message
 	}
+	// The assistant can explain the package changes. Only the person
+	// reviewing them should receive the value the install route accepts.
+	if httpx.MustPrincipal(r).Assistant {
+		p.Plan = ""
+	}
 	httpx.JSON(w, http.StatusOK, p.VMSetup)
 	return nil
 }

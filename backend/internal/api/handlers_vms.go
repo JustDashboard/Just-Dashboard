@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -108,10 +109,19 @@ func (s *Server) handleVirtualMachines(w http.ResponseWriter, r *http.Request) e
 	for i := range inv.Providers {
 		if len(inv.Providers[i].InstallMedia) > 0 {
 			inv.Providers[i].ConsoleDisabled = !s.Cfg.TerminalEnable || !principal.Can(auth.CapTerminal)
+			if principal.Assistant {
+				// These IDs bind the reviewed media selection. Keep the
+				// descriptions without changing another reader's cached list.
+				media := slices.Clone(inv.Providers[i].InstallMedia)
+				for j := range media {
+					media[j].ID = ""
+				}
+				inv.Providers[i].InstallMedia = media
+			}
 		}
 	}
 	for i := range inv.Machines {
-		s.applyVMConsolePolicy(principal, &inv.Machines[i])
+		s.applyVMReadPolicy(principal, &inv.Machines[i])
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, inv)
@@ -128,13 +138,16 @@ func (s *Server) handleVirtualMachine(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return vmError(err)
 	}
-	s.applyVMConsolePolicy(httpx.MustPrincipal(r), &m)
+	s.applyVMReadPolicy(httpx.MustPrincipal(r), &m)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, m)
 	return nil
 }
 
-func (s *Server) applyVMConsolePolicy(p *httpx.Principal, m *vms.Machine) {
+func (s *Server) applyVMReadPolicy(p *httpx.Principal, m *vms.Machine) {
+	if p.Assistant {
+		m.TargetToken = ""
+	}
 	if p.Kind != "session" || p.Assistant || p.HubSession || !p.Can(auth.CapTerminal) {
 		m.KeySSH = nil
 	}

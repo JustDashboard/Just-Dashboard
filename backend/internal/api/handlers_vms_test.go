@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 // the workstation's hypervisors or sending a real provider a credential.
 type testVMManager struct {
 	localVirtualMachines
+	media   []vms.InstallMedium
 	mu      sync.Mutex
 	changes []vms.Change
 	created []vms.CreateRequest
@@ -32,16 +34,26 @@ type testVMManager struct {
 func newVMClient(t *testing.T) (*client, *Server, *testVMManager) {
 	t.Helper()
 	c, s := newClient(t)
-	fake := &testVMManager{localVirtualMachines: s.modules.vms}
+	fake := &testVMManager{
+		localVirtualMachines: s.modules.vms,
+		// The discovery cache shares this slice across inventory reads.
+		media: []vms.InstallMedium{{ID: "iso-fixture", Name: "example.iso"}},
+	}
 	s.modules.vms = fake
 	return c, s, fake
 }
 
-func (*testVMManager) Inventory(_ context.Context, scope string) vms.Inventory {
+func (m *testVMManager) Inventory(_ context.Context, scope string) vms.Inventory {
 	if scope != "" && scope != "fixture" {
 		return vms.Inventory{Providers: []vms.Provider{}, Machines: []vms.Machine{}}
 	}
-	return vms.Inventory{Providers: []vms.Provider{{ID: "fixture", Name: "Example", Status: "ready", InstallMedia: []vms.InstallMedium{{ID: "iso-fixture", Name: "example.iso"}}}}, Machines: []vms.Machine{{Provider: "fixture", ID: "guest", Name: "Example", Console: "shell", Display: "vnc", SSH: []string{"192.0.2.3"}, KeySSH: []string{"192.0.2.3"}, Actions: []string{"start"}}}}
+	return vms.Inventory{
+		Providers: []vms.Provider{{ID: "fixture", Name: "Example", Status: "ready", InstallMedia: m.media}},
+		Machines: []vms.Machine{{
+			Provider: "fixture", ID: "guest", Name: "Example", Console: "shell", Display: "vnc",
+			SSH: []string{"192.0.2.3"}, KeySSH: []string{"192.0.2.3"}, Actions: []string{"start"},
+		}},
+	}
 }
 func (*testVMManager) Detail(_ context.Context, name, id string) (vms.Machine, error) {
 	return vms.Machine{Provider: name, ID: id, Name: "Example", State: "running", TargetToken: "reviewed", Console: "shell", Display: "vnc", SSH: []string{"192.0.2.3"}, KeySSH: []string{"192.0.2.3"}}, nil
@@ -344,6 +356,40 @@ func TestVMPrivateJobsAreVisibleOnlyToCurrentOwner(t *testing.T) {
 	}
 	if live, _, ok := s.modules.jobs.Get(job.ID); !ok || live.Status != jobs.StatusRunning {
 		t.Fatal("ending viewer also ended the job")
+	}
+}
+
+func TestVMAssistantReadsOmitReviewValues(t *testing.T) {
+	admin, s, _ := newVMClient(t)
+	session, user := vmLogin(t, s, admin)
+	person := &httpx.Principal{User: user, SessionID: session.ID, Kind: "session", Role: user.Role, Elevated: true}
+	asAssistant := func(router http.Handler) *client {
+		return &client{t: t, h: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			router.ServeHTTP(w, r.WithContext(httpx.WithAssistant(r.Context(), person)))
+		})}
+	}
+	installer := vmInstallerRouter(vmTestInstaller(s, vmTestHost()))
+	offer := readVMSetup(t, &client{t: t, h: installer, cookie: admin.cookie}, "incus")
+	if offer.Plan == "" {
+		t.Fatal("missing installation review for the person")
+	}
+	setup := readVMSetup(t, asAssistant(installer), "incus")
+	if setup.Plan != "" || setup.Reason != offer.Reason || len(setup.Additions) == 0 {
+		t.Error("the assistant must see the setup information without the installation approval")
+	}
+
+	assistant := asAssistant(admin.h)
+	for _, tc := range []struct{ path, visible, review string }{
+		{"vms", "example.iso", "iso-fixture"},
+		{"vms/fixture/guest", "Example", "reviewed"},
+	} {
+		got := vmResponse(t, assistant, "GET", tc.path, "", 200).Body.String()
+		if !strings.Contains(got, tc.visible) || strings.Contains(got, tc.review) {
+			t.Errorf("assistant read of %s lost metadata or included the review value", tc.path)
+		}
+		if !strings.Contains(vmResponse(t, admin, "GET", tc.path, "", 200).Body.String(), tc.review) {
+			t.Errorf("person lost the review value on %s", tc.path)
+		}
 	}
 }
 
