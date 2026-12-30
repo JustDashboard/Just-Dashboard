@@ -8,6 +8,7 @@ import { mockImages } from "./docker-images-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockLensLogs, PG } from "./logs-lens-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { mockOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
 import { mockServices } from "./services-fixture"
@@ -453,9 +454,11 @@ test.describe("under a finger at 390", () => {
     const button = page.getByRole("button", { name: "Filters", exact: true })
     await expectPressBox(button)
     await button.tap()
-    const menu = page.getByRole("menu", { name: "Site filters" })
-    await expect(menu.getByText("Sort sites")).toBeVisible()
-    await expect(menu.getByText("Filter sites")).toBeVisible()
+    const menu = page.getByRole("menu", { name: "Site filters", exact: true })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    await expect(menu.getByText("Sort and filter sites", { exact: true })).toBeVisible()
+    await expect(menu.getByText("Sort sites", { exact: true })).toBeVisible()
+    await expect(menu.getByText("Filter sites", { exact: true })).toBeVisible()
     await expect.poll(() => smallTargets(menu, 44)).toEqual([])
     const name = menu.getByRole("menuitemradio", { name: "Name", exact: true })
     await expectPressBox(name)
