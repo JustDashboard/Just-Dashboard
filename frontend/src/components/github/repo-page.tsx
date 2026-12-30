@@ -34,7 +34,7 @@ import {
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
-import { DetailHead, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DetailHead, READING, READING_SCROLL, WORKBENCH_PANE } from "@/components/detail-frame"
 import { PageViewsWaiting } from "@/components/page-views"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -337,9 +337,8 @@ function RepoLoaded({
       ? undefined
       : "Your dashboard account may not take destructive actions.",
   }
-  const reading = (view: RepoTab) =>
-    cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
-  const pane = (view: RepoTab) => (REPO_WORKBENCH[view] ? REPO_TOOL : reading(view))
+  const pane = (view: RepoTab) =>
+    REPO_WORKBENCH[view] ? REPO_TOOL : cn(READING_SCROLL, tab === view && "animate-rise")
 
   return (
     <RepoProvider value={value}>

@@ -1319,6 +1319,44 @@ test.describe("the usage count on Configuration", () => {
     expect(world.puts).toEqual([{ on: true }])
   })
 
+  test("the count switch keeps keyboard focus and ignores repeat requests while saving", async ({
+    page,
+  }) => {
+    const world = await withStatus(page, usagePing)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let submitted = 0
+    await page.route("**/api/v1/dashboard/usage-ping", async (route) => {
+      if (route.request().method() === "PUT") {
+        submitted++
+        await held
+      }
+      return route.fallback()
+    })
+    await page.goto("/dashboard/configuration")
+    const control = toggle(page)
+    await control.focus()
+    await page.keyboard.press("Space")
+    try {
+      await expect.poll(() => submitted).toBe(1)
+      await expect(control).toBeFocused()
+      await expect(control).toBeDisabled()
+      await page.keyboard.press("Space")
+      await panel(page).getByText("Count this server", { exact: true }).click()
+    } finally {
+      release()
+    }
+    await expect(control).toBeChecked()
+    await expect(control).toBeEnabled()
+    await expect(control).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(control).not.toBeChecked()
+    expect(world.puts).toEqual([{ on: true }, { on: false }])
+    expect(submitted).toBe(2)
+  })
+
   test("a report that did not arrive says so and says it will try again", async ({ page }) => {
     await withStatus(page, {
       ...usagePing,

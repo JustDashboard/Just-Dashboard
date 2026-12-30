@@ -31,7 +31,9 @@ Overview's picks, in `readme-model.test.js`).
   176px list of views sits beside the active panel with a 24px gap. Below that width a picker
   sits above the panel. **Focus** switches to the picker and gives the tool the full sheet
   without remounting it. **Exit focus** returns to the layout that fits the available space.
-- **The active panel.** Overview, Access and Settings scroll as reading views. Commits, Pull
+- **The active panel.** Overview, Access and Settings use `READING_SCROLL` for the scroll area
+  and `READING` for its contents. The outside gutter keeps the whole 44 px touch target
+  of a switch near the edge inside the scrolling panel. Commits, Pull
   requests, Issues and Actions fill the remaining height (`REPO_WORKBENCH` in `model.ts`).
   Their last grid row reserves the measured stack, including any pending settings draft.
   The pane switcher sits at the foot of that row. On a short screen scroll the identity away

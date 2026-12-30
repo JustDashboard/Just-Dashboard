@@ -99,6 +99,12 @@ positioned checkbox. Without a local containing block, a switch below the fold c
 outer shell's scroll range. Centring Save would then move the whole shell, including the bar.
 The settings column should scroll while the bar stays at the foot of the window.
 
+Let long switch names wrap and give the help button its own space with `Explain layout="control"`.
+The switch's touch target extends outside the visible track. Use the reading panel's gutter
+so that the scroll boundary does not clip it. For an immediate change, `pending` blocks
+activation through the label, the row and the switch while preserving keyboard focus.
+Use `disabled` for an unavailable setting.
+
 ## Props
 
 - `SecretField({ id, label, hint?, value, onChange, error?, shown? = true, generate? = true,

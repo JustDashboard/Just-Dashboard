@@ -3824,6 +3824,35 @@ test.describe("GitHub repository links on touch", () => {
     })
   }
 
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+  ]) {
+    test(`repository switches keep the outer edge of their press box at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockGitHubRepo(page)
+      await page.goto(API + "&tab=settings")
+
+      const title = "Require sign-off on web commits"
+      const toggle = page.getByRole("switch", { name: title })
+      await toggle.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(toggle)
+      const label = page.getByText(title, { exact: true })
+      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+      // The tab panel used to clip the part of the switch outside the text column.
+      const before = await toggle.isChecked()
+      const box = (await toggle.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2 + 21, box.y + box.height / 2)
+      await expect(toggle).toBeChecked({ checked: !before })
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+    })
+  }
+
   test("the checkout, grant and run links keep their own touch targets", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto(API)

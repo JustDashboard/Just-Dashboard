@@ -340,7 +340,9 @@ duration is flagged. An edit raises the settings pages' floating bar, which name
 edits are in and whose command is *Apply and restart*: it opens the same confirmation, listing every
 change old to new, and sends the same request. Then the [usage count](../../backend/usage-ping.md) as a
 section of its own that says it applies at once, with no Apply or restart: its switch, the report as
-exact bytes, any failure, a link to the totals and the pointer to Dashboard settings → Connect. Last, a Danger
+exact bytes, any failure, a link to the totals and the pointer to Dashboard settings → Connect.
+While the usage choice is saving, the switch keeps keyboard focus and ignores further presses
+until the request succeeds or fails. Last, a Danger
 zone in the danger rule with Uninstall. Its dialog starts on Cancel and asks whether the deployments and data are kept
 for a reinstall or wiped — what each removes and leaves is read off the server, a wipe asks for the
 host name and whether the backups go too — and whose run takes the top of the page, hiding the stack
