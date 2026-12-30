@@ -138,6 +138,22 @@ func TestAWSInstanceAddressAloneDoesNotProvePublicAssociation(t *testing.T) {
 	}
 }
 
+func TestAWSManagedInstancesKeepPublicAddressesInformational(t *testing.T) {
+	guest := strings.Replace(awsTestMachine, "<instanceType>", "<operator><managed>true</managed></operator><instanceType>", 1)
+	c := awsTestClient(t, func(f url.Values) string {
+		return awsTestXML(f.Get("Action"), awsTestReservation(guest))
+	})
+	list, err := (awsDriver{}).list(t.Context(), c)
+	if err != nil || len(list) != 1 {
+		t.Fatal("missing managed instance", err)
+	}
+	m := list[0]
+	m.Cloud = true
+	if len(m.Addresses) != 1 || !m.ConsoleDisabled || len(sshAddresses(m)) != 0 || len(m.Actions) != 0 {
+		t.Fatal("a managed EC2 instance allowed user-initiated access")
+	}
+}
+
 func TestAWSInvalidPublicAssociationsStayOutOfSSH(t *testing.T) {
 	for _, replacement := range []string{
 		"1.2.3.4</publicIp><publicIp>1.2.3.5", "10.0.0.1", "169.254.169.254",

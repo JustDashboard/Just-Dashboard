@@ -35,6 +35,37 @@ func TestAWSAttachmentReviewIsStableAndRequiresVerifiedPolicies(t *testing.T) {
 	}
 }
 
+func TestAWSTerminationRequiresVerifiedNetworkAttachments(t *testing.T) {
+	const secondary = `<item><networkInterfaceId>eni-87654321</networkInterfaceId><attachment>
+	<attachmentId>eni-attach-87654321</attachmentId><deviceIndex>1</deviceIndex><status>attached</status>
+	<deleteOnTermination>false</deleteOnTermination></attachment></item>`
+	guest := strings.Replace(awsTestMachine, "</networkInterfaceSet>", secondary+"</networkInterfaceSet>", 1)
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"complete", "", ""},
+		{"no interfaces", "networkInterfaceSet", "missingInterfaces"},
+		{"no primary", "<deviceIndex>0", "<deviceIndex>2"},
+		{"two primary", "<deviceIndex>1", "<deviceIndex>0"},
+		{"unknown position", "<deviceIndex>1</deviceIndex>", ""},
+		{"missing ID", "eni-87654321", ""},
+		{"conflicting IDs", "eni-87654321", "eni-aaaaaaaa</networkInterfaceId><networkInterfaceId>eni-87654321"},
+		{"repeated attachment", "eni-attach-87654321", "eni-attach-12345678"},
+		{"transition", "1</deviceIndex><status>attached", "1</deviceIndex><status>detaching"},
+		{"missing policy", "<deleteOnTermination>false</deleteOnTermination></attachment>", "</attachment>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var inst awsInstance
+			if err := xml.Unmarshal([]byte(strings.ReplaceAll(guest, tc.old, tc.replacement)), &inst); err != nil {
+				t.Fatal(err)
+			}
+			inst.State = "stopped"
+			m := inst.machine("eu-west-2")
+			if slices.Contains(m.Actions, "delete") != (tc.name == "complete") || !slices.Contains(m.Actions, "start") {
+				t.Fatalf("unexpected controls for %s: %v", tc.name, m.Actions)
+			}
+		})
+	}
+}
+
 func TestAWSTerminationRechecksDiskAndNetworkDependencies(t *testing.T) {
 	guest := strings.Replace(awsTestMachine, "running", "stopped", 1)
 	for _, tc := range []struct{ name, old, changed string }{

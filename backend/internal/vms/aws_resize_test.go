@@ -94,6 +94,20 @@ func TestAWSResizeUsesOneZonalTypeAndVerifiesResult(t *testing.T) {
 	}
 }
 
+func awsReviewedResize(t *testing.T, guest string, memory int) Machine {
+	t.Helper()
+	c := awsTestClient(t, func(f url.Values) string {
+		return awsEBSTestRead(t, f, guest, "", "")
+	})
+	inst, err := awsReadInstance(t.Context(), c, "i-12345678")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := inst.machine(c.credentials["region"])
+	m.MemoryMiB, m.Actions = memory, []string{"resize"}
+	return m
+}
+
 func TestAWSResizeRefusals(t *testing.T) {
 	other := func(s string) string { return strings.Replace(s, "m6i.xlarge", "m6i.other", 1) }
 	for _, tc := range []struct{ name, area, from, to string }{
@@ -137,6 +151,8 @@ func TestAWSResizeRefusals(t *testing.T) {
 		{"repeated offering", "zones", awsResizeOffering, awsResizeOffering + awsResizeOffering},
 		{"ambiguous types", "zones", awsResizeOffering, awsResizeOffering + other(awsResizeOffering)},
 		{"stale state", "fresh", "stopped", "running"},
+		{"replaced disk", "fresh", "vol-aaaaaaaa", "vol-bbbbbbbb"},
+		{"replaced interface", "fresh", "eni-12345678", "eni-87654321"},
 		{"unreadable final state", "fresh", "<reservationSet>", "<bad>"},
 		{"incomplete types", "typeEnd", "</instanceTypeSet>", "</instanceTypeSet><nextToken>cycle</nextToken>"},
 		{"incomplete offerings", "zoneEnd", "</instanceTypeOfferingSet>", "</instanceTypeOfferingSet><nextToken>cycle</nextToken>"},
@@ -182,7 +198,7 @@ func TestAWSResizeRefusals(t *testing.T) {
 					return ""
 				}
 			})
-			m := Machine{ID: "i-12345678", Project: "eu-west-2a · m6i.large", CPUs: 2, MemoryMiB: 8192, State: "stopped", Actions: []string{"resize"}}
+			m := awsReviewedResize(t, awsEBSGuest, 8192)
 			err := (awsDriver{}).change(t.Context(), c, m, Change{Action: "resize", CPUs: 4, MemoryMiB: 16384})
 			if err == nil || (changes == 1) != mutates || changes > 1 {
 				t.Fatalf("got %d writes, %v", changes, err)
@@ -265,7 +281,7 @@ func TestAWSResizeCountsDelegatedPrefixesPerInterface(t *testing.T) {
 				t.Fatalf("unexpected resize request %s", action)
 				return ""
 			})
-			m := Machine{ID: "i-12345678", Project: "eu-west-2a · m6i.xlarge", CPUs: 4, MemoryMiB: 16384, State: "stopped", Actions: []string{"resize"}}
+			m := awsReviewedResize(t, awsLargerInstance(guest(tc.initial4, tc.initial6)), 16384)
 			err := (awsDriver{}).change(t.Context(), c, m, Change{Action: "resize", CPUs: 2, MemoryMiB: 8192})
 			if (err == nil) != tc.wantWrite || (writes == 1) != tc.wantWrite || (tc.initial4 == 9 && tc.initial6 == 9 && reads < 2) {
 				t.Fatalf("prefix limit check made %d reads, %d writes, got %v", reads, writes, err)

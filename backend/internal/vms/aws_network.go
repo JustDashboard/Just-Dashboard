@@ -30,7 +30,7 @@ func (inst awsInstance) networks(m *Machine) {
 	// an explicit publicIp association identifies an IPv4 SSH destination.
 	// The instance's ipAddress alone can also be a Wavelength carrier IP.
 	for _, nic := range inst.Interfaces {
-		n := Network{Name: nic.ID, Network: nic.Subnet, MAC: nic.MAC}
+		n := Network{Name: nic.ID.only(), Network: nic.Subnet, MAC: nic.MAC}
 		add := func(raw string, public, v6 bool) {
 			address := awsAddress(raw, v6)
 			if address == "" || len(n.Addresses) >= 256 {

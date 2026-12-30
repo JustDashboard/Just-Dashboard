@@ -91,7 +91,8 @@ const awsTestMachine = `<item>
 	<cpuOptions><coreCount>1</coreCount><threadsPerCore>2</threadsPerCore></cpuOptions>
 	<ipAddress>54.194.252.215</ipAddress><privateIpAddress>10.0.0.7</privateIpAddress>
 	<networkInterfaceSet><item>
-		<networkInterfaceId>eni-12345678</networkInterfaceId><attachment><attachmentId>eni-attach-12345678</attachmentId><deleteOnTermination>true</deleteOnTermination></attachment><macAddress>02:aa:bb:cc:dd:ee</macAddress>
+		<networkInterfaceId>eni-12345678</networkInterfaceId><attachment><attachmentId>eni-attach-12345678</attachmentId>
+		<deviceIndex>0</deviceIndex><status>attached</status><deleteOnTermination>true</deleteOnTermination></attachment><macAddress>02:aa:bb:cc:dd:ee</macAddress>
 		<subnetId>subnet-12345678</subnetId><association><publicIp>54.194.252.215</publicIp></association>
 		<privateIpAddress>10.0.0.7</privateIpAddress><privateIpAddressesSet>
 			<item><privateIpAddress>10.0.0.8</privateIpAddress></item>

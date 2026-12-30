@@ -14,9 +14,11 @@ import (
 const awsIDPart = `(?:[0-9a-f]{8}|[0-9a-f]{17})$`
 
 var (
-	awsInstanceID = regexp.MustCompile(`^i-` + awsIDPart)
-	awsVolumeID   = regexp.MustCompile(`^vol-` + awsIDPart)
-	awsTypeName   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}\.[a-z0-9-]{1,32}$`)
+	awsInstanceID   = regexp.MustCompile(`^i-` + awsIDPart)
+	awsVolumeID     = regexp.MustCompile(`^vol-` + awsIDPart)
+	awsInterfaceID  = regexp.MustCompile(`^eni-` + awsIDPart)
+	awsAttachmentID = regexp.MustCompile(`^eni-attach-` + awsIDPart)
+	awsTypeName     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}\.[a-z0-9-]{1,32}$`)
 )
 
 type awsReservation struct {
@@ -71,13 +73,15 @@ type awsInstance struct {
 		Delete   awsValues `xml:"ebs>deleteOnTermination"`
 	} `xml:"blockDeviceMapping>item"`
 	Interfaces []struct {
-		Attachment string    `xml:"attachment>attachmentId"`
+		Attachment awsValues `xml:"attachment>attachmentId"`
+		Index      awsValues `xml:"attachment>deviceIndex"`
+		Status     awsValues `xml:"attachment>status"`
 		Delete     awsValues `xml:"attachment>deleteOnTermination"`
 		Kind       string    `xml:"interfaceType"`
 		Queues     int       `xml:"attachment>enaQueueCount"`
 		Card       int       `xml:"attachment>networkCardIndex"`
 		Express    bool      `xml:"attachment>enaSrdSpecification>enaSrdEnabled"`
-		ID         string    `xml:"networkInterfaceId"`
+		ID         awsValues `xml:"networkInterfaceId"`
 		Subnet     string    `xml:"subnetId"`
 		MAC        string    `xml:"macAddress"`
 		Private    string    `xml:"privateIpAddress"`
@@ -232,16 +236,24 @@ func (inst awsInstance) attachmentRevision() (string, bool) {
 		seen[id], seen[d.Name] = true, true
 		blocks = append(blocks, cloudDependencyRevision(d))
 	}
+	// Every instance has a primary interface at device 0 on card 0. Its
+	// absence is an incomplete response, not evidence of nothing to delete.
+	slots := make(map[[2]int]bool)
 	for _, n := range inst.Interfaces {
-		if policy := n.Delete.only(); n.ID == "" || seen[n.ID] || n.Attachment == "" || (policy != "true" && policy != "false") {
+		id, attachment, policy := n.ID.only(), n.Attachment.only(), n.Delete.only()
+		index, err := strconv.Atoi(n.Index.only())
+		slot := [2]int{n.Card, index}
+		if err != nil || index < 0 || n.Card < 0 || slots[slot] || n.Status.only() != "attached" ||
+			!awsInterfaceID.MatchString(id) || seen[id] || !awsAttachmentID.MatchString(attachment) || seen[attachment] ||
+			(policy != "true" && policy != "false") {
 			canDelete = false
 		}
-		seen[n.ID] = true
-		interfaces = append(interfaces, cloudDependencyRevision(n.ID, n.Attachment, n.Delete))
+		seen[id], seen[attachment], slots[slot] = true, true, true
+		interfaces = append(interfaces, cloudDependencyRevision(n.ID, n.Attachment, n.Delete, n.Card, n.Index, n.Status))
 	}
 	slices.Sort(blocks)
 	slices.Sort(interfaces)
-	return cloudDependencyRevision(inst.RootName, blocks, interfaces), canDelete && rootFound
+	return cloudDependencyRevision(inst.RootName, blocks, interfaces), canDelete && rootFound && slots[[2]int{0, 0}]
 }
 
 func (inst awsInstance) machineWithType(region string, plan awsInstanceType) Machine {
@@ -284,6 +296,9 @@ func (inst awsInstance) machineWithType(region string, plan awsInstanceType) Mac
 	}
 	switch {
 	case inst.managed():
+		// The EC2 operator flag prohibits user logins. An Auto Scaling
+		// group tag alone only hands lifecycle control to the group.
+		m.noGuestAccess, m.ConsoleDisabled = inst.Managed, inst.Managed
 		m.Note = "Manage this instance through the AWS service that controls it."
 	case inst.spot():
 		// DescribeInstances does not establish request type or eligibility
@@ -359,7 +374,7 @@ func (awsDriver) detail(ctx context.Context, c cloudClient, m Machine) (Machine,
 	if detail.CPUs == 0 {
 		detail.CPUs = max(0, plan.CPUs)
 	}
-	if detail.State == "running" {
+	if detail.State == "running" && !detail.noGuestAccess {
 		awsPublicIPv6(ctx, c, &detail)
 	}
 	volumes := awsVolumeSizes(ctx, c, &detail, instance)

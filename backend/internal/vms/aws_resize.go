@@ -100,7 +100,7 @@ func awsResize(ctx context.Context, c cloudClient, m Machine, change Change) err
 	}
 	current := inst.machine(region)
 	if current.State != m.State || current.Project != m.Project || current.CPUs != m.CPUs ||
-		(m.identity != "" && current.identity != m.identity) ||
+		current.identity != m.identity || current.Name != m.Name || current.dependencyRevision != m.dependencyRevision ||
 		len(current.Actions) == 0 || !awsTypeName.MatchString(inst.Type) || !inst.regional(region) {
 		return errConflict
 	}
@@ -158,7 +158,9 @@ func awsResize(ctx context.Context, c cloudClient, m Machine, change Change) err
 	if err != nil {
 		return err
 	}
-	if fresh.Zone != inst.Zone || fresh.Owner != inst.Owner || len(fresh.machine(region).Actions) == 0 ||
+	latest := fresh.machine(region)
+	if fresh.Zone != inst.Zone || fresh.Owner != inst.Owner || len(latest.Actions) == 0 ||
+		latest.Name != m.Name || latest.dependencyRevision != m.dependencyRevision ||
 		!fresh.canResize(region, before) || !fresh.fits(target) {
 		return errConflict
 	}
