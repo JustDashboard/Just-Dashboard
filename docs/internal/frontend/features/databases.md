@@ -627,7 +627,9 @@ asks for a name or number instead. *Back up now* is the one
 command on the title line; *Upload a dump* and *Copy database* are in the menu beside it. Where a
 server's log is not archived, point-in-time recovery says so in one sentence, with where the log
 could be kept (a directory on this server, S3 or Backblaze B2), and *Set up point-in-time
-recovery*, or the server's reason where it cannot be set up.
+recovery*, or the server's reason where it cannot be set up. Setup and recovery use
+`TaskDialog stableHeight` so the server's preview can arrive without moving a choice under
+the pointer. On phones the body scrolls between the task title and the command.
 
 In Import, the *Encryption* choices use field-size segments so the help button and the first
 choice have separate touch targets (`import/source.tsx`, `database-import.spec.ts`).

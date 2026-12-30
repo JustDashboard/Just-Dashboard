@@ -326,6 +326,32 @@ test("a server that does not archive offers it, and the setup shows what the ser
   await expect(panel(page).getByText("Archiving", { exact: true }).first()).toBeVisible()
 })
 
+test("the archive preview leaves the destination under the pointer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await mockPitr(page, {
+    "GET /databases/1/pitr": pitrOff(SHOP, { container: "shop-db" }),
+    "POST /databases/1/pitr": PLAN,
+  })
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/databases/1/pitr", async (route) => {
+    if (route.request().method() === "POST") await held
+    await route.fallback()
+  })
+  await visit(page)
+  await panel(page).getByRole("button", { name: "Set up point-in-time recovery" }).click()
+  const s3 = dialog(page).getByRole("radio", { name: "S3", exact: true })
+  await s3.hover()
+  const before = await s3.boundingBox()
+  release()
+  await expect(dialog(page)).toContainText(PLAN.location)
+  expect(await s3.boundingBox()).toEqual(before)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(s3).toBeChecked()
+  await expect(dialog(page).getByLabel("Bucket")).toBeVisible()
+})
+
 test("setup replaces a changed archive preview and keeps the keyboard above its footer", async ({
   page,
 }) => {

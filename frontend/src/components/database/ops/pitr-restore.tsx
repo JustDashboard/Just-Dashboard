@@ -105,6 +105,7 @@ export function RestorePitr({
       title="Recover to a moment"
       description={`Recover ${archive.container} into a new server, to the moment chosen here`}
       size="lg"
+      stableHeight
       subject={databaseSubject(
         conn,
         engine,

@@ -35,6 +35,7 @@ export function TaskDialog({
   title,
   description,
   size = "md",
+  stableHeight,
   initialFocus,
   subject,
   dirty,
@@ -56,6 +57,8 @@ export function TaskDialog({
   /** Read to a screen reader, never drawn. */
   description: string
   size?: "sm" | "md" | "lg" | "xl"
+  /** Keep the fields still when a server preview changes the length of a long form. */
+  stableHeight?: boolean
   initialFocus?: "cancel" | "body" | React.RefObject<HTMLElement | null>
   subject?: TaskSubject
   /** Something was typed or chosen that closing would lose. */
@@ -99,6 +102,7 @@ export function TaskDialog({
       title={title}
       description={description}
       size={size}
+      className={stableHeight ? "h-240" : undefined}
       initialFocus={initialFocus === "cancel" ? cancel : initialFocus}
       footer={
         footer ?? (

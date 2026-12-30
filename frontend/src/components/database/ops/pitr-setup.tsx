@@ -146,6 +146,7 @@ export function SetupPitr({
       title="Set up point-in-time recovery"
       description={`Archive the write-ahead log of ${pitr.container ?? conn.name} so it can be recovered to any moment`}
       size="lg"
+      stableHeight
       subject={databaseSubject(
         conn,
         engine,
