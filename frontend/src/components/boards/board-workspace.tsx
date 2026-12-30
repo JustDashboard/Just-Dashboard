@@ -47,6 +47,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
 import { Page, WORKBENCH_WAITING } from "@/components/page"
 import { PaneHeader } from "@/components/panel"
+import { SidePanel } from "@/components/side-panel"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { ProductLogo } from "@/components/product-logo"
 import { WorkbenchHeader } from "@/components/workbench-header"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -719,9 +721,9 @@ function LoadedBoard({ board }: { board: Board }) {
   }
 
   const stopped = saveState === "conflict" || saveState === "missing"
-  const toggleInsert = () => {
-    if (!insertOpen) void loadCatalog()
-    setInsertOpen((open) => !open)
+  const openInsert = () => {
+    void loadCatalog()
+    setInsertOpen(true)
   }
   // Everything but the one verb. Saving is in here because the drawing saves
   // itself a moment after every change and on Ctrl+S; the item is for the
@@ -804,7 +806,7 @@ function LoadedBoard({ board }: { board: Board }) {
                   size="sm"
                   aria-label="Add server item"
                   aria-expanded={insertOpen}
-                  onClick={toggleInsert}
+                  onClick={insertOpen ? () => setInsertOpen(false) : openInsert}
                 >
                   <Plus />
                   <span className="@max-lg:hidden">Add server item</span>
@@ -856,10 +858,7 @@ function LoadedBoard({ board }: { board: Board }) {
                 <BoardMenus
                   canWrite={canWrite}
                   onSave={() => void flush()}
-                  onAddServerItem={() => {
-                    void loadCatalog()
-                    setInsertOpen(true)
-                  }}
+                  onAddServerItem={openInsert}
                   onDescribe={() =>
                     apiRef.current?.updateScene({
                       appState: { openDialog: { name: "ttd", tab: "text-to-diagram" } },
@@ -889,8 +888,9 @@ function LoadedBoard({ board }: { board: Board }) {
               </Excalidraw>
             </LiveCardProvider>
           </div>
-          {insertOpen && canWrite && (
+          {canWrite && (
             <ServerItems
+              open={insertOpen}
               projects={projects}
               databases={databases}
               failed={Boolean(catalogError)}
@@ -963,6 +963,7 @@ function DrawingStatus({
 type InsertResource = (kind: "server" | "project" | "database", link: string, id?: number) => void
 
 function ServerItems({
+  open,
   projects,
   databases,
   failed,
@@ -970,6 +971,7 @@ function ServerItems({
   onClose,
   onInsert,
 }: {
+  open: boolean
   projects: DeployProject[]
   databases: DbFleet["connections"]
   failed: boolean
@@ -977,12 +979,76 @@ function ServerItems({
   onClose: () => void
   onInsert: InsertResource
 }) {
+  const phone = usePhoneScreen()
+  if (!phone && !open) return null
+  const choices = (
+    <div className="space-y-4 p-2">
+      {failed && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-hint text-warning">
+          Some of this server could not be read.
+          <Button variant="outline" size="xs" onClick={onRetry}>
+            Try again
+          </Button>
+        </p>
+      )}
+      <section>
+        <h3 className="eyebrow px-2 pt-1 pb-1.5">Host</h3>
+        <ResourceButton
+          icon={Servers}
+          title="This server"
+          detail="Dashboard overview"
+          onClick={() => onInsert("server", "/")}
+        />
+      </section>
+      <section>
+        <h3 className="eyebrow px-2 pt-1 pb-1.5">Deployments</h3>
+        {projects.length === 0 && <EmptyNote dense>No projects yet.</EmptyNote>}
+        {projects.map((project) => (
+          <ResourceButton
+            key={project.id}
+            icon={CloudUpload}
+            projectId={project.id}
+            title={project.name}
+            detail={project.enabled ? "Active project" : "Paused project"}
+            onClick={() => onInsert("project", `/deploy/${project.id}`, project.id)}
+          />
+        ))}
+      </section>
+      <section>
+        <h3 className="eyebrow px-2 pt-1 pb-1.5">Databases</h3>
+        {databases.length === 0 && <EmptyNote dense>No saved connections yet.</EmptyNote>}
+        {databases.map((database) => (
+          <ResourceButton
+            key={database.id}
+            icon={Database}
+            title={database.name}
+            detail={`${database.driver} · ${database.ok ? "reachable" : "unreachable"}`}
+            onClick={() => onInsert("database", sectionHref(database.id), database.id)}
+          />
+        ))}
+      </section>
+    </div>
+  )
+  // Keep the canvas mounted so the chosen item lands at its current pan and zoom.
+  if (phone) {
+    return (
+      <SidePanel
+        open={open}
+        title="Add from this server"
+        backLabel="Back"
+        initialFocus="heading"
+        bodyClassName="p-0"
+        onOpenChange={(next) => {
+          if (!next) onClose()
+        }}
+      >
+        {choices}
+      </SidePanel>
+    )
+  }
   return (
-    // A column beside the canvas from `sm`; on a phone it takes the
-    // canvas's place, since a 320px panel left a strip of canvas no
-    // finger could draw on.
     <aside
-      className="absolute inset-0 z-raised flex min-h-0 flex-col border-hairline bg-card sm:relative sm:inset-auto sm:w-80 sm:shrink-0 sm:border-l"
+      className="flex min-h-0 w-80 shrink-0 flex-col border-l border-hairline bg-card"
       aria-label="Server items"
     >
       <PaneHeader className="h-10 py-0 pl-3">
@@ -991,52 +1057,7 @@ function ServerItems({
           <Cross />
         </IconAction>
       </PaneHeader>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
-        {failed && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-hint text-warning">
-            Some of this server could not be read.
-            <Button variant="outline" size="xs" onClick={onRetry}>
-              Try again
-            </Button>
-          </p>
-        )}
-        <section>
-          <h3 className="eyebrow px-2 pt-1 pb-1.5">Host</h3>
-          <ResourceButton
-            icon={Servers}
-            title="This server"
-            detail="Dashboard overview"
-            onClick={() => onInsert("server", "/")}
-          />
-        </section>
-        <section>
-          <h3 className="eyebrow px-2 pt-1 pb-1.5">Deployments</h3>
-          {projects.length === 0 && <EmptyNote dense>No projects yet.</EmptyNote>}
-          {projects.map((project) => (
-            <ResourceButton
-              key={project.id}
-              icon={CloudUpload}
-              projectId={project.id}
-              title={project.name}
-              detail={project.enabled ? "Active project" : "Paused project"}
-              onClick={() => onInsert("project", `/deploy/${project.id}`, project.id)}
-            />
-          ))}
-        </section>
-        <section>
-          <h3 className="eyebrow px-2 pt-1 pb-1.5">Databases</h3>
-          {databases.length === 0 && <EmptyNote dense>No saved connections yet.</EmptyNote>}
-          {databases.map((database) => (
-            <ResourceButton
-              key={database.id}
-              icon={Database}
-              title={database.name}
-              detail={`${database.driver} · ${database.ok ? "reachable" : "unreachable"}`}
-              onClick={() => onInsert("database", sectionHref(database.id), database.id)}
-            />
-          ))}
-        </section>
-      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">{choices}</div>
     </aside>
   )
 }

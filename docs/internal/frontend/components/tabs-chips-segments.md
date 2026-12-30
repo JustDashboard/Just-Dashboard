@@ -146,6 +146,20 @@ controls have less than 18rem the Focus button keeps its icon and accessible nam
 the remaining room to the active view. Verify
 the geometry, keyboard behavior and panel lifetime in `page-views.spec.ts`.
 
+## DetailWorkspace
+
+Use `DetailWorkspace` for a keyed resource that owns its data reads beneath a stable workspace.
+The Docker container, image, network and volume pages and the GitHub repository use it.
+Pass the accessible workspace `name`, its existing `stateKey` and the keyed detail as children.
+It places that detail in `DetailFrame` on both phone and desktop. Keep a direct `Workspace` for
+screens that manage the refresh themselves or need extra row, search or command handling.
+
+The mounted detail calls `useDetailRefresh` with the function that reads its data again.
+On a change of resource the old registration is released. F5, the workspace refresh shortcut
+and the command palette all reach the current reading. The wrapper adds no focus stop and
+leaves loading, errors and panel selection to the caller. See `components/docker/image-page.tsx`
+and the address and refresh checks in `docker-image-page.spec.ts`.
+
 ## ViewTabs
 
 With `CompactViews` enabled, a page-size `ViewTabList` with more than five choices shows its first

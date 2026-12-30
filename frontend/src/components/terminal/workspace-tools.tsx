@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Cross, FloppyDisk, FolderOpen, GitMerge } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { get, put } from "@/lib/api"
@@ -225,7 +226,7 @@ export function WorkspaceTools({
             // than inheriting the previous file's unsaved draft.
             key={overlay.path}
             path={overlay.path}
-            hidden={tab !== "files"}
+            hidden={!visible || tab !== "files"}
             edit={edit}
             setEdit={setEdit}
             canWrite={can("file.write")}
@@ -340,6 +341,12 @@ function InlineFile({
   // diffs too: the server shows it against nothing, as the addition it is.
   const diffable = Boolean(change && repoPath)
   const readingDiff = showDiff && diffable
+  const back = () => {
+    if (saving) return
+    if (readingDiff) setShowDiff(false)
+    else onClose()
+  }
+  const visibleFile = usePhonePaneBack(back)
   const staged = Boolean(change?.staged && !change?.worktree)
 
   // Re-read on every entry to the diff, and after every save: the point of
@@ -384,12 +391,13 @@ function InlineFile({
 
   return (
     <div
+      ref={hidden ? undefined : visibleFile}
       className={cn("absolute inset-0 z-sticky flex flex-col bg-card", hidden && "hidden")}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || saving) return
+        if (event.key !== "Escape" || event.defaultPrevented) return
+        event.preventDefault()
         event.stopPropagation()
-        if (readingDiff) setShowDiff(false)
-        else onClose()
+        back()
       }}
     >
       <PaneHeader className="gap-2">

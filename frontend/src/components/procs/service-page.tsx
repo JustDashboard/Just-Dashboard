@@ -33,6 +33,7 @@ import { PageContext, Page } from "@/components/page"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -443,10 +444,7 @@ function ServiceIdentity({
       }
       state={
         busy ? (
-          <span className="inline-flex items-center gap-1.5 text-body font-medium">
-            <StatusDot tone="notice" />
-            <TextShimmer>{`${busy}…`}</TextShimmer>
-          </span>
+          <PendingStatus verb={busy} size="body" />
         ) : (
           <span className="inline-flex" title={`${unit.activeState} (${unit.subState})`}>
             <Status

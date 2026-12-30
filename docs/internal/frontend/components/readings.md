@@ -249,6 +249,8 @@ span**: as a plain text node it became an anonymous item of a flex parent and lo
 by 31.4GB"). `LandedFigures` marks figures that have already landed (a line that swaps which part it
 shows). `HUE` is each measure's colour wherever it is drawn; `SeriesKey` the key before a reading's
 name, a round dot in its series colour; `CoreBars` every core's share; `StreamState` whether the socket is live.
+Its `connectedLabel` defaults to **Live**. The server identity uses **Online** for the machine.
+Both show the same connecting and reconnecting states, and the dot breathes only while connected.
 
 **Enforced by** `live-figure.test.js`.
 

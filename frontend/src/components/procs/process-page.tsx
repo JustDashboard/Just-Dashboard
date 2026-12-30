@@ -30,6 +30,7 @@ import {
 } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -403,10 +404,7 @@ function ProcessIdentity({
       }
       state={
         busy ? (
-          <span className="inline-flex items-center gap-1.5 text-body font-medium">
-            <StatusDot tone="notice" />
-            <TextShimmer>{`${busy}…`}</TextShimmer>
-          </span>
+          <PendingStatus verb={busy} size="body" />
         ) : (
           <Status state={state} live={!gone && row.state === "running"} label={gone ?? row.state} />
         )

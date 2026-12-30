@@ -3,10 +3,9 @@
 import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { get } from "@/lib/api"
-import { plural } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { CODE, ShellWords } from "@/components/code"
+import { ShellWords } from "@/components/code"
 import { CopyValue } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
 import { LoadingRows } from "@/components/loading"
@@ -14,13 +13,12 @@ import { Well } from "@/components/panel"
 import { Section } from "@/components/section"
 import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
-import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { DockerInspectSection } from "@/components/docker/container-inspect-tab"
 import {
   CONFIGURATION_COLUMN,
   CONFIGURATION_SCROLL,
+  LabelsButton,
   RevealCredentialsButton,
 } from "@/components/docker/docker-configuration"
 import { Definition } from "@/components/docker/explain"
@@ -430,47 +428,5 @@ function TagRun({ values }: { values: string[] }) {
         </Tag>
       ))}
     </span>
-  )
-}
-
-/**
- * The labels that are not the publisher's facts, behind their count: an
- * image's build labels are rarely the question, and listing them would make
- * the section the page. "N more" under the facts, "Show" where there are
- * none (the section's count says how many). The name a screen reader hears
- * starts with the words drawn (axe: label-content-name-mismatch).
- */
-function LabelsButton({ labels, more }: { labels: [string, string][]; more: boolean }) {
-  const words = more ? `${labels.length} more` : "Show"
-  return (
-    <Popover phoneTitle="Labels">
-      <PopoverTrigger asChild>
-        <Button
-          size="xs"
-          variant="outline"
-          aria-label={
-            more
-              ? `${labels.length} more ${labels.length === 1 ? "label" : "labels"}`
-              : `Show ${plural(labels.length, "label")}`
-          }
-        >
-          {words}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
-      >
-        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
-          {labels.map(([name, value]) => (
-            <li key={name} className="wrap-anywhere">
-              <span className={CODE.key}>{name}</span>
-              <span className={CODE.punct}>=</span>
-              <span className={CODE.string}>{value}</span>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
   )
 }

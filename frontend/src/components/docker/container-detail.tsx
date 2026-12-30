@@ -22,11 +22,11 @@ import { ContainerOverview } from "@/components/docker/container-overview"
 import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailFrame, DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
+import { DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
-import { Workspace } from "@/components/workspace/workspace"
+import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 import { ViewTabList } from "@/components/tabs"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { IdentityVerbs } from "@/components/identity-header"
@@ -94,33 +94,14 @@ type View = (typeof VIEWS)[number]
  */
 export function ContainerPage() {
   const { id } = useParams<{ id: string }>()
-  const refresh = useRef<() => void>(() => {})
-  const onRefresh = useCallback((run: () => void) => {
-    refresh.current = run
-  }, [])
   return (
-    <Workspace
-      name="Container"
-      stateKey={`container.${id}`}
-      refresh={() => refresh.current()}
-      search={false}
-      rows={false}
-    >
-      <DetailFrame>
-        <ContainerBody key={id} containerId={id} onRefresh={onRefresh} />
-      </DetailFrame>
-    </Workspace>
+    <DetailWorkspace name="Container" stateKey={`container.${id}`}>
+      <ContainerBody key={id} containerId={id} />
+    </DetailWorkspace>
   )
 }
 
-function ContainerBody({
-  containerId,
-  onRefresh,
-}: {
-  containerId: string
-  /** Hands the page what its refresh key reads again. */
-  onRefresh: (run: () => void) => void
-}) {
+function ContainerBody({ containerId }: { containerId: string }) {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -211,7 +192,7 @@ function ContainerBody({
     refreshDetail()
     refreshRoutes()
   }, [refreshDetail, refreshRoutes])
-  useEffect(() => onRefresh(changed), [onRefresh, changed])
+  useDetailRefresh(changed)
 
   const views = detail
     ? [

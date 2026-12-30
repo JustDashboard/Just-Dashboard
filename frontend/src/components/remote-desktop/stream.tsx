@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { Instructions, type Instruction } from "@/components/remote-desktop/instructions"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Download, Key, Play, TerminalWindow, Warning } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
@@ -215,26 +216,6 @@ function BridgeSetup({ stream, onReady }: { stream: RdStream; onReady: () => voi
   )
 }
 
-type Step = { title: React.ReactNode; detail?: React.ReactNode }
-
-function Steps({ steps }: { steps: Step[] }) {
-  return (
-    <ol className="flex min-w-0 flex-col gap-4 text-body">
-      {steps.map((item, index) => (
-        <li key={index} className="flex min-w-0 gap-3">
-          <span className="numeric flex size-6 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-sunken text-hint font-medium">
-            {index + 1}
-          </span>
-          <div className="min-w-0 space-y-1 pt-0.5">
-            <p className="font-medium">{item.title}</p>
-            {item.detail && <p className="text-muted-foreground">{item.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 function Mono({ children }: { children: React.ReactNode }) {
   return <code className="font-mono text-foreground">{children}</code>
 }
@@ -246,8 +227,8 @@ function path(...parts: string[]) {
 const SUNSHINE_PAGE = "https://localhost:47990"
 
 /** Where Sunshine comes from and what it needs, on each system. */
-function sunshineSteps(os: RdOS): Step[] {
-  const page: Step = {
+function sunshineSteps(os: RdOS): Instruction[] {
+  const page: Instruction = {
     title: (
       <>
         Open <Mono>{SUNSHINE_PAGE}</Mono> on the computer
@@ -344,8 +325,8 @@ function sunshineSteps(os: RdOS): Step[] {
  * What usually holds it is a system prompt nobody at the computer has
  * answered, else a copy of it that hung.
  */
-function unstickSteps(os: RdOS): Step[] {
-  const restart: Step =
+function unstickSteps(os: RdOS): Instruction[] {
+  const restart: Instruction =
     os === "macos"
       ? {
           title: "Restart Sunshine",
@@ -435,7 +416,7 @@ function TurnOnSunshine({
         </Button>
       </div>
       <div className="rounded-xl border border-hairline bg-card p-4">
-        <Steps steps={stuck ? unstickSteps(computer.os) : sunshineSteps(computer.os)} />
+        <Instructions steps={stuck ? unstickSteps(computer.os) : sunshineSteps(computer.os)} />
       </div>
     </>
   )
@@ -491,7 +472,7 @@ function TypePin({
       </Heading>
       <PinDigits pin={pin} />
       <div className="rounded-xl border border-hairline bg-card p-4">
-        <Steps
+        <Instructions
           steps={[
             {
               title: (

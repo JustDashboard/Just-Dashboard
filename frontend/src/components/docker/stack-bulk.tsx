@@ -9,7 +9,7 @@ import { plural } from "@/lib/format"
 import type { ContainerOwner } from "@/components/docker/containers"
 import { deploymentAdvice } from "@/components/docker/containers"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
 import type { BulkProgress } from "@/components/docker/container-actions"
 import type { StackTarget } from "@/components/docker/stack-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
@@ -156,7 +156,7 @@ export function useStackChoice({
       description: (
         <>
           <p>{COMPOSE_ACTIONS[verb.action].blastRadius}</p>
-          <Names rows={apply} />
+          <BulkNames rows={apply} name={(row) => row.name} />
           {deployments.length > 0 && verb.action === "stop" && (
             <DeploymentsNote rows={deployments} of={apply.length} />
           )}
@@ -267,22 +267,6 @@ export function useStackChoice({
     bar,
     commands,
   }
-}
-
-/** The stacks a verb reaches, by what the list calls them, the first eight and how many more. */
-function Names({ rows }: { rows: StackRow[] }) {
-  const shown = rows.slice(0, 8)
-  return (
-    <p className="font-mono text-hint break-words">
-      {shown.map((row) => row.name).join(", ")}
-      {rows.length > shown.length && (
-        <span className="font-sans text-muted-foreground">
-          {" "}
-          and {rows.length - shown.length} more
-        </span>
-      )}
-    </p>
-  )
 }
 
 /**

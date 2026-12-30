@@ -8,9 +8,8 @@ import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 
-test("running and reopened operations never display the manager command", async ({ page }) => {
+async function openPackageOperations(page: Page) {
   await mockHost(page)
-  await page.setViewportSize({ width: 1280, height: 520 })
   const job = {
     id: "refresh-1",
     kind: "packages.refresh",
@@ -61,6 +60,11 @@ test("running and reopened operations never display the manager command", async 
   })
   await page.goto("/packages")
   await page.getByRole("link", { name: "redis-server", exact: true }).scrollIntoViewIfNeeded()
+}
+
+test("running and reopened operations never display the manager command", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 })
+  await openPackageOperations(page)
   const identity = page.getByRole("region", { name: "About packages" })
   await expect(identity).not.toContainText(/recent|apt-get/i)
   await identity.getByRole("button", { name: "Package actions" }).click()
@@ -395,6 +399,35 @@ test("a new catalogue query hides old results while it is being read", async ({ 
 
 test.describe("package controls on touch screens", () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true })
+
+  test("recent package operations drill into a phone screen and Back restores each level", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openPackageOperations(page)
+    const action = page.getByRole("button", { name: "Package actions" })
+    await action.tap()
+    const menu = page.getByRole("menu")
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    const recent = menu.getByRole("menuitem", { name: "Operations" })
+    const back = menu.getByRole("menuitem", { name: "Back", exact: true })
+    await recent.tap()
+    const upgrade = menu.getByRole("menuitem", { name: /Upgrade packages.*hub:office/ })
+    await expect(upgrade).toBeVisible()
+    await expect(recent).toHaveCount(0)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(menu, "destinations", 844, 390)
+    await back.tap()
+    await expect(recent).toBeFocused()
+    await back.tap()
+    await expect(action).toBeFocused()
+    await action.tap()
+    await recent.tap()
+    await upgrade.tap()
+    await expect(menu).toHaveCount(0)
+    await expect(page.getByText("Operation failed with exit code 1.")).toBeVisible()
+    await expect(page.locator("body")).not.toContainText("apt-get")
+  })
 
   test("each command has its own copy target", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })

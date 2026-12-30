@@ -9,7 +9,8 @@ import { DashboardMark } from "@/components/logo"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -32,12 +33,11 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
-import { hueFor, LANES } from "@/lib/hue"
 import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
 import { useContainerVerbs, type PendingMap } from "@/components/docker/container-actions"
-import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
+import { ProjectDot, pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
 import {
   bucketTone,
   containerBucket,
@@ -518,13 +518,7 @@ function Identity({
                 owner.kind === "deployment" && "text-foreground",
               )}
             >
-              {owner.kind === "stack" && (
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ background: hueFor(owner.name, LANES) }}
-                />
-              )}
+              {owner.kind === "stack" && <ProjectDot name={owner.name} />}
               <span className="truncate">{ownerWords}</span>
             </button>
             {owner.kind === "deployment" && (service || release) && (
@@ -609,13 +603,7 @@ function GroupHead({
           className="mr-1"
         />
       )}
-      {owner.kind === "stack" && (
-        <span
-          aria-hidden
-          className="size-2 shrink-0 rounded-full"
-          style={{ background: hueFor(owner.name, LANES) }}
-        />
-      )}
+      {owner.kind === "stack" && <ProjectDot name={owner.name} large />}
       {href ? (
         <Link
           href={href}
@@ -742,10 +730,7 @@ function State({
   }
 
   const status = busy ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${busy}…`}</TextShimmer>
-    </span>
+    <PendingStatus verb={busy} />
   ) : (
     <span title={container.status} className="inline-flex">
       <Status

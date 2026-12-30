@@ -1,6 +1,7 @@
 "use client"
 
 import { ChevronDown } from "@/components/icons"
+import { ProjectDot } from "@/components/docker/shared"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
 import { Segments } from "@/components/segments"
@@ -15,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { SocketState } from "@/hooks/use-socket"
-import { hueFor, LANES } from "@/lib/hue"
 import { cn } from "@/lib/utils"
 import type { ContainerBucket, ContainerOwner, OwnerKind } from "@/components/docker/containers"
 
@@ -192,7 +192,7 @@ function ProjectMenu({
           aria-pressed={undefined}
           aria-label={chosen ? `Project: ${chosen.name}` : "Project: every project"}
         >
-          {chosen?.kind === "stack" && <Hue name={chosen.name} />}
+          {chosen?.kind === "stack" && <ProjectDot name={chosen.name} />}
           <span className="max-w-40 truncate">{chosen ? chosen.name : "Every project"}</span>
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
@@ -214,7 +214,7 @@ function ProjectMenu({
                 </DropdownMenuLabel>
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
-                    {each.owner.kind === "stack" && <Hue name={each.owner.name} />}
+                    {each.owner.kind === "stack" && <ProjectDot name={each.owner.name} />}
                     <span className="min-w-0">{each.owner.name}</span>
                     <ChipCount menu>{each.count}</ChipCount>
                   </DropdownMenuRadioItem>
@@ -225,16 +225,5 @@ function ProjectMenu({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** A compose project's lane hue, the swatch its rows and chips carry. */
-function Hue({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className="size-1.5 shrink-0 rounded-full"
-      style={{ background: hueFor(name, LANES) }}
-    />
   )
 }

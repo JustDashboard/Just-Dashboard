@@ -13,11 +13,11 @@ import { Section } from "@/components/section"
 import { Panel, PanelHeader } from "@/components/panel"
 import { ProductLogo, pm2Product } from "@/components/product-logo"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { FilterChip } from "@/components/chips"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { usePM2Verbs, type ConfirmFn, type PendingMap } from "@/components/procs/pm2-actions"
 import { pm2Lead, pm2RestartWords, pm2VerbWords } from "@/components/procs/pm2-facts"
 import {
@@ -239,14 +239,7 @@ function WorkerRow({
               : plural(worker.restarts, "restart")}
           </span>
           <span className="flex w-20 items-center">
-            {busy ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                <StatusDot tone="notice" />
-                <TextShimmer>{`${busy}…`}</TextShimmer>
-              </span>
-            ) : (
-              <Status state={worker.status} />
-            )}
+            {busy ? <PendingStatus verb={busy} /> : <Status state={worker.status} />}
           </span>
         </span>
       }

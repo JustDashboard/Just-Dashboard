@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { deployment } from "./deploy-fixture"
 import { expectPressBox } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectTextFits } from "./text-fit"
 
 const now = new Date().toISOString()
@@ -532,14 +533,21 @@ for (const width of [1280, 390]) {
     await expect(head.getByRole("button", { name: "Try again" })).toBeVisible()
     expect((await head.boundingBox())!.height).toBe(height)
 
-    // Add server item opens beside the canvas, and in its place on a phone.
-    await head.getByRole("button", { name: "Add server item" }).click()
-    const items = page.getByRole("complementary", { name: "Server items" })
+    const add = head.getByRole("button", { name: "Add server item" })
+    await add.click()
+    const items =
+      width === 390
+        ? page.getByRole("dialog", { name: "Add from this server" })
+        : page.getByRole("complementary", { name: "Server items" })
     await expect(items.getByRole("button", { name: /This server/ })).toBeVisible()
-    const panel = await items.boundingBox()
-    if (width === 390) expect(Math.round(panel!.width)).toBe(390)
-    else expect(Math.round(panel!.width)).toBe(320)
-    await items.getByRole("button", { name: "Close" }).click()
+    if (width === 390) {
+      await expectPhoneScreen(items, "task", 390, 800)
+      await (await expectPhoneBack(items)).click()
+      await expect(add).toBeFocused()
+    } else {
+      expect(Math.round((await items.boundingBox())!.width)).toBe(320)
+      await items.getByRole("button", { name: "Close" }).click()
+    }
     await expect(items).toHaveCount(0)
   })
 }
@@ -982,6 +990,32 @@ test.describe("drawing on a phone", () => {
     await expect(page.getByLabel("Drawing name")).toHaveValue(board.name)
   })
 
+  test("the server item picker stays a full screen through rotation and Back returns to the drawing", async ({
+    page,
+  }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    const add = page.getByRole("button", { name: "Add server item" })
+    const items = page.getByRole("dialog", { name: "Add from this server" })
+    await add.tap()
+    await expectPhoneScreen(items, "task", 390, 844)
+    await expect(add).toHaveCount(0)
+    for (const name of ["Host", "Deployments", "Databases"]) {
+      await expect(items.getByRole("heading", { name, exact: true })).toBeVisible()
+    }
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(items, "task", 844, 390)
+    await (await expectPhoneBack(items)).tap()
+    await expect(items).toHaveCount(0)
+    await expect(add).toBeFocused()
+    await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(0)
+    await add.tap()
+    await expectPhoneScreen(items, "task", 844, 390)
+    await items.getByRole("button", { name: /This server/ }).tap()
+    await expect(items).toHaveCount(0)
+    await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(1)
+  })
+
   test("New shares the title row and the first insertion clears only the prompt", async ({
     page,
   }) => {
@@ -1007,7 +1041,8 @@ test.describe("drawing on a phone", () => {
     await expect(toolbar).toBeVisible()
     const before = await toolbar.boundingBox()
     await menu.getByRole("button", { name: /Add a project/ }).tap()
-    const items = page.getByRole("complementary", { name: "Server items" })
+    const items = page.getByRole("dialog", { name: "Add from this server" })
+    await expectPhoneScreen(items, "task", 390, 844)
     await items.getByRole("button", { name: /This server/ }).tap()
     await expect(items).toHaveCount(0)
     await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(1)

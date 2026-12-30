@@ -11,35 +11,25 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
-import {
-  ArrowLeft,
-  MoreHorizontal,
-  RefreshClockwise,
-  SidebarLeftClose,
-  SidebarLeftOpen,
-} from "@/components/icons"
+import { ArrowLeft, MoreHorizontal, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 import { useColumnRoom } from "@/hooks/use-column-width"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
-import { useConfirm } from "@/components/confirm-dialog"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { VerbMenu, type Verb } from "@/components/verbs"
-import { useLifecycleVerbs } from "@/components/database/home/verbs"
+import type { Verb } from "@/components/verbs"
 import type { SectionId } from "@/components/database/engine"
 import { EngineMark } from "@/components/database/kit/engine-mark"
 import { EnvironmentTag, ProtectedTag } from "@/components/database/kit/environment-tag"
-import { useOperateVerbs } from "@/components/database/ops/verbs"
 import { ConnectPopover } from "@/components/database/shell/connect-popover"
 import { ConnectionSwitcher } from "@/components/database/shell/connection-switcher"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { useOpenVerbs } from "@/components/database/shell/database-verbs"
+import { DatabaseVerbs } from "@/components/database/shell/database-verbs"
 import { connectionFacts } from "@/components/database/shell/facts"
 import { DatabaseStatusMark } from "@/components/database/shell/status"
-import type { DatabaseVerbTools } from "@/components/database/shell/types"
 import { menuStore, type MenuStore } from "@/components/database/workbench/menu-store"
 import { RAIL_SIZE, clamp, sideBeside, sideMax } from "@/components/database/workbench/side-model"
 
@@ -339,30 +329,18 @@ function FrameHead({
  */
 function HeadMenu() {
   const { menu, title } = useContext(ChromeContext)!
-  const { conn, status } = useDatabase()
-  const { confirm, dialog } = useConfirm()
-  const tools: DatabaseVerbTools = { confirm }
+  const { conn } = useDatabase()
   const handed = useSyncExternalStore(menu.subscribe, menu.verbs, menu.verbs)
   const page = handed.map((verb) => ({ ...verb, group: verb.group ?? title }))
-  const database: Verb[] = [
-    ...useOpenVerbs(),
-    { key: "check", label: "Check connection", icon: RefreshClockwise, run: status.refresh },
-    ...useLifecycleVerbs(tools),
-    ...useOperateVerbs(tools),
-  ]
   return (
-    <>
-      <VerbMenu
-        verbs={[...page, ...database]}
-        label={`Actions for ${conn.name}`}
-        trigger={
-          <Button size="icon-sm" variant="outline" aria-label={`Actions for ${conn.name}`}>
-            <MoreHorizontal className="size-4" />
-          </Button>
-        }
-      />
-      {dialog}
-    </>
+    <DatabaseVerbs
+      page={page}
+      trigger={
+        <Button size="icon-sm" variant="outline" aria-label={`Actions for ${conn.name}`}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      }
+    />
   )
 }
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { readersByProject } from "@/components/deploy/readers-by-project"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
@@ -48,7 +49,6 @@ import {
   storeLatest,
   storeReaders,
   storeStateWord,
-  storeUsesByProject,
   storesCount,
 } from "@/components/deploy/secret-store-state"
 import {
@@ -631,7 +631,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
           aria-label={`Variables reading ${store.name}`}
           className="divide-y divide-hairline text-hint"
         >
-          {storeUsesByProject(store.usedBy).map((project) => (
+          {readersByProject(store.usedBy).map((project) => (
             <li
               key={project.projectId}
               className="min-w-0 space-y-1 py-2 wrap-anywhere text-muted-foreground first:pt-0 last:pb-0"

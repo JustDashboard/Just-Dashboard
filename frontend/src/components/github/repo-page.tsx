@@ -34,13 +34,13 @@ import {
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
-import { DetailFrame, DetailHead, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DetailHead, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { PageViewsWaiting } from "@/components/page-views"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Workspace } from "@/components/workspace/workspace"
+import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -97,33 +97,14 @@ const REPO_TOOL = cn(
 export function GitHubRepoPage() {
   const params = useParams<{ owner: string; repo: string }>()
   const fullName = `${decodeSegment(params.owner)}/${decodeSegment(params.repo)}`
-  const refresh = useRef<() => void>(() => {})
-  const onRefresh = useCallback((run: () => void) => {
-    refresh.current = run
-  }, [])
   return (
-    <Workspace
-      name="Repository"
-      stateKey="github.repo.page"
-      refresh={() => refresh.current()}
-      search={false}
-      rows={false}
-    >
-      <DetailFrame>
-        <RepoBody key={fullName.toLowerCase()} fullName={fullName} onRefresh={onRefresh} />
-      </DetailFrame>
-    </Workspace>
+    <DetailWorkspace name="Repository" stateKey="github.repo.page">
+      <RepoBody key={fullName.toLowerCase()} fullName={fullName} />
+    </DetailWorkspace>
   )
 }
 
-function RepoBody({
-  fullName,
-  onRefresh,
-}: {
-  fullName: string
-  /** Hands the page what its refresh key reads again. */
-  onRefresh: (run: () => void) => void
-}) {
+function RepoBody({ fullName }: { fullName: string }) {
   const router = useRouter()
   const search = useSearchParams()
   const [address, setAddress] = useDetailTab(REPO_TAB_ADDRESSES, { remember: REMEMBERED_VIEW })
@@ -187,7 +168,7 @@ function RepoBody({
     refreshDetail()
     setRound((n) => n + 1)
   }, [refreshDetail])
-  useEffect(() => onRefresh(reread), [onRefresh, reread])
+  useDetailRefresh(reread)
 
   const repo = detail.data
   const back = {

@@ -2,6 +2,8 @@
 
 import type { useConfirm } from "@/components/confirm-dialog"
 import { surfacePress } from "@/lib/choice-press"
+import { hueFor, LANES } from "@/lib/hue"
+import { cn } from "@/lib/utils"
 
 /**
  * The small things every Docker tab needs: the confirmation opener handed down
@@ -45,4 +47,31 @@ const DATABASE_HINTS =
 
 export function looksLikeDatabase(...hints: (string | undefined)[]): boolean {
   return hints.some((hint) => hint !== undefined && DATABASE_HINTS.test(hint))
+}
+
+/** Keep the same Compose project colour in filters, groups and rows. */
+export function ProjectDot({ name, large = false }: { name: string; large?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("shrink-0 rounded-full", large ? "size-2" : "size-1.5")}
+      style={{ background: hueFor(name, LANES) }}
+    />
+  )
+}
+
+/** Confirm the first eight affected items in order. Each list supplies its own readable name. */
+export function BulkNames<T>({ rows, name }: { rows: readonly T[]; name: (row: T) => string }) {
+  const shown = rows.slice(0, 8)
+  return (
+    <p className="font-mono text-hint break-words">
+      {shown.map((row) => name(row)).join(", ")}
+      {rows.length > shown.length && (
+        <span className="font-sans text-muted-foreground">
+          {" "}
+          and {rows.length - shown.length} more
+        </span>
+      )}
+    </p>
+  )
 }

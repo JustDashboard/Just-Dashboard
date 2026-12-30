@@ -88,6 +88,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |
 | `ViewTabs`, `PageViewLinks`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | In-page choices with counts and status, or links between routes. Both use a vertical list or view picker. | keep |
 | `PageViewsWaiting`, `PageViewContext`, `usePageViewLayout` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/page-views.tsx` | The space for local views, measured on their container and reserved during loading. | keep |
+| `DetailWorkspace`, `useDetailRefresh` | [Tabs, chips, segments](tabs-chips-segments.md#detailworkspace) | `components/detail-workspace.tsx` | A resource workspace with refresh shortcuts that follow the active detail. | keep |
 | `DetailFrame`, `DetailHead`, `DETAIL_SCROLL`, `READING_SCROLL`, `READING`, `WORKBENCH_PANE` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.tsx` | The shared resource header, scrolling panels, gutters and Focus for Docker, virtual machines and GitHub. An intrusion jail also uses the header. | keep |
 | `CompactViews` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The account preference for a shorter list of tabs. |
 | `ViewTabList` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip alone, inside a `Tabs` the caller holds, whose `TabsContent` are the panels. | keep |
@@ -123,6 +124,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `StateMark`, `StateCorner` | [Status and tags](status-tag.md) | `components/product-logo.tsx` | A product's tile with its status dot in the corner, on one size ladder. | keep |
 | `Status`, `DotTone` (type), `Verdict` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The one live-state indicator: a coloured dot and its word. | keep |
 | `VerdictButton` | [Status and tags](status-tag.md) | `components/verdict-button.tsx` | An identity line's status that opens the rows it counts. Pass `pressed` for a reversible filter. | keep |
+| `PendingStatus` | [Status and tags](status-tag.md#pendingstatus) | `components/pending-status.tsx` | The current action while the row or header waits for its new state. | keep |
 | `StatusDot`, `CornerSize` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The dot alone, for a place that already says the state; `corner` sets it in a mark's corner. | keep |
 | `StatusWords` | [Status and tags](status-tag.md) | `components/status-dot.tsx` | A state in words in a polite live region that is not drawn, for a header or a console whose state is not a `Status`. | keep |
 | `toneFor`, `DOT_COLOR` | [Status and tags](status-tag.md) | `components/status-dot.tsx` | Maps docker, systemd and pm2 states onto one tone, and each tone's fill as a colour; re-exported from `tone.ts`. | keep |
@@ -193,6 +195,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` | [Overlays](overlays-confirm.md) | `components/ui/tooltip.tsx` | A label for an icon-only control; an explanation is an `Explain`. | keep |
 | `useFocusReturn`, `firstReachable`, `claimFocusReturn`, `focusHeading` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | Return focus to a surviving launcher or give it to a heading for one visit. | keep |
 | `DiscardDialog`, `useDiscardGuard`, `DIALOG_ACTION` | [Overlays](overlays-confirm.md) | `components/discard-guard.tsx` | Ask before discarding a draft or the only copy of a result. Keep the question and complete actions in the footer. | keep |
+| `usePhonePaneBack` | [Overlays](overlays-confirm.md) | `hooks/use-phone-pane-back.ts` | A phone Back step for a local detail only while its pane or return control is visible. | keep |
 | `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`, `holdTraversal`, `CONFIRMED_TRAVERSAL` | [Overlays](overlays-confirm.md) | `hooks/use-phone-overlay.ts` | Fit the overlay above the keyboard, give the top layer first chance at Back and let page guards resume a confirmed move. | keep |
 | `menuOpener`, `openerOf` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | The one walk from a menu item back to the control that opened its menu, and the control a press came from. | keep |
 | `useFocusTrail` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | A page's fallback for the keyboard when a dialog's opener went with what it did. | keep |

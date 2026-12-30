@@ -22,7 +22,7 @@ import type { DatabaseVerbTools } from "@/components/database/shell/types"
  * restarted: there is nothing behind it to open. A workbench's own head draws
  * the same menu (`workbench/chrome.tsx`), so it reads this too.
  */
-export function useOpenVerbs(): Verb[] {
+function useOpenVerbs(): Verb[] {
   const { conn, engine, status, goto } = useDatabase()
   const pathname = usePathname()
   const change = usePowerChange(conn.id)
@@ -53,11 +53,19 @@ export function useOpenVerbs(): Verb[] {
  * shell has of its own: the way to the page statements are written on, and
  * asking again whether the server answers.
  */
-export function DatabaseVerbs() {
+export function DatabaseVerbs({
+  page = [],
+  trigger,
+}: {
+  /** Commands for the active workbench view come before the database actions. */
+  page?: readonly Verb[]
+  trigger?: React.ReactNode
+}) {
   const { conn, status } = useDatabase()
   const { confirm, dialog } = useConfirm()
   const tools: DatabaseVerbTools = { confirm }
   const verbs: Verb[] = [
+    ...page,
     ...useOpenVerbs(),
     { key: "check", label: "Check connection", icon: RefreshClockwise, run: status.refresh },
     ...useLifecycleVerbs(tools),
@@ -65,7 +73,7 @@ export function DatabaseVerbs() {
   ]
   return (
     <>
-      <VerbMenu verbs={verbs} label={`Actions for ${conn.name}`} />
+      <VerbMenu verbs={verbs} label={`Actions for ${conn.name}`} trigger={trigger} />
       {dialog}
     </>
   )

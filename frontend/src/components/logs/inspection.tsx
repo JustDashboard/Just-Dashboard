@@ -1,6 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { cn } from "@/lib/utils"
 import { useBelow, useShortTouch } from "@/lib/breakpoints"
 import { ChevronDown, ChevronUp, Cross } from "@/components/icons"
@@ -254,9 +255,12 @@ export function InspectionHeader({
   children: ReactNode
 }) {
   const { single, close, previous, next } = controls
+  const visibleBack = usePhonePaneBack(close)
   return (
     <PaneHeader className="gap-1 pr-1 @max-2xs/record:compact-toolbar">
-      {single && <PaneBack label={back} onClick={close} className="lg:inline-flex" />}
+      {single && (
+        <PaneBack ref={visibleBack} label={back} onClick={close} className="lg:inline-flex" />
+      )}
       <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{children}</h2>
       <IconAction
         label={previousLabel}

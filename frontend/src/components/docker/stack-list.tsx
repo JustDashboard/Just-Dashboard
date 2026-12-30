@@ -8,7 +8,8 @@ import { Layers } from "@/components/icons"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -25,7 +26,6 @@ import {
 } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
 import { bytes, percent } from "@/lib/format"
@@ -535,10 +535,7 @@ function State({
   const word = failing ? "Failing" : stackLabel(stack.state)
   const detail = stateDetail(line, now)
   const status = busy ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${busy}…`}</TextShimmer>
-    </span>
+    <PendingStatus verb={busy} />
   ) : (
     <span title={stack.summary} className="inline-flex">
       <Status tone={tone} live={live && stack.state === "running" && !failing} label={word} />

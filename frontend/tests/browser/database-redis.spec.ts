@@ -3357,6 +3357,49 @@ test.describe("narrow Redis controls", () => {
 test.describe("console controls on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
+  test("command completions stay inside the console and follow the active choice in landscape", async ({
+    page,
+  }) => {
+    await mockRedis(page)
+    const names = ["GET", "GETEX", "GETDEL", "GETBIT", "GETSET", "GETRANGE", "GEOADD", "GEODIST"]
+    await page.route("**/api/v1/databases/4/redis/commands**", (route) =>
+      json(route, {
+        flavor: "redis",
+        version: "7.4.1",
+        documented: true,
+        commands: names.map((name) => ({
+          name,
+          group: "string",
+          summary: "A command description",
+          syntax: "key",
+          arity: -2,
+          flags: [],
+          categories: [],
+          class: "read",
+          admin: false,
+        })),
+      }),
+    )
+    await page.goto(CONSOLE)
+    const prompt = page.getByRole("combobox", { name: "Command" })
+    await prompt.fill("g")
+    const options = page.getByRole("listbox", { name: "Commands" })
+    await expect(options.getByRole("option")).toHaveCount(8)
+    await page.setViewportSize({ width: 844, height: 390 })
+    const log = page.getByRole("log", { name: "Console transcript" })
+    await expect
+      .poll(async () => (await options.boundingBox())!.y - (await log.boundingBox())!.y)
+      .toBeGreaterThanOrEqual(-1)
+    await expect(options.getByRole("option").first()).toBeInViewport({ ratio: 1 })
+    await prompt.press("ArrowUp")
+    const last = options.getByRole("option").last()
+    await expect(last).toHaveAttribute("aria-selected", "true")
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await prompt.press("Tab")
+    await expect(prompt).toHaveValue(/^G\w+ $/)
+    await expect(log).toContainText("Nothing has been run yet")
+  })
+
   test("examples, command groups and the database picker have independent touch areas", async ({
     page,
   }) => {

@@ -11,7 +11,7 @@ import {
   paneBar,
   showPane,
 } from "./database-workbench"
-import { expectPhoneScreen } from "./phone-screen"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
@@ -2218,6 +2218,56 @@ test.describe("aggregations", () => {
       "The connection is protected",
     )
     await expect(page.getByRole("button", { name: "Run", exact: true })).toBeDisabled()
+  })
+})
+
+test.describe("phone command reference", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("search and Back preserve the draft and choosing a command only writes it", async ({
+    page,
+  }) => {
+    const mongo = await mockMongo(page)
+    await page.goto(`${QUERY}?db=${DB}&view=command`)
+    const prompt = page.getByRole("textbox", { name: "Command", exact: true })
+    const open = page.getByRole("button", { name: "Command reference" })
+    const reference = page.getByRole("dialog", { name: "Command reference" })
+    await prompt.fill("{ ping: 1 }")
+    await open.tap()
+    await expectPhoneScreen(reference, "task", 390, 844)
+    await reference.getByLabel("Find a command").fill("collStats")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(reference, "task", 844, 390)
+    await (await expectPhoneBack(reference)).tap()
+    await expect(open).toBeFocused()
+    await expect(prompt).toHaveValue("{ ping: 1 }")
+    await open.tap()
+    const chosen = reference.getByTitle("Write { collStats: 1 } into the prompt")
+    await expectPressBox(chosen)
+    await chosen.tap()
+    await expect(reference).toHaveCount(0)
+    await expect(prompt).toHaveValue("{ collStats: 1 }")
+    await expect(prompt).toBeFocused()
+    expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
+  })
+
+  test("readers can search the reference without gaining a prompt or a Run action", async ({
+    page,
+  }) => {
+    const mongo = await mockMongo(page, { reader: true })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(`${QUERY}?db=${DB}&view=command`)
+    const open = page.getByRole("button", { name: "Command reference" })
+    await open.tap()
+    const reference = page.getByRole("dialog", { name: "Command reference" })
+    await expectPhoneScreen(reference, "task", 320, 640)
+    await reference.getByLabel("Find a command").fill("collStats")
+    await expect(reference.getByRole("button", { name: /collStats/ })).toBeDisabled()
+    await (await expectPhoneBack(reference)).tap()
+    await expect(open).toBeFocused()
+    await expect(page.getByRole("textbox", { name: "Command", exact: true })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(0)
+    expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
   })
 })
 

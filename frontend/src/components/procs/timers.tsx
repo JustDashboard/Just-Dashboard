@@ -18,6 +18,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, unitProduct } from "@/components/product-logo"
 import { EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { VerbActions, type Verb } from "@/components/verbs"
@@ -299,12 +300,7 @@ export function useTimerVerbs({
 /** A timer's state as a word: what a row and the page's line both say. */
 export function TimerState({ timer, busy }: { timer: SystemdTimer; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   // A timer's `running` is its service, started by it and not yet done: the
   // work is happening now, so it is said as it happens.

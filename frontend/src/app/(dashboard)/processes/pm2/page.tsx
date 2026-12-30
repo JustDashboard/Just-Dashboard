@@ -33,7 +33,8 @@ import { Row, RowList, ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -888,12 +889,7 @@ function PM2NarrowRow(props: RowProps) {
 /** The state, or the verb in flight while one is out — lit, because it is happening. */
 function AppState({ process, busy }: { process: PM2Process; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   return <Status state={process.status} />
 }

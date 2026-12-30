@@ -88,7 +88,7 @@ test("a standalone container's settings say what was chosen, and fold its labels
   await expect(page.getByText("json-file · max-size 10m · max-file 3")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Compose" })).toHaveCount(0)
   await expect(page.getByText("org.opencontainers.image.title")).toHaveCount(0)
-  await page.getByRole("button", { name: "Show" }).click()
+  await page.getByRole("button", { name: /^Show \d+ labels?$/ }).click()
   await expect(page.getByRole("list", { name: "Labels" })).toContainText("Uptime Kuma")
 })
 
@@ -278,7 +278,7 @@ test("a credential on the command line or in a label is masked on Settings and I
   const runs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Runs" }) })
   await expect(runs).toContainText("redis-server --requirepass")
   await expect(runs).not.toContainText("flag-pass")
-  await page.getByRole("button", { name: "Show" }).click()
+  await page.getByRole("button", { name: /^Show \d+ labels?$/ }).click()
   await expect(page.getByRole("list", { name: "Labels" })).not.toContainText("label-hash")
   await page.keyboard.press("Escape")
   // The command and the label: what Settings draws, not the environment it does not.
@@ -399,7 +399,7 @@ test("on a phone each view is one pane, and nothing scrolls sideways", async ({ 
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
   expect(await sideways()).toBe(true)
 
-  const show = page.getByRole("button", { name: "Show", exact: true })
+  const show = page.getByRole("button", { name: /^Show \d+ labels?$/ })
   await show.click()
   const labels = page.getByRole("dialog", { name: "Labels", exact: true })
   await expectPhoneScreen(labels, "task", 390, 844)

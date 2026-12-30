@@ -1741,6 +1741,14 @@ test("a long merged list has search, a holder filter and says where it stops", a
   await view(page).getByLabel("Search the blocked addresses").fill("")
   await view(page).getByRole("radio", { name: "fail2ban" }).click()
   await expect(rows).toHaveCount(40)
+  for (const width of [844, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 844 ? 390 : 844 })
+    await expect(view(page).getByRole("radio", { name: "fail2ban" })).toBeChecked()
+    await expect(view(page).getByRole("radio", { name: "All", exact: true })).toBeVisible()
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(1)
+  }
   await view(page).getByRole("radio", { name: "All", exact: true }).click()
   await view(page).getByRole("button", { name: "Show all" }).click()
   await expect(rows).toHaveCount(80)

@@ -240,9 +240,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
     (data?.packages ?? []).reduce((n, p) => n + Math.max(p.size ?? 0, 0), 0),
     data?.totalSize ?? 0,
   )
+  const operations = packageOperations(console_)
   const menu: VerbSpec[] = [
     { key: "reread", label: "Re-read", icon: RefreshClockwise, run: reread },
-    ...packageOperations(console_),
+    ...operations,
   ]
   if (canUpgrade) {
     if (securityCount > 0) {
@@ -406,7 +407,11 @@ function PackagesPage({ asked }: { asked: string | null }) {
                 }
                 menu={
                   <>
-                    <VerbMenu verbs={menu} label="Package actions" />
+                    <VerbMenu
+                      verbs={menu}
+                      label="Package actions"
+                      phoneTitle={operations.length ? "Package actions" : undefined}
+                    />
                     <span className="max-sm:hidden">
                       <WorkspaceHelp compact />
                     </span>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { CornerDownLeft } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { useMemoryState } from "@/lib/view-state"
@@ -140,10 +140,23 @@ export function ConsoleView({
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const suggestions = useRef<HTMLUListElement>(null)
 
   const options = typing ? completions(line, commands) : []
   const named = commandOf(line, commands)
   const prompt = `db${db ?? ""}>`
+
+  // Arrow keys move the active descendant while focus stays in the prompt.
+  // Scroll only the suggestions, so the transcript keeps its place.
+  useLayoutEffect(() => {
+    const list = suggestions.current
+    const row = list?.children.item(active)
+    if (!list || !(row instanceof HTMLElement)) return
+    const bottom = row.offsetTop + row.offsetHeight
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight
+  }, [active, line, options.length])
 
   // The newest line is the one being read: keep it in view as lines arrive.
   useEffect(() => {
@@ -296,60 +309,62 @@ export function ConsoleView({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div
-        ref={scroller}
-        data-slot="redis-transcript"
-        role="log"
-        aria-label="Console transcript"
-        tabIndex={0}
-        className="min-h-0 flex-1 space-y-3 overflow-auto bg-surface-sunken p-3 font-mono text-xs leading-relaxed focus-ring-inset"
-      >
-        {entries.length === 0 && !busy ? (
-          <div className="flex min-h-full flex-col items-center justify-center gap-3 font-sans">
-            <EngineMark engine={engine} />
-            <div className="space-y-1 text-center">
-              <p className="text-body font-medium">Nothing has been run yet</p>
-              <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
-                {readOnly
-                  ? "This connection is protected: commands that read are run, and the rest are refused. Tab completes a name, Up and Down walk the history."
-                  : "Type a command below. Tab completes its name, Up and Down walk the history, and a command that removes data asks first."}
-              </p>
+      {/* Keep completions in the space above the prompt, even with the keyboard open. */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div
+          ref={scroller}
+          data-slot="redis-transcript"
+          role="log"
+          aria-label="Console transcript"
+          tabIndex={0}
+          className="min-h-0 flex-1 space-y-3 overflow-auto bg-surface-sunken p-3 font-mono text-xs leading-relaxed focus-ring-inset"
+        >
+          {entries.length === 0 && !busy ? (
+            <div className="flex min-h-full flex-col items-center justify-center gap-3 font-sans">
+              <EngineMark engine={engine} />
+              <div className="space-y-1 text-center">
+                <p className="text-body font-medium">Nothing has been run yet</p>
+                <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
+                  {readOnly
+                    ? "This connection is protected: commands that read are run, and the rest are refused. Tab completes a name, Up and Down walk the history."
+                    : "Type a command below. Tab completes its name, Up and Down walk the history, and a command that removes data asks first."}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {["PING", "DBSIZE", "INFO keyspace", "SCAN 0 COUNT 20"].map((example) => (
+                  <Button
+                    key={example}
+                    size="xs"
+                    variant="outline"
+                    className="font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    onClick={() => {
+                      onLine(example)
+                      input.current?.focus()
+                    }}
+                  >
+                    {example}
+                  </Button>
+                ))}
+              </div>
             </div>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {["PING", "DBSIZE", "INFO keyspace", "SCAN 0 COUNT 20"].map((example) => (
-                <Button
-                  key={example}
-                  size="xs"
-                  variant="outline"
-                  className="font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                  onClick={() => {
-                    onLine(example)
-                    input.current?.focus()
-                  }}
-                >
-                  {example}
-                </Button>
-              ))}
+          ) : (
+            entries.map((entry) => <Entry key={entry.id} entry={entry} onView={onView} />)
+          )}
+          {busy && (
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Spinner className="size-3" />
+              Waiting for the server…
             </div>
-          </div>
-        ) : (
-          entries.map((entry) => <Entry key={entry.id} entry={entry} onView={onView} />)
-        )}
-        {busy && (
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Spinner className="size-3" />
-            Waiting for the server…
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      <div className="relative shrink-0 border-t border-hairline">
         {options.length > 0 && (
           <ul
+            ref={suggestions}
             id={listId}
             role="listbox"
             aria-label="Commands"
-            className="absolute bottom-full left-2 z-sticky mb-1 max-h-64 w-[min(34rem,calc(100%-1rem))] overflow-auto rounded-md border bg-popover p-1 shadow-md"
+            className="absolute bottom-1 left-2 z-sticky max-h-[min(16rem,calc(100%-0.5rem))] w-[min(34rem,calc(100%-1rem))] overflow-auto overscroll-contain rounded-md border bg-popover p-1 shadow-md"
           >
             {options.map((option, at) => (
               <li
@@ -376,6 +391,8 @@ export function ConsoleView({
             ))}
           </ul>
         )}
+      </div>
+      <div className="shrink-0 border-t border-hairline">
         <div
           data-slot="redis-syntax"
           aria-live="polite"

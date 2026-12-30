@@ -504,6 +504,8 @@ test.describe("on a touch screen", () => {
     await expectPressBox(page.getByRole("button", { name: "Latest", exact: true }))
     await expectPressBox(row)
     const y = (await row.boundingBox())!.y
+    // Model a same-document visit so browser Back has a real previous entry.
+    await page.evaluate(() => history.pushState(null, "", "#in-place"))
     await row.tap()
     const inspector = page.locator("[data-slot=query-inspector]")
     await expect(inspector).toContainText(OTHER_SQL)
@@ -521,6 +523,11 @@ test.describe("on a touch screen", () => {
     await back.tap()
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(row).toBeFocused()
+    await row.tap()
+    await expect(back).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(row).toBeFocused()
+    await expect(page).toHaveURL(/#in-place$/)
     expect((await row.boundingBox())!.y).toBe(y)
     expect(decodeURIComponent(page.url())).not.toContain(TOKEN)
   })

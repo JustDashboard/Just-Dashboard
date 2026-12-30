@@ -32,7 +32,7 @@ import { useMetrics } from "@/hooks/use-metrics"
 import { useMetricEvents } from "@/hooks/use-metrics-history"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import type { MetricsWindow } from "@/lib/metrics/range"
-import type { ConnectionState } from "@/lib/metrics/store"
+import { StreamState } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
 import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -139,7 +139,7 @@ export default function OverviewPage() {
           title={<span className="min-w-0 truncate">{platformName(ready.host)}</span>}
           state={
             <>
-              <ServerState connection={connection} />
+              <StreamState connection={connection} connectedLabel="Online" />
               {reads.packages.data?.rebootRequired && (
                 <Status tone="warning" label="Restart needed" />
               )}
@@ -253,17 +253,6 @@ export default function OverviewPage() {
       {verbs.dialog}
     </Page>
   )
-}
-
-/**
- * Whether the machine is answering, as the state on its own line: the facts
- * beside it and the readings under it arrive on the socket this names, so the
- * dot breathes only while it is open and says so when it is not.
- */
-function ServerState({ connection }: { connection: ConnectionState }) {
-  if (connection === "open") return <Status live tone="running" label="Online" />
-  if (connection === "connecting") return <Status tone="notice" label="Connecting…" />
-  return <Status tone="warning" label="Reconnecting…" />
 }
 
 /**

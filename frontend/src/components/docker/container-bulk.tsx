@@ -9,7 +9,7 @@ import { plural } from "@/lib/format"
 import type { Container } from "@/lib/types"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
 import { focusAfterDialog } from "@/components/database/data/focus"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
 import type { BulkProgress } from "@/components/docker/container-actions"
 import {
   BULK_DONE,
@@ -203,7 +203,7 @@ export function useContainerChoice({
       description: (
         <>
           <p>{CONSEQUENCE[verb.action]}</p>
-          <Names containers={apply} />
+          <BulkNames rows={apply} name={(container) => container.name} />
           {deployed.count > 0 && verb.action !== "restart" && (
             <DeploymentsNote
               action={verb.action}
@@ -533,22 +533,6 @@ function Joined({ parts }: { parts: React.ReactNode[] }) {
         </Fragment>
       ))}
     </>
-  )
-}
-
-/** The containers a verb reaches, by name, the first eight and how many more. */
-function Names({ containers }: { containers: Container[] }) {
-  const shown = containers.slice(0, 8)
-  return (
-    <p className="font-mono text-hint break-words">
-      {shown.map((c) => c.name).join(", ")}
-      {containers.length > shown.length && (
-        <span className="font-sans text-muted-foreground">
-          {" "}
-          and {containers.length - shown.length} more
-        </span>
-      )}
-    </p>
   )
 }
 

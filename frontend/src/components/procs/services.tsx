@@ -24,7 +24,8 @@ import { ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { VerdictButton } from "@/components/verdict-button"
 import { Tag } from "@/components/tag"
 import { VerbActions } from "@/components/verbs"
@@ -765,10 +766,7 @@ function UnitState({
   }
 
   const status = busy ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${busy}…`}</TextShimmer>
-    </span>
+    <PendingStatus verb={busy} />
   ) : (
     <span title={`${unit.activeState} (${unit.subState})`}>
       <Status

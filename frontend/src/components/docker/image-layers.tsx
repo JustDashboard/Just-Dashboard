@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Eye, EyeOff, Layers } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
@@ -88,6 +89,13 @@ export function ImageLayersView({
   const opening = openingStep(rows)
   const current = selected ?? rows.find((step) => step.step === opening)
   const showingDetail = opened && !!selected
+  const back = () => {
+    setOpened(false)
+    requestAnimationFrame(() =>
+      list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(),
+    )
+  }
+  const visibleBack = usePhonePaneBack(back)
 
   if (steps.length === 0) {
     return (
@@ -119,13 +127,6 @@ export function ImageLayersView({
     setOpened(true)
     // Only the single-pane layout has a visible back button.
     requestAnimationFrame(() => inspector.current?.querySelector("button")?.focus())
-  }
-
-  const back = () => {
-    setOpened(false)
-    requestAnimationFrame(() =>
-      list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(),
-    )
   }
 
   return (
@@ -213,7 +214,14 @@ export function ImageLayersView({
               key={current.step}
               step={current}
               of={steps.length}
-              back={<PaneBack until="tool" label="Back to the steps" onClick={back} />}
+              back={
+                <PaneBack
+                  ref={showingDetail ? visibleBack : undefined}
+                  until="tool"
+                  label="Back to the steps"
+                  onClick={back}
+                />
+              }
             />
           </aside>
         )}

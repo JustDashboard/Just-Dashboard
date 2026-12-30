@@ -8,7 +8,7 @@ import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DockerImage } from "@/lib/types"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
 import { paced } from "@/components/docker/container-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { deleteImage } from "@/components/docker/image-actions"
@@ -183,7 +183,7 @@ export function useImageChoice({
             Each is deleted from this server. One from a registry comes back with a pull; one built
             here has to be built again.
           </p>
-          <Names images={apply} />
+          <BulkNames rows={apply} name={imagePhrase} />
           {left.length > 0 && (
             <p className="text-muted-foreground">
               {left.length === 1
@@ -303,22 +303,6 @@ export function useImageChoice({
     bar,
     commands,
   }
-}
-
-/** The images a verb reaches, by name, the first eight and how many more. */
-function Names({ images }: { images: DockerImage[] }) {
-  const shown = images.slice(0, 8)
-  return (
-    <p className="font-mono text-hint break-words">
-      {shown.map((image) => imagePhrase(image)).join(", ")}
-      {images.length > shown.length && (
-        <span className="font-sans text-muted-foreground">
-          {" "}
-          and {images.length - shown.length} more
-        </span>
-      )}
-    </p>
-  )
 }
 
 /**

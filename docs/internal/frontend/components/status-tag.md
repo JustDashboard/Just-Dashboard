@@ -115,6 +115,24 @@ There is no border and no ground.
 <Status tone={tone} label={words} live={streaming} announce="Container state" />
 ```
 
+## PendingStatus
+
+Use `PendingStatus` while an operator action temporarily takes the place of a process or Docker
+state. Pass `verb` as the present participle without punctuation. The component adds an ellipsis
+and sets a notice dot beside `TextShimmer`. Both rows and phone headers keep the words visible.
+The default `size="sm"` suits rows. Use `size="body"` where the header has body-sized text.
+
+Keep the settled reading in `Status`. A transition reported by a service, such as a timer running
+now, still belongs to that reading. The pending label is ordinary text with a decorative dot.
+It does not claim a live connection or add another announcement. Reduced motion keeps the
+words still. `pending-status.test.js` checks the label and both sizes.
+
+The process header in `components/procs/process-page.tsx` uses the larger size.
+
+```tsx
+<PendingStatus verb="Restarting" size="body" />
+```
+
 ## StatusDot
 
 The dot alone. Use it where the word stands somewhere else: a table's state column whose header

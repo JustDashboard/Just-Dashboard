@@ -110,7 +110,8 @@ export function BlocksPanel({
   const unread = data?.engines.filter((e) => !e.read && e.note === "not read") ?? []
   // The controls are drawn only for a list long enough to want them, and
   // stay once drawn while the list is filtered down.
-  const long = entries.length > 8
+  const filtered = Boolean(query || holder !== "all")
+  const showFilters = entries.length > 8 || filtered
 
   const act = async (key: string, run: () => Promise<unknown>, done: string, fail: string) => {
     setBusy(key)
@@ -215,10 +216,10 @@ export function BlocksPanel({
   return (
     <Section
       title="Blocked now"
-      count={long && (query || holder !== "all") ? `${shown.length} matching` : undefined}
+      count={filtered ? `${shown.length} matching` : undefined}
       actions={
-        long ? (
-          <span className="flex min-w-0 items-center gap-2">
+        showFilters ? (
+          <span className="flex max-w-full min-w-0 flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
             <SearchInput
               dense
               clearable
@@ -227,7 +228,7 @@ export function BlocksPanel({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Address or jail"
               aria-label="Search the blocked addresses"
-              containerClassName="w-44 max-sm:w-32"
+              containerClassName="w-44 max-w-full max-md:w-full"
             />
             <Segments
               label="Held by"
@@ -235,10 +236,12 @@ export function BlocksPanel({
               options={HOLDERS.filter(
                 (option) =>
                   option.value === "all" ||
+                  option.value === holder ||
                   data?.engines.some((e) => e.engine === option.value && e.count > 0),
               )}
               onChange={setHolder}
-              className="max-md:hidden"
+              fill="auto"
+              className="min-w-0 md:w-auto"
             />
           </span>
         ) : undefined

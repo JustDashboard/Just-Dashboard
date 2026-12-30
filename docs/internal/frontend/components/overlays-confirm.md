@@ -103,6 +103,17 @@ the caller's close guard applies. The hook uses a native close watcher where ava
 handles a cancelable one-step Back within the same document where the Navigation API allows it.
 It adds no history entry and leaves Forward, longer jumps and navigation to another document
 alone. Keep Cancel, Close and Escape available independently.
+For a detail that replaces a list in place, `usePhonePaneBack` accepts its return action and
+gives back a ref for the visible Back control. Attach it to the pane itself if it stays mounted
+to retain a draft. A resize that restores both columns releases the step when the control
+disappears. A phone tap and a native Back request return to the same row and keep focus in
+the workspace. A URL change still belongs to the router. Use `usePhoneOverlay` for a dialog.
+
+The image step and log inspectors use the return control. In Terminal Files the visible editor
+owns the step. Back first leaves the diff. Closing a changed file uses the existing discard
+question, and a pending write keeps the file open. The tests in `docker-image-page.spec.ts`,
+`logs-views.spec.ts` and `terminal-diff.spec.ts` exercise Back from a same-document visit.
+
 Page guards check `isOverlayBack(event)` before asking about a draft. This lets the top layer
 handle Back even if the page registered its listener first. Use `holdTraversal` to keep the
 page in place. In WebKit 26.5 cancelling a move leaves the history cursor one entry out, so

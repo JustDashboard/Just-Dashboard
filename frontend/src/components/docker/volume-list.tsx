@@ -22,7 +22,7 @@ import {
   RUN_FACTS,
   RUN_ROW,
 } from "@/components/docker/owned-row"
-import { pressInventoryRow } from "@/components/docker/shared"
+import { ProjectDot, pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useBreakpoint } from "@/lib/breakpoints"
@@ -32,7 +32,6 @@ import { cn } from "@/lib/utils"
 import {
   STANDING_COLOR,
   deletable,
-  holderHue,
   holderOf,
   isAnonymous,
   mountLines,
@@ -546,13 +545,7 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >
-      {owner.kind === "stack" && (
-        <span
-          aria-hidden
-          className="size-1.5 shrink-0 rounded-full"
-          style={{ background: holderHue({ kind: "stack", name: owner.name }) }}
-        />
-      )}
+      {owner.kind === "stack" && <ProjectDot name={owner.name} />}
       <span className="truncate">{owner.name}</span>
     </button>
   )
@@ -788,13 +781,7 @@ const GROUP_WORD: Record<VolumeOwner["kind"], string> = {
 function OwnerMark({ owner }: { owner: VolumeOwner }) {
   if (owner.project) return <ProjectMark deployment={owner.project} size="xs" />
   if (owner.kind === "stack") {
-    return (
-      <span
-        aria-hidden
-        className="size-2 shrink-0 rounded-full"
-        style={{ background: holderHue({ kind: "stack", name: owner.name }) }}
-      />
-    )
+    return <ProjectDot name={owner.name} large />
   }
   return null
 }

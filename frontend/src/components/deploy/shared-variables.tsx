@@ -1,5 +1,6 @@
 "use client"
 
+import { readersByProject } from "@/components/deploy/readers-by-project"
 import { useState } from "react"
 import type { FormEvent } from "react"
 import { ApiError, del, get, put } from "@/lib/api"
@@ -38,7 +39,6 @@ import {
 } from "@/components/deploy/settings/variable-type"
 import {
   parseSharedReference,
-  readersByProject,
   removalNote,
   SHARED_NAME,
   sharedBase,

@@ -30,7 +30,8 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Meter } from "@/components/meter"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -1136,12 +1137,7 @@ function NarrowNetwork({ process }: { process: ProcessRow }) {
 /** The state, or the verb in flight while a signal is out — lit, because it is happening. */
 function ProcessState({ process, busy }: { process: ProcessRow; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   return <Status state={processStateTone(process.state)} label={process.state} />
 }

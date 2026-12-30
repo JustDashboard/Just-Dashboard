@@ -12,7 +12,7 @@
       "TerminalPage": 1055
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 575
+      "LoadedBoard": 573
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 706

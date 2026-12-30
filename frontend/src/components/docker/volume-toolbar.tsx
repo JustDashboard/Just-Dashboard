@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { ChevronDown, Trash } from "@/components/icons"
+import { ProjectDot } from "@/components/docker/shared"
 import { FilterChoices } from "@/components/filter-choices"
 import { FilterChip } from "@/components/chips"
 import { Segments } from "@/components/segments"
@@ -21,7 +22,6 @@ import { MenuItemText } from "@/components/ui/menu-item-text"
 import { bytes, plural } from "@/lib/format"
 import {
   STANDING_COLOR,
-  holderHue,
   type OwnerShare,
   type Show,
   type VolumeOwnerKind,
@@ -316,7 +316,7 @@ function HolderMenu({
             chosen ? `Holder: ${chosen.name}` : holder ? "Holder" : "Holder: every holder"
           }
         >
-          {chosen?.kind === "stack" && <Hue owner={chosen} />}
+          {chosen?.kind === "stack" && <ProjectDot name={chosen.name} />}
           {/* A remembered holder waiting for the containers to say whose is
               whose has no name yet, and is not every holder either. */}
           <span className="max-w-40 truncate">
@@ -346,7 +346,7 @@ function HolderMenu({
                 </DropdownMenuLabel>
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
-                    {each.owner.kind === "stack" && <Hue owner={each.owner} />}
+                    {each.owner.kind === "stack" && <ProjectDot name={each.owner.name} />}
                     <MenuItemText
                       inlineHint
                       hint={each.size ? `${bytes(each.size)} · ${each.count}` : each.count}
@@ -374,16 +374,5 @@ function HolderMenu({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** A compose project's lane hue, the swatch its rows and chips carry. */
-function Hue({ owner }: { owner: OwnerShare["owner"] }) {
-  return (
-    <span
-      aria-hidden
-      className="size-1.5 shrink-0 rounded-full"
-      style={{ background: holderHue({ kind: "stack", name: owner.name }) }}
-    />
   )
 }
