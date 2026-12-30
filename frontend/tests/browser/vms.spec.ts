@@ -541,6 +541,43 @@ test("running creation blocks only its own provider, even on a deep link", async
 
 test.describe("phone VM pages", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  for (const [width, height] of [
+    [812, 375],
+    [844, 390],
+    [915, 412],
+  ]) {
+    test(`Back keeps the restored VM name clear of the commands at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const { requests } = await mockVMs(page)
+      await page.goto("/vms/new")
+      await button(page, "Use Incus").tap()
+      await button(page, "Continue").tap()
+      const name = input(page, "Name")
+      await name.fill("fleet-check")
+      await button(page, "Review").tap()
+      await expect(button(page, "Create VM")).toBeEnabled()
+      await page.goBack()
+      await expect(name).toHaveValue("fleet-check")
+      await expect(name).toBeFocused()
+      await risen(page)
+
+      // A tap or a trial click would scroll the field into view, hiding a bad restoration.
+      await expect
+        .poll(() =>
+          name.evaluate(async (field) => {
+            await new Promise(requestAnimationFrame)
+            const box = field.getBoundingClientRect()
+            const x = box.left + box.width / 2
+            return [box.top + 1, box.bottom - 1].every(
+              (y) => document.elementFromPoint(x, y) === field,
+            )
+          }),
+        )
+        .toBe(true)
+      expect(requests.some(({ method }) => method === "POST")).toBe(false)
+    })
+  }
+
   test("list, details and creation stay within the screen, with drafts restored by browser Back", async ({
     page,
   }) => {

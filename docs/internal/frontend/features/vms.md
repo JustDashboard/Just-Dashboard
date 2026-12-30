@@ -27,6 +27,8 @@ and the [registers](../patterns/registers.md).
   when a reader opens a machine or provider while the search is still settling.
 - Creation uses the flow register. The provider, current step and optional clone source can be linked.
   Review uses a ruled `DetailList` so long values can wrap or stack below their labels.
+  Back from Review keeps the draft and brings the restored field clear of the sticky commands.
+  Check the full height of Name in landscape, including its lower edge.
   The shared file `Input` in `SecretDocument` gives account and SSH key files a 44px touch target.
   Keep credentials, login material and configuration drafts out of URLs. `src/lib/vms-create.ts` owns
   validation and the shape sent to the server. Bind choices to the account that returned them. A

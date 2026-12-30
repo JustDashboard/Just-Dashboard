@@ -12,6 +12,8 @@ A page owns its keys and remembers its place.
 - **Single keys can be turned off**, in every help sheet.
 - **Back returns to where the reader was**: the row, the scroll, the search and the filters. A
   filter worth sharing is in the address; a view is `?tab=`, replaced, never pushed.
+  When a flow restores a field under a sticky footer, `Workspace` scrolls just far enough to
+  reveal it and retains that position through hydration. A visible field keeps its saved offset.
 - **A detail page stays on one item.** Use Back to pick another on the list. The page has no
   previous or next arrows and no Alt+↑ or Alt+↓ shortcut for changing items.
 - **On a phone a page of several panes shows one**, over a bar at the foot.

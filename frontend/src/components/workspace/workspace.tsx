@@ -25,6 +25,22 @@ const client = () => true
 const server = () => false
 const visible = (node: HTMLElement) => node.getClientRects().length > 0
 const itemSelector = "[data-workspace-item]"
+
+// A footer can pin over the last field while the reader is advancing the flow.
+// On Back, honor the saved offset unless that would hide the restored field.
+function revealFlowField(field: HTMLElement) {
+  const footer = field
+    .closest('[data-slot="flow-panel"]')
+    ?.querySelector<HTMLElement>('[data-slot="sticky-flow-footer"]')
+  if (!footer || footer.contains(field) || getComputedStyle(footer).position !== "sticky")
+    return false
+  const box = field.getBoundingClientRect()
+  const bar = footer.getBoundingClientRect()
+  if (box.bottom <= bar.top || box.right <= bar.left || box.left >= bar.right) return false
+  field.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })
+  return true
+}
+
 // Only a box on screen: a pane hidden behind another (one pane at a time
 // below `lg`) keeps its box mounted, and Find aimed there swallowed the
 // browser's own Find and focused nothing.
@@ -311,7 +327,14 @@ export function Workspace({
             applyingFocus = true
             target.focus({ preventScroll: true })
             applyingFocus = false
-            if (document.activeElement === target) focusedTarget = target
+            if (document.activeElement === target) {
+              focusedTarget = target
+              if (visitPlace && !item && revealFlowField(target)) {
+                // Hydration can retry the restore. Keep the corrected position on every frame.
+                lastScroll = scrollers().map((el) => el.scrollTop)
+                visitPlace = { ...visitPlace, scroll: lastScroll }
+              }
+            }
           })
         })
       }
