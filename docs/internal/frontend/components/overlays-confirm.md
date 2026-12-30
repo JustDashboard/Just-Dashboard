@@ -350,13 +350,12 @@ it covers anything else.
   Docks keep their right gutter inside the safe edge and their width clears both side insets.
 - **What the page gets.** The stack publishes `--bottom-occupied` (what the bars cover) and
   `--bottom-stack` (the top of everything, docks included) on the root. The `Toaster`
-  (`ui/sonner.tsx`) stands on the second, 12px above it, so a toast never covers the bar's Save. The shell's scroller takes
-  a `scroll-padding-bottom` of the first in `globals.css`, so a focused field near the foot of a
-  long form is scrolled clear of the save bar instead of sitting under it. So does any scroller
-  marked `data-detail-scroll`: from `xl` a detail page (`DetailPage`, and an account's pane inside
-  it) scrolls its own body under a still head while the bar is portalled over it, and with only
-  the shell's inset a field reached by Tab sat under the bar. A new frame that scrolls a body of
-  its own under a floating bar takes the attribute. To let the last row actually scroll past
+  (`ui/sonner.tsx`) stands 12px above the whole stack. The shell and any scroller marked
+  `data-detail-scroll` use `--bottom-stack` plus 0.5rem for `scroll-padding-bottom` in
+  `globals.css`. This keeps a field reached by Tab clear of held sessions and conversations
+  even when no save bar is open. From `xl` a detail page scrolls its body under a fixed
+  header, so the body's scroller needs the same clearance. Give a new frame that scrolls
+  its own body under a floating bar the attribute. To let the last row actually scroll past
   a dock or wrapped bar, a scrolling `Page` also grows its bottom padding to clear the whole
   stack by 0.5rem. Fixed workspaces retain their height and handle clearance inside their panes.
 - **`stackOffsets`** is the arithmetic and `watchOccupant` the measuring, both unit-tested in

@@ -29,13 +29,11 @@ export const HEAD_LINE = "border-b-0 pb-0"
  * there is to tell a phone from it by, and a phone losing 15px of its log
  * costs more.
  *
- * A field reached by Tab stops short of the bars the bottom stack holds, as
- * in the shell's own scroller (`--bottom-occupied`, globals.css). A form's
- * inline save bar is one of them (`FloatingBar` joins the stack sticky or
- * floating), so sshd's Settings need no room of their own for it.
+ * As in the shell, a field reached by Tab clears the docks and bars.
+ * The stack already includes a sticky save bar in sshd's Settings.
  */
 export const VIEW_SCROLL =
-  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-occupied,0px)+0.5rem)]"
+  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-stack,0px)+0.5rem)]"
 
 /**
  * The fixed head of the frame, its

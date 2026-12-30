@@ -765,6 +765,30 @@ test("a shortcut goes to the page, and the dock goes back to the chat", async ({
     .click()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/runtime/)
   await expect(dock(page)).toContainText("Changed Runtime")
+  // The next field can be inside the viewport and completely behind the
+  // conversation. Tab should bring it clear even without a pending save.
+  await page.setViewportSize({ width: 390, height: 620 })
+  const port = page.getByRole("spinbutton", { name: "Application port" })
+  await page.getByRole("textbox", { name: "Command argv" }).focus()
+  const chatBox = (await dock(page).boundingBox())!
+  const field = (await port.boundingBox())!
+  await page
+    .locator("[data-workspace-shell-scroll]")
+    .evaluate(
+      (el, top) => el.scrollBy({ top, behavior: "instant" }),
+      field.y + field.height / 2 - (chatBox.y + chatBox.height / 2),
+    )
+  const covered = (await port.boundingBox())!
+  expect(covered.y).toBeGreaterThanOrEqual(chatBox.y)
+  expect(covered.y + covered.height).toBeLessThanOrEqual(chatBox.y + chatBox.height)
+  await page.keyboard.press("Tab")
+  await expect(port).toBeFocused()
+  await expect
+    .poll(async () => {
+      const box = (await port.boundingBox())!
+      return box.y + box.height
+    })
+    .toBeLessThanOrEqual(chatBox.y)
   await page.setViewportSize({ width: 320, height: 640 })
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
   const back = dock(page).getByRole("link", { name: "Back to chat" })
