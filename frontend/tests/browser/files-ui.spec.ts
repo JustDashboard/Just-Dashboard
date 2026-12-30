@@ -1,5 +1,5 @@
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
-import { expectPressBox } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import {
   expect,
   test,
@@ -3595,7 +3595,7 @@ test.describe("Files on a phone", () => {
     const dialog = page.getByRole("dialog", { name: "notes.md" })
     const bits = dialog.getByRole("table").getByRole("checkbox")
     await expect(bits).toHaveCount(9)
-    for (const bit of await bits.all()) await expectPressBox(bit)
+    await expectPressBoxes(bits)
     const owner = dialog.getByRole("checkbox", { name: "owner Write" })
     const group = dialog.getByRole("checkbox", { name: "group Write" })
     const checked = await owner.isChecked()
@@ -3604,6 +3604,11 @@ test.describe("Files on a phone", () => {
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
     await expect(owner).toBeChecked({ checked: !checked })
     await expect(group).toBeChecked({ checked: neighbour })
+    // Empty boxes above checked ones expose a shifted target at the row boundary.
+    await dialog.getByRole("textbox", { name: "Octal mode" }).fill("174")
+    await expect(owner).not.toBeChecked()
+    await expect(group).toBeChecked()
+    await expectPressBoxes(bits)
     await dialog.getByRole("button", { name: "Cancel" }).tap()
     await expect(row).toBeFocused()
   })

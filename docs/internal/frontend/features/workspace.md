@@ -793,6 +793,9 @@ Below 16rem, **Clear** and **Cancel** move under the input. In Details, the fold
 swatches share one tab stop and the arrow keys move the choice. Each swatch keeps a 44px
 touch target as the group wraps.
 
+In **Permissions**, each box for Owner, Group and Other keeps its full 44px touch target
+inside its row. Changing the octal mode adds or removes checkmarks without moving the boxes.
+
 The selection and clipboard actions float above the folder. The destination follows the browser
 address as soon as a folder opens, including a paste immediately after Enter. On touch the footer shows
 the selection count and size, leaving one row for the actions. With a mouse, the count

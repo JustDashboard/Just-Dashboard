@@ -160,8 +160,10 @@ function Body({
                           key={b.key}
                           className="py-1.5 pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]"
                         >
+                          {/* An inline button changes baseline with its checkmark in WebKit.
+                              Keep its entire press area in this row, including the bottom row. */}
                           <Checkbox
-                            className="mx-auto"
+                            className="mx-auto block"
                             checked={(digits[si] & b.value) !== 0}
                             onCheckedChange={(v) => setBit(si, b.value, v === true)}
                             aria-label={`${scope} ${b.label}`}
