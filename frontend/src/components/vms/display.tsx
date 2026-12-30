@@ -10,6 +10,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { VerbMenu } from "@/components/verbs"
+import { isComposingKey } from "@/lib/keys"
 import { KEYSYM } from "@/lib/remote-desktop"
 import { cn } from "@/lib/utils"
 import { displayKeysyms } from "@/lib/vms-display"
@@ -218,6 +219,10 @@ function DisplayPassword({ onSubmit }: { onSubmit: (password: string) => void })
 function GuestKeyboard({ send }: { send: (key: number, code?: string) => void }) {
   const backspace = () => send(0xff08, "Backspace")
   const enter = () => send(0xff0d, "Enter")
+  const commit = (field: HTMLInputElement, text: string) => {
+    field.value = ""
+    for (const key of displayKeysyms(text)) send(key)
+  }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-hairline p-2">
       <Input
@@ -228,15 +233,19 @@ function GuestKeyboard({ send }: { send: (key: number, code?: string) => void })
         autoComplete="off"
         autoCapitalize="none"
         autoCorrect="off"
-        value=""
         onPaste={(e) => e.preventDefault()}
         onDrop={(e) => e.preventDefault()}
-        onChange={(event) => {
+        // Leave the browser's draft in place until the input method commits
+        // a candidate. Its Enter key must never run a command in the guest.
+        onCompositionEnd={(event) => commit(event.currentTarget, event.data)}
+        onInput={(event) => {
           const input = event.nativeEvent as InputEvent
-          if (input.inputType === "insertText" || input.inputType === "insertCompositionText")
-            for (const key of displayKeysyms(event.currentTarget.value)) send(key)
+          if (input.isComposing) return
+          const field = event.currentTarget
+          commit(field, input.inputType === "insertText" ? field.value : "")
         }}
         onKeyDown={(event) => {
+          if (isComposingKey(event.nativeEvent)) return
           if (event.key !== "Backspace" && event.key !== "Enter") return
           event.preventDefault()
           if (event.key === "Backspace") backspace()

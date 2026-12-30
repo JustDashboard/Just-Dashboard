@@ -245,6 +245,35 @@ test("an unsupported authentication request closes without collecting credential
   await expect(page.getByLabel("VNC password", { exact: true })).toHaveCount(0)
 })
 
+test("the guest receives only the confirmed character from a composition", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Composition is driven through Chromium’s DevTools.")
+  const { peers } = await setup(page)
+  await page.goto(details + "?tab=console")
+  await button(page, "Connect to display").click()
+  await connected(page)
+  await option(page, "Show keyboard input")
+  const input = page.getByRole("textbox", { name: "Guest keyboard" })
+  await input.focus()
+  const ime = await page.context().newCDPSession(page)
+  await ime.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 })
+  await page.keyboard.press("Enter")
+  await ime.send("Input.insertText", { text: "你" })
+  await ime.detach()
+  await expect(input).toHaveValue("")
+  await page.keyboard.insertText("!")
+  await expect
+    .poll(() => peers[0].keys)
+    .toEqual([
+      [1, 0x01004f60],
+      [0, 0x01004f60],
+      [1, 33],
+      [0, 33],
+    ])
+})
+
 test("a phone can type without a clipboard, switch tabs safely and drop a stale display", async ({
   page,
 }) => {
