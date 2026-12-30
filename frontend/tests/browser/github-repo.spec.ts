@@ -3338,6 +3338,12 @@ test.describe("settings and the danger zone", () => {
         .getByLabel("Name")
         .fill("storefront")
       const save = page.getByRole("button", { name: "Save", exact: true })
+      // A browser can centre the focused control before pressing it. A switch's
+      // hidden checkbox used to give the shell itself room to scroll Save away.
+      await expect(save).toBeVisible()
+      await risen(page)
+      await save.evaluate((button) => button.scrollIntoView({ block: "center" }))
+      expect(await page.getByRole("main").evaluate((main) => main.scrollTop)).toBe(0)
       await save.click()
       const toast = page.locator("[data-sonner-toast]")
       await expect(toast).toContainText("GitHub did not save the settings")

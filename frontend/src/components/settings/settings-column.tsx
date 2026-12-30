@@ -104,7 +104,9 @@ export function SwitchRow({
   const id = useId()
   const name = `${id}-name`
   return (
-    <div data-slot="switch-row" className={cn("@container/switch min-w-0", className)}>
+    // Keep Radix's absolute form checkbox inside its row. Otherwise offscreen
+    // rows can extend the shell and let it scroll the floating Save bar away.
+    <div data-slot="switch-row" className={cn("@container/switch relative min-w-0", className)}>
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the name is the label a keyboard and a reader reach the switch by */}
       <div
         onClick={(event) => {

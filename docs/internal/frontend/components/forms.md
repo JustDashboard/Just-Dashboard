@@ -94,6 +94,11 @@ field only where a mistake is costly or the value has a unit or a format. An exp
 in the label after a dash ("Backup before deploy — the release waits for this job") — the dash
 clause is the ⓘ's.
 
+Keep the `SwitchRow` container positioned. In a form, Radix adds an invisible, absolutely
+positioned checkbox. Without a local containing block, a switch below the fold can extend the
+outer shell's scroll range. Centring Save would then move the whole shell, including the bar.
+The settings column should scroll while the bar stays at the foot of the window.
+
 ## Props
 
 - `SecretField({ id, label, hint?, value, onChange, error?, shown? = true, generate? = true,
