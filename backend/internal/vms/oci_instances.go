@@ -66,6 +66,9 @@ func (vm ociInstance) blockStorageOnly() bool {
 
 func (api ociAPI) machine(vm ociInstance) Machine {
 	m := Machine{ID: vm.ID, Name: ociLabel(vm.DisplayName, vm.ID), State: "unknown", Project: vm.AvailabilityDomain + " · " + vm.Shape}
+	// If-Match guards the interval after the final read. Bind the reviewed
+	// instance fields, including its boot image, across the earlier reads.
+	m.dependencyRevision = cloudDependencyRevision(vm)
 	config := vm.ShapeConfig
 	threads := ociThreads(vm.Shape)
 	expected := config.OCPUs * float64(threads)

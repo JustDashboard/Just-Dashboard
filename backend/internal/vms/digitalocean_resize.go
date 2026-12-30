@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strconv"
 )
 
 // The allocation form does not select a plan family or processor. Only
@@ -40,7 +39,9 @@ func digitaloceanResize(ctx context.Context, c cloudClient, m Machine, change Ch
 		return "", err
 	}
 	d := current.Droplet
-	if strconv.FormatInt(d.ID, 10) != m.ID || !slices.Contains(d.machine().Actions, "resize") ||
+	fresh := d.machine()
+	if fresh.ID != m.ID || fresh.Name != m.Name || fresh.dependencyRevision != m.dependencyRevision ||
+		!slices.Contains(fresh.Actions, "resize") ||
 		d.VCPUs != m.CPUs || d.Memory != m.MemoryMiB || d.Region.Slug != m.Project {
 		return "", errConflict
 	}

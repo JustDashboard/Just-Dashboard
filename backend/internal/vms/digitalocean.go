@@ -134,6 +134,8 @@ func (d digitaloceanDroplet) machine() Machine {
 		ID: strconv.FormatInt(d.ID, 10), Name: d.Name, Project: d.Region.Slug, State: "unknown",
 		CPUs: d.VCPUs, MemoryMiB: d.Memory, DiskGiB: float64(d.Disk), OS: d.Image.label(),
 	}
+	// Different processor families can have identical public allocations.
+	m.dependencyRevision = cloudDependencyRevision(d.SizeSlug, d.Disk, d.Image.ID, d.GPU.Count)
 	switch d.Status {
 	case "active":
 		m.State = "running"

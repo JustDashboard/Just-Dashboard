@@ -77,6 +77,23 @@ func TestUpcloudStartRequiresStorage(t *testing.T) {
 	}
 }
 
+func TestUpcloudRechecksServerAfterBackupLookup(t *testing.T) {
+	d := upcloudDriver{}
+	for _, action := range []string{"start", "delete", "shutdown", "restart", "force-stop"} {
+		t.Run(action, func(t *testing.T) {
+			raw := upcloudDetails
+			if action != "start" && action != "delete" {
+				raw = strings.Replace(raw, "stopped", "started", 1)
+			}
+			reviewed := upcloudFixtureMachine(t, raw)
+			latest := upcloudRead(upcloudServerURL, strings.Replace(raw, upcloudDiskID, upcloudImageID, 1))
+			if err := d.change(t.Context(), upcloudTestClient(t, latest), reviewed, Change{Action: action}); err != errConflict {
+				t.Fatalf("accepted a replacement boot disk: %v", err)
+			}
+		})
+	}
+}
+
 func TestUpcloudRestoreRejectsReassignedDisks(t *testing.T) {
 	d := upcloudDriver{}
 	server := upcloudRead(upcloudServerURL, upcloudDetails)

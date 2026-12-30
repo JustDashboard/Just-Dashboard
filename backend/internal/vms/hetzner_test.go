@@ -282,6 +282,7 @@ func TestHetznerResizeChecksStorageFamilyAndAvailability(t *testing.T) {
 	}
 	writes := 0
 	current := server
+	changeDuringLookup := false
 	c := hetznerTestClient(t, func(method, uri, body string) (int, string) {
 		switch method + " " + uri {
 		case "GET /v1/servers?" + hetznerTestQuery:
@@ -289,6 +290,9 @@ func TestHetznerResizeChecksStorageFamilyAndAvailability(t *testing.T) {
 		case "GET /v1/servers/5":
 			return 200, `{"server":` + current + `}`
 		case "GET /v1/server_types?" + hetznerTestQuery:
+			if changeDuringLookup {
+				current = strings.Replace(server, `"off"`, `"running"`, 1)
+			}
 			return 200, `{"server_types":[` + strings.Join(plans, ",") + `],` + hetznerTestPage + `}`
 		case "POST /v1/servers/5/actions/change_type":
 			writes++
@@ -315,6 +319,23 @@ func TestHetznerResizeChecksStorageFamilyAndAvailability(t *testing.T) {
 	if err := resize(); err != nil || writes != 1 {
 		t.Fatalf("resize failed: %v (%d writes)", err, writes)
 	}
+	current = strings.Replace(server, "cpx22", "cx22", 1)
+	var other hetznerServer
+	if err := json.Unmarshal([]byte(current), &other); err != nil {
+		t.Fatal(err)
+	}
+	if targetToken("hetzner", "rev", other.machine()) == targetToken("hetzner", "rev", list[0]) {
+		t.Error("a different server type kept the same review")
+	}
+	if resize() != errConflict || writes != 1 {
+		t.Fatal("changed server type during the size lookup")
+	}
+	current = server
+	changeDuringLookup = true
+	if resize() != errConflict || writes != 1 {
+		t.Fatal("resized a server started during the size lookup")
+	}
+	changeDuringLookup = false
 	current = strings.Replace(server, `"off"`, `"running"`, 1)
 	if resize() == nil || writes != 1 {
 		t.Fatal("resized a running server")

@@ -3,7 +3,6 @@ package vms
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 )
 
@@ -17,19 +16,22 @@ func hetznerResize(ctx context.Context, c cloudClient, m Machine, change Change)
 	if m.State != "stopped" || (change.CPUs == m.CPUs && change.MemoryMiB == m.MemoryMiB) {
 		return "", errConflict
 	}
+	// The server can start or change type while the catalogue paginates.
+	plans, err := hetznerPages[hetznerServerType](ctx, c, "/server_types", "server_types")
+	if err != nil {
+		return "", err
+	}
 	var current struct{ Server hetznerServer }
 	if err := c.json(ctx, http.MethodGet, hetznerAPI+"/servers/"+m.ID, nil, &current); err != nil {
 		return "", err
 	}
 	s := current.Server
 	now := s.ServerType
-	if strconv.FormatInt(s.ID, 10) != m.ID || !s.canResize() || s.Location.Name != m.Project ||
+	fresh := s.machine()
+	if fresh.ID != m.ID || fresh.Name != m.Name || fresh.dependencyRevision != m.dependencyRevision ||
+		!s.canResize() || s.Location.Name != m.Project ||
 		now.Cores != m.CPUs || now.Memory*1024 != float64(m.MemoryMiB) || s.PrimaryDisk != m.DiskGiB {
 		return "", errConflict
-	}
-	plans, err := hetznerPages[hetznerServerType](ctx, c, "/server_types", "server_types")
-	if err != nil {
-		return "", err
 	}
 	// A request for CPU and RAM does not authorize a different processor
 	// family, a dedicated/shared switch or an irreversible disk upgrade.

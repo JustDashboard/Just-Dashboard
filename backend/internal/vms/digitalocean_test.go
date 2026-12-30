@@ -427,6 +427,7 @@ func TestDigitalOceanResizeKeepsSeriesAndDisk(t *testing.T) {
 	driver := digitaloceanDriver{}
 	active := false
 	const droplet = `{"id":42,"name":"db","status":"off","locked":false,"tags":[],"size_slug":"s-1vcpu-2gb-amd","region":{"slug":"sfo3"},"disk":50,"vcpus":1,"memory":2048}`
+	source := droplet
 	tags := "[]"
 	const size = `{"slug":"s-2vcpu-4gb-amd","regions":["sfo3"],"available":true,"vcpus":2,"memory":4096,"disk":80}`
 	sizes := []string{strings.Replace(size, "-amd", "-intel", 1), strings.Replace(size, "80", "40", 1), strings.Replace(size, "sfo3", "nyc1", 1)}
@@ -440,7 +441,7 @@ func TestDigitalOceanResizeKeepsSeriesAndDisk(t *testing.T) {
 		case "GET /v2/tags?per_page=1":
 			return 200, `{"tags":[{"name":"other"}],"meta":{"total":1}}`
 		case "GET /v2/droplets/42":
-			current := strings.Replace(droplet, "[]", tags, 1)
+			current := strings.Replace(source, "[]", tags, 1)
 			if active {
 				current = strings.Replace(current, `"off"`, `"active"`, 1)
 			}
@@ -483,6 +484,18 @@ func TestDigitalOceanResizeKeepsSeriesAndDisk(t *testing.T) {
 		}
 	}
 	tags = "[]"
+	source = strings.Replace(droplet, "-amd", "-intel", 1)
+	var other digitaloceanDroplet
+	if err := json.Unmarshal([]byte(source), &other); err != nil {
+		t.Fatal(err)
+	}
+	if targetToken("digitalocean", "rev", other.machine()) == targetToken("digitalocean", "rev", list[0]) {
+		t.Error("a different processor family kept the same review")
+	}
+	if resize() != errConflict || writes != 1 {
+		t.Fatal("changed processor family during the size lookup")
+	}
+	source = droplet
 	sizes = append(sizes, size)
 	if resize() == nil || writes != 1 {
 		t.Fatal("accepted an ambiguous size")

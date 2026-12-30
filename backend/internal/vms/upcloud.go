@@ -324,11 +324,13 @@ func (upcloudDriver) change(ctx context.Context, c cloudClient, m Machine, chang
 	var request map[string]map[string]string
 	action := change.Action
 	switch action {
-	case "start":
+	case "start", "delete":
 		if m.State != "stopped" {
 			return errConflict
 		}
-		request = map[string]map[string]string{"server": {"start_type": "async"}}
+		if action == "start" {
+			request = map[string]map[string]string{"server": {"start_type": "async"}}
+		}
 	case "shutdown", "restart", "force-stop":
 		if m.State != "running" {
 			return errConflict
@@ -345,14 +347,20 @@ func (upcloudDriver) change(ctx context.Context, c cloudClient, m Machine, chang
 			action = "stop"
 			request = map[string]map[string]string{"stop_server": {"stop_type": mode}}
 		}
-	case "delete":
-		return c.json(ctx, http.MethodDelete, base+"?storages=no&backups=keep", nil, nil)
 	case "resize":
 		return upcloudResize(ctx, c, m, change)
 	case "snapshot", "restore", "delete-snapshot":
 		return upcloudChangeBackup(ctx, c, m, change)
 	default:
 		return errUnsupported
+	}
+	// Paging through backups can outlast the original power or disk
+	// checks, including when a replacement disk has the same size.
+	if _, err := upcloudReviewedServer(ctx, c, m); err != nil {
+		return err
+	}
+	if action == "delete" {
+		return c.json(ctx, http.MethodDelete, base+"?storages=no&backups=keep", nil, nil)
 	}
 	var response struct{ Server struct{ UUID string } }
 	if err := c.json(ctx, http.MethodPost, base+"/"+action, request, &response); err != nil {

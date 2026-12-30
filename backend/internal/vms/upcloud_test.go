@@ -220,13 +220,14 @@ func TestUpcloudDetailAndBackups(t *testing.T) {
 
 func TestUpcloudPower(t *testing.T) {
 	d := upcloudDriver{}
-	m := Machine{ID: upcloudVM, State: "running", Actions: []string{"shutdown", "restart", "force-stop", "start", "delete"}}
+	running := upcloudRead(upcloudServerURL, strings.Replace(upcloudDetails, "stopped", "started", 1))
+	m := upcloudFixtureMachine(t, running.response)
 	for _, tc := range []struct{ action, path, body string }{
 		{"shutdown", "/stop", `{"stop_server":{"stop_type":"soft"}}`},
 		{"force-stop", "/stop", `{"stop_server":{"stop_type":"hard"}}`},
 		{"restart", "/restart", `{"restart_server":{"stop_type":"soft","timeout":"60","timeout_action":"ignore"}}`},
 	} {
-		c := upcloudTestClient(t, upcloudStep{"POST", upcloudServerURL + tc.path, tc.body, 200, upcloudOK})
+		c := upcloudTestClient(t, running, upcloudStep{"POST", upcloudServerURL + tc.path, tc.body, 200, upcloudOK})
 		if err := d.change(t.Context(), c, m, Change{Action: tc.action}); err != nil {
 			t.Fatal(err)
 		}
@@ -234,9 +235,12 @@ func TestUpcloudPower(t *testing.T) {
 	if err := d.change(t.Context(), upcloudTestClient(t), m, Change{Action: "delete"}); err == nil {
 		t.Fatal("deleted running server")
 	}
-	m.State = "stopped"
+	stopped := upcloudRead(upcloudServerURL, upcloudDetails)
+	m = upcloudFixtureMachine(t, stopped.response)
 	c := upcloudTestClient(t,
+		stopped,
 		upcloudStep{"POST", upcloudServerURL + "/start", `{"server":{"start_type":"async"}}`, 200, upcloudOK},
+		stopped,
 		upcloudStep{"DELETE", upcloudServerURL + "?storages=no&backups=keep", "", 204, ""})
 	for _, action := range []string{"start", "delete"} {
 		if err := d.change(t.Context(), c, m, Change{Action: action}); err != nil {

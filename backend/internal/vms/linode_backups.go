@@ -16,6 +16,15 @@ type linodeBackup struct {
 }
 
 func linodeSnapshot(ctx context.Context, c cloudClient, m Machine, label string) error {
+	// Detail still has a network lookup after reading backups. Recheck
+	// the single slot immediately before a POST that can overwrite it.
+	current := Machine{ID: m.ID}
+	if err := linodeSnapshots(ctx, c, &current, false); err != nil {
+		return err
+	}
+	if err := validateChange(current, Change{Action: "snapshot", Snapshot: label}); err != nil {
+		return err
+	}
 	var reply linodeBackup
 	if err := c.json(ctx, http.MethodPost, linodeInstances+"/"+m.ID+"/backups", map[string]string{"label": label}, &reply); err != nil {
 		return err

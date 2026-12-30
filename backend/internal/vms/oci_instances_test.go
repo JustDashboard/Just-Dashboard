@@ -141,6 +141,18 @@ func TestOCIConditionalActions(t *testing.T) {
 
 func TestOCIRejectsUnsafeChanges(t *testing.T) {
 	stopped := strings.Replace(ociTestVM, "RUNNING", "STOPPED", 1)
+	var original ociInstance
+	if err := json.Unmarshal([]byte(stopped), &original); err != nil {
+		t.Fatal(err)
+	}
+	api := ociAPI{region: ociLookup("us-ashburn-1")}
+	m := api.machine(original)
+	reimaged := strings.Replace(stopped, ociTestImage, "ocid1.image.oc1.iad.other", 1)
+	replacement := original
+	replacement.ImageID = "ocid1.image.oc1.iad.other"
+	if targetToken("oci", "", m) == targetToken("oci", "", api.machine(replacement)) {
+		t.Error("a changed boot image kept the reviewed token")
+	}
 	for _, tc := range []struct {
 		vm, tag string
 		change  Change
@@ -152,6 +164,9 @@ func TestOCIRejectsUnsafeChanges(t *testing.T) {
 		{strings.Replace(stopped, `"metadata":`, `"preemptibleInstanceConfig":{},"metadata":`, 1), "version", Change{Action: "start"}},
 		{strings.Replace(stopped, `"localDisks":0`, `"localDisks":1`, 1), "version", Change{Action: "delete"}},
 		{strings.Replace(stopped, "VM.Standard.E5.Flex", "VM.Standard.A1.Flex", 1), "version", Change{Action: "delete"}},
+		{reimaged, "version", Change{Action: "delete"}},
+		{strings.Replace(stopped, `"web"`, `"production"`, 1), "version", Change{Action: "start"}},
+		{strings.Replace(stopped, `"memoryInGBs":12`, `"memoryInGBs":24`, 1), "version", Change{Action: "delete"}},
 		{stopped, "version", Change{Action: "resize", CPUs: 3, MemoryMiB: 4096}},
 		{stopped, "version", Change{Action: "resize", CPUs: 4, MemoryMiB: 4100}},
 		{stopped, "version", Change{Action: "resize", CPUs: 2, MemoryMiB: 130 * 1024}},
@@ -165,7 +180,6 @@ func TestOCIRejectsUnsafeChanges(t *testing.T) {
 			}
 			return ociReply(tc.vm, "etag", tc.tag)
 		})
-		m := Machine{ID: ociTestInstance, State: "stopped", Actions: []string{"start", "delete", "resize"}, CPUs: 4, MemoryMiB: 12288, Project: ociTestDomain + " · VM.Standard.E5.Flex"}
 		if err := (ociDriver{}).change(t.Context(), c, m, tc.change); err == nil {
 			t.Fatal("accepted unsafe change")
 		}

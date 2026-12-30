@@ -106,7 +106,7 @@ func (ociDriver) change(ctx context.Context, c cloudClient, m Machine, change Ch
 		return err
 	}
 	current := api.machine(vm)
-	if tag == "" || current.State != m.State || validateChange(current, change) != nil {
+	if tag == "" || current.dependencyRevision != m.dependencyRevision || validateChange(current, change) != nil {
 		return errConflict
 	}
 	path := "/instances/" + vm.ID
@@ -119,18 +119,12 @@ func (ociDriver) change(ctx context.Context, c cloudClient, m Machine, change Ch
 		}
 		_, err = api.request(ctx, http.MethodPost, path, url.Values{"action": {action}}, nil, tag, &result)
 	case "resize":
-		if m.CPUs != current.CPUs || m.MemoryMiB != current.MemoryMiB || m.Project != current.Project {
-			return errConflict
-		}
 		config, checkErr := api.resizeConfig(ctx, vm, change)
 		if checkErr != nil {
 			return checkErr
 		}
 		_, err = api.request(ctx, http.MethodPut, path, nil, map[string]any{"shapeConfig": config}, tag, &result)
 	case "delete":
-		if current.Project != m.Project {
-			return errConflict
-		}
 		params := url.Values{"preserveBootVolume": {"true"}, "preserveDataVolumesCreatedAtLaunch": {"true"}}
 		_, err = api.request(ctx, http.MethodDelete, path, params, nil, tag, nil)
 		return err

@@ -151,6 +151,41 @@ func TestLinodeSnapshotOnlyWhenSlotIsEmpty(t *testing.T) {
 	}
 }
 
+func TestLinodeSnapshotSlotFilledDuringNetworkLookup(t *testing.T) {
+	occupied, posts := false, 0
+	c := linodeTestClient(t, func(r *http.Request) (int, string) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v4beta/linode/instances/42":
+			return 200, linodeTestUnlocked
+		case "GET /v4/linode/instances/42/disks":
+			return 200, linodePage(1, 1, 0, "")
+		case "GET /v4/linode/instances/42/backups":
+			if occupied {
+				return 200, `{"automatic":[],"snapshot":{"current":{"id":90,"status":"successful","available":true},"in_progress":null}}`
+			}
+			return 200, `{"automatic":[],"snapshot":{"current":null,"in_progress":null}}`
+		case "GET /v4/linode/instances/42/ips":
+			occupied = true
+			return 200, linodeTestIPs
+		case "POST /v4/linode/instances/42/backups":
+			posts++
+			return 200, `{"id":91,"type":"snapshot","status":"pending","label":"checkpoint"}`
+		default:
+			t.Fatalf("unexpected %s %s", r.Method, r.URL)
+			return 500, ""
+		}
+	})
+	d := linodeDriver{}
+	m, err := d.detail(t.Context(), c, Machine{ID: "42", State: "stopped"})
+	if err != nil || !occupied {
+		t.Fatalf("detail: %v", err)
+	}
+	err = d.change(t.Context(), c, m, Change{Action: "snapshot", Snapshot: "checkpoint"})
+	if err != errConflict || posts != 0 {
+		t.Fatalf("replaced an existing snapshot: %v, %d posts", err, posts)
+	}
+}
+
 func TestLinodePowerAndDelete(t *testing.T) {
 	d := linodeDriver{}
 	for _, test := range []struct{ status, action, request, body string }{
@@ -424,6 +459,9 @@ func TestLinodeBackupAcknowledgements(t *testing.T) {
 		for _, reply := range append(test.bad, "null", "[]", "", `{"errors":[{"reason":"hidden"}]}`, test.valid) {
 			writes := 0
 			c := linodeTestClient(t, func(r *http.Request) (int, string) {
+				if r.Method == "GET" && r.URL.Path == "/v4/linode/instances/42/backups" {
+					return 200, `{"automatic":[],"snapshot":{"current":null,"in_progress":null}}`
+				}
 				if r.Method == "GET" && r.URL.Path == "/v4/linode/instances/42/disks" {
 					return 200, linodePage(1, 1, 0, "")
 				}

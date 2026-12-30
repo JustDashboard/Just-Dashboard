@@ -147,6 +147,8 @@ func (s hetznerServer) machine() Machine {
 		ID: strconv.FormatInt(s.ID, 10), Name: s.Name, State: "unknown", Project: s.Location.Name,
 		CPUs: plan.Cores, MemoryMiB: int(plan.Memory * 1024), DiskGiB: s.PrimaryDisk, OS: s.Image.Description,
 	}
+	// Bind the current family without including transient catalogue availability.
+	m.dependencyRevision = cloudDependencyRevision(plan.ID, plan.Name, plan.Architecture, plan.CPUType, plan.StorageType, s.PrimaryDisk, s.Image.ID)
 	if m.OS == "" {
 		m.OS = s.Image.Name
 	}
