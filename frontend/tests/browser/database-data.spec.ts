@@ -2900,17 +2900,12 @@ test.describe("touch database pager", () => {
 test.describe("short touch Data", () => {
   test.use({ hasTouch: true })
 
-  test("column options and table exports use the phone screen without changing the filters", async ({
-    page,
-  }) => {
+  test("column options and table exports keep the row limit through rotation", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const { sent } = await mockEditor(page)
     await page.goto(ITEMS)
-    await expect(cell(page, 0, 1)).toHaveText("Item 1")
+    await expect(page.getByRole("button", { name: "Row 1", exact: true })).toContainText("Item 1")
     const screen = page.getByRole("menu")
-    await grid(page).getByRole("button", { name: "id column options" }).tap()
-    await expectPhoneScreen(screen, "destinations", 390, 844)
-    await screen.getByRole("menuitem", { name: "Back", exact: true }).tap()
     await page.getByRole("button", { name: "Export", exact: true }).tap()
     await expectPhoneScreen(screen, "destinations", 390, 844)
     const limit = screen.getByRole("menuitemcheckbox", { name: "Up to 1,000,000 rows" })
@@ -2922,6 +2917,11 @@ test.describe("short touch Data", () => {
     await screen.getByRole("menuitem", { name: /^CSV/ }).tap()
     await expect.poll(() => sent.exports.length).toBe(1)
     expect(sent.exports[0].searchParams.get("limit")).toBe("1000000")
+    await expect(cell(page, 0, 1)).toHaveText("Item 1")
+    await grid(page).getByRole("button", { name: "id column options" }).tap()
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await screen.getByRole("menuitem", { name: "Back", exact: true }).tap()
+    await expect(screen).toHaveCount(0)
   })
 
   test("at 200% text a rotated phone keeps the column controls clear of the first rows", async ({

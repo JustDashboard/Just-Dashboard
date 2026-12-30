@@ -655,6 +655,8 @@ the language's mark. A tag names the language when it differs from the project's
 empty state shows the mark, "Nothing written yet" and the Generate button. The target
 list stands beside the output only from `xl` with at least 56rem of usable space.
 Below that, the generator count expands the choices separately from the table picker.
+In Seed data, a column with several groups of generators gets a full screen on a phone.
+Back returns to its heading without changing the generator.
 Each choice keeps its label as the grid drops from three columns to one.
 
 Generate, Seed data and SQL Search share `TablePicker` (`generate/table-picker.tsx`). An empty

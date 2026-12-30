@@ -1109,9 +1109,9 @@ the same way. **Read as** keeps its choices beside the field.
 **Filters** counts active choices and opens a full screen on a phone for levels, lens
 shortcuts, fields, units and search options. In the journal, **Unit** opens **Find a unit**
 on its own screen. Search by name or description. Closing returns to Filters with the
-same selection. Choosing a different unit opens its journal. **View** holds
-time and display choices, **Copy all lines** and **Clear lines**. On phones, both this workbench
-and stack logs wrap lines by default and fold History's **Timeline**. An explicit **Wrap** choice
+same selection. Choosing a different unit opens its journal. **View** opens a full screen on
+phones for time and display choices, **Copy all lines** and **Clear lines**. On phones this
+workbench and stack logs wrap lines by default and fold History's **Timeline**. An explicit **Wrap** choice
 applies across panes.
 On short landscape touch screens below `lg` the same two panes share a bar. From 32rem
 wide, the bar fits the labels beside their icons in 44px.
@@ -1408,7 +1408,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   A standalone pane keeps its short list beside the button on a rotated phone. Clear returns
   keyboard focus to the terminal. Escape returns focus to the menu button. **Open working
   folder** links to the focused directory in Files when known. A standalone pane offers it only when
-  given a directory and a handler. Docker consoles keep their own emulator controls. Deployment
+  given a directory and a handler. Docker consoles keep their own emulator controls. On a phone,
+  **Send a saved command** shows each name and command on a full screen. Back closes the list
+  without sending input. Deployment
   console toolbars show only Terminal actions and fullscreen, with search available through its shortcut.
   Codex/Claude **run in the focused terminal**: the exact `codex --yolo` or
   `claude --dangerously-skip-permissions` line is typed into that pane's shell with Enter

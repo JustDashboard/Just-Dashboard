@@ -22,6 +22,7 @@ import { IconAction } from "@/components/icon-action"
 import { VerbMenu } from "@/components/verbs"
 import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
 import { Button } from "@/components/ui/button"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import {
   DropdownMenuBranch,
   DropdownMenuCheckboxItem,
@@ -321,12 +322,9 @@ export function EditorToolbar({
           title="Indentation"
           className="w-36"
           trigger={
-            <>
+            <MenuItemText inlineHint hint={`${indent} spaces`}>
               Indentation
-              <span className="numeric ml-auto text-hint text-muted-foreground">
-                {indent} spaces
-              </span>
-            </>
+            </MenuItemText>
           }
         >
           <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>

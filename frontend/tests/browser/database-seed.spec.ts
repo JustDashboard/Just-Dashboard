@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 
 /**
  * Seed data on the Generate page (`/databases/<id>/generate`): rows of mock
@@ -546,6 +547,15 @@ for (const [label, viewport] of [
       await page.getByRole("button", { name: /^All \d+ generators$/ }).click()
     await seedCard(page).click()
     await expect(page.getByRole("table", { name: "The first rows of customers" })).toBeVisible()
+    if (viewport.width === 390) {
+      const field = page.getByRole("button", { name: "email is filled with Email address" })
+      await field.click()
+      const choices = page.getByRole("menu")
+      await expectPhoneScreen(choices, "destinations", viewport.width, viewport.height)
+      await expect(choices.getByRole("menuitemradio", { name: "Email address" })).toBeChecked()
+      await choices.getByRole("menuitem", { name: "Back", exact: true }).click()
+      await expect(field).toBeFocused()
+    }
     const seen = await page.evaluate(() => ({
       registers: [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
         (el) => el.dataset.register ?? "(unset)",

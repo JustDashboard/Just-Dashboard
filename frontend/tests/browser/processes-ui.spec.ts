@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 import { createHash } from "node:crypto"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixture"
@@ -2626,6 +2627,7 @@ test.describe("with no hover available", () => {
       expect(Math.abs(box.y + box.height / 2 - (host.y + host.height / 2))).toBeLessThan(3)
     }
     await settings.tap()
+    await expectPhoneScreen(page.getByRole("menu"), "destinations", 390, 844)
     await page.getByRole("menuitemradio", { name: "10 seconds" }).tap()
     await expect(settings).toHaveAccessibleName(/Every 10s/)
     await pause.tap()

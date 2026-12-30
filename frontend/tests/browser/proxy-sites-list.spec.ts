@@ -4,6 +4,7 @@ import { pendingNone } from "./fixtures/proxy/sites"
 import { siteSpec } from "./fixtures/proxy/siteform"
 import { expectTextFits } from "./text-fit"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import type { SiteRead } from "@/lib/proxy/types-siteform"
 
@@ -2099,6 +2100,12 @@ for (const width of [360, 390, 430, 1440]) {
     expect(mutations).toEqual([])
     if (width < 640) {
       await page.getByRole("button", { name: "Filters", exact: true }).click()
+      await expectPhoneScreen(
+        page.getByRole("menu", { name: "Site filters" }),
+        "destinations",
+        width,
+        844,
+      )
       await page.getByRole("menuitemradio", { name: /Leftover/ }).click()
       await expect(sites.locator("[data-slot=choice-row]")).toHaveCount(1)
       await expect(sites).toContainText("1 of 4 sites")

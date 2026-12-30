@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 import { mockContainerPage, N8N } from "./container-page-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { mockWorkbench } from "./workbench-fixture"
 
 /**
@@ -416,8 +417,14 @@ test.describe("on a touch screen", () => {
         "Terminal actions",
         "Fullscreen",
       ])
-      await button("Terminal actions").tap()
       const menu = page.getByRole("menu")
+      await button("Send a saved command").tap()
+      await expectPhoneScreen(menu, "destinations", viewport.width, viewport.height)
+      await expect(menu.getByRole("menuitem", { name: /^Disk usage/ })).toContainText("df -h")
+      await menu.getByRole("menuitem", { name: "Back", exact: true }).tap()
+      await expect(menu).toHaveCount(0)
+      await button("Terminal actions").tap()
+      await expect(menu).not.toHaveAttribute("data-phone-screen", "destinations")
       await expect(menu.getByRole("menuitem")).toHaveText([
         "Copy selection",
         "Save scrollback",

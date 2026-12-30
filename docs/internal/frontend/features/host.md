@@ -930,9 +930,11 @@ the control says what the figure covers (open TCP connections
 only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
 reason for a missing reading in its title, and until the second socket reading the key says it is
 measuring the network's first interval.
-On phones **Refresh settings** and Pause share the host line, the chart is shorter and its key
-scrolls horizontally. Each entry shows a dot and the workload's mean. Press to narrow the table to
-that workload (`group=`). Under the key sits D10's Min / Mean / Max / Now line for the total
+On phones **Refresh settings** and Pause share the host line. Settings opens the order, refresh
+interval and maximum row count together on one screen. Back leaves those choices as they were.
+The chart is shorter and its key scrolls horizontally. Each entry shows a dot and the workload's
+mean. Press to narrow the table to that workload (`group=`). Under the key sits D10's
+Min / Mean / Max / Now line for the total
 ("Every workload", `stackTotals`, a `SeriesLegend` whose height is held before the first read,
 and absent for a window nothing measured). The same choice ranks the table, so the picture and the order never
 disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its

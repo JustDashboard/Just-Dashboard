@@ -175,6 +175,8 @@ heading shows the most common identified products on enabled routes. It omits ge
 marks and uses the engines when no specific product is known.
 
 Sites (`/proxy/sites`, 0.8.7) lists every site as a card (`SiteRow` in `vhosts-panel.tsx`).
+On phones **Filters** opens a full screen for the site filters and any sort choices that
+did not fit beside the search field. Back keeps the current results.
 The destination mark sits beside its title over who writes it and where its requests go,
 then its hour in words (`HourWords`, requests an hour and the 5xx share, read wherever
 nginx or the ingress container is, since `/proxy/traffic` covers both), ports, TLS, certificate and

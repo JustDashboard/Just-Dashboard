@@ -1340,7 +1340,7 @@ function ProcessTableSettings({
           Every {refreshSeconds}s · {limit} rows
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuContent phoneTitle="Process list settings" align="end" className="w-52">
         {/* Age is the one order that is not a resource: the picture stays
             on its resource, and the table lists the longest-running first. */}
         <DropdownMenuLabel>Order</DropdownMenuLabel>

@@ -1049,7 +1049,7 @@ function ViewMenu({ wrap, time, highlight, dedupe, phone, onCopy, onClear }: Vie
         </TooltipTrigger>
         <TooltipContent>How the lines are drawn</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="[--menu-min:--spacing(48)]">
+      <DropdownMenuContent phoneTitle="Log view" align="end" className="[--menu-min:--spacing(48)]">
         {phone && (
           <>
             <DropdownMenuItem onSelect={onCopy}>Copy all lines</DropdownMenuItem>

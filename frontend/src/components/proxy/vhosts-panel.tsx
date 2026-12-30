@@ -1799,7 +1799,12 @@ function SiteToolbar({
                   <span className="hidden xl:@4xl/toolbar:inline">More filters</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52" aria-label="Site filters">
+              <DropdownMenuContent
+                phoneTitle={compactSort ? "Sort and filter sites" : "Site filters"}
+                align="end"
+                className="w-52"
+                aria-label="Site filters"
+              >
                 {compactSort && (
                   <>
                     <DropdownMenuLabel>Sort sites</DropdownMenuLabel>

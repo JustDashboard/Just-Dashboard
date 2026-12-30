@@ -382,6 +382,7 @@ test.describe("the phone log workbench", () => {
     await clear.tap()
     await expect(filter).toHaveValue("")
     await page.getByRole("button", { name: "View", exact: true }).tap()
+    await expectPhoneScreen(page.getByRole("menu"), "destinations", 320, 770)
     await expect(page.getByRole("menuitem", { name: "Copy all lines" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(lines).toBeInViewport()
@@ -438,6 +439,7 @@ test.describe("the phone log workbench", () => {
       .toBe("false")
 
     await page.getByRole("button", { name: "View", exact: true }).tap()
+    await expectPhoneScreen(page.getByRole("menu"), "destinations", 390, 844)
     await expect(page.getByRole("menuitemcheckbox", { name: "Wrap" })).toBeChecked()
     await expect(page.getByRole("menuitem", { name: "Copy all lines" })).toBeVisible()
     await expect(page.getByRole("menuitem", { name: "Clear lines" })).toBeVisible()
