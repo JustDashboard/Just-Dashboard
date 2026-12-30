@@ -43,16 +43,21 @@ func (s *Server) mountJobRoutes(r chi.Router) {
 	})
 }
 
+func jobVisibleTo(job jobs.Job, p *httpx.Principal) bool {
+	if job.OwnerID != 0 {
+		return job.OwnerID == vmCloudOwner(p)
+	}
+	return !privateJob(job.Kind) || p.Can(auth.CapSystemAdmin)
+}
+
 func (s *Server) handleJobList(w http.ResponseWriter, r *http.Request) error {
-	list := s.modules.jobs.List()
-	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-		visible := make([]jobs.Job, 0, len(list))
-		for _, job := range list {
-			if !privateJob(job.Kind) {
-				visible = append(visible, job)
-			}
+	p := httpx.MustPrincipal(r)
+	all := s.modules.jobs.List()
+	list := make([]jobs.Job, 0, len(all))
+	for _, job := range all {
+		if jobVisibleTo(job, p) {
+			list = append(list, job)
 		}
-		list = visible
 	}
 	diagnosticPrivate(w)
 	httpx.JSON(w, http.StatusOK, list)
@@ -64,10 +69,10 @@ func (s *Server) handleJobGet(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return httpx.ErrNotFound
 	}
-	if privateJob(job.Kind) {
-		if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
-			return httpx.ErrForbidden
-		}
+	if !jobVisibleTo(job, httpx.MustPrincipal(r)) {
+		return httpx.ErrForbidden
+	}
+	if privateJob(job.Kind) || job.OwnerID != 0 {
 		diagnosticPrivate(w)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"job": job, "lines": lines})
@@ -80,7 +85,7 @@ func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return httpx.BadRequest("that operation is not running")
 	}
-	if needs := jobStopCapability(job); !httpx.MustPrincipal(r).Can(needs) {
+	if needs := jobStopCapability(job); !httpx.MustPrincipal(r).Can(needs) || !jobVisibleTo(job, httpx.MustPrincipal(r)) {
 		httpx.SetAudit(r, "job.cancel", id, map[string]any{"kind": job.Kind, "needs": needs})
 		return httpx.ErrForbidden
 	}
@@ -145,7 +150,7 @@ func (s *Server) streamJob(w http.ResponseWriter, r *http.Request, id string, af
 		return httpx.ErrNotFound
 	}
 	defer unsubscribe()
-	if privateJob(job.Kind) && !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+	if !jobVisibleTo(job, httpx.MustPrincipal(r)) {
 		return httpx.ErrForbidden
 	}
 
@@ -162,6 +167,17 @@ func (s *Server) streamJob(w http.ResponseWriter, r *http.Request, id string, af
 	defer cancel()
 	go conn.Keepalive(ctx)
 	go conn.DrainControl(cancel)
+
+	// A browser subscribes to a personal cloud operation independently
+	// of the job. Revoking its sign-in stops the stream, not the runner.
+	var check vmSocketCheck
+	if job.OwnerID != 0 {
+		check = s.vmSocketAccess(r, "", "")
+		if _, ok := check(ctx); !ok {
+			return nil
+		}
+		go s.watchVMAccess(ctx, cancel, check)
+	}
 
 	// A very short Compose run may already be over. A terminal frame
 	// closes its watcher, so send that frame after the retained output.
@@ -215,6 +231,11 @@ func (s *Server) streamJob(w http.ResponseWriter, r *http.Request, id string, af
 			return nil
 		case line, open := <-lines:
 			if !open {
+				if check != nil {
+					if _, ok := check(ctx); !ok {
+						return nil
+					}
+				}
 				if !send() {
 					return nil
 				}

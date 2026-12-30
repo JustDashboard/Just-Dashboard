@@ -13,6 +13,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/vms"
 )
 
 // What the assistant reads is masked before it is sent: the model belongs to a
@@ -102,9 +103,13 @@ func agentRandom(token string) bool {
 	return entropy >= 4.2
 }
 
+func agentMaskKeyBlocks(text string) string {
+	return agentKeyBlock.ReplaceAllString(text, "[REDACTED PRIVATE KEY]")
+}
+
 // agentMaskShapes masks what looks like key material in a string.
 func agentMaskShapes(text string) string {
-	text = agentKeyBlock.ReplaceAllString(text, "[REDACTED PRIVATE KEY]")
+	text = agentMaskKeyBlocks(text)
 	text = agentJWT.ReplaceAllString(text, deploy.DiagnosisMasked)
 	text = agentHexAssignment.ReplaceAllString(text, "${1}"+deploy.DiagnosisMasked)
 	return agentLongToken.ReplaceAllStringFunc(text, func(token string) string {
@@ -118,7 +123,7 @@ func agentMaskShapes(text string) string {
 // agentMaskText masks one string: a key block whole first, so no line of it is
 // left behind by a mask of its first line alone, then the values, then the shapes.
 func agentMaskText(text string, masker *deploy.DiagnosisMasker) string {
-	text = agentKeyBlock.ReplaceAllString(text, "[REDACTED PRIVATE KEY]")
+	text = agentMaskKeyBlocks(text)
 	if masker != nil {
 		text, _ = masker.Mask(text)
 	}
@@ -234,6 +239,18 @@ func (s *Server) serverMaskValues(ctx context.Context) ([]string, error) {
 	}
 	for _, profile := range ring.Profiles {
 		values = append(values, profile.Key)
+	}
+	cloud, err := vms.NewAccounts(s.Store, s.Sealer).MaskValues(ctx, s.modules.vmCloud)
+	if err != nil {
+		return nil, err
+	}
+	values = append(values, cloud...)
+	// agentMaskText strips PEM blocks before matching known values. Match
+	// the whole service account JSON even after its embedded key is gone.
+	for _, value := range cloud {
+		if strings.HasPrefix(strings.TrimSpace(value), "{") {
+			values = append(values, agentMaskKeyBlocks(value))
+		}
 	}
 	addSettings := func(text string) {
 		for line := range strings.SplitSeq(text, "\n") {

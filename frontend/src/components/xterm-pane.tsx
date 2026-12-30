@@ -328,6 +328,55 @@ function canFocusPrompt(opener: Element | null) {
   )
 }
 
+// A server challenge can consume an in-memory secret exactly once. It must
+// never be serialized into the URL or sent to the PTY as keyboard input.
+type TerminalLogin = { take: () => string | undefined; discard: () => void }
+
+// All keyboard paths (including native paste and the snippet menu) share
+// sendTerminalInput. Do not buffer input across a login challenge.
+const awaitingLogin = new WeakMap<WebSocket, () => void>()
+
+function openTerminalSocket(url: string, login?: TerminalLogin) {
+  const socket = new WebSocket(url)
+  socket.binaryType = "arraybuffer"
+  if (!login) return socket
+  const discard = () => {
+    if (!awaitingLogin.delete(socket)) return
+    clearTimeout(timeout)
+    login.discard()
+  }
+  const timeout = setTimeout(() => {
+    discard()
+    socket.close()
+  }, 15_000)
+  awaitingLogin.set(socket, discard)
+  socket.addEventListener("close", discard, { once: true })
+  socket.addEventListener("error", discard, { once: true })
+  return socket
+}
+
+function answerLogin(socket: WebSocket, login?: TerminalLogin) {
+  const finish = awaitingLogin.get(socket)
+  const message = finish && login?.take()
+  finish?.()
+  if (message && socket.readyState === WebSocket.OPEN) socket.send(message)
+  else socket.close()
+}
+
+function notifyTerminalBell() {
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+    new Notification("Terminal", { body: "The shell rang the bell." })
+  }
+}
+
+function terminalScroll(data?: { offset?: unknown; history?: unknown; height?: unknown }) {
+  return {
+    offset: Math.max(0, Number(data?.offset) || 0),
+    history: Math.max(0, Number(data?.history) || 0),
+    height: Math.max(0, Number(data?.height) || 0),
+  }
+}
+
 /**
  * An xterm.js terminal wired to a PTY over a WebSocket.
  *
@@ -336,6 +385,7 @@ function canFocusPrompt(opener: Element | null) {
  * remote shell keeps drawing for an 80x24 window no matter how large the pane.
  */
 export function XtermPane({
+  login,
   path,
   query,
   className,
@@ -351,6 +401,7 @@ export function XtermPane({
   fullscreenActive,
   terminalSessionId,
   reconnectLabel = "Reconnect",
+  onReconnect,
   active = true,
   visible = active,
   layoutSize,
@@ -363,6 +414,7 @@ export function XtermPane({
 }: {
   path: string
   query?: Query
+  login?: TerminalLogin
   className?: string
   /** No frame of its own: the pane is one column of a framed workbench. */
   flush?: boolean
@@ -435,6 +487,7 @@ export function XtermPane({
   terminalSessionId?: string
   /** An exec opens a fresh shell on the next connection. */
   reconnectLabel?: string
+  onReconnect?: () => void
   /** Only the focused pane auto-focuses and publishes the server focus frame. */
   active?: boolean
   /** Every visible split fits independently; hidden windows retain their grid. */
@@ -504,13 +557,9 @@ export function XtermPane({
   } | null>(null)
   const [bell, setBell] = useState(false)
   const [imageDrag, setImageDrag] = useState(false)
-  // The title the shell sets through OSC 0/2 — which for anybody with a
-  // configured prompt is the command that is running. It is the one label the
-  // pane can carry that says what this terminal is *doing* rather than what it
-  // was called when it was opened.
+  // OSC 0/2 can describe the running command better than the original title.
   const [shellTitle, setShellTitle] = useState("")
-  // Connection generation, a counter the socket effect depends on: the
-  // Reconnect button bumps it, and so does a dashboard session's own retry.
+  // Retry the same query unless the caller needs fresh connection details.
   const [generation, setGeneration] = useState(0)
   // How many reconnects in a row have failed, which is what the retry backs
   // off by. An open socket starts it over.
@@ -813,11 +862,7 @@ export function XtermPane({
             setBell(true)
             window.setTimeout(() => setBell(false), 250)
           }
-          if (now.notifyOnBell && typeof Notification !== "undefined") {
-            if (Notification.permission === "granted") {
-              new Notification("Terminal", { body: "The shell rang the bell." })
-            }
-          }
+          if (now.notifyOnBell) notifyTerminalBell()
         }),
       )
       // "Am I looking at the end of the output" — the difference between a
@@ -848,8 +893,8 @@ export function XtermPane({
         }),
       )
 
-      const socket = new WebSocket(wsUrl(path, { ...query, rows: term.rows, cols: term.cols }))
-      socket.binaryType = "arraybuffer"
+      const url = wsUrl(path, { ...query, rows: term.rows, cols: term.cols })
+      const socket = openTerminalSocket(url, login)
       socketRef.current = socket
 
       // True while the scrollback is being replayed into the terminal.
@@ -924,6 +969,8 @@ export function XtermPane({
             if (msg.type === "error") {
               setError(msg.error)
               term.writeln(`\r\n\x1b[31m${msg.error}\x1b[0m`)
+            } else if (msg.type === "vm-login-key") {
+              answerLogin(socket, login)
             } else if (msg.type === "scrollback") {
               replaying = true
             } else if (msg.type === "state") {
@@ -942,12 +989,7 @@ export function XtermPane({
               if (!active) wheeledRef.current = false
               scrolledBackRef.current = active
               setScrolledBack(active)
-              if (!draggingScroll.current)
-                setScroll({
-                  offset: Math.max(0, Number(msg.data?.offset) || 0),
-                  history: Math.max(0, Number(msg.data?.history) || 0),
-                  height: Math.max(0, Number(msg.data?.height) || 0),
-                })
+              if (!draggingScroll.current) setScroll(terminalScroll(msg.data))
             }
           } catch {
             term.write(event.data)
@@ -1015,7 +1057,7 @@ export function XtermPane({
       disposables.push(
         term.onData((data) => {
           if (socket.readyState !== WebSocket.OPEN) return
-          if (replaying) return
+          if (replaying || awaitingLogin.has(socket)) return
           // Typing is how everybody leaves a scrolled-back terminal — no
           // other emulator asks you to scroll back down first — so the ask
           // goes out ahead of the keystroke, on the same socket, which is
@@ -1178,6 +1220,7 @@ export function XtermPane({
         host.removeEventListener("wheel", onWheel, { capture: true })
         host.removeEventListener("mousedown", onMouseDownCapture, { capture: true })
         for (const d of disposables) d.dispose()
+        awaitingLogin.get(socket)?.()
         socket.close()
         dropWebgl(holder)
         term.dispose()
@@ -1599,7 +1642,7 @@ export function XtermPane({
         <ClosedConnection
           persistent={Boolean(terminalSessionId)}
           label={reconnectLabel}
-          onRetry={() => setGeneration((g) => g + 1)}
+          onRetry={onReconnect ?? (() => setGeneration((g) => g + 1))}
         />
       )}
       {error && (
@@ -2152,7 +2195,9 @@ const terminalEncoder = new TextEncoder()
 
 /** Keyboard and paste data use binary frames just like PTY output. */
 function sendTerminalInput(socket: WebSocket, data: string) {
-  socket.send(terminalEncoder.encode(data))
+  if (!awaitingLogin.has(socket) && socket.readyState === WebSocket.OPEN) {
+    socket.send(terminalEncoder.encode(data))
+  }
 }
 
 /**

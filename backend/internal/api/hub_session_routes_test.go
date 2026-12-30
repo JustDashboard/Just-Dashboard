@@ -26,6 +26,9 @@ import (
 // both). A route added later that the rule covers joins this list in the same
 // change.
 var hubSessionRefused = []string{
+	// Personal cloud provider credentials.
+	"PUT /api/v1/vms/{provider}/connection",
+	"DELETE /api/v1/vms/{provider}/connection",
 	// API, MCP and deploy keys.
 	"POST /api/v1/tokens/",
 	"POST /api/v1/tokens/mcp",

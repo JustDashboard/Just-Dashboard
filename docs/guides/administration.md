@@ -52,6 +52,17 @@ from their own path and let Compose read `.env` without executing it. Run `resta
 disconnects the web terminal; it recreates containers with current settings, which
 `docker compose restart` alone does not.
 
+## Package jobs and virtual machines
+
+Run one package change at a time. The dashboard coordinates installs, removals, system package
+upgrades, Certbot installation and [VM provider setup](vms.md) with maintenance jobs from Just Hub.
+If another job is running, follow it to completion and review the next plan again. A package job can
+outlive a dashboard restart. Avoid starting a second installer in a shell.
+
+Before removing an administrator, inventory any cloud resources billed to their connections. Removing
+a connection or the dashboard account leaves the provider's resources and credentials in place.
+Revoke the API credentials at the provider and transfer responsibility for those resources.
+
 ## API keys
 
 Under **Account → API keys**, search by name, prefix, role or owner and filter keys

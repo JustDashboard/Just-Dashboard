@@ -1331,6 +1331,8 @@ unquotes values as os-release(5) says (single quotes literal, `\` before `$ " \`
 double quotes). `TestOnlyOneReaderOfOSRelease` fails on any Go file in the backend module, outside
 `osrelease.go`, whose strings name an os-release path, however the string is written (quoted, raw, or
 joined with `+`), and on any other file in the package that uses the file list or the parser directly.
+Other packages can call `netsec.HostDistribution` for the distribution ID and full version. The
+[VM installer](vms.md) uses both when selecting an APT recipe.
 
 Two admin jobs fix what the view finds: `POST /security/crowdsec/hub/upgrade` (`cscli hub update`,
 `cscli hub upgrade`, then a reload) and `POST /security/crowdsec/logs/{service}`, which installs

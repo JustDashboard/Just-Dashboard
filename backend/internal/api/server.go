@@ -618,6 +618,8 @@ func (s *Server) shutdown(budget context.Context) {
 	s.modules.deploySchedule.Stop()
 	s.modules.selfUpdate.Stop()
 	s.modules.certKeeper.Stop()
+	s.modules.vms.Close()
+	s.modules.vmCloud.Close()
 	s.modules.term.Shutdown()
 	s.modules.dbs.Shutdown()
 	flowCtx, flowCancel := context.WithTimeout(budget, 10*time.Second)

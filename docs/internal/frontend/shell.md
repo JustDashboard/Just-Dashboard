@@ -234,7 +234,7 @@ capabilities and the same Hub and nginx conditions as regular links.
 ### Sections an account keeps out of its sidebar
 
 **The sidebar is personal.** The session carries the signed-in user's saved list in
-`user.hiddenSections`. The eighteen optional section roots include Server map and Assistant.
+`user.hiddenSections`. The nineteen optional section roots include Virtual machines, Server map and Assistant.
 Overview, Monitoring, Dashboard settings and the account always stay accessible. Host admin groups
 Packages, System users and Audit log, subject to role. The Essentials layout shows eight primary
 rows for an administrator and a link to Add features. Full shows every permitted section.
@@ -393,10 +393,10 @@ row to press. A project or a connection is a name somebody typed and is printed 
 caps turned `api-production` into API-PRODUCTION). The mark rides along with the rest of the scope but
 is not what decides a republish, so it is derived from the same data as the title.
 
-Full has 19 primary rows for an administrator, grouped in this order.
+Full has 20 primary rows for an administrator, grouped in this order.
 
 - **Server** — Overview, Monitoring, Server map
-- **Apps & code** — Deployments, Docker, Databases, Local Git, GitHub
+- **Apps & code** — Deployments, Docker, Virtual machines, Databases, Local Git, GitHub
 - **Workspace** — Terminal, Files, Remote Desktop, Assistant, Excalidraw
 - **Networking** — Network, Proxy & TLS
 - **Management** — Server security, Backups, Host admin, Dashboard settings
@@ -567,8 +567,8 @@ a distinct destination. Reload and sign-out discard it.
 
 `components/command-search/inventory.ts` projects explicitly selected metadata from eleven existing
 authenticated GET routes: the deployment fleet, proxy vhosts, saved database connections, Docker
-containers and stacks, Git repositories, systemd services, PM2 applications, backup jobs and Excalidraw
-drawings.
+containers and stacks, local virtual machines, Git repositories, systemd services, PM2 applications,
+backup jobs and Excalidraw drawings. `/vms?local=1` keeps personal cloud inventories out of the index.
 The dialog mounts its index only while open, with at most four concurrent inventory requests and
 an eight-second timeout per source. Closing aborts reads; reopening reads fresh inventory rather
 than retaining deleted resources. Reads settle independently; a failed source contributes no

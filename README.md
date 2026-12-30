@@ -4,7 +4,7 @@
 
 ### Your whole Linux server, in one private control panel.
 
-Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
+Deploy apps, run Docker and VMs, manage databases, shape the network, open a shell and keep it all
 backed up, behind one login that lives on your private network.
 
 **Version 0.10.3** · Free and self-hosted · AGPL-3.0
@@ -22,9 +22,9 @@ backed up, behind one login that lives on your private network.
 
 ## What it does
 
-Just Dashboard is one control panel for one Linux server. It deploys your apps, runs your containers and
-databases, manages the network, proxy and certificates, and gives you a real terminal, files and Git in the
-browser. It needs no fleet, no cloud account and no paid tier: **every feature is free and stays free.**
+Just Dashboard is one control panel for one Linux server. Deploy apps, run containers and databases,
+manage [virtual machines](docs/features/vms.md), configure the network, proxy and certificates, and
+work with a terminal, files and Git in the browser. It needs no fleet, no cloud account and no paid tier: **every feature is free and stays free.**
 [See every feature →](FEATURES.md)
 
 ## Install
@@ -141,6 +141,7 @@ Releases older than the tested ones, such as Ubuntu 20.04, Debian 11 or Rocky 8,
 | --- | --- |
 | [**Features**](FEATURES.md) | Every area of the dashboard, with screenshots |
 | [**Install and upgrade**](docs/guides/install.md) | What the installer does, first sign-in and upgrading |
+| [**Virtual machines**](docs/guides/vms.md) | Set up a hypervisor, connect cloud accounts, create machines and open guest consoles |
 | [**Configuration**](docs/guides/configuration.md) | Every environment variable, and running it by hand |
 | [**The `jd` command line**](docs/guides/cli.md) | Deploy from a terminal, CI or an AI client |
 | [**Administration**](docs/guides/administration.md) | Account scripts, API keys, outage alerts, updates, backups and uninstalling |

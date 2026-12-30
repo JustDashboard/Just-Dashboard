@@ -247,6 +247,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           { title: "Events", href: "/docker/events", icon: Rss },
         ],
       },
+      { title: "Virtual machines", href: "/vms", icon: Layers, capability: "read" },
       {
         title: "Databases",
         href: "/databases",

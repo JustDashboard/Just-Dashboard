@@ -14,7 +14,13 @@ test("the three setups round trip, including a custom selection of all tools", (
   const all = FEATURES.map(({ key }) => key)
   expect(new Set(all).size).toBe(all.length)
   for (const key of all) expect(SECTION_KEYS).toContain(key)
-  for (const profile of ["essentials", "full", "custom:deploy,proxy", "custom:" + all.join(",")]) {
+  for (const profile of [
+    "essentials",
+    "full",
+    "custom:deploy,proxy",
+    "custom:vms",
+    "custom:" + all.join(","),
+  ]) {
     expect(selectionProfile(profileHidden(profile))).toBe(profile)
   }
 })
@@ -27,7 +33,7 @@ test("only exact personal presets are marked as selected", () => {
   expect(workspaceName(new Set(["docker"]))).toBe("Custom")
 })
 
-test("Essentials leaves eight admin destinations and Full preserves the original nineteen", () => {
+test("Essentials leaves eight admin destinations and Full includes virtual machines", () => {
   const visible = (hidden, path = "/", can = () => true) =>
     NAV.flatMap((group) => group.items)
       .filter((item) => shownFor(item, hidden, path, can))
@@ -43,7 +49,12 @@ test("Essentials leaves eight admin destinations and Full preserves the original
     "Host admin",
     "Dashboard settings",
   ])
-  expect(visible(profileHidden("full"))).toHaveLength(19)
+  const full = visible(profileHidden("full"))
+  expect(full).toHaveLength(20)
+  expect(full).toContain("Virtual machines")
+  const custom = profileHidden("custom:vms")
+  expect(custom).toEqual(toggleFeature(hidden, "vms"))
+  expect(visible(custom)).toContain("Virtual machines")
   expect(visible(hidden, "/map")).toContain("Server map")
   expect(visible(hidden, "/", () => false)).not.toContain("Terminal")
   const next = toggleFeature(hidden, "git")

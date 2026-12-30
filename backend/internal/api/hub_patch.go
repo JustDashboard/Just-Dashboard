@@ -72,7 +72,7 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 	if err != nil || rep.Error != "" {
 		// A running upgrade holds the package manager's lock, which is one
 		// reason the listing fails: that is busy, the answer 7.9.1 puts first.
-		if what, running := h.PackageJobRunning(ctx); running {
+		if what, running := h.runningPackageJob(true); running {
 			return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
 				"%s is already running here", what)
 		}
@@ -85,7 +85,7 @@ func (h *hubPatch) PlanUpgrade(ctx context.Context, securityOnly bool) (hublink.
 		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonNotSupported,
 			"%s cannot tell a security update from any other, so it cannot upgrade only those", rep.Manager)
 	}
-	if what, running := h.PackageJobRunning(ctx); running {
+	if what, running := h.runningPackageJob(true); running {
 		return hublink.UpgradePlan{}, accountlink.RefuseWith(accountlink.ReasonBusy,
 			"%s is already running here", what)
 	}
@@ -142,18 +142,31 @@ func (s *Server) refuseWhileHubReboots(ctx context.Context) error {
 // PackageJobRunning is whether one of packageJobKinds runs now, and names it
 // with who started it.
 func (h *hubPatch) PackageJobRunning(context.Context) (string, bool) {
+	return h.runningPackageJob(false)
+}
+
+// Refreshes contend with upgrades for the manager, but can safely be
+// interrupted by a reboot.
+func (h *hubPatch) runningPackageJob(includeRefresh bool) (string, bool) {
 	for _, j := range h.jobs.List() {
-		if j.Status == jobs.StatusRunning && slices.Contains(packageJobKinds, j.Kind) {
+		if j.Status == jobs.StatusRunning && (slices.Contains(packageJobKinds, j.Kind) || includeRefresh && j.Kind == "packages.refresh") {
 			return fmt.Sprintf("%q, which %s started,", j.Title, j.StartedBy), true
 		}
 	}
 	return "", false
 }
 
-func (h *hubPatch) StartUpgrade(plan hublink.UpgradePlan, actor string) string {
+func (h *hubPatch) StartUpgrade(plan hublink.UpgradePlan, actor string, admit func(id string) error) error {
 	spec := packageUpgradeSpec(plan.Name, plan.SecurityOnly)
 	spec.StartedBy = actor
-	return h.jobs.Start(spec, h.run(plan.Name, plan.Args, plan.Env)).ID
+	job, started, err := h.jobs.StartExclusiveWithAdmission("packages.", spec, admit, h.run(plan.Name, plan.Args, plan.Env))
+	if err != nil {
+		return err
+	}
+	if !started {
+		return accountlink.RefuseWith(accountlink.ReasonBusy, "%q, which %s started, is already running here", job.Title, job.StartedBy)
+	}
+	return nil
 }
 
 func (h *hubPatch) WaitUpgrade(ctx context.Context, id string) error {

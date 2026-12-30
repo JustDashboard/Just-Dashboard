@@ -36,6 +36,15 @@ export const searchSites = vhosts.map((site) =>
   site.kind === "caddy" ? { ...site, name: "shop-ingress" } : site,
 )
 
+const searchMachine = {
+  id: "104",
+  provider: "proxmox",
+  name: "build-node",
+  state: "running",
+  addresses: ["10.31.0.8"],
+  actions: [],
+}
+
 /** A realistic shop host; the recording explicitly labels these API fixtures. */
 export async function mockCommandSearch(page: Page, auth = user) {
   await mockProxy(page, { included: true })
@@ -76,6 +85,11 @@ export async function mockCommandSearch(page: Page, auth = user) {
         declared: ["web", "db"],
       },
     ],
+    "/vms": {
+      providers: [{ id: "proxmox", name: "Proxmox VE", status: "ready", tool: "qm" }],
+      machines: [searchMachine],
+    },
+    "/vms/proxmox/104": searchMachine,
     "/git/": {
       available: true,
       repos: [

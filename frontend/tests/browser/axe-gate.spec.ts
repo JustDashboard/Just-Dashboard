@@ -39,6 +39,7 @@ import { mockServices } from "./services-fixture"
 import { mockStackDetail } from "./stack-detail-fixture"
 import { mockStacks } from "./stacks-fixture"
 import { mockSystemUsers } from "./system-users-fixture"
+import { INCUS_ID, mockVMs } from "./vms-fixture"
 import { mockWorkbench } from "./workbench-fixture"
 import { KNOWN } from "./axe-known"
 
@@ -396,6 +397,14 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
   ["system-users__groups__name", "/system-users/groups/developers", USERS],
   ["system-users__new", "/system-users/new", USERS],
   ["system-users__user__name", "/system-users/user/deploy", USERS],
+
+  ["vms", "/vms", mockVMs],
+  ["vms--providers", "/vms?tab=providers", mockVMs],
+  ["vms__provider", "/vms/incus", mockVMs],
+  ["vms__provider--setup", "/vms/gce", mockVMs],
+  ["vms__provider__id", `/vms/incus/${INCUS_ID}`, mockVMs],
+  ["vms__provider__id--console", `/vms/incus/${INCUS_ID}?tab=console`, mockVMs],
+  ["vms__new", "/vms/new", mockVMs],
 ]
 
 /**
@@ -420,6 +429,10 @@ const ON_A_PHONE = new Set([
   "proxy",
   "databases__id__settings__resources",
   "excalidraw__id",
+  "vms",
+  "vms__provider--setup",
+  "vms__provider__id",
+  "vms__new",
 ])
 
 /**

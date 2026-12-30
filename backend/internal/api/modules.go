@@ -63,6 +63,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/updates"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/usageping"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/version"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/vms"
 )
 
 // moduleSet holds the feature backends. Each is optional: a host without
@@ -96,6 +97,8 @@ type moduleSet struct {
 	cron          *procs.Cron
 	logs          *logsx.Service
 	term          *term.Manager
+	vms           localVirtualMachines
+	vmCloud       *vms.Cloud
 	files         *files.Service
 	git           *gitx.Service
 	github        *ghx.Service
@@ -335,6 +338,9 @@ func (s *Server) initModules() {
 	s.modules.table = procs.NewTable()
 	s.modules.cron = procs.NewCron()
 	s.modules.logs = logsx.New(s.Cfg.LogRoots)
+	vmHost := vms.New()
+	s.modules.vms = vmHost
+	s.modules.vmCloud = vms.NewCloud(vms.NewAccounts(s.Store, s.Sealer), vmHost)
 	s.modules.term = term.NewManager(s.Cfg.TerminalEnable, s.Cfg.TerminalShell, s.Cfg.TerminalUser)
 	if s.Cfg.TerminalEnable {
 		if err := s.modules.term.SetupShell(); err != nil {
@@ -475,7 +481,7 @@ func (s *Server) initModules() {
 	if err := s.modules.jobs.Detach(filepath.Join(s.Cfg.DataDir, "jobs")); err != nil {
 		s.Log.Warn("package commands will run under the dashboard, where a Docker restart can interrupt them", "error", err)
 	}
-	s.modules.jobs.Adopt(s.modules.updates.BeginMutation)
+	s.modules.jobs.AdoptWithRecorder(s.modules.updates.BeginMutation, s.adoptVMInstallRecorder)
 	s.modules.diagnostics = netdiag.New(netdiag.NewStore(s.Store.DB), s.modules.jobs, s.executeNetworkProbe, netdiag.WithInvestigator(s.executeNetworkInvestigation))
 	s.modules.captureNative = netcapture.NewNative()
 	s.modules.captures = netcapture.New(s.Store.DB, s.modules.jobs, s.modules.captureNative.Capture)

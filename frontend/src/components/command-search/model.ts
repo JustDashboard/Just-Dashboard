@@ -9,6 +9,7 @@ export const SEARCH_SCOPES = [
   ["database", "Databases"],
   ["container", "Containers"],
   ["stack", "Stacks"],
+  ["vm", "Virtual machines"],
   ["repo", "Repositories"],
   ["service", "Services"],
   ["app", "PM2 apps"],

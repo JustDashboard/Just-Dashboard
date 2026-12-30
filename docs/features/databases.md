@@ -90,4 +90,4 @@ A control center for every database on the server, even the ones nothing has con
 
 ---
 
-<p align="center"><a href="docker.md">← Docker</a> &nbsp;·&nbsp; <a href="../../FEATURES.md"><b>All features</b></a> &nbsp;·&nbsp; <a href="workspace.md">Workspace →</a></p>
+<p align="center"><a href="vms.md">← Virtual machines</a> &nbsp;·&nbsp; <a href="../../FEATURES.md"><b>All features</b></a> &nbsp;·&nbsp; <a href="workspace.md">Workspace →</a></p>

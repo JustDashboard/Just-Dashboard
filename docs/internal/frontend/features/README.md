@@ -10,6 +10,7 @@ edits its own section's file.
 | [`github.md`](github.md) | `/github`, `/github/callback`: the list, setup and sign-in |
 | [`github-repository.md`](github-repository.md) | `/github/[owner]/[repo]`: one repository and its views |
 | [`host.md`](host.md) | `/`, `/map`, `/backups`, `/docker/*`, `/metrics`, `/packages`, `/processes/*`, `/system-users/*` |
+| [`vms.md`](vms.md) | `/vms`, `/vms/new`, provider and guest pages, including consoles |
 | [`databases.md`](databases.md) | `/databases` |
 | [`deploy.md`](deploy.md) | `/deploy` |
 | [`network.md`](network.md) | `/network/*` |

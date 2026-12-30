@@ -25,14 +25,15 @@ export const CAPABILITIES: {
     key: "read",
     title: "Read everything",
     description:
-      "Metrics, logs, containers, databases and configuration, and every file as root reads it, keys and saved secrets included.",
+      "Metrics, logs, containers, local virtual machines, databases and configuration, and every file as root reads it, keys and saved secrets included.",
     icon: Eye,
     from: "readonly",
   },
   {
     key: "service.control",
     title: "Start and stop",
-    description: "Restart containers, services and processes, and run deployments.",
+    description:
+      "Control containers, services, processes and local virtual machines, and run deployments.",
     icon: Play,
     from: "limited",
     products: ["docker", "systemd", "pm2"],
@@ -49,7 +50,7 @@ export const CAPABILITIES: {
   {
     key: "terminal",
     title: "Open a shell",
-    description: "A root terminal on this server, with everything that implies.",
+    description: "A root terminal on this server, container shells and virtual machine consoles.",
     icon: Terminal,
     from: "admin",
     products: ["terminal"],
@@ -57,7 +58,8 @@ export const CAPABILITIES: {
   {
     key: "destructive",
     title: "Delete for good",
-    description: "Volumes, images, backups, host accounts — things that cannot be got back.",
+    description:
+      "Remove volumes, images, backups, host accounts and virtual machines, or restore a snapshot.",
     icon: Trash,
     from: "admin",
   },
@@ -65,7 +67,7 @@ export const CAPABILITIES: {
     key: "system.admin",
     title: "Administer the dashboard",
     description:
-      "Dashboard users, everyone's API keys, the audit log and this panel's own settings.",
+      "Manage dashboard users, API keys, settings, VM providers, your cloud accounts and the audit log.",
     icon: SettingsGear,
     from: "admin",
   },

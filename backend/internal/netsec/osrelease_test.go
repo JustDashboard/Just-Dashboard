@@ -144,6 +144,33 @@ func TestReadOSReleaseGoesThroughTheHostPath(t *testing.T) {
 	}
 }
 
+func TestHostDistributionUsesTheHostIDAndFullVersion(t *testing.T) {
+	root := osReleaseRoot(t, map[string]string{
+		"etc/os-release":     "-> /etc/vendor-release",
+		"etc/vendor-release": "ID=derivative\nID_LIKE=debian\nVERSION_ID=13\n",
+		"usr/lib/os-release": "ID='Ubuntu'\nVERSION_ID=\"24.04\"\n",
+	})
+	old := hostPathOf
+	hostPathOf = func(p string) string { return filepath.Join(root, p) }
+	t.Cleanup(func() { hostPathOf = old })
+
+	if id, version := HostDistribution(); id != "derivative" || version != "13" {
+		t.Fatalf("host override = %q %q", id, version)
+	}
+	if err := os.Remove(filepath.Join(root, "etc/os-release")); err != nil {
+		t.Fatal(err)
+	}
+	if id, version := HostDistribution(); id != "ubuntu" || version != "24.04" {
+		t.Fatalf("vendor release = %q %q", id, version)
+	}
+	if err := os.Remove(filepath.Join(root, "usr/lib/os-release")); err != nil {
+		t.Fatal(err)
+	}
+	if id, version := HostDistribution(); id != "" || version != "" {
+		t.Fatalf("missing release = %q %q", id, version)
+	}
+}
+
 func TestOSReleaseReadIsCapped(t *testing.T) {
 	big := "ID=arch\n" + strings.Repeat("# padding\n", 2*osReleaseCap/10) + "ID=wrong\n"
 	root := osReleaseRoot(t, map[string]string{"etc/os-release": big})

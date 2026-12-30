@@ -36,6 +36,14 @@ func readOSRelease() osRelease {
 	return readOSReleaseUnder(hostPathOf("/"))
 }
 
+// HostDistribution returns the host's ID and full VERSION_ID. Installers
+// must match the distribution itself, even when ID_LIKE names a supported one.
+// Missing values are empty.
+func HostDistribution() (id, version string) {
+	release := readOSRelease()
+	return release.id, release.version
+}
+
 // readOSReleaseUnder reads os-release as a system whose root is root sees it.
 // The kernel resolves an absolute link met under /proc/1/root against this
 // process's root, not the host's, so links are followed here, each one kept
