@@ -3794,6 +3794,30 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 test.describe("GitHub repository links on touch", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  for (const width of [320, 390]) {
+    test(`run titles and controls keep separate targets at ${width} with 200% text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 700 : 844 })
+      await mockGitHubRepo(page)
+      await page.goto(`${API}&tab=actions`)
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      const runs = page.locator("[data-slot=github-runs]")
+      const row = runs.getByRole("listitem").first()
+      const link = row.getByRole("link", {
+        name: "Bill annual plans on the renewal date",
+        exact: true,
+      })
+      const cancel = row.getByRole("button", { name: "Cancel run 103" })
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+      await cancel.tap({ trial: true })
+      await expectPressBox(cancel)
+      await oneHeight(runs.getByRole("listitem"))
+      expect(await runs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    })
+  }
+
   test("the checkout, grant and run links keep their own touch targets", async ({ page }) => {
     await mockGitHubRepo(page)
     await page.goto(API)
