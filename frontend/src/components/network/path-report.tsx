@@ -87,7 +87,7 @@ export function PathReport({ result }: { result: PathResult }) {
   return (
     <section aria-label="Connection path report" className="min-w-0 space-y-6">
       <header className="min-w-0 space-y-1.5">
-        <h2 className="text-title font-medium break-words">
+        <h2 className="text-title font-semibold break-words">
           {scope.source} → {scope.target}
         </h2>
         <p className="font-id text-hint wrap-anywhere text-muted-foreground">

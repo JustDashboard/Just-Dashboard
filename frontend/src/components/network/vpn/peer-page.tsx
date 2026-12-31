@@ -423,7 +423,7 @@ function PeerOverview({
       </Panel>
 
       <section aria-label="Configuration" className="flex min-w-0 flex-col gap-2">
-        <h2 className="text-title font-medium">Configuration</h2>
+        <h2 className="text-title font-semibold">Configuration</h2>
         {peer.id === 0 ? (
           <p className="text-hint text-muted-foreground">
             This peer is in the tunnel&rsquo;s own file; its configuration was never kept here.
