@@ -848,7 +848,7 @@ test("on a narrow window under a mouse, a wheel over a strip's gap scrolls it", 
 test.describe("under a finger at 820", () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
 
-  test("a one-line strip's chips press as 44px, and the bar keeps its height", async ({ page }) => {
+  test("a one-line strip's chips press as 44px, all of it inside the bar", async ({ page }) => {
     await mockLensLogs(page)
     await page.goto(`/logs?source=${encodeURIComponent(PG)}`)
     await risen(page)
@@ -867,7 +867,9 @@ test.describe("under a finger at 820", () => {
     expect(read.scrolls).toBe(true)
     expect(read.footprint).toBeCloseTo(28, 1)
     expect(read.grown).toBe(0)
-    expect(read.bar).toBeCloseTo(41, 0)
+    // 44px and the bar's line. At 41px the last of each press box lay over the
+    // row below the bar.
+    expect(read.bar).toBeCloseTo(45, 0)
     await expectTargets(strip, "lens chips")
     expect(await smallTargets(strip, 44), "lens chips under 44px").toEqual([])
   })
