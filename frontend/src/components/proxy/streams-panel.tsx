@@ -225,7 +225,7 @@ export function StreamsPage() {
       confirmLabel: "Disconnect and reload",
       description: (
         <p>
-          nginx stops reading <code className="font-mono">{data.dir}</code>
+          nginx stops reading <code className="font-id">{data.dir}</code>
           {count > 0
             ? `, and ${count === 1 ? "its stream stops" : `its ${count} streams stop`} forwarding as soon as it reloads`
             : ""}

@@ -238,9 +238,9 @@ export function UnusedCleanup({
                       {review.map((cert) => (
                         <li key={identity(cert)} className="wrap-anywhere">
                           <strong>{cert.name}</strong> · {SOURCE_LABELS[certSource(cert)]}
-                          <code className="block font-mono text-hint">{cert.path}</code>
+                          <code className="block font-id text-hint">{cert.path}</code>
                           {cert.fingerprint && (
-                            <code className="block font-mono text-hint">
+                            <code className="block font-id text-hint">
                               SHA-256 {cert.fingerprint}
                             </code>
                           )}

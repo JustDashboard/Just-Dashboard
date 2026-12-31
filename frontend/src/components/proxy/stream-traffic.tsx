@@ -99,7 +99,7 @@ export function LogState({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span>
             Turn on <span className="font-medium">Log connections</span> in its settings, and nginx
-            writes one line per session to <code className="font-mono">{traffic.path}</code>.
+            writes one line per session to <code className="font-id">{traffic.path}</code>.
             {traffic.sessions > 0 && " What is below is from when it did."}
           </span>
           {settingsHref && (

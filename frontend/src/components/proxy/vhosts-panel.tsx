@@ -566,14 +566,14 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     description:
       vhost.broken === "dangling" ? (
         <p>
-          The link points at <code className="font-mono break-all">{vhost.linkTarget}</code>, which
-          is missing. Removing it is what lets nginx load its configuration again; nothing else is
+          The link points at <code className="font-id break-all">{vhost.linkTarget}</code>, which is
+          missing. Removing it is what lets nginx load its configuration again; nothing else is
           deleted.
         </p>
       ) : (
         <p>
-          nginx stops reading <code className="font-mono break-all">{vhost.linkTarget}</code> once
-          it reloads. The file itself stays where it is, but nothing on this page links it back.
+          nginx stops reading <code className="font-id break-all">{vhost.linkTarget}</code> once it
+          reloads. The file itself stays where it is, but nothing on this page links it back.
         </p>
       ),
   })
@@ -704,7 +704,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       description: usage.exists ? (
         <p>
           {bytes(usage.bytes)} in {plural(usage.files, "file")} under{" "}
-          <code className="font-mono">{usage.path}</code> is removed. Every request then reaches the
+          <code className="font-id">{usage.path}</code> is removed. Every request then reaches the
           application until the cache fills again.
         </p>
       ) : (
@@ -1160,7 +1160,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             onSort={setSort}
             hasTraffic={hasTraffic}
           />
-          <PanelBody flush className="flex min-w-0 flex-col gap-3">
+          <PanelBody flush className="mt-4 flex min-w-0 flex-col gap-4">
             {chosen.length > 0 && (
               <div
                 role="region"
@@ -1217,7 +1217,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                   : "No sites match this filter."}
               </EmptyNote>
             ) : (
-              <div ref={listRef} data-site-list className="contents">
+              <div ref={listRef} data-site-list className="flex min-w-0 flex-col gap-5">
                 {groups.map((group) => (
                   <div key={group.key} className="flex min-w-0 flex-col gap-2">
                     {group.label && <GroupRule label={group.label} />}

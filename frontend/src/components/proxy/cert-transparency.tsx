@@ -167,7 +167,7 @@ function DomainLog({ domain }: { domain: CTDomain }) {
       ) : domain.certificates.length === 0 ? (
         <p className="text-body text-muted-foreground">The logs hold no live certificate for it.</p>
       ) : (
-        <ul className="divide-y divide-hairline border-y border-hairline">
+        <ul className="divide-y divide-hairline">
           {domain.certificates.map((c) => (
             <LoggedCertificate key={c.id} cert={c} />
           ))}

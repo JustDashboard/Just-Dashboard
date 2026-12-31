@@ -369,7 +369,7 @@ function RenewalMethod({ cert }: { cert: CertbotCert }) {
       {/* A folder is a path of any length: it wraps, where a tag would run
           past the column on a phone. */}
       {method.folders?.map((folder) => (
-        <code key={folder} className="min-w-0 font-mono text-hint break-all">
+        <code key={folder} className="min-w-0 font-id text-hint break-all">
           {folder}
         </code>
       ))}
@@ -445,7 +445,7 @@ export function RenewalNotice({
         {unit ? (
           <div className="flex flex-wrap items-center gap-2">
             <span>
-              <code className="font-mono">{unit}</code> is installed but not running.
+              <code className="font-id">{unit}</code> is installed but not running.
             </span>
             {admin && (
               <Button size="xs" variant="outline" onClick={turnOn} pending={busy}>
@@ -455,9 +455,8 @@ export function RenewalNotice({
           </div>
         ) : (
           <p>
-            Install certbot&rsquo;s timer (<code className="font-mono">certbot.timer</code> on
-            Debian and Ubuntu) or a cron entry that runs{" "}
-            <code className="font-mono">certbot renew</code>.
+            Install certbot&rsquo;s timer (<code className="font-id">certbot.timer</code> on Debian
+            and Ubuntu) or a cron entry that runs <code className="font-mono">certbot renew</code>.
           </p>
         )}
       </div>
@@ -1670,8 +1669,8 @@ function IssueDialogBody({
         )}
         {wantsWildcard && method !== "dns" && (
           <Notice tone="warning" icon={Warning} title="A wildcard needs the DNS challenge">
-            Let&rsquo;s Encrypt will not sign <code className="font-mono">*.example.com</code>{" "}
-            against an HTTP challenge, whatever the web server is doing.
+            Let&rsquo;s Encrypt will not sign <code className="font-id">*.example.com</code> against
+            an HTTP challenge, whatever the web server is doing.
           </Notice>
         )}
 

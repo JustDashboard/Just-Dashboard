@@ -220,7 +220,7 @@ export function RenewalRuns({ id, log }: { id?: string; log: ReturnType<typeof u
           log.data &&
           log.data.runs.length > 0 && (
             <span className="text-hint text-muted-foreground">
-              <code className="font-mono">{log.data.source}</code>
+              <code className="font-id">{log.data.source}</code>
               {log.data.source.endsWith(".service") ? " · the last fourteen days" : ""}
             </span>
           )
@@ -323,8 +323,8 @@ export function ReloadHookOption({
       confirmLabel: "Remove the hook",
       description: (
         <p>
-          <code className="font-mono break-all">{hook.path}</code> is deleted. certbot keeps
-          renewing, but a certificate it renews reaches browsers only once something reloads nginx.
+          <code className="font-id break-all">{hook.path}</code> is deleted. certbot keeps renewing,
+          but a certificate it renews reaches browsers only once something reloads nginx.
         </p>
       ),
       action: async () => {

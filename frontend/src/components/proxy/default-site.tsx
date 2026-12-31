@@ -184,7 +184,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       confirmLabel: "Remove and reload",
       description: (
         <p>
-          <code className="font-mono break-all">{data?.path}</code> is deleted, and unknown hosts go
+          <code className="font-id break-all">{data?.path}</code> is deleted, and unknown hosts go
           back to whichever site nginx reads first on each port — on 443 with that site&apos;s
           certificate. The page directory stays.
         </p>

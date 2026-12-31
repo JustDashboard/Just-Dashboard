@@ -292,7 +292,7 @@ function PortIdentity({
   const seen = firstSeen(socket)
   return (
     <IdentityHeader
-      logo={<ProcessMark listener={socket} className="size-10 rounded-lg [&_img]:size-6" />}
+      logo={<ProcessMark listener={socket} size="md" />}
       title={
         <span className="inline-flex max-w-full min-w-0 items-baseline gap-2 @max-2xs/identity:flex-wrap @max-2xs/identity:gap-y-0">
           <PortTitle port={socket.port} protocol={socket.protocol} />

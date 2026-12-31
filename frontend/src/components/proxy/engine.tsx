@@ -900,7 +900,7 @@ export function ModulesFact({
             ))}
           </ul>
           {installable.length > 0 && (
-            <div className="mt-3 space-y-2 border-t border-hairline pt-3">
+            <div className="mt-4 space-y-2">
               {installable.length > 1 && (
                 <Button
                   size="sm"

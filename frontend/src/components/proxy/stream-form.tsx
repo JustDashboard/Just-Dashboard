@@ -447,7 +447,7 @@ function StreamNotices({ draft, onRaw }: { draft: StreamDraft; onRaw: () => void
       {stream && !stream.managed && !readOnly && (
         <FormNote>
           Written by hand. Saving rewrites it in the dashboard&rsquo;s layout and keeps the original
-          as <code className="font-mono">{stream.name}.conf.bak</code>.
+          as <code className="font-id">{stream.name}.conf.bak</code>.
         </FormNote>
       )}
     </>

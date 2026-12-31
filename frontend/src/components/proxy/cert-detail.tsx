@@ -39,24 +39,29 @@ const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> =
   invalid: { label: "Invalid", verdict: "critical" },
 }
 
+/** Names and addresses, so in the interface face where a hash is in the code one. */
 function CopyValues({ values, label }: { values: string[]; label: string }) {
   if (values.length === 0) return <>—</>
   return (
     <div className="flex flex-col gap-1">
       {values.map((value) => (
-        <CopyValue key={value} value={value} label={`Copy ${label}`} />
+        <CopyValue key={value} value={value} label={`Copy ${label}`} className="[&_code]:font-id" />
       ))}
     </div>
   )
 }
 
-/** A fixed label and its gap take 9rem before the value and its copy button. */
+/**
+ * A fixed label and its gap take 9rem before the value and its copy button.
+ * Under a finger the copy button is 44px tall, so every row is, with its label
+ * and its value on one line.
+ */
 export function CertificateDetails({ children }: { children: React.ReactNode }) {
   return (
     <div className="@container/cert">
       <DetailList
         labelWidth="fixed"
-        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
+        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere pointer-coarse:gap-y-0 pointer-coarse:*:min-h-11 pointer-coarse:*:content-center @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt]:min-h-0 @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
       >
         {children}
       </DetailList>

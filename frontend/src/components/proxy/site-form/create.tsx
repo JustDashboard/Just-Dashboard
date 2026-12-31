@@ -84,6 +84,8 @@ export function CreateSiteFlow({
     >
       <Page register="flow" fill="xl" rise className="@container/new-site xl:overflow-y-auto">
         <FlowHeader
+          // The question is only ever sent focus, to be read out: no ring round it.
+          className="[&_h1]:outline-none"
           back={SITES}
           eyebrow={copyFrom ? `New site from ${copyFrom}` : "New site"}
           question={question}

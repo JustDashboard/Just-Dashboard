@@ -68,7 +68,7 @@ export function RouteMark({ vhost, backend }: { vhost: Pick<VHost, "kind">; back
     <span data-slot="site-mark" className="relative flex shrink-0">
       <ProductLogo id={primary} favicon={projectFavicon(deployment)} fallback={Kind} />
       {corner && (
-        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background">
+        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]">
           {corner}
         </span>
       )}

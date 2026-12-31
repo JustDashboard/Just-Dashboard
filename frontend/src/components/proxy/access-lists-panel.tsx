@@ -100,7 +100,7 @@ export function AccessListsPanel() {
       description: (
         <p>
           No site includes <b>{list.name}</b>, so nothing nginx serves changes. A copy stays beside
-          it as <code className="font-mono break-all">{list.name}.conf.bak</code>.
+          it as <code className="font-id break-all">{list.name}.conf.bak</code>.
         </p>
       ),
       action: async () => {

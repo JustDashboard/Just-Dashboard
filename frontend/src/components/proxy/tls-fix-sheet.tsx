@@ -506,7 +506,7 @@ function DirectiveBody({ names, scan, onEditor }: BodyProps & { names: string[] 
     <div className="space-y-6">
       {uses.map(({ name, list }) => (
         <section key={name} className="space-y-2">
-          <h3 className="text-title font-medium">
+          <h3 className="text-title font-semibold">
             <Tag mono>{name}</Tag>
           </h3>
           {list.length === 0 ? (

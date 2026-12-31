@@ -759,7 +759,11 @@ function TLSReport() {
                       }
                     />
                     <CopyDetail label="Signature" value={scan.signatureAlgorithm} />
-                    <CopyDetail label="Serial" value={scan.serial} className="font-id break-all" />
+                    <CopyDetail
+                      label="Serial"
+                      value={scan.serial}
+                      className="font-mono break-all"
+                    />
                     <Detail label="OCSP stapled">
                       {scan.ocspStapled
                         ? "yes"
@@ -781,7 +785,7 @@ function TLSReport() {
                       <CopyDetail
                         label="CRL"
                         value={scan.crlUrls.join(" ")}
-                        className="font-mono text-micro wrap-anywhere"
+                        className="font-id text-micro wrap-anywhere"
                       />
                     ) : null}
                     <CopyDetail

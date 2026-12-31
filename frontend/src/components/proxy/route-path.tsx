@@ -17,16 +17,16 @@ export function RoutePath({
   return (
     <dl
       data-slot="proxy-route"
-      className="grid min-w-0 grid-cols-1 items-start gap-3 border-y border-hairline py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+      className="grid min-w-0 grid-cols-1 items-start gap-3 py-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
     >
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{sourceLabel}</dt>
-        <dd className="font-id text-body leading-relaxed break-all">{source}</dd>
+        <dd className="font-id text-body break-all">{source}</dd>
       </div>
       <ArrowRight aria-hidden className="mt-6 hidden size-4 text-muted-foreground sm:block" />
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{destinationLabel}</dt>
-        <dd className="font-id text-body leading-relaxed break-all">{destination}</dd>
+        <dd className="font-id text-body break-all">{destination}</dd>
       </div>
     </dl>
   )

@@ -148,10 +148,10 @@ export function SettingsParts({
                     : undefined
               }
               className={cn(
-                "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-hint font-medium whitespace-nowrap focus-ring transition-colors",
+                "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-transparent px-2.5 text-hint font-medium whitespace-nowrap focus-ring transition-colors contrast-more:border-border pointer-coarse:min-w-11 pointer-coarse:justify-center",
                 here
-                  ? cn("border-transparent bg-chosen text-foreground", CHOSEN_FORCED)
-                  : "border-input text-muted-foreground hover:bg-row-hover hover:text-foreground",
+                  ? cn("bg-chosen text-foreground contrast-more:border-foreground", CHOSEN_FORCED)
+                  : "bg-fill text-secondary-foreground hover:bg-fill-hover hover:text-foreground",
               )}
             >
               {SETTINGS_VIEW_LABEL[key]}
@@ -321,10 +321,7 @@ export function SiteSaveBar({
     <>
       <span ref={measure} aria-hidden className="pointer-events-none absolute h-0 w-4" />
       {inline ? (
-        <section
-          aria-label="Save changes"
-          className="min-w-0 space-y-2 border-t border-hairline pt-3 pb-(--form-foot)"
-        >
+        <section aria-label="Save changes" className="min-w-0 space-y-2 pt-3 pb-(--form-foot)">
           <p className="text-body font-medium wrap-anywhere">{saving ? "Saving…" : headline}</p>
           <p className="text-hint wrap-anywhere text-muted-foreground">{note}</p>
           <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>

@@ -197,7 +197,7 @@ function PortsLoading() {
           }
         />
         <PanelBody flush>
-          <ChoiceListSkeleton rows={7} />
+          <ChoiceListSkeleton rows={7} lines={2} />
         </PanelBody>
       </Panel>
     </Page>
@@ -780,7 +780,7 @@ function SocketRow({
       }}
       href={portHref(socket, all)}
       verb={`Open ${socket.protocol} ${formatEndpoint(socket.address, socket.port)}`}
-      leading={<ProcessMark listener={socket} className="size-8 rounded-lg [&_img]:size-5" />}
+      leading={<ProcessMark listener={socket} />}
       title={
         <span
           data-slot="port-row"
@@ -945,7 +945,10 @@ function GroupHead({ group }: { group: SocketGroup }) {
       label={group.process}
       count={group.sockets.length}
       leading={
-        <ProcessMark listener={group.sockets[0]} className="size-5 rounded-sm [&_img]:size-3.5" />
+        <ProcessMark
+          listener={group.sockets[0]}
+          className="size-5 rounded-check [&_img]:size-3.5"
+        />
       }
       detail={[
         group.user || "unknown user",

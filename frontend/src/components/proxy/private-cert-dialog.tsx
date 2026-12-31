@@ -381,7 +381,7 @@ function PrivateCertificateBody({
           {existing && (
             <Notice tone="warning" icon={Warning} title="That name is taken">
               {existing} The pair there now is kept beside the new one as{" "}
-              <code className="font-mono">.bak</code>.
+              <code className="font-id">.bak</code>.
             </Notice>
           )}
         </div>

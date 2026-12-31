@@ -576,7 +576,6 @@ function NothingToCount({
   const one = sites.length === 1 ? sites[0] : undefined
   return (
     <OverviewEmpty
-      tone="warning"
       mark={<EmptyMark product="nginx-static" fallback={Globe} corner={Logs} tone="warning" />}
       title="No access log to read"
       action={

@@ -716,7 +716,7 @@ function SiteFormBody({
     ? {
         note: heldNote ?? (
           <>
-            nginx serves <code className="font-mono">sites-enabled/{spec.name}</code>, a file of its
+            nginx serves <code className="font-id">sites-enabled/{spec.name}</code>, a file of its
             own, not this one. Saving here changes nothing it serves until that file is replaced by
             a link to this one.
           </>
@@ -855,7 +855,7 @@ function SiteFormBody({
                 {!managed && (
                   <>
                     {" "}
-                    The current file is kept as <code className="font-mono">{fileName}.bak</code>.
+                    The current file is kept as <code className="font-id">{fileName}.bak</code>.
                   </>
                 )}
               </p>
@@ -896,13 +896,13 @@ function SiteFormBody({
             <p>
               The form reads every directive in it. Saving rewrites it in the form&rsquo;s own
               layout, without its comments, and keeps the current file as{" "}
-              <code className="font-mono">{fileName}.bak</code>.
+              <code className="font-id">{fileName}.bak</code>.
             </p>
           ) : (
             <p>
               The form has read what it recognises. Saving replaces the file with what the form
               produces, so anything it could not read is lost; the current file is kept as{" "}
-              <code className="font-mono">{fileName}.bak</code>.
+              <code className="font-id">{fileName}.bak</code>.
             </p>
           )}
         </Notice>
