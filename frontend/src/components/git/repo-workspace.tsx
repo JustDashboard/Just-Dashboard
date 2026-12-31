@@ -96,6 +96,10 @@ const DRAFT_HEADER =
 
 const SYNC_BUTTON = cn(JOINED_PART, "px-2.5 @max-3xs:grow")
 
+// What opens with a command of its own: merge it, stage it, save it. One thing
+// is blue at a time, so Push goes grey beside these.
+const OWN_COMMAND: ReadonlySet<GitPreview["kind"]> = new Set(["pull", "partial", "conflict"])
+
 /**
  * One repository, as a place to work rather than a report to read.
  *
@@ -159,6 +163,7 @@ export function RepoWorkspace({
   const shown = pressed ?? askedTab ?? tab
   const { entries, preview, open: setPreview, inspect, back } = usePreview(activePull)
   const graphOpen = preview?.kind === "graph"
+  const quiet = !!preview && OWN_COMMAND.has(preview.kind)
   // The file tree and the list share one column until all three fit.
   const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
   const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
@@ -768,7 +773,8 @@ export function RepoWorkspace({
                           <TooltipTrigger asChild>
                             <Button
                               size="sm"
-                              className={cn(SYNC_BUTTON, "[--count-ink:currentColor]")}
+                              variant={quiet ? "ghost" : "default"}
+                              className={cn(SYNC_BUTTON, !quiet && "[--count-ink:currentColor]")}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
                               onClick={() =>
