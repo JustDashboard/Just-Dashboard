@@ -67,7 +67,7 @@ export function RecentChanges() {
           // empty list in grey with its reason in a tooltip.
           <ErrorState error={activity.error} what="the audit log" onRetry={activity.refresh} />
         ) : !entries ? (
-          <RowsSkeleton rows={waiting} className="space-y-1.5" />
+          <RowsSkeleton rows={waiting} className="space-y-1.25" />
         ) : entries.length === 0 ? (
           <div className="pt-1">
             {/* A `Row`'s box, which is what the list waits as next time. */}
@@ -76,7 +76,7 @@ export function RecentChanges() {
             </EmptyNote>
           </div>
         ) : (
-          <RowList reflow aria-label="Recent changes" className="animate-rise space-y-1.5">
+          <RowList reflow aria-label="Recent changes" className="animate-rise space-y-1.25">
             {entries.map((entry) => (
               <Row
                 key={entry.id}

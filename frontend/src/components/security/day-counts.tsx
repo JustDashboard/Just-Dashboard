@@ -49,7 +49,7 @@ export function DayCounts({ readings, pressed, onPick, actions }: Props) {
                 <FilterChip
                   className={cn(
                     size,
-                    "h-full w-full flex-wrap content-center items-baseline gap-y-0.5 rounded-lg py-1.5 text-left whitespace-normal pointer-coarse:justify-start",
+                    "h-full w-full flex-wrap content-center items-baseline gap-y-0.5 rounded-lg border-0 py-1.5 text-left whitespace-normal pointer-coarse:justify-start",
                     !selected && "bg-transparent hover:bg-fill",
                   )}
                   aria-label={`${reading.label} ${count}, ${action}`}

@@ -300,8 +300,8 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
           {!rule.enabled && <> · disabled in its file</>}
         </span>
       </div>
-      <Well className="max-h-48 break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
-        {rule.text}
+      <Well className="max-h-48 in-[[data-screen-content]]:max-h-none">
+        <pre className="break-all whitespace-pre-wrap">{rule.text}</pre>
       </Well>
       <span className="font-id text-hint wrap-anywhere text-muted-foreground select-text">
         {rule.file}:{rule.line}
