@@ -25,7 +25,8 @@ import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Field, FieldRow, FormNote, FormSection, OptionList, OptionRow } from "@/components/form"
-import { Group, Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { Group, Panel, PanelBody, PanelFooter } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo, programProduct } from "@/components/product-logo"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -137,47 +138,46 @@ export function CronJobsPanel({
 
   return (
     <>
-      {/* The jobs table scrolls independently of the forecast and timers. */}
-      <Panel framed={draft === null && jobs.length > 0}>
-        <PanelHeader
-          title="Cron jobs"
-          actions={
-            <>
-              <Select
-                phoneTitle="Crontab account"
-                value={user}
-                onValueChange={onUserChange}
+      <Section
+        title="Cron jobs"
+        actions={
+          <>
+            <Select
+              phoneTitle="Crontab account"
+              value={user}
+              onValueChange={onUserChange}
+              size="sm"
+              className="w-28 sm:w-40"
+              aria-label="Crontab account"
+            >
+              <SelectItem value="root">root</SelectItem>
+              {users
+                .filter((u) => u !== "root")
+                .map((u) => (
+                  <SelectItem key={u} value={u}>
+                    {u}
+                  </SelectItem>
+                ))}
+            </Select>
+            {admin && draft === null && crontab.data && (
+              <Button
                 size="sm"
-                className="w-28 sm:w-40"
-                aria-label="Crontab account"
+                variant="ghost"
+                onClick={() => setDraft(raw)}
+                aria-label="Edit as text"
               >
-                <SelectItem value="root">root</SelectItem>
-                {users
-                  .filter((u) => u !== "root")
-                  .map((u) => (
-                    <SelectItem key={u} value={u}>
-                      {u}
-                    </SelectItem>
-                  ))}
-              </Select>
-              {admin && draft === null && crontab.data && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setDraft(raw)}
-                  aria-label="Edit as text"
-                >
-                  <Pencil className="size-3.5" />
-                  {/* A phone's head has room for the account and Add job;
+                <Pencil className="size-3.5" />
+                {/* A phone's head has room for the account and Add job;
                       the pencil says the rest. */}
-                  <span className="max-sm:hidden">Edit as text</span>
-                </Button>
-              )}
-              {/* Add job is the page's command, on its identity line. */}
-            </>
-          }
-        >
-          {jobs.length > 0 && draft === null && (
+                <span className="max-sm:hidden">Edit as text</span>
+              </Button>
+            )}
+            {/* Add job is the page's command, on its identity line. */}
+          </>
+        }
+        strip={
+          jobs.length > 0 &&
+          draft === null && (
             <ChipStrip aria-label="Job state" className="mr-auto">
               <FilterChip selected={shown === ""} onClick={() => setShown("")}>
                 All <ChipCount>{jobs.length}</ChipCount>
@@ -201,137 +201,143 @@ export function CronJobsPanel({
                 </>
               )}
             </ChipStrip>
-          )}
-        </PanelHeader>
-        <PanelBody flush={draft === null}>
-          {crontab.loading && !crontab.data && <LoadingRows rows={3} className="pt-3" />}
-          {crontab.error && !crontab.data && <ErrorState error={crontab.error} className="mt-3" />}
-          {crontab.data && draft === null && (
-            <>
-              {jobs.length === 0 ? (
-                <EmptyState
-                  icon={Clock}
-                  title={`${user} has no cron jobs`}
-                  description={
-                    <>
-                      A job here runs as {user} on a schedule you set — a nightly backup, a cleanup,
-                      a health check.
-                      {admin && " Add one, or paste a whole crontab as text."}
-                    </>
-                  }
-                  action={
-                    admin && crontab.data.revision ? (
-                      <Button size="sm" variant="outline" onClick={() => onAddingChange(true)}>
-                        <Plus className="size-3.5" />
-                        Add a job
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ) : listed.length === 0 ? (
-                <EmptyNote>No {shown} jobs.</EmptyNote>
-              ) : (
-                <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
-                  <TableHeader className={stickyTableHeader}>
-                    <TableRow>
-                      <TableHead>Job</TableHead>
-                      <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
-                        Schedule
-                      </TableHead>
-                      <TableHead className="hidden w-36 @2xl/schedules:table-cell">
-                        Next run
-                      </TableHead>
-                      {/* Under a finger each verb is a 40px target, so three of them need
+          )
+        }
+      >
+        {/* The jobs table scrolls independently of the forecast and timers. */}
+        <Panel framed={draft === null && jobs.length > 0}>
+          <PanelBody flush={draft === null}>
+            {crontab.loading && !crontab.data && <LoadingRows rows={3} className="pt-3" />}
+            {crontab.error && !crontab.data && (
+              <ErrorState error={crontab.error} className="mt-3" />
+            )}
+            {crontab.data && draft === null && (
+              <>
+                {jobs.length === 0 ? (
+                  <EmptyState
+                    icon={Clock}
+                    title={`${user} has no cron jobs`}
+                    description={
+                      <>
+                        A job here runs as {user} on a schedule you set — a nightly backup, a
+                        cleanup, a health check.
+                        {admin && " Add one, or paste a whole crontab as text."}
+                      </>
+                    }
+                    action={
+                      admin && crontab.data.revision ? (
+                        <Button size="sm" variant="outline" onClick={() => onAddingChange(true)}>
+                          <Plus className="size-3.5" />
+                          Add a job
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ) : listed.length === 0 ? (
+                  <EmptyNote>No {shown} jobs.</EmptyNote>
+                ) : (
+                  <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
+                    <TableHeader className={stickyTableHeader}>
+                      <TableRow>
+                        <TableHead>Job</TableHead>
+                        <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
+                          Schedule
+                        </TableHead>
+                        <TableHead className="hidden w-36 @2xl/schedules:table-cell">
+                          Next run
+                        </TableHead>
+                        {/* Under a finger each verb is a 40px target, so three of them need
                           the wider column, or the ⋯ is cut off at the screen's edge. */}
-                      <TableHead
-                        label="Actions"
-                        className="w-28 @2xl/schedules:w-32 pointer-coarse:w-44"
-                      />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {listed.map((job) => (
-                      <CronJobRow
-                        key={`${user}:${rowKeys.get(job)}`}
-                        job={job}
-                        zone={zone}
-                        arrived={arrived.has(rowKeys.get(job)!)}
-                        admin={admin}
-                        confirm={confirm}
-                        onOpen={() => onOpen(`cron:${job.line}`)}
-                        {...actions(job)}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </>
-          )}
-          {draft !== null && (
-            <div className="space-y-3">
-              <Textarea
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                className="min-h-64 font-mono text-xs"
-                spellCheck={false}
-                aria-label={`Crontab of ${user}`}
-              />
-              <FormNote>
-                The whole crontab of {user} is replaced with this text. Schedules are checked before
-                anything is written; a line cron would reject is named, with its number.
-              </FormNote>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  disabled={saving}
-                  onClick={() =>
-                    confirm({
-                      title: "Replace crontab",
-                      confirmLabel: "Save",
-                      description: (
-                        <p>
-                          Replaces the entire crontab for <b>{user}</b>. Jobs start running on the
-                          new schedule immediately.
-                        </p>
-                      ),
-                      action: async (phrase) => {
-                        await save(draft, `Crontab of ${user} saved`, phrase, draftFor?.revision)
-                        setDraft(null)
-                      },
-                    })
-                  }
-                >
-                  Save
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setDraft(null)}>
-                  Cancel
-                </Button>
+                        <TableHead
+                          label="Actions"
+                          className="w-28 @2xl/schedules:w-32 pointer-coarse:w-44"
+                        />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {listed.map((job) => (
+                        <CronJobRow
+                          key={`${user}:${rowKeys.get(job)}`}
+                          job={job}
+                          zone={zone}
+                          arrived={arrived.has(rowKeys.get(job)!)}
+                          admin={admin}
+                          confirm={confirm}
+                          onOpen={() => onOpen(`cron:${job.line}`)}
+                          {...actions(job)}
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </>
+            )}
+            {draft !== null && (
+              <div className="space-y-3">
+                <Textarea
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  className="min-h-64 font-mono text-xs"
+                  spellCheck={false}
+                  aria-label={`Crontab of ${user}`}
+                />
+                <FormNote>
+                  The whole crontab of {user} is replaced with this text. Schedules are checked
+                  before anything is written; a line cron would reject is named, with its number.
+                </FormNote>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={saving}
+                    onClick={() =>
+                      confirm({
+                        title: "Replace crontab",
+                        confirmLabel: "Save",
+                        description: (
+                          <p>
+                            Replaces the entire crontab for <b>{user}</b>. Jobs start running on the
+                            new schedule immediately.
+                          </p>
+                        ),
+                        action: async (phrase) => {
+                          await save(draft, `Crontab of ${user} saved`, phrase, draftFor?.revision)
+                          setDraft(null)
+                        },
+                      })
+                    }
+                  >
+                    Save
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setDraft(null)}>
+                    Cancel
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-        </PanelBody>
-        {crontab.data &&
-          (crontab.data.env.length > 0 || (jobs.length > 0 && !crontab.data.timeZone)) &&
-          draft === null && (
-            <PanelFooter className="text-hint text-muted-foreground">
-              {crontab.data.env.length > 0 ? (
-                <>
-                  <span>Environment</span>
-                  {crontab.data.env.map((line) => (
-                    <Tag mono key={line} className="max-w-full wrap-anywhere whitespace-normal">
-                      {line}
-                    </Tag>
-                  ))}
-                </>
-              ) : null}
-              {!crontab.data.timeZone && (
-                <span>
-                  The server&apos;s time zone is unknown, so times are this browser&apos;s.
-                </span>
-              )}
-            </PanelFooter>
-          )}
-      </Panel>
+            )}
+          </PanelBody>
+          {crontab.data &&
+            (crontab.data.env.length > 0 || (jobs.length > 0 && !crontab.data.timeZone)) &&
+            draft === null && (
+              <PanelFooter className="text-hint text-muted-foreground">
+                {crontab.data.env.length > 0 ? (
+                  <>
+                    <span>Environment</span>
+                    {crontab.data.env.map((line) => (
+                      <Tag mono key={line} className="max-w-full wrap-anywhere whitespace-normal">
+                        {line}
+                      </Tag>
+                    ))}
+                  </>
+                ) : null}
+                {!crontab.data.timeZone && (
+                  <span>
+                    The server&apos;s time zone is unknown, so times are this browser&apos;s.
+                  </span>
+                )}
+              </PanelFooter>
+            )}
+        </Panel>
+      </Section>
 
       <CronJobEditor
         open={(adding || editing !== null) && !!crontab.data?.revision}

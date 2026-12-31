@@ -66,54 +66,57 @@ export function SystemCronPanel({
   const lines = files.reduce((n, file) => n + file.jobs.length, 0)
 
   return (
-    // One frame groups the file rows in their own table below the timers.
-    <Panel framed={files.length > 0}>
+    <section className="flex min-w-0 flex-col gap-3">
       <PanelHeader
+        plain
+        className="pb-0"
         title="System cron files"
         advanced
-        actions={
-          files.length > 0 && (
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(lines, "line")} in {plural(files.length, "file")} · read-only
-            </span>
-          )
+        count={
+          files.length > 0 &&
+          `${plural(lines, "line")} in ${plural(files.length, "file")} · read-only`
         }
       />
-      <PanelBody flush>
-        {system.loading && !system.data && <LoadingRows rows={4} className="pt-3" />}
-        {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
-        {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
-        {files.length > 0 && (
-          <Table
-            className="table-fixed @max-2xs/schedules:compact-toolbar"
-            containerClassName="@container/schedules"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                {/* The whole row on a phone: the file rows span four columns, and a
+      {/* One frame groups the file rows in their own table below the timers. */}
+      <Panel framed={files.length > 0}>
+        <PanelBody flush>
+          {system.loading && !system.data && <LoadingRows rows={4} className="pt-3" />}
+          {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
+          {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
+          {files.length > 0 && (
+            <Table
+              className="table-fixed @max-2xs/schedules:compact-toolbar"
+              containerClassName="@container/schedules"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  {/* The whole row on a phone: the file rows span four columns, and a
                     fixed table gave the three hidden ones a share of the width. */}
-                <TableHead className="@max-2xl/schedules:w-full">Job</TableHead>
-                <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">Schedule</TableHead>
-                <TableHead className="hidden w-24 @5xl/schedules:table-cell">Runs as</TableHead>
-                <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {files.map((file) => (
-                <FileRows
-                  key={file.source}
-                  file={file}
-                  zone={zone}
-                  systemd={systemd}
-                  timers={timers}
-                  onOpen={onOpen}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </PanelBody>
-    </Panel>
+                  <TableHead className="@max-2xl/schedules:w-full">Job</TableHead>
+                  <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
+                    Schedule
+                  </TableHead>
+                  <TableHead className="hidden w-24 @5xl/schedules:table-cell">Runs as</TableHead>
+                  <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {files.map((file) => (
+                  <FileRows
+                    key={file.source}
+                    file={file}
+                    zone={zone}
+                    systemd={systemd}
+                    timers={timers}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </PanelBody>
+      </Panel>
+    </section>
   )
 }
 

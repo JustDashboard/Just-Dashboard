@@ -24,7 +24,7 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
-import { Panel, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Panel, PanelToolbar } from "@/components/panel"
 import { pm2Product, processProduct, ProductLogo, unitProduct } from "@/components/product-logo"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -529,77 +529,79 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
   )
   return (
     // The thread table scrolls under its own sticky column names.
-    <Panel framed className="max-h-full min-h-0 animate-rise">
-      <PanelHeader
-        title="Threads"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {inspect.threadsTotal > inspect.threads.length
-              ? `the busiest ${inspect.threads.length} of ${inspect.threadsTotal}`
-              : inspect.threadsTotal}
-          </span>
-        }
-      />
-      {inspect.threads.length > 12 && (
-        <PanelToolbar>
-          <SearchInput
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Name or thread ID"
-            aria-label="Filter the threads"
-          />
-        </PanelToolbar>
-      )}
-      <Table
-        aria-label="Threads"
-        className={INSPECTION_TABLE}
-        containerClassName="@container/inspection min-h-0"
-      >
-        <TableHeader className={stickyTableHeader}>
-          <TableRow>
-            <TableHead className="w-24 pl-5">Thread</TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead className="w-28">State</TableHead>
-            <TableHead className="w-32 text-right" aria-sort="descending">
-              Processor time
-            </TableHead>
-            <TableHead className="w-24 text-right">Share</TableHead>
-            <TableHead className="w-24 pr-5 text-right">Last CPU</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.map((thread) => (
-            <TableRow key={thread.tid}>
-              <TableCell className="numeric py-2 pl-5 font-id text-muted-foreground @max-3xl/inspection:order-first">
-                <InspectionLabel>Thread</InspectionLabel>
-                {thread.tid}
-              </TableCell>
-              <TableCell className="py-2 font-id select-text">{thread.name || "—"}</TableCell>
-              <TableCell className="py-2 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
-                <Status
-                  className="whitespace-normal"
-                  state={thread.state === "sleeping" ? "inactive" : thread.state}
-                  label={thread.state}
-                />
-              </TableCell>
-              <TableCell className="numeric py-2 text-right font-id">
-                <InspectionLabel>CPU time</InspectionLabel>
-                {duration(thread.cpuSeconds)}
-              </TableCell>
-              <TableCell className="numeric py-2 text-right font-id text-muted-foreground @max-3xl/inspection:text-left">
-                <InspectionLabel>Share</InspectionLabel>
-                {total > 0 ? percent((thread.cpuSeconds / total) * 100) : "—"}
-              </TableCell>
-              <TableCell className="numeric py-2 pr-5 text-right font-id text-muted-foreground">
-                <InspectionLabel>Last CPU</InspectionLabel>
-                {thread.lastCpu ?? "—"}
-              </TableCell>
+    <Section
+      title="Threads"
+      count={
+        inspect.threadsTotal > inspect.threads.length
+          ? `the busiest ${inspect.threads.length} of ${inspect.threadsTotal}`
+          : inspect.threadsTotal
+      }
+      toolbar={
+        inspect.threads.length > 12 && (
+          <PanelToolbar className="p-0">
+            <SearchInput
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Name or thread ID"
+              aria-label="Filter the threads"
+            />
+          </PanelToolbar>
+        )
+      }
+      className="max-h-full min-h-0 animate-rise"
+    >
+      <Panel framed className="min-h-0">
+        <Table
+          aria-label="Threads"
+          className={INSPECTION_TABLE}
+          containerClassName="@container/inspection min-h-0"
+        >
+          <TableHeader className={stickyTableHeader}>
+            <TableRow>
+              <TableHead className="w-24 pl-5">Thread</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead className="w-28">State</TableHead>
+              <TableHead className="w-32 text-right" aria-sort="descending">
+                Processor time
+              </TableHead>
+              <TableHead className="w-24 text-right">Share</TableHead>
+              <TableHead className="w-24 pr-5 text-right">Last CPU</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {shown.length === 0 && <EmptyNote className="px-5 py-4">No thread matches.</EmptyNote>}
-    </Panel>
+          </TableHeader>
+          <TableBody>
+            {shown.map((thread) => (
+              <TableRow key={thread.tid}>
+                <TableCell className="numeric py-2 pl-5 font-id text-muted-foreground @max-3xl/inspection:order-first">
+                  <InspectionLabel>Thread</InspectionLabel>
+                  {thread.tid}
+                </TableCell>
+                <TableCell className="py-2 font-id select-text">{thread.name || "—"}</TableCell>
+                <TableCell className="py-2 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
+                  <Status
+                    className="whitespace-normal"
+                    state={thread.state === "sleeping" ? "inactive" : thread.state}
+                    label={thread.state}
+                  />
+                </TableCell>
+                <TableCell className="numeric py-2 text-right font-id">
+                  <InspectionLabel>CPU time</InspectionLabel>
+                  {duration(thread.cpuSeconds)}
+                </TableCell>
+                <TableCell className="numeric py-2 text-right font-id text-muted-foreground @max-3xl/inspection:text-left">
+                  <InspectionLabel>Share</InspectionLabel>
+                  {total > 0 ? percent((thread.cpuSeconds / total) * 100) : "—"}
+                </TableCell>
+                <TableCell className="numeric py-2 pr-5 text-right font-id text-muted-foreground">
+                  <InspectionLabel>Last CPU</InspectionLabel>
+                  {thread.lastCpu ?? "—"}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {shown.length === 0 && <EmptyNote className="px-5 py-4">No thread matches.</EmptyNote>}
+      </Panel>
+    </Section>
   )
 }
 
@@ -657,48 +659,47 @@ export function ProcessFiles({
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {/* The descriptor table scrolls independently of the libraries below it. */}
-      <Panel framed className="animate-rise">
-        <PanelHeader
-          title="Open descriptors"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {files.truncated
-                ? `the first ${files.entries.length} of ${files.total}`
-                : files.total}
-            </span>
-          }
-        />
-        <PanelToolbar className="flex-wrap gap-y-2">
-          <SearchInput
-            value={query}
-            onChange={(event) => onFilter({ ...filter, query: event.target.value })}
-            placeholder="Path or descriptor"
-            aria-label="Filter the descriptors"
-          />
-          <ChipStrip
-            aria-label="Kinds of descriptor"
-            bleed={false}
-            className="flex-wrap overflow-visible"
-          >
-            <FilterChip selected={!only} onClick={() => setOnly(undefined)}>
-              All <ChipCount>{files.total}</ChipCount>
-            </FilterChip>
-            {FILE_KINDS.filter(({ kind }) => counts[kind] > 0 || kind === only).map(
-              ({ kind, label }) => (
-                <FilterChip
-                  key={kind}
-                  selected={only === kind}
-                  onClick={() => setOnly(only === kind ? undefined : kind)}
-                >
-                  {label}
-                  <ChipCount className={cn(kind === "deleted" && "text-warning opacity-100")}>
-                    {counts[kind]}
-                  </ChipCount>
-                </FilterChip>
-              ),
-            )}
-          </ChipStrip>
-        </PanelToolbar>
+      <Section
+        grouped
+        title="Open descriptors"
+        count={
+          files.truncated ? `the first ${files.entries.length} of ${files.total}` : files.total
+        }
+        className="animate-rise"
+        toolbar={
+          <PanelToolbar className="gap-y-2 p-0">
+            <SearchInput
+              value={query}
+              onChange={(event) => onFilter({ ...filter, query: event.target.value })}
+              placeholder="Path or descriptor"
+              aria-label="Filter the descriptors"
+            />
+            <ChipStrip
+              aria-label="Kinds of descriptor"
+              bleed={false}
+              className="flex-wrap overflow-visible"
+            >
+              <FilterChip selected={!only} onClick={() => setOnly(undefined)}>
+                All <ChipCount>{files.total}</ChipCount>
+              </FilterChip>
+              {FILE_KINDS.filter(({ kind }) => counts[kind] > 0 || kind === only).map(
+                ({ kind, label }) => (
+                  <FilterChip
+                    key={kind}
+                    selected={only === kind}
+                    onClick={() => setOnly(only === kind ? undefined : kind)}
+                  >
+                    {label}
+                    <ChipCount className={cn(kind === "deleted" && "text-warning opacity-100")}>
+                      {counts[kind]}
+                    </ChipCount>
+                  </FilterChip>
+                ),
+              )}
+            </ChipStrip>
+          </PanelToolbar>
+        }
+      >
         <Table
           aria-label="Open descriptors"
           className={INSPECTION_TABLE}
@@ -750,7 +751,7 @@ export function ProcessFiles({
           </TableBody>
         </Table>
         {shown.length === 0 && <EmptyNote className="px-5 py-4">No descriptor matches.</EmptyNote>}
-      </Panel>
+      </Section>
 
       {inspect.libraries.length > 0 && (
         <Section
@@ -822,13 +823,12 @@ export function ProcessNetwork({
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {/* Each socket table keeps its own scroll area. Empty sections are plain. */}
-      <Panel framed={listening.length > 0} className="animate-rise">
-        <PanelHeader
-          title="Listening"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">{listening.length}</span>
-          }
-        />
+      <Section
+        grouped={listening.length > 0}
+        title="Listening"
+        count={listening.length}
+        className="animate-rise"
+      >
         {listening.length === 0 ? (
           <EmptyNote>It accepts no connections.</EmptyNote>
         ) : (
@@ -880,19 +880,18 @@ export function ProcessNetwork({
             </TableBody>
           </Table>
         )}
-      </Panel>
+      </Section>
 
-      <Panel framed={connections.length > 0} className="animate-rise">
-        <PanelHeader
-          title="Connections"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {inspect && inspect.connectionsTotal > connections.length
-                ? `${connections.length} of ${inspect.connectionsTotal}`
-                : (inspect?.connectionsTotal ?? row.connections ?? 0)}
-            </span>
-          }
-        />
+      <Section
+        grouped={connections.length > 0}
+        title="Connections"
+        count={
+          inspect && inspect.connectionsTotal > connections.length
+            ? `${connections.length} of ${inspect.connectionsTotal}`
+            : (inspect?.connectionsTotal ?? row.connections ?? 0)
+        }
+        className="animate-rise"
+      >
         {!inspect ? (
           (unavailable ?? <EmptyNote>Reading its connections…</EmptyNote>)
         ) : connections.length === 0 ? (
@@ -937,7 +936,7 @@ export function ProcessNetwork({
             </TableBody>
           </Table>
         )}
-      </Panel>
+      </Section>
     </div>
   )
 }
@@ -1006,8 +1005,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
         </Section>
       )}
       {/* The limits table scrolls separately from the surrounding facts. */}
-      <Panel framed={inspect.limits.length > 0} className="animate-rise">
-        <PanelHeader title="Resource limits" />
+      <Section grouped={inspect.limits.length > 0} title="Resource limits" className="animate-rise">
         {inspect.limits.length === 0 ? (
           <EmptyNote>Not readable as this account.</EmptyNote>
         ) : (
@@ -1064,7 +1062,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
             </TableBody>
           </Table>
         )}
-      </Panel>
+      </Section>
 
       <div className="grid min-w-0 gap-8 xl:grid-cols-2 [&>*]:min-w-0">
         <Section title="What it may do">

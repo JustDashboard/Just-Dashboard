@@ -18,7 +18,8 @@ import { HUE } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { PanelBody, PanelFooter, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
 import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -349,10 +350,10 @@ export function Services() {
           }
         />
 
-        {/* Framed, because it is a table: the grid owns a scroll region and
-            the edge is what says so (§2). Everything above it stays plain. */}
-        <Panel framed>
-          <PanelHeader title="Services">
+        <Section
+          grouped
+          title="Services"
+          strip={
             <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
               {STATES.map(({ value, label, tone }) => {
                 const count = counts.bucket[value]
@@ -389,54 +390,57 @@ export function Services() {
                 )
               })}
             </ChipStrip>
-          </PanelHeader>
-          <PanelToolbar>
-            <SearchInput
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label="Search services"
-              placeholder="Name or description"
-              containerClassName="sm:w-64"
-            />
-            <BusyOrderMenu
-              order={order}
-              onOrder={setOrder}
-              usual="Failed first"
-              options={SERVICE_ORDERS}
-            />
-            <ChipStrip aria-label="Startup">
-              <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
-                Any startup <ChipCount>{installed.length}</ChipCount>
-              </FilterChip>
-              {STARTUP.map(({ value, label, title }) => {
-                const count = counts.boot[value] ?? 0
-                if (count === 0 && startup !== value) return null
-                return (
-                  <FilterChip
-                    key={value}
-                    selected={startup === value}
-                    title={title}
-                    onClick={() => setStartup(startup === value ? "" : value)}
-                  >
-                    {label} <ChipCount>{count}</ChipCount>
-                  </FilterChip>
-                )
-              })}
-            </ChipStrip>
-            {state && (
-              <FilterChip
-                selected
-                className="ml-auto"
-                aria-label="Show services in every state"
-                onClick={() => setState("")}
-              >
-                {state === "changing"
-                  ? changingLabel
-                  : STATES.find((s) => s.value === state)?.label}
-                <Cross aria-hidden className="size-3" />
-              </FilterChip>
-            )}
-          </PanelToolbar>
+          }
+          toolbar={
+            <PanelToolbar className="p-0">
+              <SearchInput
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search services"
+                placeholder="Name or description"
+                containerClassName="sm:w-64"
+              />
+              <BusyOrderMenu
+                order={order}
+                onOrder={setOrder}
+                usual="Failed first"
+                options={SERVICE_ORDERS}
+              />
+              <ChipStrip aria-label="Startup">
+                <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
+                  Any startup <ChipCount>{installed.length}</ChipCount>
+                </FilterChip>
+                {STARTUP.map(({ value, label, title }) => {
+                  const count = counts.boot[value] ?? 0
+                  if (count === 0 && startup !== value) return null
+                  return (
+                    <FilterChip
+                      key={value}
+                      selected={startup === value}
+                      title={title}
+                      onClick={() => setStartup(startup === value ? "" : value)}
+                    >
+                      {label} <ChipCount>{count}</ChipCount>
+                    </FilterChip>
+                  )
+                })}
+              </ChipStrip>
+              {state && (
+                <FilterChip
+                  selected
+                  className="ml-auto"
+                  aria-label="Show services in every state"
+                  onClick={() => setState("")}
+                >
+                  {state === "changing"
+                    ? changingLabel
+                    : STATES.find((s) => s.value === state)?.label}
+                  <Cross aria-hidden className="size-3" />
+                </FilterChip>
+              )}
+            </PanelToolbar>
+          }
+        >
           <PanelBody flush>
             {visible.length === 0 ? (
               <EmptyState
@@ -481,7 +485,7 @@ export function Services() {
               {!list.data.ratesReady && <Fact>processor shares arrive with the second read</Fact>}
             </FactLine>
           </PanelFooter>
-        </Panel>
+        </Section>
 
         {dialog}
       </Page>

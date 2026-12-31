@@ -2126,8 +2126,9 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   // example is no job, the daily line is the daily scripts, and certbot's
   // line says the timer runs its work.
   const files = page
-    .locator("[data-slot=panel]")
+    .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^System cron files/ }) })
+    .last()
   await expect(files.getByRole("table")).toHaveCount(1)
   await expect(files).not.toContainText("command to be executed")
   await expect(files.getByRole("row", { name: /Daily scripts/ })).toContainText(

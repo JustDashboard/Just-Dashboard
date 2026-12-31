@@ -17,7 +17,8 @@ import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SidePanel } from "@/components/side-panel"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { PanelBody, PanelFooter, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import {
   ProductGlyph,
   ProductLogo,
@@ -473,11 +474,11 @@ export function LiveProcesses() {
             }}
           />
         ) : (
-          /* Framed, because it is a table: the grid owns a scroll region and
-             the edge is what says so (§2). Everything above it stays plain. */
-          <Panel framed>
-            <PanelHeader title="Processes">
-              {phone ? (
+          <Section
+            grouped
+            title="Processes"
+            strip={
+              phone ? (
                 <>
                   <Button
                     size="sm"
@@ -534,20 +535,23 @@ export function LiveProcesses() {
                 </>
               ) : (
                 stateChips
-              )}
-            </PanelHeader>
-            <PanelToolbar>
-              <SearchInput
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label="Search processes"
-                placeholder="Name, command, PID, user, owner"
-                containerClassName="sm:w-80"
-              />
-              {!phone && ownerChips}
-              {!phone && userChips}
-              {workload}
-            </PanelToolbar>
+              )
+            }
+            toolbar={
+              <PanelToolbar className="p-0">
+                <SearchInput
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label="Search processes"
+                  placeholder="Name, command, PID, user, owner"
+                  containerClassName="sm:w-80"
+                />
+                {!phone && ownerChips}
+                {!phone && userChips}
+                {workload}
+              </PanelToolbar>
+            }
+          >
             <PanelBody flush>
               {processList.loading && !data && <LoadingPanel />}
               {processList.error && !data && <ErrorState error={processList.error} />}
@@ -604,7 +608,7 @@ export function LiveProcesses() {
                 )}
               </PanelFooter>
             )}
-          </Panel>
+          </Section>
         )}
 
         {dialog}
