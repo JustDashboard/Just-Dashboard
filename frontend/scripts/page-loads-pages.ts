@@ -90,7 +90,20 @@ const database = async (page: Page) => {
 const dns = (page: Page) => mockNetwork(page, [], { overrides: dnsReadings })
 const scheduled = async (page: Page) => {
   await mockHost(page)
-  await answered(page, { "/systemd/timers": { available: true, timers: [] } })
+  await answered(page, {
+    "/cron/users": ["root"],
+    "/cron/system": [],
+    "/cron/user/root": {
+      user: "root",
+      source: "crontab -u root",
+      raw: "",
+      jobs: [],
+      env: [],
+      comments: [],
+    },
+    "/systemd/timers": { available: true, timers: [] },
+    "/logs/sources": { sources: [], units: [], roots: [], missing: {} },
+  })
 }
 
 /** The page the counts leave to and come back from, which most fixtures do not know. */
@@ -113,7 +126,7 @@ export const PAGES: Measured[] = (
   [
     ["/", mockOverview],
     ["/metrics", mockHost],
-    ["/processes", mockHost],
+    ["/processes", mockServices],
     ["/processes/services", mockServices],
     ["/processes/pm2", mockPM2],
     ["/processes/scheduled", scheduled],
