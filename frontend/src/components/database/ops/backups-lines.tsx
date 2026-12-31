@@ -94,8 +94,10 @@ export function DumpsLines({
           )}
           {!jobs && !scheduled.error && <NoReading>Reading…</NoReading>}
           {absent && (
-            <span className="flex items-center justify-between gap-x-3">
-              <NoReading>No scheduled backup job</NoReading>
+            <span className="flex flex-wrap items-center justify-between gap-x-3">
+              <span className="min-w-0 flex-1 basis-32 text-balance">
+                <NoReading>No scheduled backup job</NoReading>
+              </span>
               {admin && (
                 <TextLink
                   href={`/backups/new?database=${id}`}
