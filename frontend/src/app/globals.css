@@ -56,6 +56,12 @@
   --radius: 0.75rem;
   /* The corner of a group. A phone's is rounder, as its own glass is. */
   --radius-group: 1.25rem;
+  /* Apple's corner bends sooner and longer than a quarter circle. A browser
+     that can draw it gets a superellipse at 1.3 times the radius, which stays
+     within a third of a pixel of the round one, so nothing moves in a browser
+     that cannot. `glass.css` puts the shape on the radius utilities. */
+  --corner-k: 1;
+  --corner-bend: round;
   /* How far the sidebar stands off the window. Zero runs it to the edges. */
   --shell-inset: 0.625rem;
 
@@ -197,7 +203,17 @@
   --contribution-3: color-mix(in oklab, var(--tag-green) 74%, var(--card));
   --contribution-4: var(--tag-green);
 
-  --tracking-normal: -0.006em;
+  /* Letter spacing follows the size, as Apple's own does: none at 12px, a
+     little closer at every step up. These are Inter's; San Francisco brings
+     its own with the face, so there every one of them is nothing. The files
+     carry Inter's optical sizes, which tighten a large size by themselves. */
+  --track-micro: 0em;
+  --track-hint: -0.003em;
+  --track-body: -0.006em;
+  --track-sm: -0.009em;
+  --track-title: -0.013em;
+  --track-page: -0.016em;
+  --tracking-normal: var(--track-body);
 
   /* A shadow means the thing floats: a bar, a menu, a dialog. Nothing in the
      page has one. The `glass-*` utilities carry their own; these are for the
@@ -518,6 +534,27 @@
     --text-title--line-height: 1.5625rem;
     --text-page: 1.75rem;
     --text-page--line-height: 2.125rem;
+    --track-hint: -0.003em;
+    --track-body: -0.009em;
+    --track-sm: -0.011em;
+    --track-title: -0.015em;
+  }
+}
+
+/* `lib/themes.ts` marks an Apple device before the first paint. */
+:root[data-face="system"] {
+  --track-micro: 0em;
+  --track-hint: 0em;
+  --track-body: 0em;
+  --track-sm: 0em;
+  --track-title: 0em;
+  --track-page: 0em;
+}
+
+@supports (corner-shape: superellipse(1.5)) {
+  :root {
+    --corner-k: 1.3;
+    --corner-bend: superellipse(1.5);
   }
 }
 
@@ -700,11 +737,11 @@
   --radius-check: 0.375rem;
   --radius-sm: 0.5rem;
   --radius-md: 0.625rem;
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius-group);
-  --radius-choice: 1rem;
-  --radius-tile-md: 0.75rem;
-  --radius-tile-lg: 0.875rem;
+  --radius-lg: calc(var(--radius) * var(--corner-k));
+  --radius-xl: calc(var(--radius-group) * var(--corner-k));
+  --radius-choice: calc(1rem * var(--corner-k));
+  --radius-tile-md: calc(0.75rem * var(--corner-k));
+  --radius-tile-lg: calc(0.875rem * var(--corner-k));
   --radius-menu: 1.25rem;
   --radius-panel: 1.375rem;
 
@@ -722,8 +759,9 @@
   /* The thin light edge of a control in a bar or a page's command row. */
   --shadow-rim: var(--control-rim);
   --tracking-normal: var(--tracking-normal);
-  --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
-  --tracking-tight: calc(var(--tracking-normal) - 0.025em);
+  /* No tighter step: a size brings the spacing it wants (`--track-*`). */
+  --tracking-tight: initial;
+  --tracking-tighter: initial;
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
   --tracking-wider: calc(var(--tracking-normal) + 0.05em);
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
@@ -837,18 +875,25 @@
 @theme {
   --text-micro: 0.75rem; /* 12px: a tag, a unit, the smallest mark */
   --text-micro--line-height: 0.875rem; /* 14, 16 on a phone */
+  --text-micro--letter-spacing: var(--track-micro);
   --text-hint: 0.8125rem; /* 13px: a row's second line, a field's help */
   --text-hint--line-height: 1rem; /* 16, 18 on a phone */
+  --text-hint--letter-spacing: var(--track-hint);
   --text-xs: 0.8125rem; /* 13px: a table cell, a status word */
   --text-xs--line-height: 1rem; /* 16, 18 on a phone */
+  --text-xs--letter-spacing: var(--track-hint);
   --text-body: 0.875rem; /* 14px, 15 on a phone: the product's default */
   --text-body--line-height: 1.25rem; /* 20 */
+  --text-body--letter-spacing: var(--track-body);
   --text-sm: 0.9375rem; /* 15px, 16 on a phone: an option's title */
   --text-sm--line-height: 1.25rem; /* 20, 21 on a phone */
+  --text-sm--letter-spacing: var(--track-sm);
   --text-title: 1.0625rem; /* 17px, 20 on a phone: a section's head, a dialog's */
   --text-title--line-height: 1.375rem; /* 22, 25 on a phone */
+  --text-title--letter-spacing: var(--track-title);
   --text-page: 1.625rem; /* 26px, 28 on a phone: the page's name */
   --text-page--line-height: 2rem; /* 32, 34 on a phone */
+  --text-page--letter-spacing: var(--track-page);
 
   --breakpoint-sm: 40rem; /* 640 — a field row stops stacking */
   --breakpoint-md: 48rem; /* 768 — the sheet gains its edge and the page gutter becomes 32px */
@@ -1050,14 +1095,6 @@
    * the same gesture as clicking the box, so it should say so. */
   label:has(button[role="checkbox"], button[role="switch"], button[role="radio"]) {
     cursor: pointer;
-  }
-
-  /* Headings in this product are UI labels, not prose. They sit tight and
-     never carry the browser's default weight jump. */
-  h1,
-  h2,
-  h3 {
-    letter-spacing: -0.015em;
   }
 
   /* A dashboard is mostly scrolling regions — log panes, tables, source lists,
@@ -1492,7 +1529,6 @@
    * digits stop a table of numbers from shimmering as it polls. */
   .numeric {
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
   }
 }
 

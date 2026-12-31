@@ -38,7 +38,17 @@ const CONTROL = ["control-dense", "control-compact", "control-regular", "control
 const twMerge = extendTailwindMerge<"glass">({
   extend: {
     theme: {
-      radius: ["tile-md", "tile-lg", "check", "choice", "menu", "panel", "group", "concentric"],
+      radius: [
+        "tile-md",
+        "tile-lg",
+        "check",
+        "choice",
+        "menu",
+        "panel",
+        "group",
+        "concentric",
+        "inherit",
+      ],
       ease: ["arrive", "standard", "snappy"],
       tracking: ["code"],
       shadow: ["rim", "float"],

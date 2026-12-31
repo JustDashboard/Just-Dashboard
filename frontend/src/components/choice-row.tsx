@@ -47,8 +47,7 @@ export function useChoicePress({
  * gives way there. Shared with `ChoiceListSkeleton`, which is the reason it is
  * a constant.
  */
-export const CHOICE_ROW_BOX =
-  "flex min-h-14 min-w-0 rounded-[inherit] px-3 py-2.5 phone-screen:py-2"
+export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-inherit px-3 py-2.5 phone-screen:py-2"
 
 /**
  * A row's name. One in mono (a store's, a variable's) is set at its own
@@ -266,7 +265,7 @@ export function ChoiceRow({
   const body = (
     <>
       {busy && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-[inherit]">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={80} duration={4} />
         </span>
       )}
