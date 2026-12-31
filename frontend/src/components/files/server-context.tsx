@@ -78,6 +78,10 @@ function isFileContext(value: unknown): value is FileContext {
   )
 }
 
+/**
+ * Asks once for each listing it is handed. A listing drawn from what the last visit remembered is
+ * not handed over: the new one is on its way, and would ask the same again a moment later.
+ */
 export function useServerContextFeed(path: string | null, hidden: boolean, listed: unknown) {
   useEffect(() => {
     if (!path || !listed) return
