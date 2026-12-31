@@ -333,7 +333,9 @@ function SystemUsers() {
                 className="max-w-full font-medium wrap-anywhere whitespace-normal"
               />
               {finding.detail && (
-                <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
+                // It yields to the way on beside it: on a phone the link was
+                // left alone on a line of its own.
+                <span className="min-w-0 flex-1 basis-48 text-hint wrap-anywhere text-muted-foreground">
                   {finding.detail}
                 </span>
               )}
