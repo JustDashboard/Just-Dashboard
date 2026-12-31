@@ -16,7 +16,7 @@ import { useMemoryState } from "@/lib/view-state"
 import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -325,7 +325,6 @@ function ProcessIdentity({
    */
   logsOpen?: boolean
 }) {
-  const now = useNow(1000, !gone)
   const signals = useProcessVerbs({ process: row, confirm, signal, onOpen, children: childCount })
   const parent = signals.find((verb) => verb.inline)
   const logs: Verb | undefined = onLogs && {
@@ -344,7 +343,7 @@ function ProcessIdentity({
   ]
   const kind = uncontrollable(row)
   const started = new Date(row.createTime).getTime()
-  const up = duration(Math.max(0, (now - started) / 1000))
+  const up = useClock((now) => duration(Math.max(0, (now - started) / 1000)), 1000, !gone)
   const owner = managerHref(row)
   const ownerProduct =
     row.manager === "systemd"

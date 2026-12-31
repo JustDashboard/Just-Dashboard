@@ -526,13 +526,20 @@ function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>, always 
   const measure = useCallback(() => {
     const box = boxRef.current
     if (!box) return
+    // A line that wraps leaves nothing off, so there is nothing to measure:
+    // reading one rectangle has the browser lay out the page first, on every
+    // render of every page's header.
+    if (!phone && !always) {
+      for (const fact of factsOf(box)) if (fact.inert) fact.inert = false
+      return
+    }
     const edge = box.getBoundingClientRect()
     for (const fact of factsOf(box)) {
       const rect = fact.getBoundingClientRect()
       // A first fact has no earlier neighbour to wrap behind. Even one
       // remaining pixel let its first letter show beside a wide status.
       const off =
-        ((phone || always) && rect.top >= edge.bottom) ||
+        rect.top >= edge.bottom ||
         (phone && fact.dataset.slot === "fact" && rect.right > edge.right + 0.5)
       if (fact.inert !== off) fact.inert = off
       // A fact that grows or shrinks moves the ones after it across the
