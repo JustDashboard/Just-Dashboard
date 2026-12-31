@@ -121,7 +121,7 @@ export function InboxRow({
           <span className="shrink-0 truncate max-sm:hidden">
             {when.open ? <>opened {at} by</> : "by"}
           </span>{" "}
-          <span className="min-w-0 shrink-0 truncate font-id max-sm:hidden">{item.author}</span>{" "}
+          <span className="min-w-0 shrink-0 truncate max-sm:hidden">{item.author}</span>{" "}
           {!when.open && (
             <span className="shrink-0 truncate max-sm:hidden">
               was {when.verb} {at}
