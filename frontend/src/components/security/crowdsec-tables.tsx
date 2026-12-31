@@ -165,7 +165,12 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
         // The space below is the box's: the strip's own padding is the room
         // its chips' press boxes take under a finger (`ChipStrip`).
         <div className="pb-3">
-          <ChipStrip role="group" className="px-5" aria-label="Who decided">
+          <ChipStrip
+            role="group"
+            bleed={false}
+            className="px-5 [--strip-edge:1.25rem]"
+            aria-label="Who decided"
+          >
             {ORIGIN_CHIPS.filter((chip) => chip.id === "all" || counts[chip.id] > 0).map((chip) => (
               <FilterChip
                 key={chip.id}
@@ -213,7 +218,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                   key={d.id}
                   data-decision={d.id}
                   className={cn(
-                    "@max-sm/decisions:grid @max-sm/decisions:grid-cols-[minmax(0,1fr)_auto_auto] @max-sm/decisions:items-center @max-sm/decisions:gap-x-3 @max-sm/decisions:gap-y-2 @max-sm/decisions:px-5 @max-sm/decisions:py-3",
+                    "@max-sm/decisions:grid @max-sm/decisions:grid-cols-[minmax(0,1fr)_auto_auto] @max-sm/decisions:items-center @max-sm/decisions:gap-x-3 @max-sm/decisions:px-5 @max-sm/decisions:py-3",
                     "@max-sm/decisions:[&>td]:min-w-0 @max-sm/decisions:[&>td]:p-0 @max-sm/decisions:[&>td]:wrap-anywhere @max-sm/decisions:[&>td]:whitespace-normal",
                     "@max-sm/decisions:[&>td:first-child]:col-span-full @max-sm/decisions:[&>td:first-child]:max-w-full @max-sm/decisions:[&>td:first-child]:overflow-visible",
                     "@max-3xs/decisions:grid-cols-main-end @max-3xs/decisions:[&>td:nth-child(2)]:col-span-full",
@@ -267,7 +272,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "hidden py-2.5 font-id text-muted-foreground @3xl/decisions:table-cell",
+                      "hidden w-1/4 py-2.5 font-id text-muted-foreground @3xl/decisions:table-cell",
                       ONE_LINE,
                     )}
                     title={d.scenario}
@@ -419,7 +424,12 @@ function DecisionValue({ value }: { value: string }) {
   )
 }
 
-/** What this server's own scenarios caught: when, what, from where, how much, and what it led to. */
+/**
+ * What this server's own scenarios caught: when, what, from where, how much, and
+ * what it led to. On a phone each is two lines, the address and its age over the
+ * scenario and the outcome: as columns the scenario and the address were both cut
+ * to their first letters.
+ */
 export function AlertsTable({ view }: { view: CrowdSecView }) {
   const [all, setAll] = useState(false)
   const caught = detections(view.alerts)
@@ -428,13 +438,17 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
   return (
     <Panel framed data-slot="crowdsec-alerts">
       <PanelHeader title="Alerts" count={caught.length} />
-      <Table aria-label="Alerts this server raised">
+      <Table
+        aria-label="Alerts this server raised"
+        containerClassName="@container/caught"
+        className="@max-md/caught:block @max-md/caught:[&_tbody]:block @max-md/caught:[&_thead]:sr-only"
+      >
         <TableHeader>
           <TableRow>
             <TableHead className="pl-5">When</TableHead>
             <TableHead>Scenario</TableHead>
             <TableHead>Source</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">Events</TableHead>
+            <TableHead className="hidden text-right @md/caught:table-cell">Events</TableHead>
             <TableHead className="pr-5">Decision</TableHead>
           </TableRow>
         </TableHeader>
@@ -442,26 +456,41 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
           {rows.map((a) => {
             const source = a.source.ip || a.source.value || "—"
             return (
-              <TableRow key={a.id}>
+              <TableRow
+                key={a.id}
+                className="@max-md/caught:grid @max-md/caught:grid-cols-main-end @max-md/caught:gap-x-3 @max-md/caught:gap-y-0.5 @max-md/caught:px-5 @max-md/caught:py-2.5 @max-md/caught:[&>td]:max-w-full @max-md/caught:[&>td]:min-w-0 @max-md/caught:[&>td]:p-0"
+              >
                 <TableCell
-                  className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground"
+                  className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground @max-md/caught:col-start-2 @max-md/caught:row-start-1 @max-md/caught:text-right"
                   title={a.createdAt}
                 >
                   {relativeTime(a.createdAt)}
                 </TableCell>
-                <TableCell className={cn("py-2.5 font-id", ONE_LINE, "w-2/5")} title={a.scenario}>
+                <TableCell
+                  className={cn(
+                    "w-2/5 py-2.5 font-id @max-md/caught:col-start-1 @max-md/caught:row-start-2 @max-md/caught:w-auto @max-md/caught:text-muted-foreground",
+                    ONE_LINE,
+                  )}
+                  title={a.scenario}
+                >
                   {a.scenario}
                 </TableCell>
-                <TableCell className={cn("py-2.5", ONE_LINE)}>
+                <TableCell
+                  className={cn(
+                    "w-1/4 py-2.5 @max-md/caught:col-start-1 @max-md/caught:row-start-1 @max-md/caught:w-auto",
+                    ONE_LINE,
+                  )}
+                  title={source}
+                >
                   <span className="font-id">{source}</span>
                   {a.source.country && (
                     <span className="text-muted-foreground"> · {a.source.country}</span>
                   )}
                 </TableCell>
-                <TableCell className="numeric hidden py-2.5 text-right sm:table-cell">
+                <TableCell className="numeric hidden py-2.5 text-right @md/caught:table-cell">
                   {a.eventsCount}
                 </TableCell>
-                <TableCell className="py-2.5 pr-5 whitespace-nowrap text-muted-foreground">
+                <TableCell className="py-2.5 pr-5 whitespace-nowrap text-muted-foreground @max-md/caught:col-start-2 @max-md/caught:row-start-2 @max-md/caught:text-right">
                   {a.decisions > 0 ? (a.type ?? "ban") : "none"}
                 </TableCell>
               </TableRow>

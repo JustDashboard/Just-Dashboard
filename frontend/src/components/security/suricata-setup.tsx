@@ -103,6 +103,8 @@ export function SuricataSetup({
     tip?: string
     value: React.ReactNode
     verb?: React.ReactNode
+    /** A reading with no command of its own, ever: its value takes both columns. */
+    bare?: boolean
   }[] = []
   // systemd refuses an environment file with a line that is not UTF-8 whole:
   // the engine starts without it, or, named without "-", does not start.
@@ -110,6 +112,7 @@ export function SuricataSetup({
     rows.push({
       key: "refused",
       name: "Settings file",
+      bare: true,
       value: (
         <span>
           <Status tone={data.refused.stops ? "danger" : "warning"} label="refused by systemd" />
@@ -153,7 +156,13 @@ export function SuricataSetup({
       ),
     verb:
       admin && data.interfaces.editable && chosen && chosen !== configured ? (
-        <Button size="xs" onClick={move} disabled={job.busy} pending={job.starting === "interface"}>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={move}
+          disabled={job.busy}
+          pending={job.starting === "interface"}
+        >
           Move
         </Button>
       ) : undefined,
@@ -161,6 +170,7 @@ export function SuricataSetup({
   rows.push({
     key: "seeing",
     name: "Sees packets",
+    bare: true,
     value: !capture ? (
       <span className="text-muted-foreground">no stats event read yet</span>
     ) : capture.kernelPackets > 0 || capture.decoderPackets > 0 ? (
@@ -180,6 +190,7 @@ export function SuricataSetup({
   rows.push({
     key: "mode",
     name: "Mode",
+    bare: true,
     tip: "Changing between watching and dropping is a change of the service and the firewall together; the page reads it and changes neither.",
     value: (
       <span>
@@ -233,6 +244,7 @@ export function SuricataSetup({
   rows.push({
     key: "log",
     name: "Writes",
+    bare: true,
     value: (
       <span>
         <span className="font-id">{data.logPath}</span>
@@ -268,6 +280,7 @@ export function SuricataSetup({
         admin && !held ? (
           <Button
             size="xs"
+            variant="outline"
             disabled={job.busy}
             pending={job.starting === "start"}
             onClick={() => job.start("start", "/security/suricata/start", {}, "Suricata")}
@@ -306,8 +319,21 @@ export function SuricataSetup({
                     {row.tip && <Explain label={row.name}>{row.tip}</Explain>}
                   </span>
                 </TableCell>
-                <TableCell className={cn("py-0", ONE_LINE)}>{row.value}</TableCell>
-                <TableCell className="w-20 py-0 pr-5 text-right sm:w-24">{row.verb}</TableCell>
+                {/* Two lines fit the row's height, so a phone reads the value rather
+                    than its first word, and a row that never has a command gives
+                    the value that column too. */}
+                <TableCell
+                  colSpan={row.bare ? 2 : undefined}
+                  className={cn(
+                    "max-w-0 py-0 wrap-anywhere whitespace-normal [&>span:not([data-slot])]:line-clamp-2",
+                    row.bare && "pr-5",
+                  )}
+                >
+                  {row.value}
+                </TableCell>
+                {!row.bare && (
+                  <TableCell className="w-20 py-0 pr-5 text-right sm:w-24">{row.verb}</TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
@@ -338,7 +364,9 @@ function InlineQueue({ data }: { data: SuricataView }) {
           <TableBody>
             {inline.queues.map((q) => (
               <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
-                <TableCell className={cn("py-2.5 pl-5 font-id", ONE_LINE)}>{q.chain}</TableCell>
+                <TableCell className={cn("w-2/5 py-2.5 pl-5 font-id", ONE_LINE)}>
+                  {q.chain}
+                </TableCell>
                 <TableCell className="py-2.5 font-id">{q.queue}</TableCell>
                 <TableCell className="py-2.5 pr-5 whitespace-nowrap">
                   {q.bypass ? "passes" : <Status tone="warning" label="drops" />}

@@ -191,7 +191,7 @@ function SignaturesTable({
                 >
                   <button
                     type="button"
-                    className="block w-full min-w-0 text-left wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11"
+                    className="flex min-h-[2lh] w-full min-w-0 items-center text-left wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11"
                     aria-controls={eventsId}
                     aria-describedby={filterHelp}
                     aria-pressed={selected === s.signatureId}
@@ -200,7 +200,7 @@ function SignaturesTable({
                       onSelect(s.signatureId)
                     }}
                   >
-                    <span className="line-clamp-2 min-h-[2lh]">{s.signature}</span>
+                    <span className="line-clamp-2">{s.signature}</span>
                   </button>
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-nowrap">
@@ -413,7 +413,7 @@ function EventsTable({
                   <Explain
                     face="term"
                     label={`Alert ${a.signatureId} details`}
-                    className="block w-full min-w-0 text-left decoration-muted-foreground pointer-coarse:min-h-11"
+                    className="flex min-h-[2lh] w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
                     entry={{
                       title: <span className="wrap-anywhere">{a.signature}</span>,
                       body: (
@@ -430,7 +430,7 @@ function EventsTable({
                       ),
                     }}
                   >
-                    <span className="line-clamp-2 min-h-[2lh] wrap-anywhere">{a.signature}</span>
+                    <span className="line-clamp-2 wrap-anywhere">{a.signature}</span>
                   </Explain>
                 </TableCell>
                 <TableCell className={cn("hidden py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}>
