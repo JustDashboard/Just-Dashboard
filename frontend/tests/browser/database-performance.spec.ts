@@ -3774,8 +3774,10 @@ test("an account that may only read sees no control it cannot use on the three p
 })
 
 for (const [width, beside] of [
-  [390, true],
-  // Under the name at every text size: 28px words leave the narrowest phone no room beside them.
+  [430, true],
+  // Under the name at every text size: beside it, the name would be a hair
+  // wider than its room on the common phone, and far wider on the narrowest.
+  [390, false],
   [320, false],
 ] as const) {
   test(`the loaded session title has room after text grows without another poll at ${width}`, async ({
