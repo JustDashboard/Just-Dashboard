@@ -523,7 +523,7 @@ function PinDigits({ pin, small }: { pin: string; small?: boolean }) {
           className={
             small
               ? "numeric flex h-8 w-7 items-center justify-center rounded-md bg-fill text-body font-semibold"
-              : "numeric flex h-14 w-12 items-center justify-center rounded-lg bg-fill text-2xl font-semibold"
+              : "numeric flex h-14 w-12 items-center justify-center rounded-lg bg-fill text-page font-semibold"
           }
         >
           {digit}

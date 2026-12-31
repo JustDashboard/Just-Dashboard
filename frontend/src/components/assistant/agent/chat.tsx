@@ -634,7 +634,7 @@ function Empty({
     >
       <AssistantMark product={product} size="md" />
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-title font-semibold">{title}</h2>
         {description && (
           <p className="mx-auto max-w-md text-body leading-relaxed text-muted-foreground">
             {description}

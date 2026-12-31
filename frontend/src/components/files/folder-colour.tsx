@@ -21,8 +21,8 @@ import {
 
 /**
  * A folder's colour, picked by looking: each choice is the folder as it would
- * be drawn. The chosen one is `bg-accent`, which is what a selection is
- * everywhere (§3), rather than a ring in the colour it already is.
+ * be drawn. The chosen one takes a chosen row's fill, which is what a
+ * selection is everywhere (§3), rather than a ring in the colour it already is.
  */
 export function FolderColourSwatches({
   value,
