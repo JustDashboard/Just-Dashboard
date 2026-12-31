@@ -649,6 +649,22 @@ function AddressRow({ label, caption, value }: { label: string; caption?: string
 const POOL_COLUMNS = "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_5.5rem] sm:gap-x-4"
 
 /**
+ * One reading of a pool: a cell of its column on a desk, a fact of the line
+ * under the pool's name on a phone, where the dot before a line's first fact
+ * falls outside the frame.
+ */
+function PoolFact({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="numeric relative text-hint text-muted-foreground max-sm:pl-4 sm:text-right sm:text-body sm:text-foreground">
+      <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-faint sm:hidden">
+        ·
+      </span>
+      {children}
+    </span>
+  )
+}
+
+/**
  * The pools, one a line: the database and the account, its clients, its
  * server connections, the longest a client has waited. Read down their
  * columns from `sm`; on a phone each line says its three readings in words
@@ -692,20 +708,25 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
                   {pool.database}
                   <span className="text-muted-foreground"> · {pool.user}</span>
                 </span>
-                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                  {pool.clActive} active
-                  {pool.clWaiting > 0 && (
-                    <span className="text-warning">, {pool.clWaiting} waiting</span>
-                  )}
-                  <span className="sm:hidden"> clients ·</span>
-                </span>
-                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                  {pool.svActive} active, {pool.svIdle + pool.svUsed} idle
-                  <span className="sm:hidden"> servers ·</span>
-                </span>
-                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                  <span className="sm:hidden">waited </span>
-                  {pool.maxWaitSec} s
+                {/* Columns on a desk; on a phone a line of facts, its dots drawn as a `FactLine`'s. */}
+                <span className="block w-full min-w-0 overflow-hidden sm:contents">
+                  <span className="-ml-4 flex flex-wrap sm:contents">
+                    <PoolFact>
+                      {pool.clActive} active
+                      {pool.clWaiting > 0 && (
+                        <span className="text-warning">, {pool.clWaiting} waiting</span>
+                      )}
+                      <span className="sm:hidden"> clients</span>
+                    </PoolFact>
+                    <PoolFact>
+                      {pool.svActive} active, {pool.svIdle + pool.svUsed} idle
+                      <span className="sm:hidden"> servers</span>
+                    </PoolFact>
+                    <PoolFact>
+                      <span className="sm:hidden">waited </span>
+                      {pool.maxWaitSec} s
+                    </PoolFact>
+                  </span>
                 </span>
               </li>
             ))}

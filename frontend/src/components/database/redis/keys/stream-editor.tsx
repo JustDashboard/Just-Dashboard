@@ -77,7 +77,7 @@ export function StreamEditor(props: KeyEditorProps) {
     <ViewTabs
       mode="buttons"
       label="What of the stream is shown"
-      className="-ml-3 self-stretch"
+      className="self-stretch"
       value={view}
       onValueChange={setView}
       views={[

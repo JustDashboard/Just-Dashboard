@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
-import { Pane, PaneHeader } from "@/components/panel"
+import { Pane, PaneHeader, Well } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Tag } from "@/components/tag"
@@ -75,7 +76,7 @@ export function CommandHelper({
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-auto py-1">
+      <div className="min-h-0 flex-1 overflow-auto px-1.5 py-1">
         {error && !reference ? (
           <ErrorState retryable error={error} onRetry={onRetry} className="m-2" />
         ) : !reference ? (
@@ -97,7 +98,7 @@ export function CommandHelper({
                       held.includes(group) ? held.filter((g) => g !== group) : [...held, group],
                     )
                   }
-                  className="flex h-7 w-full items-center gap-1.5 px-2 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover disabled:hover:bg-transparent pointer-coarse:h-11"
+                  className="flex h-7 w-full items-center gap-1.5 rounded-lg px-1.5 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover disabled:hover:bg-transparent pointer-coarse:h-11"
                 >
                   <Chevron aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate font-medium">{group}</span>
@@ -157,11 +158,11 @@ function CommandRow({
       aria-controls={open ? DETAIL_ID : undefined}
       onClick={onToggle}
       className={cn(
-        "flex h-7 w-full min-w-0 items-center gap-2 pr-2 pl-7 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11",
-        open && "bg-accent hover:bg-accent",
+        "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg pr-1.5 pl-6 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11",
+        open && rowChosen,
       )}
     >
-      <span className="min-w-0 flex-1 truncate font-id text-xs">{command.name}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-xs">{command.name}</span>
       <span className="flex shrink-0 items-center gap-1.5">
         {command.deprecated && <Tag>deprecated</Tag>}
         <ClassTag value={command.class} admin={command.admin} />
@@ -186,13 +187,12 @@ function CommandDetail({
       aria-label={command.name}
       className="max-h-[45%] shrink-0 space-y-2 overflow-auto border-t border-hairline px-2.5 pt-2 pb-3"
     >
-      <p className="font-id text-xs font-medium">{command.name}</p>
+      <p className="font-mono text-xs font-medium">{command.name}</p>
       {command.summary && <p className="text-xs leading-relaxed text-pretty">{command.summary}</p>}
       {command.syntax && (
-        <p className="rounded-sm bg-surface-sunken px-2 py-1.5 font-id text-hint leading-relaxed break-words">
-          <span className="text-foreground">{command.name}</span>{" "}
-          <span className="text-muted-foreground">{command.syntax}</span>
-        </p>
+        <Well className="text-hint leading-relaxed break-words">
+          {command.name} <span className="text-muted-foreground">{command.syntax}</span>
+        </Well>
       )}
       <DetailList>
         {command.since && <Detail label="Since">{command.since}</Detail>}

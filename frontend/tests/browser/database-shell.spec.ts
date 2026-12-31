@@ -759,7 +759,13 @@ for (const [width, height] of [
       await risen(page)
       const box = (await line(page).boundingBox())!
       first ??= box
-      expect(box, `${path} at ${width}`).toEqual(first)
+      // A phone gives the assistant the whole screen (`shell/phone-tabs.ts`), so
+      // the shell's way back stands over the line, as tall as it is.
+      const back =
+        width < 768 && path === "/databases/1/assistant"
+          ? (await page.getByRole("banner").boundingBox())!.height
+          : 0
+      expect({ ...box, y: box.y - back }, `${path} at ${width}`).toEqual(first)
       // Nothing of it is wider than the window.
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
