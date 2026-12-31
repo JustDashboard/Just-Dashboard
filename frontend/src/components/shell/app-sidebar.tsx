@@ -25,6 +25,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { useCommandPalette } from "@/components/shell/command-palette"
+// Followed from every page, so a switch thrown in another tab moves this one's sidebar too.
+import "@/components/shell/flush-sidebar"
 import { useMotionPaused } from "@/components/shell/motion-pause"
 import { useSolidGlass } from "@/components/shell/solid-glass"
 import { KEYCAP, useLauncherKeys } from "@/components/keycaps"

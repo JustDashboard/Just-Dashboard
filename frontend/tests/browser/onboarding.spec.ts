@@ -614,6 +614,54 @@ test("Workspace asks the question again as cards and switches, and saves them", 
   await expect(page.getByRole("link", { name: "Ask me again" })).toHaveAttribute("href", "/welcome")
 })
 
+test("the sidebar floats until the reader runs it along the window's edge, and stays where they put it", async ({
+  page,
+}) => {
+  await mockOnboarding(page, { needsOnboarding: false })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/account/workspace")
+  const floating = page.getByRole("switch", { name: "Floating sidebar", exact: true })
+  const panel = page.locator("[data-slot=sidebar-inner]")
+  const drawn = () =>
+    panel.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      return {
+        left: box.left,
+        top: box.top,
+        below: window.innerHeight - box.bottom,
+        corner: getComputedStyle(node).borderTopRightRadius,
+      }
+    })
+  await expect(floating).toBeChecked()
+  expect(await drawn()).toEqual({ left: 10, top: 10, below: 10, corner: "22px" })
+  const words = await page.getByRole("link", { name: "Profile", exact: true }).boundingBox()
+
+  // At once, with nothing to save, and the three light edges are past the window.
+  await floating.click()
+  await expect(floating).not.toBeChecked()
+  await expect.poll(drawn).toEqual({ left: -1, top: -1, below: -1, corner: "0px" })
+  await expect(page.getByRole("region", { name: "Save changes" })).toHaveCount(0)
+  // The page does not move: the sidebar's column is as wide either way.
+  const main = () =>
+    page.locator("[data-slot=sidebar-inset]").evaluate((n) => n.getBoundingClientRect().left)
+  const beside = await main()
+
+  await page.reload()
+  await expect(floating).not.toBeChecked()
+  expect(await drawn()).toEqual({ left: -1, top: -1, below: -1, corner: "0px" })
+  await floating.click()
+  await expect.poll(drawn).toEqual({ left: 10, top: 10, below: 10, corner: "22px" })
+  expect(await main()).toBe(beside)
+  expect((await page.getByRole("link", { name: "Profile", exact: true }).boundingBox())?.y).toBe(
+    words?.y,
+  )
+
+  // A phone has tabs along its foot, so there is nothing to float.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole("switch", { name: "Reduce transparency" })).toBeVisible()
+  await expect(floating).toHaveCount(0)
+})
+
 test("Workspace is one line that says where the answer stands, over one column of settings", async ({
   page,
 }) => {
@@ -632,7 +680,7 @@ test("Workspace is one line that says where the answer stands, over one column o
     await expect(line.getByRole("link", { name: "Ask me again" })).toBeVisible()
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
-    // Both sections on the column's edges, the purposes over the sidebar.
+    // Every section on the column's edges, the look over the purposes over the sidebar.
     const column = page.locator("[data-slot=settings-column]")
     const sections = await column.locator("[data-slot=setting]").evaluateAll((nodes) =>
       nodes.map((node) => {
@@ -640,11 +688,13 @@ test("Workspace is one line that says where the answer stands, over one column o
         return { x: Math.round(box.x), y: box.y, bottom: box.bottom, width: Math.round(box.width) }
       }),
     )
-    expect(sections).toHaveLength(2)
-    expect(sections[1].x).toBe(sections[0].x)
-    expect(sections[1].width).toBe(sections[0].width)
-    // Allow a float's rounding: CI read 792.388916 against 792.388946.
-    expect(sections[1].y).toBeGreaterThanOrEqual(sections[0].bottom - 0.01)
+    expect(sections).toHaveLength(3)
+    for (const [index, section] of sections.slice(1).entries()) {
+      expect(section.x).toBe(sections[0].x)
+      expect(section.width).toBe(sections[0].width)
+      // Allow a float's rounding: CI read 792.388916 against 792.388946.
+      expect(section.y).toBeGreaterThanOrEqual(sections[index].bottom - 0.01)
+    }
     expect(sections[0].width).toBeLessThanOrEqual(768)
 
     // The purposes are a grid of cards of one height, and the rail's entries are full-width
