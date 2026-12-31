@@ -21,6 +21,7 @@ import {
   RUN_BLEED,
   OWNED_FACTS,
   NAME_REACH,
+  OWNER_PRESS,
   RUN_ROW,
   rowGround,
 } from "@/components/docker/owned-row"
@@ -540,8 +541,8 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
       }}
       className={cn(
         "inline-flex max-w-[60%] min-w-0 shrink items-center gap-1 rounded-sm focus-ring hover:text-foreground",
-        PRESS,
-        "@max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
+        OWNER_PRESS,
+        "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 @max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >

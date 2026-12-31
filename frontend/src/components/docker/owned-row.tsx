@@ -36,6 +36,13 @@ export function OwnedRowIdentity({
 export const ROW_PRESS = "h-6 min-w-6 pointer-coarse:h-11 pointer-coarse:min-w-11"
 
 /**
+ * An owner keeps the width of its word, so what is said after it stands beside
+ * it: a finger's 44px lie over a shorter one from its middle.
+ */
+export const OWNER_PRESS =
+  "h-6 min-w-6 pointer-coarse:relative pointer-coarse:h-11 pointer-coarse:after:absolute pointer-coarse:after:inset-y-0 pointer-coarse:after:left-1/2 pointer-coarse:after:w-11 pointer-coarse:after:-translate-x-1/2"
+
+/**
  * In a compact list a finger's 44px on the name reaches up through the row's
  * padding, and on the owner a little either way, so neither covers the other
  * or the readings under them.
@@ -51,8 +58,8 @@ const LINE = "row-line last:after:hidden"
 /** A phone's group is rounder than a desk's, and so is the row marked inside it. Beside `ROW_BLEED`. */
 export const BLED_CORNER = "phone-screen:group-data-[framed]/panel:rounded-choice"
 
-/** The same line in a list whose rows take `ROW_BLEED` themselves, and the room a `RowList` keeps in a group. */
-export const BLED_LINES = "group-data-[framed]/panel:py-2 *:not-last:row-line"
+/** The same lines in a list whose rows take `ROW_BLEED` themselves, and the room a `RowList` keeps in a group. */
+export const BLED_LINES = "group-data-[framed]/panel:py-2 *:row-line *:last:after:hidden"
 
 export const ROW = cn("grid min-h-14.25 items-center gap-x-3 py-2", LINE)
 
