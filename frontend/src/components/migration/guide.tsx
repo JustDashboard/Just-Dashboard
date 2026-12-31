@@ -14,11 +14,11 @@ import {
 } from "@/components/flow"
 import { Box, Database, Globe, GridMasonry, LockClosed } from "@/components/icons"
 import { Page } from "@/components/page"
+import { SearchInput } from "@/components/search-input"
 import { EmptyState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { useAddress } from "@/components/database/fleet/use-address"
 import { useAuth } from "@/hooks/use-auth"
 import { useServerDiscovery } from "@/hooks/use-server-discovery"
@@ -379,11 +379,13 @@ function SelectService({
     )
   return (
     <>
-      <Input
+      <SearchInput
         aria-label="Find a service"
         placeholder="Name, engine or port"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        clearable
+        containerClassName="sm:w-full"
       />
       <ChipStrip bleed={false} role="group" aria-label="Service type">
         <FilterChip selected={filter === "all"} onClick={() => setFilter("all")}>

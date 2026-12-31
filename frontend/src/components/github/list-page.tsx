@@ -1023,13 +1023,15 @@ function RepositoryList({
           />
         }
         sort={
-          <>
+          // On a phone each filter keeps its words and takes the line's rest:
+          // three in one row read "Ever…", "Ever…" and "Rece…".
+          <div className="contents max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:gap-2">
             {owners.length > 1 && (
               <Select
                 value={filters.owner || ANY}
                 onValueChange={(value) => set({ owner: value === ANY ? "" : value })}
                 size="sm"
-                className="max-w-full max-sm:flex-1 sm:w-36"
+                className="max-w-full max-sm:flex-auto sm:w-36"
                 aria-label="Owner"
               >
                 <SelectItem value={ANY}>Every owner</SelectItem>
@@ -1045,7 +1047,7 @@ function RepositoryList({
                 value={filters.language || ANY}
                 onValueChange={(value) => set({ language: value === ANY ? "" : value })}
                 size="sm"
-                className="max-w-full max-sm:flex-1 sm:w-36"
+                className="max-w-full max-sm:flex-auto sm:w-40"
                 aria-label="Language"
               >
                 <SelectItem value={ANY}>Every language</SelectItem>
@@ -1060,7 +1062,7 @@ function RepositoryList({
               value={filters.sort}
               onValueChange={(value) => set({ sort: value as GitHubListSort })}
               size="sm"
-              className="max-w-full max-sm:flex-1 sm:w-40"
+              className="max-w-full max-sm:flex-auto sm:w-40"
               aria-label="Sort repositories"
             >
               {(Object.keys(GITHUB_SORT_LABEL) as GitHubListSort[]).map((key) => (
@@ -1069,18 +1071,16 @@ function RepositoryList({
                 </SelectItem>
               ))}
             </Select>
-          </>
-        }
-        actions={
-          <IconAction
-            label="Refresh from GitHub"
-            variant="outline"
-            size="icon-sm"
-            onClick={onRefresh}
-            disabled={refreshing}
-          >
-            <RefreshClockwise className="size-4" />
-          </IconAction>
+            <IconAction
+              label="Refresh from GitHub"
+              variant="outline"
+              size="icon-sm"
+              onClick={onRefresh}
+              disabled={refreshing}
+            >
+              <RefreshClockwise className="size-4" />
+            </IconAction>
+          </div>
         }
         chips={
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 pointer-coarse:gap-y-4">

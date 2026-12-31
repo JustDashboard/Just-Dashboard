@@ -122,21 +122,29 @@ export function BackupKeyPanel({
             {data && keyReach(data) && (
               <span className="numeric text-hint text-muted-foreground">{keyReach(data)}</span>
             )}
-            {mayImport && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!data}
-                onClick={() => setImportOpen(true)}
-              >
-                Import key…
-              </Button>
-            )}
-            {mayExport && (
-              <Button size="sm" variant="outline" disabled={!data} onClick={() => void exportKey()}>
-                Export key…
-              </Button>
-            )}
+            {/* The two verbs stay on one line, under the words on a phone. */}
+            <span className="flex flex-wrap items-center gap-3 empty:hidden">
+              {mayImport && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => setImportOpen(true)}
+                >
+                  Import key…
+                </Button>
+              )}
+              {mayExport && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => void exportKey()}
+                >
+                  Export key…
+                </Button>
+              )}
+            </span>
           </span>
         }
       />
