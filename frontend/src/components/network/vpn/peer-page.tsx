@@ -139,7 +139,7 @@ export function PeerPage() {
           action={
             <Link
               href={tunnel ? tunnelHref(tunnelName) : "/network/vpn"}
-              className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
             >
               {tunnel ? `Back to ${tunnelName}` : "Back to the VPN"}
             </Link>

@@ -2,6 +2,7 @@
 
 import { ArrowRight, Cross } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { EmptyNote } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -179,7 +180,7 @@ export function ExternalChecks({
           >
             {loading &&
               [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-28 items-center px-4">
+                <li key={i} aria-hidden className="flex h-28 items-center px-5">
                   <Skeleton className="h-3.5 w-2/3" />
                 </li>
               ))}
@@ -189,63 +190,73 @@ export function ExternalChecks({
                 <li
                   key={check.id}
                   data-state={selected?.id === check.id ? "selected" : undefined}
-                  className="flex min-h-28 items-center gap-3 px-4 py-2 last:border-b last:border-transparent data-[state=selected]:bg-accent @max-3xs/checks:gap-1 @max-3xs/checks:p-2"
+                  className="flex min-h-28 min-w-0 px-2 py-1 last:border-b last:border-transparent"
                 >
-                  <button
-                    type="button"
-                    aria-pressed={selected?.id === check.id}
-                    onClick={() => onSelect(check.id)}
-                    className="min-w-0 flex-1 space-y-1 self-stretch rounded-sm text-left focus-ring-inset"
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-1 @max-3xs/checks:gap-1 @max-3xs/checks:px-0",
+                      selected?.id === check.id && rowChosen,
+                    )}
                   >
-                    <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
-                      <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
-                        {name}
-                      </span>
-                      <CheckState check={check} className="ml-auto shrink-0 @max-3xs/checks:ml-0" />
-                    </span>
-                    <span className="flex min-w-0 items-center gap-2 font-id text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
-                      <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
-                        {checkTarget(check, vantages) ?? "Unknown target"}
-                      </span>
-                      <span className="ml-auto shrink-0 whitespace-nowrap @max-3xs/checks:ml-0">
-                        {familyWord(check.request.family)} · {check.request.port}
-                      </span>
-                    </span>
-                    <span className="flex flex-wrap items-center justify-between gap-1 text-hint">
-                      <time
-                        dateTime={checkTime(check)}
-                        title={calendarTime(checkTime(check))}
-                        className="numeric text-muted-foreground"
-                      >
-                        {relativeTime(checkTime(check))}
-                      </time>
-                    </span>
-                    <span className="grid grid-cols-3 gap-x-1 gap-y-1 text-hint @max-3xs/checks:grid-cols-1">
-                      {STAGES.map((stage) => (
-                        <span
-                          key={stage}
-                          className="flex min-w-0 flex-col wrap-anywhere @max-3xs/checks:flex-row @max-3xs/checks:flex-wrap @max-3xs/checks:gap-x-1"
-                        >
-                          <span className="font-id text-micro text-muted-foreground">
-                            {stage.toUpperCase()}
-                          </span>
-                          <StageWord check={check} stage={stage} />
+                    <button
+                      type="button"
+                      aria-pressed={selected?.id === check.id}
+                      onClick={() => onSelect(check.id)}
+                      className="min-w-0 flex-1 space-y-1 self-stretch rounded-sm text-left focus-ring-inset"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                        <span className="min-w-0 truncate text-body font-medium @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                          {name}
                         </span>
-                      ))}
-                    </span>
-                  </button>
-                  {/* A slot of one width whether the row has verbs or not, so
+                        <CheckState
+                          check={check}
+                          className="ml-auto shrink-0 @max-3xs/checks:ml-0"
+                        />
+                      </span>
+                      <span className="flex min-w-0 items-center gap-2 font-id text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                        <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
+                          {checkTarget(check, vantages) ?? "Unknown target"}
+                        </span>
+                        <span className="ml-auto shrink-0 whitespace-nowrap @max-3xs/checks:ml-0">
+                          {familyWord(check.request.family)} · {check.request.port}
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap items-center justify-between gap-1 text-hint">
+                        <time
+                          dateTime={checkTime(check)}
+                          title={calendarTime(checkTime(check))}
+                          className="numeric text-muted-foreground"
+                        >
+                          {relativeTime(checkTime(check))}
+                        </time>
+                      </span>
+                      <span className="grid grid-cols-3 gap-x-1 gap-y-1 text-hint @max-3xs/checks:grid-cols-1">
+                        {STAGES.map((stage) => (
+                          <span
+                            key={stage}
+                            className="flex min-w-0 flex-col wrap-anywhere @max-3xs/checks:flex-row @max-3xs/checks:flex-wrap @max-3xs/checks:gap-x-1"
+                          >
+                            <span className="font-id text-micro text-muted-foreground">
+                              {stage.toUpperCase()}
+                            </span>
+                            <StageWord check={check} stage={stage} />
+                          </span>
+                        ))}
+                      </span>
+                    </button>
+                    {/* A slot of one width whether the row has verbs or not, so
                       every state word ends on the same edge. */}
-                  <span className="flex w-11 shrink-0 justify-end @max-3xs/checks:compact-toolbar [&_button]:size-11">
-                    <CheckVerbs
-                      check={check}
-                      name={name}
-                      canAct={canAct}
-                      busy={busy}
-                      onCancel={onCancel}
-                      onCompareFrom={onCompareFrom}
-                    />
-                  </span>
+                    <span className="flex w-11 shrink-0 justify-end @max-3xs/checks:compact-toolbar [&_button]:size-11">
+                      <CheckVerbs
+                        check={check}
+                        name={name}
+                        canAct={canAct}
+                        busy={busy}
+                        onCancel={onCancel}
+                        onCompareFrom={onCompareFrom}
+                      />
+                    </span>
+                  </div>
                 </li>
               )
             })}
@@ -435,8 +446,8 @@ export function CheckReading({
           })}
         </dl>
         {result?.certificate && (
-          <p className="font-mono text-hint break-all text-muted-foreground">
-            TLS certificate SHA256: {result.certificate.sha256}
+          <p className="text-hint break-all text-muted-foreground">
+            TLS certificate SHA256: <span className="font-mono">{result.certificate.sha256}</span>
           </p>
         )}
         {result?.limitations.map((limit, i) => (

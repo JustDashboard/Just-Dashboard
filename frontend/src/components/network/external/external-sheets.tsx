@@ -270,7 +270,7 @@ export function EnrollSheet({
               id="enrollment-vantage"
               value={enrollment.vantage.id}
               readOnly
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </div>

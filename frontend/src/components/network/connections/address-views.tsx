@@ -448,7 +448,7 @@ function Layers({
   return (
     <Panel aria-label="Across the layers">
       <PanelHeader title="Across the layers" />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         <ChoiceList>
           <ChoiceRow
             leading={<LayerMark icon={FirewallCheck} />}
@@ -601,10 +601,7 @@ export function AddressPast({
         )
       }
     >
-      <SocketList
-        aria-label={`Recorded sockets with ${address}`}
-        className="border-t border-hairline"
-      >
+      <SocketList aria-label={`Recorded sockets with ${address}`}>
         {rows.map((row) => {
           const s = row.socket
           return (

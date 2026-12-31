@@ -130,7 +130,7 @@ export function AddressPage() {
         action={
           <Link
             href="/network/connections"
-            className="text-body font-medium text-brand hover:underline"
+            className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
           >
             Back to the connections
           </Link>
