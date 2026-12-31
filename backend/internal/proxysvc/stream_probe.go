@@ -61,11 +61,11 @@ func (s *Service) nginxBuildInfo(ctx context.Context) (streamNginxBuild, error) 
 	if ok && time.Since(kept.at) < buildTTL {
 		return kept.build, nil
 	}
-	out, err := hostexec.Command(ctx, "nginx", "-V").CombinedOutput()
+	out, err := nginxVersion(ctx)
 	if err != nil {
-		return streamNginxBuild{}, fmt.Errorf("nginx -V: %s", strings.TrimSpace(firstLine(string(out))+" "+err.Error()))
+		return streamNginxBuild{}, fmt.Errorf("nginx -V: %s", strings.TrimSpace(firstLine(out)+" "+err.Error()))
 	}
-	build := parseStreamNginxBuild(string(out))
+	build := parseStreamNginxBuild(out)
 	builds.Lock()
 	builds.by[s] = keptBuild{at: time.Now(), build: build}
 	builds.Unlock()

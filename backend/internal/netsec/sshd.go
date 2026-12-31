@@ -2,7 +2,6 @@ package netsec
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -184,17 +183,15 @@ const legacyDropIn = "99-just-dashboard.conf"
 var sshdDump = func(ctx context.Context, bin string, args ...string) (string, string, bool) {
 	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	var stdout, stderr bytes.Buffer
-	cmd := hostexec.CommandOnHost(runCtx, bin, append([]string{"-T"}, args...)...)
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+	stdout, stderr, err := hostexec.Read{Name: bin, Args: append([]string{"-T"}, args...)}.Run(runCtx)
+	if err != nil {
+		msg := strings.TrimSpace(stderr)
 		if msg == "" {
 			msg = err.Error()
 		}
 		return "", msg, false
 	}
-	return stdout.String(), "", true
+	return stdout, "", true
 }
 
 // privsepRe is the one refusal of `sshd -T` and `sshd -t` that is about the
@@ -486,8 +483,8 @@ func sshdVersion(ctx context.Context, bin string) string {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, _ := hostexec.CommandOnHost(runCtx, bin, "-V").CombinedOutput()
-	return parseSSHDVersion(string(out))
+	out, _ := hostexec.CombinedOnHost(runCtx, bin, "-V")
+	return parseSSHDVersion(out)
 }
 
 func parseSSHDVersion(out string) string {

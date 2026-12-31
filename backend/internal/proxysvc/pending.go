@@ -1071,8 +1071,8 @@ func (t *pendingTracker) nginxBuild(ctx context.Context) nginxBuild {
 	t.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := hostexec.Command(ctx, "nginx", "-V").CombinedOutput()
-	build := parseNginxBuild(string(out))
+	out, err := nginxVersion(ctx)
+	build := parseNginxBuild(out)
 	if err == nil {
 		t.mu.Lock()
 		t.build = &build

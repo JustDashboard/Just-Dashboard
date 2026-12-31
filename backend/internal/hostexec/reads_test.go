@@ -1,0 +1,300 @@
+package hostexec
+
+import (
+	"context"
+	"errors"
+	"os/exec"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func (s *readShare) combined(ctx context.Context, name string, args []string) (string, error) {
+	out, _, err := s.ask(ctx, Read{Name: name, Args: args, merged: true})
+	return out, err
+}
+
+// recorded is a share whose commands are counted and never run.
+func recorded(run func(ctx context.Context, line string) (string, error)) (*readShare, func(line string) int) {
+	var mu sync.Mutex
+	seen := map[string]int{}
+	share := &readShare{flights: map[string]*readFlight{}, now: time.Now}
+	share.run = func(ctx context.Context, r Read) (string, string, error) {
+		line := r.Name + " " + strings.Join(r.Args, " ")
+		mu.Lock()
+		seen[line]++
+		mu.Unlock()
+		out, err := run(ctx, line)
+		return out, "", err
+	}
+	return share, func(line string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return seen[line]
+	}
+}
+
+func TestReadRequestsShareARun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share, ran := recorded(func(context.Context, string) (string, error) {
+			time.Sleep(time.Second)
+			return "Status: active", nil
+		})
+		ctx := WithSharedReads(t.Context())
+		var wg sync.WaitGroup
+		for range 7 {
+			wg.Go(func() {
+				if out, err := share.combined(ctx, "ufw", []string{"status"}); out != "Status: active" || err != nil {
+					t.Errorf("%q, %v", out, err)
+				}
+			})
+		}
+		wg.Wait()
+		_, _ = share.combined(ctx, "ufw", []string{"status"})
+		if n := ran("ufw status"); n != 1 {
+			t.Fatalf("one page's questions ran the command %d times", n)
+		}
+		// Kept from when it began, and never into the next poll.
+		time.Sleep(2 * time.Second)
+		_, _ = share.combined(ctx, "ufw", []string{"status"})
+		if n := ran("ufw status"); n != 2 {
+			t.Fatalf("three seconds on it was run %d times", n)
+		}
+	})
+}
+
+// Whoever changes something, and every loop, asks the server itself.
+func TestOnlyReadRequestsShare(t *testing.T) {
+	share, ran := recorded(func(context.Context, string) (string, error) { return "", nil })
+	for range 3 {
+		_, _ = share.combined(t.Context(), "ufw", []string{"status"})
+	}
+	if n := ran("ufw status"); n != 3 {
+		t.Fatalf("ran %d times", n)
+	}
+}
+
+func TestAChangeIsNeverHiddenByAnEarlierRead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var enabled atomic.Bool
+		share, _ := recorded(func(_ context.Context, line string) (string, error) {
+			if strings.HasPrefix(line, "ufw --force enable") {
+				enabled.Store(true)
+				return "", nil
+			}
+			was := enabled.Load()
+			time.Sleep(time.Second)
+			if was {
+				return "active", nil
+			}
+			return "inactive", nil
+		})
+		ctx := WithSharedReads(t.Context())
+		read := func() string {
+			out, _ := share.combined(ctx, "ufw", []string{"status"})
+			return out
+		}
+		if got := read(); got != "inactive" {
+			t.Fatal(got)
+		}
+		// One read is on its way when the change is made.
+		slow := make(chan string)
+		go func() {
+			time.Sleep(3 * time.Second)
+			slow <- read()
+		}()
+		time.Sleep(3500 * time.Millisecond)
+		if _, err := share.combined(t.Context(), "ufw", []string{"--force", "enable"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(); got != "active" {
+			t.Fatalf("asked after the change: %s", got)
+		}
+		if got := <-slow; got != "inactive" {
+			t.Fatalf("asked before the change: %s", got)
+		}
+		if got := read(); got != "active" {
+			t.Fatalf("the overtaken read was kept: %s", got)
+		}
+		share.forget()
+		if len(share.flights) != 0 {
+			t.Fatal("forgetting left answers behind")
+		}
+	})
+}
+
+func TestAFailedReadIsNotKeptAndALeavingCallerEndsNobodyElses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fail := errors.New("exit status 1")
+		share, ran := recorded(func(ctx context.Context, line string) (string, error) {
+			time.Sleep(time.Second)
+			if line == "ip route get 192.0.2.1" {
+				return "unreachable", fail
+			}
+			return "here", ctx.Err()
+		})
+		ctx := WithSharedReads(t.Context())
+		for range 2 {
+			if out, err := share.combined(ctx, "ip", []string{"route", "get", "192.0.2.1"}); out != "unreachable" || !errors.Is(err, fail) {
+				t.Fatalf("%q, %v", out, err)
+			}
+		}
+		if n := ran("ip route get 192.0.2.1"); n != 2 {
+			t.Fatalf("a command that could not be run was run %d times", n)
+		}
+
+		left, leave := context.WithCancel(ctx)
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			leave()
+		}()
+		stays := make(chan string)
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			out, _ := share.combined(ctx, "wg", []string{"show"})
+			stays <- out
+		}()
+		if _, err := share.combined(left, "wg", []string{"show"}); !errors.Is(err, context.Canceled) {
+			t.Fatalf("who left was answered %v", err)
+		}
+		if out := <-stays; out != "here" || ran("wg show") != 1 {
+			t.Fatalf("who stayed read %q in %d runs", out, ran("wg show"))
+		}
+	})
+}
+
+// "No such table" is an answer, and pages ask for tables that are not there.
+func TestAToolSayingNoHasAnswered(t *testing.T) {
+	no := exec.Command("sh", "-c", "exit 1").Run()
+	killed := exec.Command("sh", "-c", "kill -9 $$").Run()
+	share, ran := recorded(func(_ context.Context, line string) (string, error) {
+		if line == "wg show" {
+			return "", killed
+		}
+		return "No such file or directory", no
+	})
+	ctx := WithSharedReads(t.Context())
+	for range 2 {
+		if out, err := share.combined(ctx, "nft", []string{"list", "table", "inet", "x"}); out == "" || err == nil {
+			t.Fatalf("%q, %v", out, err)
+		}
+		_, _ = share.combined(ctx, "wg", []string{"show"})
+	}
+	if ran("nft list table inet x") != 1 || ran("wg show") != 2 {
+		t.Fatalf("said no: %d runs, killed: %d", ran("nft list table inet x"), ran("wg show"))
+	}
+}
+
+// What a read request runs changes nothing, so it drops nothing either.
+func TestAReadRequestForgetsNothing(t *testing.T) {
+	share, ran := recorded(func(context.Context, string) (string, error) { return "", nil })
+	ctx := WithSharedReads(t.Context())
+	for range 2 {
+		_, _ = share.combined(ctx, "ufw", []string{"status"})
+		_, _ = share.combined(ctx, "fail2ban-client", []string{"status"})
+	}
+	if ran("ufw status") != 1 || ran("fail2ban-client status") != 2 {
+		t.Fatalf("ufw %d, fail2ban %d", ran("ufw status"), ran("fail2ban-client status"))
+	}
+	_, _ = share.combined(t.Context(), "fail2ban-client", []string{"reload"})
+	_, _ = share.combined(ctx, "ufw", []string{"status"})
+	if ran("ufw status") != 2 {
+		t.Fatal("a command from elsewhere left the answer standing")
+	}
+}
+
+func TestWhatIsSharedIsAQuestion(t *testing.T) {
+	for line, shared := range map[string]bool{
+		"ip -j addr show":                              true,
+		"ip -j -6 route get 2001:db8::1":               true,
+		"ip -n blue -j addr show":                      true,
+		"ip -j -d -s link show":                        false, // counters
+		"ip route add default via 192.0.2.1":           false,
+		"ip netns exec blue true":                      false,
+		"ip monitor all":                               false,
+		"nsenter --target 7 --net -- ip -j addr show":  true,
+		"nsenter --target 7 --net -- ip link del x":    false,
+		"nsenter --target 7 --net":                     false,
+		"ip -batch changes":                            false,
+		"wg show all dump":                             true,
+		"wg set wg0 peer x remove":                     false,
+		"ufw status numbered":                          true,
+		"ufw app info OpenSSH":                         true,
+		"ufw app update --add-new all":                 false,
+		"ufw --force enable":                           false,
+		"ufw allow 22/tcp":                             false,
+		"firewall-cmd --state":                         true,
+		"firewall-cmd --permanent --zone=x --list-all": true,
+		"firewall-cmd --permanent --add-port=80/tcp":   false,
+		"firewall-cmd --reload":                        false,
+		"iptables -S DOCKER-USER":                      true,
+		"iptables -L ufw-user-input -n":                true,
+		"iptables -L -v -n":                            false,
+		"iptables -I INPUT 1 -j DROP":                  false,
+		"nft -t -j list ruleset":                       true,
+		"nft -f /tmp/rules":                            false,
+		"nft delete table inet x":                      false,
+		"nft reset counters":                           false,
+		"ss -Htnp state established":                   true,
+		"ss -tinpH state established":                  false,
+		"ss -H -l -t -u -n":                            true,
+		"ss -K dst 192.0.2.1":                          false,
+		"sysctl -n net.ipv4.ip_forward":                true,
+		"sysctl -w net.ipv4.ip_forward=1":              false,
+		"sysctl net.ipv4.ip_forward=1":                 false,
+		"sysctl --system":                              false,
+		"systemctl is-active ssh.socket":               true,
+		"systemctl restart ssh":                        false,
+		"systemctl daemon-reload":                      false,
+		"sshd -T":                                      true,
+		"sshd -t":                                      false,
+		"tailscale status --json":                      true,
+		"tailscale set --accept-routes":                false,
+		"resolvectl flush-caches":                      false,
+		"apt-get -s upgrade":                           false,
+		"nginx -V":                                     true,
+		"nginx -T":                                     true,
+		"nginx -T -c /tmp/trial.conf":                  false,
+		"nginx -t":                                     false,
+		"nginx -s reload":                              false,
+		"who -u":                                       true,
+		"loginctl show-session --no-pager -p Id 3":     true,
+		"loginctl terminate-session 3":                 false,
+	} {
+		parts := strings.Fields(line)
+		if got := sharedRead(parts[0], parts[1:]); got != shared {
+			t.Errorf("%s: shared %t", line, got)
+		}
+	}
+}
+
+// The same words asked with another environment, on the other side, or with the
+// outputs told apart are another question.
+func TestOnlyTheSameQuestionIsShared(t *testing.T) {
+	share, ran := recorded(func(context.Context, string) (string, error) { return "", nil })
+	ctx := WithSharedReads(t.Context())
+	for _, r := range []Read{
+		{Name: "systemctl", Args: []string{"show", "a.service"}},
+		{Name: "systemctl", Args: []string{"show", "a.service"}, merged: true},
+		{Name: "systemctl", Args: []string{"show", "a.service"}, Near: true},
+		{Name: "systemctl", Args: []string{"show", "a.service"}, Env: []string{"TZ=UTC"}},
+	} {
+		for range 2 {
+			_, _, _ = share.ask(ctx, r)
+		}
+	}
+	if n := ran("systemctl show a.service"); n != 4 {
+		t.Fatalf("four questions asked twice ran %d times", n)
+	}
+}
+
+func TestAReadKeepsItsOutputsApart(t *testing.T) {
+	out, errOut, err := Read{Near: true, Name: "sh", Args: []string{"-c", `echo "$JD_ASKED"; echo no >&2; exit 3`}, Env: []string{"JD_ASKED=yes"}}.Run(t.Context())
+	var exit *exec.ExitError
+	if out != "yes\n" || errOut != "no\n" || !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Fatalf("%q, %q, %v", out, errOut, err)
+	}
+}

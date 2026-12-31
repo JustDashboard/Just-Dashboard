@@ -1127,6 +1127,13 @@ Cross-cutting:
   `ufw status numbered verbose` is rejected by ufw outright — it takes exactly one of the two words — so
   the old single call returned no rules and reported every firewall as inactive. Two calls now:
   `numbered` for rules, `verbose` for policy (soft failure).
+- **What ufw printed last stands for a page while nothing it is printed from has changed**
+  (`ufw_listing.go`, `UFWStatus`). ufw is a script that starts some ten programs per listing and holds a
+  lock, and most pages of Network, Proxy and Security need both listings. A page's read compares ufw's
+  files (`/etc/ufw`, `/lib/ufw`, `/etc/default/ufw`), the forwarding settings and the loaded chains with
+  what they were, and asks ufw again when any differs or after five minutes. Only a GET is answered that
+  way; a change, its preview and its check afterwards ask ufw itself. The network module reads ufw through
+  the same function.
 - **`ReplaceRule` order is the safety property.** Neither ufw nor firewalld has an edit, so the
   replacement goes in **first**; deleting first and failing to add leaves a hole in the firewall, the one
   outcome an edit must never produce. The rule is read before anything is added and found again by what
@@ -1509,13 +1516,6 @@ details were each confirmed by running the tool in a container of its distributi
   version is refused. `apt-get -t <security-suite> upgrade` is not used: a preferred suite does not
   restrict the upgrade set to security fixes. With no eligible candidates the request is refused, never
   broadened to a full upgrade.
-
-**Package commands survive the dashboard and repair what an earlier run left.** Install, upgrade and
-removal (and certbot's install) go through `api.runPackageCommand`, which runs them with
-`jobs.RunDetached` as host systemd units: a docker-ce upgrade restarts Docker, which used to kill the
-backend container and, with it, the dpkg it had started — the host was then stuck on "dpkg was
-interrupted, you must manually run 'dpkg --configure -a'" for every later apt command. When
-`updates.DpkgInterrupted` sees apt's own sign of that state (a numbered entry in
 - **apt's listings stand for as long as what they are worked out from does** (`state_apt.go`). Simulating an
   upgrade reads the whole package index, a second or more of a core, for Overview, Proxy, Security and
   Packages alike. `aptManager.State` hashes the package database, the fetched indexes, the sources, the pins
@@ -1523,6 +1523,13 @@ interrupted, you must manually run 'dpkg --configure -a'" for every later apt co
   ten minutes at most, and an install, `apt-get update`, a hold or an edited source is seen by the next
   read. dnf, zypper, pacman and apk have no such state and keep their short time to live. An upgrade plan
   always asks the manager itself.
+
+**Package commands survive the dashboard and repair what an earlier run left.** Install, upgrade and
+removal (and certbot's install) go through `api.runPackageCommand`, which runs them with
+`jobs.RunDetached` as host systemd units: a docker-ce upgrade restarts Docker, which used to kill the
+backend container and, with it, the dpkg it had started — the host was then stuck on "dpkg was
+interrupted, you must manually run 'dpkg --configure -a'" for every later apt command. When
+`updates.DpkgInterrupted` sees apt's own sign of that state (a numbered entry in
 `/var/lib/dpkg/updates`, read through `hostexec.HostPath`) while neither `lock-frontend` nor `lock` is
 held, the command is wrapped by `FinishingDpkgFirst` in a constant script that runs
 `dpkg --force-confold --configure -a` and then execs the command, in one unit so the Docker restart the

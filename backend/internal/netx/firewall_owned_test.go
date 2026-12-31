@@ -183,7 +183,7 @@ func TestGatewayCapabilityCountsTheOwnedFirewallAsOwned(t *testing.T) {
 	record(t).
 		on("nft -t -j list ruleset", `{"nftables":[{"chain":{"family":"inet","table":"jd_firewall","name":"input","type":"filter","hook":"input","prio":10,"policy":"drop"}},{"rule":{"family":"inet","table":"jd_firewall","chain":"input","expr":[{"match":{"op":"in","left":{"ct":{"key":"state"}},"right":["established","related"]}},{"accept":null}]}}]}`).
 		fail("firewall-cmd --state", "not running").
-		on("ufw status", "Status: inactive").
+		on("ufw status numbered", "Status: inactive").
 		fail("iptables -S DOCKER-USER", "No chain/target/match by that name")
 	s := testService(t)
 	c := s.GatewayCapability(context.Background())

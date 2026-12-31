@@ -41,11 +41,11 @@ var systemctlShow = func(ctx context.Context, units []string, props string) (str
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	args := append([]string{"show", "-p", props}, units...)
-	out, err := hostexec.CommandOnHost(runCtx, "systemctl", args...).Output()
-	if err != nil && len(out) == 0 {
+	out, _, err := hostexec.Read{Name: "systemctl", Args: args}.Run(runCtx)
+	if err != nil && out == "" {
 		return "", false
 	}
-	return string(out), true
+	return out, true
 }
 
 // readSSHService asks systemd about both names at once and takes the first one

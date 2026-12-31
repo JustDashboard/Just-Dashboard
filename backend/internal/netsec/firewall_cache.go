@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
@@ -58,8 +59,10 @@ func (s *Service) RecentStatus(ctx context.Context) (*FirewallStatus, error) {
 }
 
 // SharedStatus shares an in-progress host read between the overview, rule
-// list and access checks. It never uses a completed read. Access decisions
-// still belong to the request, and changes always call Status directly.
+// list and access checks. It never uses a completed status; the commands
+// under it may be a moment old, and never from before a change the dashboard
+// made (hostexec.ForgetReads). Access decisions still belong to the request,
+// and changes always call Status directly.
 func (s *Service) SharedStatus(ctx context.Context) (*FirewallStatus, error) {
 	return s.sharedStatus(ctx, false)
 }
@@ -88,7 +91,9 @@ func (s *Service) sharedStatus(ctx context.Context, reuse bool) (*FirewallStatus
 }
 
 func (s *Service) readStatus(flight *statusFlight) {
-	ctx, cancel := context.WithTimeout(context.Background(), statusReadTimeout)
+	// It is a read for pages, so its commands may be ones another reader of
+	// the same moment ran (the overview asks ufw whether it is active too).
+	ctx, cancel := context.WithTimeout(hostexec.WithSharedReads(context.Background()), statusReadTimeout)
 	defer cancel()
 	read := s.status.read
 	if read == nil {

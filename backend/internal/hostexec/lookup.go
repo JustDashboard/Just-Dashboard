@@ -2,7 +2,9 @@ package hostexec
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -59,9 +61,7 @@ func lookIn(root, path, name string) (found, known bool) {
 	}
 	defer unix.Close(at)
 	for _, candidate := range candidates {
-		fd, err := unix.Openat2(at, strings.TrimPrefix(candidate, "/"), &unix.OpenHow{
-			Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS,
-		})
+		fd, err := openIn(at, candidate)
 		switch err {
 		case nil:
 		case unix.ENOENT, unix.ENOTDIR, unix.ELOOP:
@@ -80,4 +80,49 @@ func lookIn(root, path, name string) (found, known bool) {
 		}
 	}
 	return false, true
+}
+
+// ExistsOnHost says whether there is anything at an absolute path on the host,
+// as `test -e` run there would.
+func ExistsOnHost(ctx context.Context, path string) (bool, error) {
+	if !hostReachable() {
+		_, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENOTDIR) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	if exists, known := existsIn(hostRoot, path); known {
+		return exists, nil
+	}
+	err := CommandOnHost(ctx, "test", "-e", path).Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// existsIn looks for path under root, whose links are read as the host does.
+func existsIn(root, path string) (exists, known bool) {
+	at, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false, false
+	}
+	defer unix.Close(at)
+	fd, err := openIn(at, path)
+	switch err {
+	case nil:
+		unix.Close(fd)
+		return true, true
+	case unix.ENOENT, unix.ENOTDIR, unix.ELOOP:
+		return false, true
+	}
+	return false, false
+}
+
+func openIn(at int, path string) (int, error) {
+	return unix.Openat2(at, strings.TrimPrefix(path, "/"), &unix.OpenHow{
+		Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS,
+	})
 }

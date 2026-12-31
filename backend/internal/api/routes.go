@@ -171,6 +171,7 @@ func (s *Server) Routes() http.Handler {
 			// A page that asks again for what it already holds is told so
 			// instead of being sent it (httpx.Revalidate).
 			r.Use(httpx.Revalidate)
+			r.Use(shareHostReads)
 
 			s.mountAccountRoutes(r)
 			s.mountSystemRoutes(r)

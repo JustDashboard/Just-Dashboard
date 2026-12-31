@@ -63,16 +63,16 @@ exit 1
 	return log
 }
 
-// fakeSystemctl answers is-active for one timer and not-found for every unit
-// renewalCandidate asks about.
+// fakeSystemctl knows one timer, which is active, and no other unit.
 func fakeSystemctl(t *testing.T, activeTimer string) {
 	t.Helper()
 	bin := t.TempDir()
 	writeExecutable(t, filepath.Join(bin, "systemctl"), fmt.Sprintf(`#!/bin/sh
-if [ "$1" = "is-active" ] && [ "$2" = %q ]; then echo active; exit 0; fi
-if [ "$1" = "show" ]; then echo not-found; exit 0; fi
-echo inactive
-exit 3
+[ "$1 $2" = "show -p" ] || exit 3
+shift 3
+for unit; do
+	if [ "$unit" = %q ]; then printf 'LoadState=loaded\nActiveState=active\n\n'; else printf 'LoadState=not-found\nActiveState=inactive\n\n'; fi
+done
 `, activeTimer))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

@@ -11,8 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // ErrBadSetting is a settings change the service refuses before touching a
@@ -168,8 +166,8 @@ func (s *Service) Settings(ctx context.Context) (*SettingsReport, error) {
 // guess.
 func defaultProtocols(ctx context.Context) string {
 	const older, newer = "TLSv1 TLSv1.1 TLSv1.2", "TLSv1.2 TLSv1.3"
-	out, _ := hostexec.Command(ctx, "nginx", "-v").CombinedOutput()
-	version := strings.TrimPrefix(parseNginxVersion(string(out)), "nginx/")
+	out, _ := nginxVersion(ctx)
+	version := strings.TrimPrefix(parseNginxVersion(out), "nginx/")
 	var parts [3]int
 	for i, field := range strings.SplitN(version, ".", 3) {
 		n, err := strconv.Atoi(field)

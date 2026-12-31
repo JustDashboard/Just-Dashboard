@@ -115,7 +115,7 @@ certbot.errors.Error: 1 renew failure(s), 0 parse failure(s)
 
 // fakeSystemd puts a systemctl and a journalctl on PATH that answer from files
 // in the directory it returns: <unit>.show for `systemctl show <unit>`,
-// <unit>.active for is-active, <unit>.start for what `systemctl start <unit>`
+// <unit>.active for a unit that is running, <unit>.start for what `systemctl start <unit>`
 // does, and journal.json for journalctl. Every call is logged to argv.log
 // with the zone it was asked in.
 func fakeSystemd(t *testing.T) string {
@@ -125,9 +125,16 @@ func fakeSystemd(t *testing.T) string {
 d=%q
 echo "systemctl $* TZ=$TZ" >> "$d/argv.log"
 case "$1" in
-is-active) if [ -f "$d/$2.active" ]; then echo active; exit 0; fi; echo inactive; exit 3 ;;
 show)
-	if [ "$2" = "-p" ]; then echo not-found; exit 0; fi
+	if [ "$2" = "-p" ]; then
+		shift 3
+		for unit; do
+			if [ -f "$d/$unit.active" ]; then printf 'LoadState=loaded\nActiveState=active\n\n'
+			elif [ -f "$d/$unit.show" ]; then printf 'LoadState=loaded\nActiveState=inactive\n\n'
+			else printf 'LoadState=not-found\nActiveState=inactive\n\n'; fi
+		done
+		exit 0
+	fi
 	if [ -f "$d/$2.show" ]; then cat "$d/$2.show"; fi
 	exit 0 ;;
 start) if [ -f "$d/$2.start" ]; then . "$d/$2.start"; fi; echo "Failed to start $2: Unit $2 not found." >&2; exit 5 ;;

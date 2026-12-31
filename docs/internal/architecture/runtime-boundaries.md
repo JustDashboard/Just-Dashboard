@@ -296,6 +296,21 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   `exec.ErrWaitDelay` when the command itself succeeded. Killing one command does not kill what it
   started; a caller that must stop a whole tree uses `RunGroup`, which clears the delay and signals the
   process group.
+- **Reads that share a run** (`reads.go`). `CombinedOnHost` and `Read{…}.Run` are how a reader asks the
+  server's own tools a question. A page asks many of its questions at once and they need the same
+  commands (`ufw status`, `ip route`, `systemctl show`, `nginx -V`), so requests of one moment are answered
+  from one run: it is joined while it is out and kept for three seconds from its start, shorter than any
+  page's poll. Who takes part is decided by the context, not by the caller: `shareHostReads` in
+  `internal/api` marks a GET (not a stream) with `WithSharedReads`, and a handler that changes something, a
+  loop and a job never get a shared answer. What is shared is decided by `sharedRead`, a list of commands
+  known to be plain questions; a command that measures (`ss -i`, `ip -s`, `iptables -v`) is never on it,
+  because asking twice is the point. Every request that is not a GET drops what was kept before its
+  handler, before its answer and after it, and so does any other command run outside a read. Each request
+  still passes its own capability check and is answered by its own handler: what is shared is a tool's
+  output, never an answer. A reader that keeps something it worked out from a command for longer asks
+  `SharesReads(ctx)` first (ufw's listings do, `netsec/ufw_listing.go`).
+- `ExistsOnHost` and `Available` look on the host through `/proc/1/root` with `openat2`, without starting
+  a process.
 - `AsOwner(cmd)` drops to the UID/GID owning `cmd.Dir`, so a `git pull` does not leave root-owned files.
 - `CommandOnHostAsUser` enters the host namespace before using `setpriv` to select the trusted account's
   UID/GID and groups, clear capabilities and set no-new-privileges. PM2 uses this path with a minimal

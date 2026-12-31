@@ -163,14 +163,13 @@ func renewalHealth(ctx context.Context, source string, written map[string]time.T
 func systemctlShow(ctx context.Context, unit string, props ...string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := hostexec.CommandOnHost(ctx, "systemctl", "show", unit, "-p", strings.Join(props, ","))
-	cmd.Env = append(cmd.Environ(), "TZ=UTC", "LC_ALL=C", "SYSTEMD_IGNORE_CHROOT=1")
-	out, err := cmd.Output()
+	out, _, err := hostexec.Read{Name: "systemctl", Args: []string{"show", unit, "-p", strings.Join(props, ",")},
+		Env: []string{"TZ=UTC", "LC_ALL=C", "SYSTEMD_IGNORE_CHROOT=1"}}.Run(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("systemctl show %s: %w", unit, err)
 	}
 	values := map[string]string{}
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(out, "\n") {
 		if key, value, ok := strings.Cut(line, "="); ok {
 			values[key] = strings.TrimSpace(value)
 		}

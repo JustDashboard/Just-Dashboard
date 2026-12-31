@@ -278,7 +278,12 @@ var run = runOnHost
 var runStdin = runOnHostStdin
 
 func runOnHost(ctx context.Context, name string, args ...string) (string, error) {
-	return runOnHostStdin(ctx, nil, name, args...)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	// Its whole process group ends with the context, before this returns, so a
+	// late mutation cannot race the recovery the caller starts next.
+	out, err := hostexec.CombinedOnHost(ctx, name, args...)
+	return hostResult(ctx, name, out, err)
 }
 
 func runOnHostStdin(ctx context.Context, stdin []byte, name string, args ...string) (string, error) {
@@ -291,26 +296,30 @@ func runOnHostStdin(ctx context.Context, stdin []byte, name string, args ...stri
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
-	// A host namespace wrapper can fork. Finish canceling its children
-	// before the caller starts recovery, so late mutations cannot race undo.
-	if _, err := hostexec.RunGroup(ctx, cmd, 200*time.Millisecond); err != nil {
-		if ctx.Err() != nil {
-			return buf.String(), fmt.Errorf("%s: %w", name, ctx.Err())
-		}
-		var execErr *exec.Error
-		if errors.As(err, &execErr) {
-			return "", &UnavailableError{Tool: name}
-		}
-		// Crossing into the host, a missing tool is not an exec error here
-		// but nsenter failing to exec it, which exits 127 like a shell.
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) && exitErr.ExitCode() == 127 &&
-			strings.Contains(buf.String(), "failed to execute") {
-			return "", &UnavailableError{Tool: name}
-		}
-		return buf.String(), fmt.Errorf("%s: %s", name, strings.TrimSpace(firstLines(buf.String(), 6)))
+	_, err := hostexec.RunGroup(ctx, cmd, 200*time.Millisecond)
+	return hostResult(ctx, name, buf.String(), err)
+}
+
+// hostResult turns what a host command ended with into this module's errors.
+func hostResult(ctx context.Context, name, out string, err error) (string, error) {
+	if err == nil {
+		return out, nil
 	}
-	return buf.String(), nil
+	if ctx.Err() != nil {
+		return out, fmt.Errorf("%s: %w", name, ctx.Err())
+	}
+	var execErr *exec.Error
+	if errors.As(err, &execErr) {
+		return "", &UnavailableError{Tool: name}
+	}
+	// Crossing into the host, a missing tool is not an exec error here
+	// but nsenter failing to exec it, which exits 127 like a shell.
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == 127 &&
+		strings.Contains(out, "failed to execute") {
+		return "", &UnavailableError{Tool: name}
+	}
+	return out, fmt.Errorf("%s: %s", name, strings.TrimSpace(firstLines(out, 6)))
 }
 
 // has reports whether a tool exists here or on the host. A variable for the

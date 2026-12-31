@@ -155,7 +155,7 @@ func wgHostReplies(t *testing.T, rec *recorder) {
 	// (writable), no firewalld, and every load and admission succeeding.
 	rec.on("nft -t -j list ruleset", `{"nftables": []}`).
 		fail("firewall-cmd", "not running").
-		on("ufw status", "Status: active\n").
+		on("ufw status numbered", "Status: active\n").
 		on("iptables", "").
 		on("ip6tables", "").
 		on("nft -f", "").
@@ -1502,7 +1502,7 @@ func TestVPNSummaryCountsAndNamesNobody(t *testing.T) {
 		on("nft -t -j list ruleset", `{"nftables":[]}`).
 		fail("firewall-cmd --state", "not running").
 		fail("iptables -S DOCKER-USER", "no chain").
-		on("ufw status", "Status: inactive\n").
+		on("ufw status numbered", "Status: inactive\n").
 		on("tailscale status --json", fixture(t, "tailscale-status.json")).
 		on("tailscale debug prefs", fixture(t, "tailscale-prefs-exit.json"))
 

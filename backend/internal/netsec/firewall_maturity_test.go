@@ -66,8 +66,6 @@ func (h *fakeHost) run(_ context.Context, name string, args ...string) (string, 
 		state = "active"
 	}
 	switch {
-	case call == "ufw status":
-		return "Status: " + state + "\n", nil
 	case call == "ufw status numbered":
 		return "Status: " + state + "\n\n     To                         Action      From\n     --                         ------      ----\n" + h.listing, nil
 	case call == "ufw status verbose":

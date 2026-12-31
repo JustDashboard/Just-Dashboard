@@ -1,11 +1,9 @@
 package proxysvc
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path"
 	"strings"
 	"sync"
@@ -226,11 +224,11 @@ func (s *Service) StreamModule(ctx context.Context) StreamModule {
 	if !hostexec.Available("nginx") {
 		return StreamModule{State: ModuleUnknown, Detail: "nginx was not found on this host"}
 	}
-	out, err := hostexec.Command(ctx, "nginx", "-V").CombinedOutput()
+	out, err := nginxVersion(ctx)
 	if err != nil {
-		return StreamModule{State: ModuleUnknown, Detail: strings.TrimSpace("nginx -V: " + firstLine(string(out)) + " " + err.Error())}
+		return StreamModule{State: ModuleUnknown, Detail: strings.TrimSpace("nginx -V: " + firstLine(out) + " " + err.Error())}
 	}
-	build := parseStreamNginxBuild(string(out))
+	build := parseStreamNginxBuild(out)
 	ssl := build.modules["stream_ssl_module"] != ""
 	preread := build.modules["stream_ssl_preread_module"] != ""
 	realip := build.modules["stream_realip_module"] != ""
@@ -376,11 +374,11 @@ func (s *Service) NginxModules(ctx context.Context, fresh bool) (*NginxModules, 
 	if !hostexec.Available("nginx") {
 		return nil, ErrNoNginx
 	}
-	out, err := hostexec.Command(ctx, "nginx", "-V").CombinedOutput()
+	out, err := nginxVersion(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("nginx -V: %s %v", firstLine(string(out)), err)
+		return nil, fmt.Errorf("nginx -V: %s %v", firstLine(out), err)
 	}
-	build := parseStreamNginxBuild(string(out))
+	build := parseStreamNginxBuild(out)
 	report := &NginxModules{
 		Version: build.version, OpenSSL: build.openssl, ModulesPath: build.modulesPath,
 		Modules: []NginxModule{},
@@ -422,21 +420,19 @@ type loadState struct {
 // a dynamic module's own block — "stream", "mail" — proves that module is not
 // loaded; detail is nginx's reason whenever the dump failed.
 func readLoadedModules(ctx context.Context) *loadState {
-	var stdout, stderr bytes.Buffer
-	dump := hostexec.Command(ctx, "nginx", "-T")
-	dump.Stdout, dump.Stderr = &stdout, &stderr
-	if err := dump.Run(); err == nil {
-		return &loadState{read: true, loaded: loadedModules(stdout.String())}
+	stdout, stderr, err := hostexec.Read{Near: true, Name: "nginx", Args: []string{"-T"}}.Run(ctx)
+	if err == nil {
+		return &loadState{read: true, loaded: loadedModules(stdout)}
 	}
 	load := &loadState{loaded: map[string]bool{}}
-	for _, line := range strings.Split(stderr.String(), "\n") {
+	for _, line := range strings.Split(stderr, "\n") {
 		if _, rest, ok := strings.Cut(line, `unknown directive "`); ok {
 			if name, _, ok := strings.Cut(rest, `"`); ok {
 				load.unknown = append(load.unknown, name)
 			}
 		}
 	}
-	load.detail = failureLine(stderr.String())
+	load.detail = failureLine(stderr)
 	return load
 }
 
@@ -447,13 +443,11 @@ func (l *loadState) state(ctx context.Context, name, file string) string {
 	if l.loaded[path.Base(file)] {
 		return ModuleLoaded
 	}
-	err := hostexec.CommandOnHost(ctx, "test", "-e", file).Run()
-	var exit *exec.ExitError
-	switch {
-	case errors.As(err, &exit) && exit.ExitCode() == 1:
-		return ModuleNotInstalled
+	switch there, err := hostexec.ExistsOnHost(ctx, file); {
 	case err != nil:
 		return ModuleUnknown
+	case !there:
+		return ModuleNotInstalled
 	case l.read:
 		return ModuleNotLoaded
 	}
@@ -463,4 +457,11 @@ func (l *loadState) state(ctx context.Context, name, file string) string {
 		}
 	}
 	return ModuleUnknown
+}
+
+// nginxVersion is what `nginx -V` prints: the version and how nginx was built.
+// Several cards of one page each need a part of it.
+func nginxVersion(ctx context.Context) (string, error) {
+	stdout, stderr, err := hostexec.Read{Near: true, Name: "nginx", Args: []string{"-V"}}.Run(ctx)
+	return stdout + stderr, err
 }

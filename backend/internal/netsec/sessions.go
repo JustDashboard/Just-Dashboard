@@ -82,9 +82,9 @@ func readSessions(ctx context.Context) ([]LoginSession, error) {
 // A variable so the tests can answer with captured output: no test runs a
 // real `who`, `last` or `loginctl` against the machine it runs on.
 var hostCommand = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := hostexec.CommandOnHost(ctx, name, args...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC0", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0")
-	return cmd.Output()
+	out, _, err := hostexec.Read{Name: name, Args: args,
+		Env: []string{"LC_ALL=C", "TZ=UTC0", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0"}}.Run(ctx)
+	return []byte(out), err
 }
 
 func parseWho(ctx context.Context) []LoginSession {
