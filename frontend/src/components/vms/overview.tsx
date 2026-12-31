@@ -102,7 +102,7 @@ export function MachineOverview({ machine, controls }: Details) {
               hint={networks?.length ? plural(networks.length, "interface") : undefined}
             >
               {addresses.length ? (
-                <span className="font-mono">{addresses[0]}</span>
+                <span className="font-id">{addresses[0]}</span>
               ) : (
                 <NoReading>No address reported</NoReading>
               )}
@@ -150,7 +150,7 @@ export function MachineOverview({ machine, controls }: Details) {
               {disks.map((disk, index) => (
                 <Row
                   key={index}
-                  title={<span className="font-mono">{disk.name}</span>}
+                  title={<span className="font-id">{disk.name}</span>}
                   subtitle={disk.format}
                   trailing={disk.sizeGiB ? diskSize(disk.sizeGiB) : undefined}
                 />
@@ -168,7 +168,7 @@ export function MachineOverview({ machine, controls }: Details) {
                 <Row
                   key={index}
                   className={VALUE_ROW}
-                  title={<span className="font-mono">{network.name}</span>}
+                  title={<span className="font-id">{network.name}</span>}
                   subtitle={network.network}
                   mono
                   trailing={
@@ -294,7 +294,7 @@ export function MachineSnapshots({ machine, controls }: Details) {
               return (
                 <Row
                   key={snapshot.id}
-                  title={<span className="font-mono">{snapshot.name}</span>}
+                  title={<span className="font-id">{snapshot.name}</span>}
                   subtitle={[snapshotTime(snapshot), duplicate && snapshot.id]
                     .filter(Boolean)
                     .join(" · ")}

@@ -178,7 +178,7 @@ function CreateBody({
               <Select
                 value={chosen?.login ?? ""}
                 onValueChange={setOwner}
-                className="w-full font-mono"
+                className="w-full font-id"
                 aria-label="Owner"
                 placeholder="No owner can take one"
               >
@@ -187,7 +187,7 @@ function CreateBody({
                     key={o.login}
                     value={o.login}
                     disabled={!o.canCreate}
-                    className="font-mono"
+                    className="font-id"
                   >
                     {o.login}
                     {!o.canCreate && o.note ? ` — ${o.note}` : ""}
@@ -202,7 +202,7 @@ function CreateBody({
               hint={
                 renamed && !problem ? (
                   <>
-                    Created as <span className="font-mono">{name}</span>
+                    Created as <span className="font-id">{name}</span>
                   </>
                 ) : undefined
               }
@@ -218,7 +218,7 @@ function CreateBody({
                   if (refused?.field === "name") setRefused(undefined)
                 }}
                 placeholder="my-project"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </FieldRow>

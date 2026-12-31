@@ -207,7 +207,7 @@ export function PagesSection({
               value={String(maintenance.retryAfter ?? 0)}
               inputMode="numeric"
               onChange={(e) => setMaintenance({ retryAfter: Number(e.target.value) || 0 })}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </SiteField>
           <SiteListField

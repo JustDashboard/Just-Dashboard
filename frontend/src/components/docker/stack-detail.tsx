@@ -539,7 +539,7 @@ function StackBody({
         {data && <Stale form="strip" subject="stack details" error={error} onRetry={refresh} />}
         {data?.declaredError && (
           <Notice title="The compose file does not parse" icon={Warning} tone="danger">
-            <span className="block max-h-20 overflow-y-auto font-mono text-hint wrap-anywhere">
+            <span className="block max-h-20 overflow-y-auto font-id text-hint wrap-anywhere">
               {data.declaredError}
             </span>
           </Notice>
@@ -763,7 +763,7 @@ function stackFacts({
           </span>
         )}
         {git.behind > 0 && <span className="numeric shrink-0">{git.behind} behind</span>}
-        <span className="truncate font-mono">{git.branch ?? "repository"}</span>
+        <span className="truncate font-id">{git.branch ?? "repository"}</span>
       </Link>
     </Fact>
   )

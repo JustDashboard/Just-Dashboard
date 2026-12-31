@@ -330,7 +330,7 @@ function DatabasesBody({
       mark: <ProductLogo size="sm" id={link?.driver} fallback={Database} />,
       name,
       facts: link && (
-        <span className="font-mono">
+        <span className="font-id">
           {link.hostname} · {link.database}
         </span>
       ),
@@ -552,7 +552,7 @@ function DatabasesBody({
         via
         <Link
           href={`/deploy/${projectId}/settings/variables`}
-          className="hit-area flex min-h-6 min-w-0 items-center rounded-sm font-mono text-foreground focus-ring hover:underline pointer-coarse:min-h-11"
+          className="hit-area flex min-h-6 min-w-0 items-center rounded-sm font-id text-foreground focus-ring hover:underline pointer-coarse:min-h-11"
         >
           <span className="leading-4 wrap-anywhere">{names.join(", ")}</span>
         </Link>
@@ -596,7 +596,7 @@ function DatabasesBody({
             <span>
               {networks.length > 0 && (
                 <>
-                  Over <span className="font-mono">{networks.join(", ")}</span> ·{" "}
+                  Over <span className="font-id">{networks.join(", ")}</span> ·{" "}
                 </>
               )}
               Checked{" "}
@@ -712,9 +712,9 @@ function DatabasesBody({
                                     {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
                                   </span>
                                   <span aria-hidden>·</span>
-                                  <span className="shrink-0 font-mono">{link.database}</span>
+                                  <span className="shrink-0 font-id">{link.database}</span>
                                   <span aria-hidden>·</span>
-                                  <span className="min-w-0 truncate font-mono @max-3xs/choice:whitespace-normal">
+                                  <span className="min-w-0 truncate font-id @max-3xs/choice:whitespace-normal">
                                     {link.hostname}
                                   </span>
                                 </span>
@@ -796,7 +796,7 @@ function DatabasesBody({
                       title={address.name}
                       description={
                         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-                          <span className="min-w-0 truncate font-mono">{address.database}</span>
+                          <span className="min-w-0 truncate font-id">{address.database}</span>
                           {wide && via}
                         </span>
                       }
@@ -1076,7 +1076,7 @@ function DatabasesBody({
                           {" · recovery check "}
                           <span className="numeric">#{item.restoreVerificationId}</span>
                           {" · schema "}
-                          <span className="font-mono">{item.restoreSchemaVersion}</span>
+                          <span className="font-id">{item.restoreSchemaVersion}</span>
                         </>
                       ) : null}
                     </>

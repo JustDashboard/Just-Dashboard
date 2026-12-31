@@ -31,7 +31,7 @@ export function engineFacts(
     <Fact key={fact.key}>
       <span
         data-fact={fact.key}
-        className={cn(fact.mono && "font-mono", fact.tone === "warning" && "text-warning")}
+        className={cn(fact.mono && "font-id", fact.tone === "warning" && "text-warning")}
       >
         {fact.text}
       </span>

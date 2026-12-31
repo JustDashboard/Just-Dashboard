@@ -200,7 +200,7 @@ export function RowInspector({
         </span>
         {/* "New row" already says what the word would. */}
         {row && row.state !== "clean" && !(row.state === "inserted" && rowNumber === null) && (
-          <span className={cn("shrink-0 font-mono text-hint", CHANGE_STATE[row.state].hue)}>
+          <span className={cn("shrink-0 font-id text-hint", CHANGE_STATE[row.state].hue)}>
             {CHANGE_STATE[row.state].short}
           </span>
         )}
@@ -508,8 +508,8 @@ function References({
                 className="group -mx-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover"
               >
                 <KindGlyph kind="table" />
-                <span className="min-w-0 truncate font-mono text-xs">{reference.table}</span>
-                <span className="min-w-0 truncate font-mono text-hint text-muted-foreground">
+                <span className="min-w-0 truncate font-id text-xs">{reference.table}</span>
+                <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
                   {reference.columns.join(", ")}
                 </span>
                 <span className="numeric ml-auto shrink-0 text-xs">

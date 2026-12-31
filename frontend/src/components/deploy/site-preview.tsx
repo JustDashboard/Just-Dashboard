@@ -136,7 +136,7 @@ export function SitePreview({
           <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5 @max-sm/preview:grow-0 @max-sm/preview:basis-full">
             <ProjectMark deployment={deployment} product={product} size="xs" />
             {https && <LockClosed aria-hidden className={cn("size-3 shrink-0", lockTone)} />}
-            <span className="truncate font-mono text-hint text-muted-foreground @max-3xs/preview:wrap-anywhere @max-3xs/preview:whitespace-normal">
+            <span className="truncate font-id text-hint text-muted-foreground @max-3xs/preview:wrap-anywhere @max-3xs/preview:whitespace-normal">
               {hostOf(url)}
             </span>
           </span>
@@ -279,7 +279,7 @@ function Glass({
             {deployment.hostPort ? (
               <>
                 {" "}
-                · on this server <span className="font-mono">:{deployment.hostPort}</span>
+                · on this server <span className="font-id">:{deployment.hostPort}</span>
               </>
             ) : null}
           </p>

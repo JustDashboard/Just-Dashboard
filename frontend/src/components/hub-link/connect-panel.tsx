@@ -136,7 +136,7 @@ export function ConnectPanel({
             autoCapitalize="off"
             spellCheck={false}
             disabled={busy}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         {url && <MachineLine check={checked} />}

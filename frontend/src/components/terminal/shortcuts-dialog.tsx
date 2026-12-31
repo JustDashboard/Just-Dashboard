@@ -231,7 +231,7 @@ function ShortcutRow({
           aria-pressed={recording}
           onClick={onRecord}
           className={cn(
-            "h-auto min-h-6 min-w-24 shrink py-0.5 font-mono text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
+            "h-auto min-h-6 min-w-24 shrink py-0.5 font-id text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
             !chord && !recording && "border-dashed text-muted-foreground",
           )}
         >

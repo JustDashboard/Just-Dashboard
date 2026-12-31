@@ -210,7 +210,7 @@ function AllowForm({
           >
             {users.length === 1 ? (
               // An <output> is labelable, so "Hub user" names it as it names the select.
-              <output id="hub-signin-user" className="block font-mono text-body">
+              <output id="hub-signin-user" className="block font-id text-body">
                 {users[0]}
               </output>
             ) : (
@@ -294,8 +294,8 @@ function Mine({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p className="text-body">
-        <span className="font-mono">{grant.hubUser}</span> on {hubName} can sign you in as {me},
-        since {calendarDate(grant.since)}.
+        <span className="font-id">{grant.hubUser}</span> on {hubName} can sign you in as {me}, since{" "}
+        {calendarDate(grant.since)}.
       </p>
       <Costs hubName={hubName} me={me} />
       <div>

@@ -274,7 +274,7 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
                 {dump.name}
                 <span className="font-normal text-muted-foreground"> · {dump.database}</span>
               </span>
-              <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
+              <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
                 {dump.archivePath}
               </span>
             </span>
@@ -288,8 +288,8 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
           <li key={source.archivePath} className="flex min-w-0 items-center gap-3 py-2">
             <ProductLogo size="sm" fallback={FolderOpen} />
             <span className="min-w-0 flex-1">
-              <span className="block font-mono text-xs wrap-anywhere">{source.path}</span>
-              <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
+              <span className="block font-id text-xs wrap-anywhere">{source.path}</span>
+              <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
                 {source.archivePath}
               </span>
             </span>
@@ -321,7 +321,7 @@ export function RunEncryption({ encryption }: { encryption: BackupArchiveEncrypt
         <code className="font-mono text-xs">age --decrypt</code> open it.
       </p>
       <DetailList>
-        <Detail label="Public key" className="font-mono break-all">
+        <Detail label="Public key" className="font-id break-all">
           {encryption.recipient}
         </Detail>
         <Detail label="Archive inside" className="font-mono break-all">

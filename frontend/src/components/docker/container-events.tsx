@@ -434,7 +434,7 @@ function EventItem({
             <div className="flex h-6 min-w-0 items-center gap-x-2" data-slot="event-facts">
               <FactLine nowrap className="text-hint text-muted-foreground">
                 {named && name && (
-                  <Fact className="font-mono" style={laneStyle(name)} title={name}>
+                  <Fact className="font-id" style={laneStyle(name)} title={name}>
                     {name}
                   </Fact>
                 )}

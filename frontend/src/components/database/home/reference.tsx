@@ -123,7 +123,7 @@ function FactLine({
 
 /** A literal in a run of facts: a name, an address, a path. */
 function Mono({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("min-w-0 font-mono wrap-anywhere", className)} {...props} />
+  return <span className={cn("min-w-0 font-id wrap-anywhere", className)} {...props} />
 }
 
 /**
@@ -230,7 +230,7 @@ export function RunsAs({ uptimeSeconds }: { uptimeSeconds?: number }) {
               )}
               {limits.data?.restartPolicy && (
                 <span>
-                  restarts <span className="font-mono">{limits.data.restartPolicy}</span>
+                  restarts <span className="font-id">{limits.data.restartPolicy}</span>
                 </span>
               )}
               {/* Set without asking where MongoDB 8 needs it to start, so it
@@ -398,7 +398,7 @@ export function ReachableFrom() {
           {conn.port && (
             <span>
               listens on{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {conn.host}:{conn.port}
               </span>
             </span>
@@ -777,7 +777,7 @@ export function ServerDatabases() {
                           <EngineMark engine={goes ? engineFor(goes) : engine} size="sm" />
                         </span>
                       }
-                      title={<span className="font-mono text-xs">{database.name}</span>}
+                      title={<span className="font-id text-xs">{database.name}</span>}
                       description={
                         <SiblingFacts
                           size={database.size}
@@ -957,7 +957,7 @@ function CreateDatabase({
             value={name}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
@@ -1011,7 +1011,7 @@ export function Keyspaces({ server }: { server: PollState<RedisServer> }) {
                     key={space.db}
                     href={href("data", { db: String(space.db) })}
                     verb={`Browse the keys of database ${space.db}`}
-                    title={<span className="font-mono text-xs">db {space.db}</span>}
+                    title={<span className="font-id text-xs">db {space.db}</span>}
                     description={`${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} with an expiry`}
                     trailing={space.db === data.db ? <Tag>this one</Tag> : undefined}
                   />

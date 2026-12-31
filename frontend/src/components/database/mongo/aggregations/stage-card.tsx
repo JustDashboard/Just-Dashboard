@@ -100,7 +100,7 @@ function usePreview(
 /** An operator as it is written wherever stages are named: in its kind's hue. */
 export function StageOperator({ op, className }: { op: string; className?: string }) {
   return (
-    <span className={cn("font-mono", className)} style={{ color: stageColor(stageKind(op)) }}>
+    <span className={cn("font-id", className)} style={{ color: stageColor(stageKind(op)) }}>
       {op}
     </span>
   )
@@ -194,7 +194,7 @@ export function StageCard({
           size="sm"
           aria-label={`Operator of stage ${number}`}
           className={cn(
-            "h-7 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7",
+            "h-7 gap-1.5 px-2 font-id text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7",
             !stage.enabled && "opacity-60",
           )}
           style={{ color: stageColor(spec?.kind) }}
@@ -204,7 +204,7 @@ export function StageCard({
             <SelectGroup>
               <SelectLabel>In this pipeline</SelectLabel>
               {foreign.map((op) => (
-                <SelectItem key={op} value={op} className="font-mono text-xs">
+                <SelectItem key={op} value={op} className="font-id text-xs">
                   {op}
                 </SelectItem>
               ))}
@@ -217,7 +217,7 @@ export function StageCard({
                 <SelectItem
                   key={entry.op}
                   value={entry.op}
-                  className="font-mono text-xs"
+                  className="font-id text-xs"
                   style={{ color: stageColor(kind) }}
                   hint={<span className="font-sans">{entry.hint}</span>}
                 >
@@ -483,7 +483,7 @@ export function PipelineInput({
     >
       <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
         <h3 className="eyebrow">Input</h3>
-        <span className="font-mono text-xs">{collection}</span>
+        <span className="font-id text-xs">{collection}</span>
         <span className="numeric min-w-0 flex-1 truncate text-hint text-muted-foreground">
           {data
             ? `${data.returned.toLocaleString("en-US")} of ${

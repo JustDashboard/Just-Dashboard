@@ -510,7 +510,7 @@ export function ProductCard({
           <span
             className={cn(
               "truncate text-micro text-muted-foreground @max-3xs/choice-grid:whitespace-normal",
-              mono && "font-mono",
+              mono && "font-id",
             )}
           >
             {detail}

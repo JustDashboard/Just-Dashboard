@@ -279,7 +279,7 @@ export function NewAccount() {
                 <Field label="Username" htmlFor="new-username" error={nameError}>
                   <Input
                     id="new-username"
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -452,10 +452,10 @@ export function NewAccount() {
                     value={chosenShell || shells[0]}
                     onValueChange={setShell}
                     id="new-shell"
-                    className="max-w-xs font-mono @max-3xs/account:h-auto! @max-3xs/account:min-h-11 @max-3xs/account:w-full"
+                    className="max-w-xs font-id @max-3xs/account:h-auto! @max-3xs/account:min-h-11 @max-3xs/account:w-full"
                   >
                     {shells.map((option) => (
-                      <SelectItem key={option} value={option} className="font-mono">
+                      <SelectItem key={option} value={option} className="font-id">
                         <span className="inline-flex items-center gap-1.5 @max-3xs/account:wrap-anywhere @max-3xs/account:whitespace-normal">
                           <ShellGlyph shell={option} />
                           {option}

@@ -837,7 +837,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             nginx tests the result once; if it refuses, or any one of them cannot be changed, every
             site is put back and nothing changes.
           </p>
-          <p className="font-mono text-hint break-words">{targets.map((v) => v.name).join(", ")}</p>
+          <p className="font-id text-hint break-words">{targets.map((v) => v.name).join(", ")}</p>
         </>
       ),
       action: () => runBulk(action, targets),
@@ -1487,7 +1487,7 @@ function SiteRow({
       <span className={cn("min-w-0 truncate", !linkOnly && "max-w-1/2", kindHidden)} title={kind}>
         {kind}
       </span>
-      {linkOnly && phone && <span className="truncate font-mono">{vhost.linkTarget || kind}</span>}
+      {linkOnly && phone && <span className="truncate font-id">{vhost.linkTarget || kind}</span>}
       {!linkOnly && (
         <>
           <span aria-hidden className={cn("shrink-0", kindHidden)}>
@@ -1496,7 +1496,7 @@ function SiteRow({
           <span
             data-slot="site-route"
             className={cn(
-              "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-mono",
+              "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-id",
               narrowHour && risk && "@max-2xl/choice:hidden",
               narrowHour && "@max-xs/site:hidden",
             )}
@@ -1577,7 +1577,7 @@ function SiteRow({
               </span>
             )}
             <span
-              className="w-16 truncate text-right font-mono text-hint text-muted-foreground @max-4xl/choice:hidden"
+              className="w-16 truncate text-right font-id text-hint text-muted-foreground @max-4xl/choice:hidden"
               title={vhost.listen.join(" · ")}
             >
               {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
@@ -1692,7 +1692,7 @@ function Leftovers({
                 {site.serverNames.join(", ") || siteTitle(site)}
               </TextLink>
               <span className="text-hint text-muted-foreground">{siteKind(site)}</span>
-              <span className="font-mono text-hint">{site.path || site.name}</span>
+              <span className="font-id text-hint">{site.path || site.name}</span>
             </li>
           ))}
         </ul>

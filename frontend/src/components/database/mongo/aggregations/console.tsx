@@ -225,7 +225,7 @@ export function ConsoleView({
             <FormFact label="Database" mono>
               {database}
             </FormFact>
-            <FormFact label="Command" mono>
+            <FormFact label="Command" code>
               {verdict.command}
             </FormFact>
           </FormFacts>
@@ -388,11 +388,11 @@ export function ConsoleView({
                 onValueChange={setDatabase}
                 size="sm"
                 aria-label="Database the command runs in"
-                className="col-span-full h-8 max-w-full gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:max-w-44 sm:data-[size=sm]:h-8"
+                className="col-span-full h-8 max-w-full gap-1.5 px-2 font-id text-xs data-[size=sm]:h-8 sm:max-w-44 sm:data-[size=sm]:h-8"
                 contentClassName="[--menu-limit:--spacing(72)]"
               >
                 {listedDatabases.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id text-xs">
                     <NameMark name={name} />
                     {name}
                   </SelectItem>
@@ -441,7 +441,7 @@ export function ConsoleView({
                   <span style={{ color: COMMAND_CLASS[CLASS[verdict.class]].color }}>
                     {COMMAND_CLASS[CLASS[verdict.class]].word}
                   </span>{" "}
-                  {verdict.target && <span className="font-mono">{verdict.target} </span>}
+                  {verdict.target && <span className="font-id">{verdict.target} </span>}
                   {verdict.admin && <span>(an administrator&rsquo;s command) </span>}
                 </span>
               )}

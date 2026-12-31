@@ -136,7 +136,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
           <Detail label="Permissions">
-            <span className="font-mono text-hint">
+            <span className="font-id text-hint">
               {keyInfo.mode} {keyInfo.owner}:{keyInfo.group}
             </span>
           </Detail>
@@ -334,7 +334,7 @@ export function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: ()
           Until the certificate expires, and nothing here can take a copy back: revoke the
           certificate if one leaks. The export is recorded in the audit log.
         </Notice>
-        <p className="font-mono text-hint wrap-anywhere">{cert.path}</p>
+        <p className="font-id text-hint wrap-anywhere">{cert.path}</p>
         <Field label="Format">
           <Segments
             label="Format"

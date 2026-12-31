@@ -157,7 +157,7 @@ export function FoundConnectDialog({
         id={`${id}-${suffix}`}
         value={database}
         onChange={(event) => setDatabase(event.target.value)}
-        className="font-mono"
+        className="font-id"
         autoComplete="off"
         spellCheck={false}
       />
@@ -183,16 +183,16 @@ export function FoundConnectDialog({
                 Sign in{" "}
                 {user.trim() && (
                   <>
-                    as <span className="font-mono text-foreground">{user.trim()}</span>{" "}
+                    as <span className="font-id text-foreground">{user.trim()}</span>{" "}
                   </>
                 )}
-                on <span className="font-mono text-foreground">{target}</span> with the existing
+                on <span className="font-id text-foreground">{target}</span> with the existing
                 password. The account stays unchanged.
               </>
             ) : accounts ? (
               <>
-                <span className="font-mono text-foreground">{account.trim() || "…"}</span> on{" "}
-                <span className="font-mono text-foreground">{target}</span>.{" "}
+                <span className="font-id text-foreground">{account.trim() || "…"}</span> on{" "}
+                <span className="font-id text-foreground">{target}</span>.{" "}
                 {hostAccountScope(instance.driver, superuser)}{" "}
                 <span className="text-foreground">
                   If this account exists, its password will be reset.
@@ -201,7 +201,7 @@ export function FoundConnectDialog({
             ) : (
               <>
                 Read the configured password for{" "}
-                <span className="font-mono text-foreground">{target}</span> and sign in.
+                <span className="font-id text-foreground">{target}</span> and sign in.
               </>
             )}
           </p>
@@ -316,7 +316,7 @@ export function FoundConnectDialog({
                   id={`${id}-account`}
                   value={account}
                   onChange={(event) => setAccount(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -348,7 +348,7 @@ export function FoundConnectDialog({
                   id={`${id}-user`}
                   value={user}
                   onChange={(event) => setUser(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -365,7 +365,7 @@ export function FoundConnectDialog({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") void submit()
                 }}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </>

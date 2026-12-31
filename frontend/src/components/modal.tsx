@@ -306,7 +306,7 @@ export function DialogSubject({
         <p
           className={cn(
             "truncate text-body font-medium @max-3xs/overlay:whitespace-normal",
-            mono && "font-mono",
+            mono && "font-id",
           )}
         >
           {name}

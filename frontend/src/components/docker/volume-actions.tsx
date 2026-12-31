@@ -193,7 +193,7 @@ export function useVolumeReclaim({
             Deletes {plural(named.volumes.length, "volume")}
             {named.size > 0 && <> and the {bytes(named.size)} in them</>}, permanently:
           </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
+          <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
             {named.volumes.map((v) => (
               <li key={v.name} className="flex min-w-0 justify-between gap-3">
                 <span className="truncate">{v.name}</span>

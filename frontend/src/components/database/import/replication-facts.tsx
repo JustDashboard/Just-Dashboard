@@ -22,7 +22,7 @@ export function ReplicationFacts({ live }: { live: DbImportLive }) {
   return (
     <DetailList data-slot="replication-facts" aria-label={`How ${imp.database} follows its source`}>
       <Detail label="Source">
-        <span className="font-mono wrap-anywhere">
+        <span className="font-id wrap-anywhere">
           {imp.source.address}
           {imp.source.database && ` · ${imp.source.database}`}
         </span>
@@ -35,7 +35,7 @@ export function ReplicationFacts({ live }: { live: DbImportLive }) {
         )}
       </Detail>
       <Detail label="Subscription">
-        <span className="font-mono wrap-anywhere">{imp.name}</span>{" "}
+        <span className="font-id wrap-anywhere">{imp.name}</span>{" "}
         {path.subscribed ? (
           <span title={path.errors.title}>
             ·{" "}
@@ -51,7 +51,7 @@ export function ReplicationFacts({ live }: { live: DbImportLive }) {
         )}
       </Detail>
       <Detail label="This server">
-        <span className="font-mono wrap-anywhere">{imp.database}</span> · {path.copied}
+        <span className="font-id wrap-anywhere">{imp.database}</span> · {path.copied}
       </Detail>
     </DetailList>
   )

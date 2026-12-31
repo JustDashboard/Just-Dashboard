@@ -366,7 +366,7 @@ function SettingRow({
             inputMode={control === "number" ? "numeric" : undefined}
             spellCheck={false}
             autoComplete="off"
-            className="h-8 font-mono text-xs"
+            className="h-8 font-id text-xs"
             aria-label={setting.label}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -385,7 +385,7 @@ function SettingRow({
       >
         {changed && (
           <span style={{ color: "var(--git-modified)" }}>
-            sshd runs <span className="align-top font-mono">{setting.value || "unset"}</span>
+            sshd runs <span className="align-top font-id">{setting.value || "unset"}</span>
           </span>
         )}
       </p>

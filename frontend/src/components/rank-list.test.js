@@ -180,7 +180,7 @@ describe("RankList", () => {
         ],
       }),
     )
-    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*">postgres<\/span>/)
+    expect(html).toMatch(/<span class="[^"]*font-id[^"]*">postgres<\/span>/)
     expect(html).not.toContain('aria-hidden="true" class="max-w-full')
     // The tip is on the box round the press, so it is not read as the press's
     // description (the name and the hint again); the press has no title then.
@@ -218,8 +218,6 @@ describe("RankList", () => {
       /<span aria-hidden="true"[^>]*><span>GET \/api\/&lt;\*&gt;<\/span><\/span>/,
     )
     // Without `shows` a component's words cannot be known, so they stay readable.
-    expect(html).toMatch(
-      /<span class="[^"]*font-mono[^"]*"><span>deadlock detected<\/span><\/span>/,
-    )
+    expect(html).toMatch(/<span class="[^"]*font-id[^"]*"><span>deadlock detected<\/span><\/span>/)
   })
 })

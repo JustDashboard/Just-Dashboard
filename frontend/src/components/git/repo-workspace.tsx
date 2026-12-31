@@ -624,7 +624,7 @@ export function RepoWorkspace({
                       type="button"
                       onClick={() => router.push(`/git?repo=${encodeURIComponent(repo.main!)}`)}
                       className={cn(
-                        "truncate font-mono hover:text-foreground hover:underline",
+                        "truncate font-id hover:text-foreground hover:underline",
                         REMOTE_LINK,
                       )}
                       title={`Open the main checkout at ${repo.main}`}
@@ -633,7 +633,7 @@ export function RepoWorkspace({
                     </button>
                   ) : (
                     <span
-                      className={cn("truncate font-mono", forge && forgeMark && "hidden")}
+                      className={cn("truncate font-id", forge && forgeMark && "hidden")}
                       title={repo.path}
                     >
                       {repo.path}
@@ -663,7 +663,7 @@ export function RepoWorkspace({
                             head.detached ? "text-destructive" : "text-muted-foreground",
                           )}
                         />
-                        <span className="min-w-0 truncate font-mono text-xs">
+                        <span className="min-w-0 truncate font-id text-xs">
                           {branchLabel(head.branch, head.detached)}
                         </span>
                         {head.detached && <Tag tone="danger">detached</Tag>}

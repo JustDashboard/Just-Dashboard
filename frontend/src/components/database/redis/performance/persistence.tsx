@@ -144,7 +144,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                   )}
                 </Detail>
                 {file && (
-                  <Detail label="Written to" className="font-mono break-all">
+                  <Detail label="Written to" className="font-id break-all">
                     {file}
                   </Detail>
                 )}
@@ -220,7 +220,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
               </Detail>
               {replication.primary && (
                 <>
-                  <Detail label="Follows" className="font-mono">
+                  <Detail label="Follows" className="font-id">
                     {replication.primary.addr}
                   </Detail>
                   <Detail label="Link">
@@ -266,7 +266,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                     <TableBody>
                       {replication.replicas.map((replica) => (
                         <TableRow key={replica.addr}>
-                          <TableCell className="font-mono">{replica.addr}</TableCell>
+                          <TableCell className="font-id">{replica.addr}</TableCell>
                           <TableCell>
                             <Status
                               tone={replica.state === "online" ? "running" : "warning"}

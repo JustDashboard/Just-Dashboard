@@ -139,7 +139,7 @@ export function HistoryView({
               >
                 <SelectItem value={ANY}>Every account</SelectItem>
                 {accounts.map((account) => (
-                  <SelectItem key={account} value={account} className="font-mono">
+                  <SelectItem key={account} value={account} className="font-id">
                     {account}
                   </SelectItem>
                 ))}
@@ -296,7 +296,7 @@ function Method({ record }: { record: LoginRecord }) {
         {method.label}
       </span>
       {method.detail && (
-        <span className="min-w-0 truncate font-mono text-hint text-faint">{method.detail}</span>
+        <span className="min-w-0 truncate font-id text-hint text-faint">{method.detail}</span>
       )}
     </span>
   )
@@ -353,7 +353,7 @@ function HistoryLine({ row }: { row: HistoryRow }) {
     >
       <div role="cell" className="flex min-w-0 items-center gap-2.5">
         <RecordMark record={record} />
-        <span className="truncate font-mono text-body text-foreground">{record.user}</span>
+        <span className="truncate font-id text-body text-foreground">{record.user}</span>
       </div>
       <div role="cell" className="min-w-0 truncate">
         {record.from ? (
@@ -362,7 +362,7 @@ function HistoryLine({ row }: { row: HistoryRow }) {
           <span className="text-muted-foreground">console</span>
         )}
       </div>
-      <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">
+      <div role="cell" className="min-w-0 truncate font-id text-muted-foreground">
         {record.tty || "—"}
       </div>
       <div role="cell" className="min-w-0">
@@ -408,7 +408,7 @@ function HistoryItem({ row }: { row: HistoryRow }) {
       <RecordMark record={record} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono text-body text-foreground">{record.user}</span>
+          <span className="truncate font-id text-body text-foreground">{record.user}</span>
           {method && (
             <span
               className={cn(
@@ -428,7 +428,7 @@ function HistoryItem({ row }: { row: HistoryRow }) {
           <span className="min-w-0 truncate">
             {record.from ? <Address ip={record.from} /> : "console"}
           </span>
-          <span className="shrink-0 font-mono">{record.tty}</span>
+          <span className="shrink-0 font-id">{record.tty}</span>
           <span className="flex-1" />
           <span className="shrink-0">{record.active ? "still open" : lastedWords(record)}</span>
         </span>

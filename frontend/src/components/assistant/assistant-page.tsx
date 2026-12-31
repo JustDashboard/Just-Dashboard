@@ -428,7 +428,7 @@ function AssistantSettingsView({
               view.configured ? (
                 <FactLine>
                   <Fact product={assistantProduct(view)}>{provider?.label ?? view.provider}</Fact>
-                  <Fact className="font-mono text-foreground">{view.model}</Fact>
+                  <Fact className="font-id text-foreground">{view.model}</Fact>
                   {view.updatedBy && (
                     <Fact>
                       set up by {view.updatedBy}
@@ -607,7 +607,7 @@ function ProviderCard({
         <span
           className={cn(
             "block truncate text-hint text-muted-foreground @max-3xs/provider:col-span-full @max-3xs/provider:wrap-anywhere @max-3xs/provider:whitespace-normal",
-            profile && "font-mono",
+            profile && "font-id",
           )}
         >
           {profile ? (profile.modelLabel ?? profile.model) : preset.detail}

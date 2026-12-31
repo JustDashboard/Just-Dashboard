@@ -116,7 +116,7 @@ export function RunStep({
                 {progressWords(live.progress)}
               </p>
               {live.progress?.table && (
-                <FormNote className="truncate font-mono">
+                <FormNote className="truncate font-id">
                   Last finished: {live.progress.table}
                 </FormNote>
               )}
@@ -148,7 +148,7 @@ export function RunStep({
                     className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-body"
                   >
                     <StatusDot tone={tableStateTone(table.state)} />
-                    <span className="min-w-0 flex-1 basis-24 font-mono wrap-anywhere">
+                    <span className="min-w-0 flex-1 basis-24 font-id wrap-anywhere">
                       {tableLine(table)}
                     </span>
                     {table.state === "copying" && table.rowsCopied >= 0 && (

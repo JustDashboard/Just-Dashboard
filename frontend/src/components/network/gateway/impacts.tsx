@@ -126,7 +126,7 @@ export function FlowSummary({ flows, named = false }: { flows: EntryFlow[]; name
             <ul className="mt-1.5 space-y-1 pl-4">
               {flow.layers.map((layer, index) => (
                 <li key={index} className="min-w-0 text-muted-foreground">
-                  <span className="font-mono text-foreground">
+                  <span className="font-id text-foreground">
                     {layer.family} {layer.table} {layer.chain}
                   </span>{" "}
                   <span>

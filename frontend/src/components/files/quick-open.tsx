@@ -342,7 +342,7 @@ function SearchBody({
                       <Highlighted text={hit.name} matches={hit.matches} />
                     </span>
                     <span
-                      className="block truncate font-mono text-hint text-muted-foreground"
+                      className="block truncate font-id text-hint text-muted-foreground"
                       title={hit.path}
                     >
                       {within
@@ -442,7 +442,7 @@ function SearchBody({
           )}
           <span className="flex min-w-0 items-center gap-1.5">
             <FolderOpen aria-hidden className="size-3 shrink-0" />
-            <span className="min-w-0 truncate font-mono" title={scope}>
+            <span className="min-w-0 truncate font-id" title={scope}>
               {scope}
             </span>
           </span>

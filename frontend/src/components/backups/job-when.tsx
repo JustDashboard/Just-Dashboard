@@ -56,7 +56,7 @@ export function WhenFields({
             inputMode="numeric"
             value={draft.retention}
             onChange={(event) => onChange({ retention: event.target.value })}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -71,7 +71,7 @@ export function WhenFields({
             inputMode="numeric"
             value={draft.retentionDays}
             onChange={(event) => onChange({ retentionDays: event.target.value })}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </FieldRow>

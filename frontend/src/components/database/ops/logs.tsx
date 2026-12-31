@@ -202,7 +202,7 @@ function ServerLogs({
           key={r.path}
           className="shrink-0 text-hint text-pretty text-muted-foreground max-lg:px-3 max-lg:py-2"
         >
-          Also writes <span className="font-mono wrap-anywhere">{r.path}</span>, which is {r.reason}
+          Also writes <span className="font-id wrap-anywhere">{r.path}</span>, which is {r.reason}
         </p>
       ))}
       <ServiceLogs

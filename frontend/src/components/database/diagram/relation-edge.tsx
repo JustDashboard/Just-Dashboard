@@ -72,7 +72,7 @@ export function RelationEdge({
           <div
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             className={cn(
-              "pointer-events-none absolute rounded-sm border bg-card px-1.5 py-0.5 font-mono text-micro",
+              "pointer-events-none absolute rounded-sm border bg-card px-1.5 py-0.5 font-id text-micro",
               lit
                 ? "border-border-strong text-foreground"
                 : "border-hairline text-muted-foreground",

@@ -481,7 +481,7 @@ function RecordForm({
             disabled={Boolean(problem) || busy}
             maxLength={253}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? `${id}-name-error` : undefined}
           />
@@ -516,7 +516,7 @@ function RecordForm({
             disabled={Boolean(problem) || busy}
             maxLength={64}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             aria-invalid={Boolean(errors.value)}
             aria-describedby={errors.value ? `${id}-value-error` : undefined}
           />

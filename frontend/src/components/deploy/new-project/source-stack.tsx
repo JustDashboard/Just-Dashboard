@@ -301,7 +301,7 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
                   >
                     <p className="font-medium text-foreground">{service.title}</p>
                     <p>{service.purpose}</p>
-                    <p className="font-mono break-all">{service.image}</p>
+                    <p className="font-id break-all">{service.image}</p>
                   </li>
                 ))}
               </ul>
@@ -469,7 +469,7 @@ function AddressPreview({
         {addresses.map((address) => (
           <li key={address.service} className="min-w-0 space-y-0.5 py-2 text-hint">
             <span className="block text-muted-foreground">{address.title}</span>
-            <span className="block font-mono break-all text-foreground">{address.hostname}</span>
+            <span className="block font-id break-all text-foreground">{address.hostname}</span>
           </li>
         ))}
       </ul>

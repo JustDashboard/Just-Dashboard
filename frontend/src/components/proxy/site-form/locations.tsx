@@ -191,7 +191,7 @@ function LocationCard({
           }
           placeholder="/var/www/assets"
           aria-label="Folder"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       )}
       {folder && loc.rootMode === "root" && (
@@ -224,7 +224,7 @@ function LocationCard({
           />
           Strip {loc.path || "the path"} before forwarding
           {loc.stripPrefix && loc.path && (
-            <span className="font-mono">
+            <span className="font-id">
               ({shown.replace(/\/$/, "")}/users arrives as {splitUpstream(renderedUpstream(loc))[1]}
               users)
             </span>
@@ -280,7 +280,7 @@ function LocationCard({
                     value={loc.bodyLimit ?? ""}
                     onChange={(e) => update({ bodyLimit: e.target.value || undefined })}
                     placeholder="200m"
-                    className="font-mono text-xs"
+                    className="font-id text-xs"
                   />
                 </SiteField>
                 <SiteField
@@ -294,7 +294,7 @@ function LocationCard({
                     inputMode="numeric"
                     onChange={(e) => update({ timeout: Number(e.target.value) || undefined })}
                     placeholder="300"
-                    className="font-mono text-xs"
+                    className="font-id text-xs"
                   />
                 </SiteField>
               </FieldRow>
@@ -342,7 +342,7 @@ function LocationCard({
                 onChange={(e) => update({ basicAuthFile: e.target.value || undefined })}
                 placeholder="/etc/nginx/jd-auth/api"
                 list="site-auth-files"
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
             </SiteField>
           )}
@@ -409,7 +409,7 @@ export function RequestLimitFields({
               value={count}
               inputMode="numeric"
               onChange={(e) => patch({ rate: `${e.target.value.trim()}r/${unit}` })}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
             <Select
               value={unit}
@@ -432,7 +432,7 @@ export function RequestLimitFields({
             value={String(value.burst ?? 0)}
             inputMode="numeric"
             onChange={(e) => patch({ burst: Number(e.target.value) || 0 })}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </SiteField>
       </FieldRow>

@@ -610,7 +610,7 @@ function NewStackDialog({
             value={dir}
             disabled={busy}
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             placeholder="Optional"
             onChange={(e) => setDir(e.target.value)}
           />

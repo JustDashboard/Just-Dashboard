@@ -223,7 +223,7 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
       confirmLabel: `Remove ${label} ${record.fromVersion}`,
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{record.previous}</span>,
+        name: <span className="font-id">{record.previous}</span>,
         facts: (
           <>
             <FormFact label="Release">
@@ -240,11 +240,11 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
       description: (
         <>
           <p>
-            Removes <span className="font-mono">{record.previous}</span> and its data volume
+            Removes <span className="font-id">{record.previous}</span> and its data volume
             {record.previousVolume ? (
               <>
                 {" "}
-                <span className="font-mono">{record.previousVolume}</span>
+                <span className="font-id">{record.previousVolume}</span>
               </>
             ) : null}
             . {label} {record.toVersion} keeps running as {record.container}, and nothing that
@@ -398,7 +398,7 @@ function ContainerLink({ name }: { name: string }) {
   return (
     <TextLink
       href={`/docker/containers/${encodeURIComponent(name)}`}
-      className="inline-block max-w-full align-bottom font-mono wrap-anywhere"
+      className="inline-block max-w-full align-bottom font-id wrap-anywhere"
     >
       {name}
     </TextLink>
@@ -410,7 +410,7 @@ function Named({ word, children }: { word: string; children: React.ReactNode }) 
   return (
     <span>
       {" · "}
-      {word} <span className="font-mono wrap-anywhere">{children}</span>
+      {word} <span className="font-id wrap-anywhere">{children}</span>
     </span>
   )
 }
@@ -472,7 +472,7 @@ function VersionFacts({
                 <span>
                   {" · "}
                   {gone ? (
-                    <span className="font-mono wrap-anywhere">{kept.previous}</span>
+                    <span className="font-id wrap-anywhere">{kept.previous}</span>
                   ) : (
                     <ContainerLink name={kept.previous} />
                   )}
@@ -716,7 +716,7 @@ function CheckReport({ report }: { report: DbUpgradeReport }) {
                 {check.detail}
               </p>
               {check.items && check.items.length > 0 && (
-                <p className="font-mono text-hint leading-relaxed wrap-anywhere text-muted-foreground">
+                <p className="font-id text-hint leading-relaxed wrap-anywhere text-muted-foreground">
                   {check.items.join(" · ")}
                 </p>
               )}
@@ -776,7 +776,7 @@ function KeptSection({
           <>
             {" "}
             The safety dump is{" "}
-            <TextLink href={href("backups")} className="font-mono wrap-anywhere">
+            <TextLink href={href("backups")} className="font-id wrap-anywhere">
               {record.safetyDump}
             </TextLink>
             .

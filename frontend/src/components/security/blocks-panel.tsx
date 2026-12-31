@@ -398,7 +398,7 @@ function BlockSources({ entry }: { entry: BlockedEntry }) {
       </ul>
       {entry.coveredBy?.length ? (
         <p className="mt-2">
-          Also inside <span className="font-mono">{entry.coveredBy.join(", ")}</span>
+          Also inside <span className="font-id">{entry.coveredBy.join(", ")}</span>
         </p>
       ) : null}
     </>
@@ -433,7 +433,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           label={`Block sources for ${entry.value}`}
           className="block w-full text-left decoration-muted-foreground"
           entry={{
-            title: <span className="font-mono">{entry.value}</span>,
+            title: <span className="font-id">{entry.value}</span>,
             body: <BlockSources entry={entry} />,
           }}
         >
@@ -462,7 +462,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
       <TableCell
         className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-full", OWN_COLUMN)}
       >
-        <span className="block truncate font-mono text-hint" title={why}>
+        <span className="block truncate font-id text-hint" title={why}>
           {why}
         </span>
       </TableCell>

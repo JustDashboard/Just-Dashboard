@@ -210,7 +210,7 @@ function BudgetRow({
           fallback={linkGlyph(link?.kind ?? "")}
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-mono text-body leading-tight font-medium">
+          <span className="block truncate font-id text-body leading-tight font-medium">
             {q.iface}
           </span>
           <span className="numeric block truncate text-hint text-muted-foreground">
@@ -297,14 +297,14 @@ function BudgetSheet({
       open
       onOpenChange={(open) => !open && !busy && onClose()}
       size="sm"
-      title={budget ? <span className="font-mono">{budget.iface}</span> : "Transfer budget"}
+      title={budget ? <span className="font-id">{budget.iface}</span> : "Transfer budget"}
       description={budget ? `The transfer budget on ${budget.iface}` : "Set a transfer budget"}
       initialFocus={budget ? "body" : "first"}
       footer={
         <>
           {replaces && (
             <FormNote className="mr-auto">
-              Replaces the budget <span className="font-mono">{chosen}</span> has.
+              Replaces the budget <span className="font-id">{chosen}</span> has.
             </FormNote>
           )}
           <Button variant="outline" onClick={onClose} disabled={busy}>
@@ -345,11 +345,11 @@ function BudgetSheet({
               value={chosen}
               onValueChange={setDevice}
               id="budget-device"
-              className="w-full font-mono"
+              className="w-full font-id"
               placeholder="Device"
             >
               {devices.map((l) => (
-                <SelectItem key={l.name} value={l.name} className="font-mono">
+                <SelectItem key={l.name} value={l.name} className="font-id">
                   {l.name}
                 </SelectItem>
               ))}
@@ -396,7 +396,7 @@ function BudgetSheet({
             autoComplete="off"
             onChange={(event) => setLimit(event.target.value)}
             aria-invalid={Boolean(problem)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </form>

@@ -155,7 +155,7 @@ function UnitProcessRow({
       title={
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{process.name}</span>
-          <span className="numeric font-mono text-hint font-normal text-muted-foreground">
+          <span className="numeric font-id text-hint font-normal text-muted-foreground">
             {process.pid}
           </span>
           {main && <Tag>main</Tag>}
@@ -171,13 +171,13 @@ function UnitProcessRow({
         <>
           <span
             className={cn(
-              "numeric font-mono text-hint",
+              "numeric font-id text-hint",
               cpuTone(process.cpuPercent) === "default" ? "text-muted-foreground" : "text-warning",
             )}
           >
             {!ratesReady || process.cpuReady === false ? "—" : percent(process.cpuPercent)}
           </span>
-          <span className="numeric font-mono text-hint text-muted-foreground">
+          <span className="numeric font-id text-hint text-muted-foreground">
             {bytes(process.rss)}
           </span>
           <Status state={processStateTone(process.state)} label={process.state} />
@@ -287,7 +287,7 @@ export function ServiceDependencies({
                         key={name}
                         href={relatedHref(name)}
                         leading={<UnitMark name={name} state={state} size="sm" />}
-                        title={<span className="font-mono">{name}</span>}
+                        title={<span className="font-id">{name}</span>}
                         subtitle={state?.description !== name ? state?.description : undefined}
                         trailing={
                           state ? (
@@ -341,7 +341,7 @@ export function ServiceFile({
       <EmptyState
         icon={FileText}
         title="The unit file is unavailable"
-        description={<span className="font-mono wrap-anywhere">{unit.fragmentPath}</span>}
+        description={<span className="font-id wrap-anywhere">{unit.fragmentPath}</span>}
         action={
           <Button size="sm" variant="outline" onClick={files.refresh}>
             Try again
@@ -376,9 +376,7 @@ export function ServiceFile({
           key={file.path}
           title={
             <span className="inline-flex min-w-0 items-center gap-2">
-              <span className="font-mono text-body wrap-anywhere whitespace-normal">
-                {file.path}
-              </span>
+              <span className="font-id text-body wrap-anywhere whitespace-normal">{file.path}</span>
               {file.dropIn && <Tag>override</Tag>}
             </span>
           }
@@ -505,7 +503,7 @@ export function ServiceEnvironment({
                   <span key={file.path} className="block">
                     <Link
                       href={`/files?path=${encodeURIComponent(file.path)}`}
-                      className={cn(link, "font-mono")}
+                      className={cn(link, "font-id")}
                     >
                       {file.path}
                     </Link>
@@ -517,12 +515,12 @@ export function ServiceEnvironment({
               </Detail>
             )}
             {pass.length > 0 && (
-              <Detail label="Passed through" className="font-mono">
+              <Detail label="Passed through" className="font-id">
                 {pass.join(" ")}
               </Detail>
             )}
             {unset.length > 0 && (
-              <Detail label="Removed" className="font-mono">
+              <Detail label="Removed" className="font-id">
                 {unset.join(" ")}
               </Detail>
             )}
@@ -563,7 +561,7 @@ function LimitRow({
 }) {
   return (
     <Detail label={label}>
-      <span className="font-mono">{value}</span>
+      <span className="font-id">{value}</span>
       {used && <span className="text-muted-foreground"> · {used}</span>}
       {hint && <span className="block text-hint text-muted-foreground">{hint}</span>}
     </Detail>
@@ -652,7 +650,7 @@ export function ServiceSecurity({
               </p>
               <p className="text-body">
                 Runs as{" "}
-                <span className="font-mono">
+                <span className="font-id">
                   {p.User || (p.DynamicUser === "yes" ? "dynamic" : "root")}
                 </span>
                 , and{" "}
@@ -679,7 +677,7 @@ export function ServiceSecurity({
                     {check.set ? <Check className="size-3" /> : <Cross className="size-3" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-xs">{check.name}</span>
+                    <span className="block truncate font-id text-xs">{check.name}</span>
                     <span
                       className="block truncate text-hint text-muted-foreground"
                       title={check.description}
@@ -687,7 +685,7 @@ export function ServiceSecurity({
                       {check.description}
                     </span>
                   </span>
-                  <span className="numeric w-10 shrink-0 text-right font-mono text-hint text-muted-foreground">
+                  <span className="numeric w-10 shrink-0 text-right font-id text-hint text-muted-foreground">
                     {check.set || check.exposure === null ? (
                       <Minus aria-label="counts for nothing" className="ml-auto size-3" />
                     ) : (
@@ -1051,7 +1049,7 @@ function UnitSignals({
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 items-baseline gap-2">
                   <span className="truncate text-body font-medium">{spec.label}</span>
-                  <span className="shrink-0 font-mono text-hint text-muted-foreground">
+                  <span className="shrink-0 font-id text-hint text-muted-foreground">
                     {spec.signal}
                   </span>
                   <span
@@ -1248,7 +1246,7 @@ function LimitField({
         disabled={disabled}
         aria-invalid={invalid || undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="font-mono"
+        className="font-id"
       />
       <p
         className={cn("truncate text-hint", invalid ? "text-destructive" : "text-muted-foreground")}

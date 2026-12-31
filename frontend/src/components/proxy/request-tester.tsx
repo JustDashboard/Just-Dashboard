@@ -251,10 +251,10 @@ export function RequestTester() {
                 value={fields.method}
                 onValueChange={(method) => edit({ method })}
                 id="request-method"
-                className="w-full font-mono"
+                className="w-full font-id"
               >
                 {METHODS.map((method) => (
-                  <SelectItem key={method} value={method} className="font-mono">
+                  <SelectItem key={method} value={method} className="font-id">
                     {method}
                   </SelectItem>
                 ))}
@@ -298,7 +298,7 @@ export function RequestTester() {
                 value={fields.domain}
                 onChange={(event) => edit({ domain: event.target.value })}
                 placeholder="app.example.com"
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
                 autoCapitalize="none"
@@ -312,7 +312,7 @@ export function RequestTester() {
                 value={fields.port}
                 onChange={(event) => edit({ port: event.target.value })}
                 placeholder={fields.scheme === "https" ? "443" : "80"}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 inputMode="numeric"
               />
@@ -323,7 +323,7 @@ export function RequestTester() {
                 value={fields.path}
                 onChange={(event) => edit({ path: event.target.value })}
                 placeholder="/"
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -471,7 +471,7 @@ function TesterFacts({
   } else {
     facts.push(
       <Fact key="to" product="nginx">
-        nginx on <span className="font-mono">{connectTo}</span>
+        nginx on <span className="font-id">{connectTo}</span>
       </Fact>,
       <Fact key="dns">DNS not asked</Fact>,
     )
@@ -558,13 +558,13 @@ function HopDetail({
               <Detail label="Site">
                 <Link
                   href={sitePath(hop.site)}
-                  className="font-mono wrap-anywhere underline-offset-4 hover:underline"
+                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
                 >
                   {hop.site}
                 </Link>
               </Detail>
               <Detail label="Connected to">
-                <span className="font-mono">
+                <span className="font-id">
                   {connectTo.includes(":") ? `[${connectTo}]` : connectTo}:{port}
                 </span>
               </Detail>
@@ -578,12 +578,12 @@ function HopDetail({
               </Detail>
               {hop.location && (
                 <Detail label="Redirects to">
-                  <span className="font-mono wrap-anywhere">{hop.location}</span>
+                  <span className="font-id wrap-anywhere">{hop.location}</span>
                 </Detail>
               )}
               {hop.tls && (
                 <Detail label="Cipher">
-                  <span className="font-mono wrap-anywhere">{hop.tls.cipherSuite}</span>
+                  <span className="font-id wrap-anywhere">{hop.tls.cipherSuite}</span>
                 </Detail>
               )}
               {cert && (

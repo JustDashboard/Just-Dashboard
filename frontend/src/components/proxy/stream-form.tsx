@@ -522,7 +522,7 @@ function StreamFields({
           value={spec.name}
           onChange={(e) => edit({ name: e.target.value }, "spec.name")}
           placeholder="postgres-replica"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       </Field>
 
@@ -550,7 +550,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ listen: Number(e.target.value) || 0 }, "spec.listen")}
             placeholder="5432"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field label="Protocol">
@@ -702,7 +702,7 @@ function StreamFields({
             onChange={(e) => draft.setIdle(e.target.value)}
             placeholder="10m"
             aria-invalid={draft.idleSeconds === null || undefined}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -717,7 +717,7 @@ function StreamFields({
             onChange={(e) => draft.setConnect(e.target.value)}
             placeholder="60s"
             aria-invalid={draft.connectSeconds === null || undefined}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -734,7 +734,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ maxConnPerIp: positive(e.target.value) })}
             placeholder="No cap"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -754,7 +754,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ maxConnTotal: positive(e.target.value) })}
             placeholder="No cap"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -771,7 +771,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ uploadRate: positive(e.target.value) })}
             placeholder="No limit"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -785,7 +785,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ downloadRate: positive(e.target.value) })}
             placeholder="No limit"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -794,7 +794,7 @@ function StreamFields({
 
   const listenState = `${protocolLabel(spec.protocol)} ${spec.listen || "—"}${spec.listenEnd ? `-${spec.listenEnd}` : ""}`
   const forwardState = (
-    <span className="font-mono">
+    <span className="font-id">
       {spec.servers ? `${spec.servers.length} servers` : spec.upstream || "nowhere yet"}
     </span>
   )
@@ -997,7 +997,7 @@ export function StreamSettings({
                   ? "Restricted"
                   : "No clients allowed"}
               {" · "}
-              <span className="font-mono">{draft.spec.upstream || "No destination yet"}</span>
+              <span className="font-id">{draft.spec.upstream || "No destination yet"}</span>
             </p>
           )}
           <fieldset disabled={draft.readOnly} className="contents">
@@ -1011,10 +1011,7 @@ export function StreamSettings({
             />
           </fieldset>
           {!draft.readOnly && (
-            <SettingSection
-              title="The file"
-              state={<span className="font-mono">{stream.path}</span>}
-            >
+            <SettingSection title="The file" state={<span className="font-id">{stream.path}</span>}>
               <div className="space-y-3">
                 <PreviewWarnings draft={draft} />
                 <StreamPreviewPane draft={draft} className="h-72" />

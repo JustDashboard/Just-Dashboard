@@ -145,11 +145,11 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
       facts={
         <AccountFacts>
           <Fact className="shrink-0">
-            kept in <span className="font-mono text-foreground">{user.db}</span>
+            kept in <span className="font-id text-foreground">{user.db}</span>
           </Fact>
           {user.mechanisms.length > 0 && (
             <Fact className="min-w-0 truncate">
-              signs in by <span className="font-mono">{user.mechanisms.join(", ")}</span>
+              signs in by <span className="font-id">{user.mechanisms.join(", ")}</span>
             </Fact>
           )}
           <Fact className="numeric shrink-0">
@@ -238,7 +238,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                     <ul className="divide-y divide-hairline" aria-label="Roles it holds">
                       {user.roles.map((role) => (
                         <li key={roleWord(role)} className="flex h-11 min-w-0 items-center gap-3">
-                          <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                          <span className="min-w-0 flex-1 truncate font-id text-xs">
                             {role.role}
                             <span className="text-muted-foreground"> on </span>
                             <span style={{ color: nameHue(role.db) }}>{role.db}</span>

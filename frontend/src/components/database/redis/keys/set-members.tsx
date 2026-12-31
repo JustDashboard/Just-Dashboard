@@ -50,7 +50,7 @@ export function SetMembers({
       title: "Remove member",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono wrap-anywhere">{label}</span>,
+        name: <span className="font-id wrap-anywhere">{label}</span>,
         facts: (
           <>
             {extraFact?.(row)}

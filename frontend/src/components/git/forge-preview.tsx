@@ -282,7 +282,7 @@ function ForgeSetup({
       >
         <p className="text-hint wrap-anywhere text-muted-foreground">
           The encrypted token is scoped to{" "}
-          <span className="font-mono text-foreground">{ctx.repoPath}</span> and its Linux owner.
+          <span className="font-id text-foreground">{ctx.repoPath}</span> and its Linux owner.
         </p>
         <Field label="Provider">
           <Select
@@ -373,8 +373,8 @@ function ForgeCreate({
       }}
     >
       <p className="text-hint wrap-anywhere text-muted-foreground">
-        Open on <span className="font-mono text-foreground">{config.project}</span> as @
-        {config.login}. Push the source branch first. This form uses the branches already on{" "}
+        Open on <span className="font-id text-foreground">{config.project}</span> as @{config.login}
+        . Push the source branch first. This form uses the branches already on{" "}
         {config.kind === "gitlab" ? "GitLab" : "Gitea"}.
       </p>
       <Field label="Source branch" error={headError}>
@@ -546,7 +546,7 @@ function ForgeRequest({
                       <li key={f.path}>
                         <button
                           type="button"
-                          className="w-full px-3 py-2 text-left font-mono text-hint wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
+                          className="w-full px-3 py-2 text-left font-id text-hint wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
                           aria-pressed={file === f.path}
                           onClick={() => setFile(file === f.path ? null : f.path)}
                         >
@@ -680,7 +680,7 @@ function ForgeRequest({
                           {decision} · {r.title}
                         </span>
                         {provider} · {config.project} #{number} · as @{config.login}
-                        <span className="block font-mono">
+                        <span className="block font-id">
                           {r.head} into {r.base}
                         </span>
                         <span className="block font-mono select-all">{r.sha}</span>

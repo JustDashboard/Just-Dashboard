@@ -219,7 +219,7 @@ function ContainerTitle({ container, onOpen }: { container: Container; onOpen: (
               {container.composeService && ` · ${container.composeService}`}
             </>
           ) : (
-            <span className="font-mono" title={container.image}>
+            <span className="font-id" title={container.image}>
               {container.image}
             </span>
           )}

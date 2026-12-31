@@ -187,7 +187,7 @@ export function HostRecordsEditor({
         state={
           <span className="numeric">
             {plural(records.managed.length, "record")} made here in{" "}
-            <span className="font-mono">{records.path}</span>
+            <span className="font-id">{records.path}</span>
           </span>
         }
         status={settingStatus({ dirty, refused: Boolean(refusal) })}
@@ -259,7 +259,7 @@ export function HostRecordsEditor({
                     spellCheck={false}
                     autoComplete="off"
                     placeholder="192.0.2.10"
-                    className="col-span-2 font-mono sm:col-span-1"
+                    className="col-span-2 font-id sm:col-span-1"
                     onChange={(event) => change(row.key, { address: event.target.value })}
                   />
                   <Input
@@ -270,7 +270,7 @@ export function HostRecordsEditor({
                     spellCheck={false}
                     autoComplete="off"
                     placeholder="nas.lan nas"
-                    className={cn("font-mono", locked && "col-span-2")}
+                    className={cn("font-id", locked && "col-span-2")}
                     onChange={(event) => change(row.key, { names: event.target.value })}
                   />
                   {!locked && (
@@ -302,7 +302,7 @@ export function HostRecordsEditor({
                           : "col-span-2 text-hint text-muted-foreground sm:col-span-3"
                       }
                     >
-                      <span className="font-mono">{issue.name}</span>: {issue.detail}
+                      <span className="font-id">{issue.name}</span>: {issue.detail}
                     </p>
                   ))}
                 </li>
@@ -354,11 +354,11 @@ export function HostRecordsEditor({
                 <TableBody>
                   {records.other.map((line) => (
                     <TableRow key={line.line}>
-                      <TableCell className="numeric text-right font-mono text-muted-foreground">
+                      <TableCell className="numeric text-right font-id text-muted-foreground">
                         {line.line}
                       </TableCell>
-                      <TableCell className="font-mono">{line.address}</TableCell>
-                      <TableCell className="font-mono whitespace-normal">
+                      <TableCell className="font-id">{line.address}</TableCell>
+                      <TableCell className="font-id whitespace-normal">
                         {line.names.join(" ")}
                       </TableCell>
                     </TableRow>
@@ -393,7 +393,7 @@ function ResolutionEvidence({ evidence }: { evidence: HostResolutionEvidence }) 
   return (
     <section aria-label="Local resolution" className="flex min-w-0 flex-col gap-2">
       <p className="text-hint text-muted-foreground">
-        hosts: <span className="font-mono">{evidence.hosts}</span> · checked{" "}
+        hosts: <span className="font-id">{evidence.hosts}</span> · checked{" "}
         {new Date(evidence.checkedAt).toLocaleTimeString()}
         {evidence.omitted > 0 && ` · ${plural(evidence.omitted, "name")} past the bound not asked`}
       </p>
@@ -401,15 +401,15 @@ function ResolutionEvidence({ evidence }: { evidence: HostResolutionEvidence }) 
         {evidence.names.map((n) => (
           <li key={n.name} className="flex min-w-0 flex-col gap-1 py-2">
             <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-              <p className="min-w-0 font-mono text-body">{n.name}</p>
+              <p className="min-w-0 font-id text-body">{n.name}</p>
               <Status tone={RESOLUTION[n.state].tone} label={RESOLUTION[n.state].label} />
             </div>
             <p className="text-hint break-words text-muted-foreground">
-              written <span className="font-mono">{n.configured.join(" ")}</span>
+              written <span className="font-id">{n.configured.join(" ")}</span>
               {n.ipv4.length + n.ipv6.length > 0 && (
                 <>
                   {" "}
-                  · answered <span className="font-mono">{[...n.ipv4, ...n.ipv6].join(" ")}</span>
+                  · answered <span className="font-id">{[...n.ipv4, ...n.ipv6].join(" ")}</span>
                 </>
               )}{" "}
               · {n.detail}

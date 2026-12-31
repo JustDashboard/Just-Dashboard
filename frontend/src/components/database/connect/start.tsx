@@ -507,7 +507,7 @@ export function DatabaseCreation({
               )}
               {container && !failure && (
                 <Notice title="Database container already created">
-                  Retry connects to <span className="font-mono wrap-anywhere">{container}</span>{" "}
+                  Retry connects to <span className="font-id wrap-anywhere">{container}</span>{" "}
                   without starting another container.
                 </Notice>
               )}
@@ -614,7 +614,7 @@ function ProvisionFields({
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
             placeholder={`jd-${template.engine}`}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -631,7 +631,7 @@ function ProvisionFields({
               value={draft.database}
               onChange={(event) => set({ database: event.target.value })}
               placeholder="app"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -683,7 +683,7 @@ function ProvisionFields({
             <ul className="space-y-0.5 text-hint leading-relaxed text-muted-foreground">
               {releases.older.map((one) => (
                 <li key={one.version}>
-                  <span className="font-mono text-foreground">{one.version}</span>
+                  <span className="font-id text-foreground">{one.version}</span>
                   {one.endOfLife && ` — ${supportWords(one.endOfLife)}`}
                 </li>
               ))}
@@ -703,7 +703,7 @@ function ProvisionFields({
                 value={draft.user}
                 onChange={(event) => set({ user: event.target.value })}
                 placeholder={template.defaultUser}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -721,7 +721,7 @@ function ProvisionFields({
               value={draft.password}
               onChange={(event) => set({ password: event.target.value })}
               placeholder="generated"
-              className="font-mono"
+              className="font-id"
               autoComplete="new-password"
             />
           </Field>
@@ -853,7 +853,7 @@ function BuiltHere({
       {extensions.map((name, index) => (
         <Fragment key={name}>
           {index > 0 && (index === extensions.length - 1 ? " and " : ", ")}
-          <span className="font-mono text-foreground">{name}</span>
+          <span className="font-id text-foreground">{name}</span>
         </Fragment>
       ))}
       , from the {product} project&apos;s own packages.{" "}

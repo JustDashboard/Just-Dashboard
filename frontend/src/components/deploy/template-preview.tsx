@@ -23,10 +23,10 @@ export function TemplateService({
       <ProductLogo id={imageProduct(image)} size="sm" />
       <div className="min-w-0 flex-1 wrap-anywhere">
         <div className="flex items-baseline gap-2">
-          <span className="min-w-0 font-mono">{name}</span>
+          <span className="min-w-0 font-id">{name}</span>
           {isPublic ? <Tag tone="success">Public</Tag> : role && <Tag>{role}</Tag>}
         </div>
-        <p className="font-mono text-hint text-muted-foreground">{image}</p>
+        <p className="font-id text-hint text-muted-foreground">{image}</p>
       </div>
     </li>
   )
@@ -67,7 +67,7 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
         ) : (
           <p className="flex min-w-0 items-center gap-2 text-body">
             <ProductLogo id={imageProduct(definition.image.reference)} size="sm" />
-            <span className="min-w-0 font-mono text-foreground">{definition.image.reference}</span>
+            <span className="min-w-0 font-id text-foreground">{definition.image.reference}</span>
           </p>
         )}
       </div>
@@ -93,7 +93,7 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
       {secrets.length > 0 && (
         <div className="min-w-0 space-y-1.5">
           <p className="eyebrow">Secrets to enter in Variables</p>
-          <p className="min-w-0 font-mono text-body break-words text-foreground">
+          <p className="min-w-0 font-id text-body break-words text-foreground">
             {secrets.map((input) => input.variable).join(", ")}
           </p>
         </div>
@@ -101,7 +101,7 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
       {generated.length > 0 && (
         <div className="min-w-0 space-y-1.5">
           <p className="eyebrow">Generated per deployment</p>
-          <p className="min-w-0 font-mono text-body break-words text-foreground">
+          <p className="min-w-0 font-id text-body break-words text-foreground">
             {generated.map((secret) => secret.variable).join(", ")}
           </p>
         </div>

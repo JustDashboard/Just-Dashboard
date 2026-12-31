@@ -54,7 +54,7 @@ export function RouteHistoryPanel({
           <>
             {target && (
               <FilterChip selected aria-label="Show every change" onClick={onClearTarget}>
-                <span className="font-mono">{target}</span>
+                <span className="font-id">{target}</span>
                 <Cross aria-hidden className="size-3" />
               </FilterChip>
             )}
@@ -141,7 +141,7 @@ function Change({ event }: { event: NetworkRouteEvent }) {
       {/* On a phone the change and when share the first line, and what
           changed has the whole width under them. */}
       <div className="min-w-0 space-y-1 max-sm:order-3 max-sm:col-span-2">
-        <p className="font-mono text-xs break-all">
+        <p className="font-id text-xs break-all">
           {event.before && (
             <span
               className={cn(

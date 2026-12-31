@@ -117,7 +117,7 @@ export function SetupDialog({
               value={organization}
               onChange={(event) => setOrganization(event.target.value)}
               placeholder="northwind"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}

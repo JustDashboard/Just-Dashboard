@@ -158,7 +158,7 @@ export function DNSServiceReview({
             Remove only the resources still owned by this reviewed setup. Both saved data volumes
             are deleted.
           </p>
-          <p className="font-mono break-all">
+          <p className="font-id break-all">
             {setup.resources.containerName}
             <br />
             {setup.resources.networkName}
@@ -542,13 +542,13 @@ function ReviewedSnapshot({ title, value }: { title: string; value: DNSServiceSn
               <ReviewDetail
                 label="Selected rule fingerprint"
                 value={value.selectedFilter.ruleFingerprint}
-                mono
+                code
               />
             )}
             <ReviewDetail
               label="Unselected filter policy fingerprint"
               value={value.selectedFilter.otherPolicyFingerprint}
-              mono
+              code
             />
           </>
         )}
@@ -565,13 +565,20 @@ function ReviewDetail({
   label,
   value,
   mono,
+  code,
 }: {
   label: React.ReactNode
   value: React.ReactNode
   mono?: boolean
+  code?: boolean
 }) {
   return (
-    <Detail label={label} className={mono ? "font-mono break-all" : "break-words"}>
+    <Detail
+      label={label}
+      mono={mono}
+      code={code}
+      className={mono || code ? "break-all" : "break-words"}
+    >
       {value}
     </Detail>
   )

@@ -82,7 +82,7 @@ export function BranchChip({
     <span
       title={title}
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 rounded-sm bg-surface-sunken px-1.5 py-px font-mono text-micro leading-[1.6]",
+        "inline-flex min-w-0 items-center gap-1 rounded-sm bg-surface-sunken px-1.5 py-px font-id text-micro leading-[1.6]",
         detached ? "text-destructive" : "text-foreground",
         className,
       )}

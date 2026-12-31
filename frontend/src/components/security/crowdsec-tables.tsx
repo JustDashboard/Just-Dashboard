@@ -89,7 +89,7 @@ export function useRelease(onChanged: () => void) {
       confirmLabel: "Release",
       description: (
         <p>
-          CrowdSec decision <span className="font-mono">#{decision.id}</span> is deleted and the
+          CrowdSec decision <span className="font-id">#{decision.id}</span> is deleted and the
           address may connect again at the bouncers&apos; next pull. If it misbehaves again,
           CrowdSec decides about it again.
           <span className="mt-2 block wrap-anywhere">
@@ -221,7 +221,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                 >
                   {/* The address takes the whole first line below 24rem.
                       Only a wide pane has room to compare scenario columns. */}
-                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-mono text-ellipsis whitespace-normal @3xl/decisions:w-1/3">
+                  <TableCell className="w-full max-w-0 overflow-hidden py-2.5 pl-5 font-id text-ellipsis whitespace-normal @3xl/decisions:w-1/3">
                     <DecisionValue value={d.value} />
                     {scope && (
                       <Tag
@@ -267,7 +267,7 @@ export function DecisionsTable({ view, onChanged }: { view: CrowdSecView; onChan
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "hidden py-2.5 font-mono text-muted-foreground @3xl/decisions:table-cell",
+                      "hidden py-2.5 font-id text-muted-foreground @3xl/decisions:table-cell",
                       ONE_LINE,
                     )}
                     title={d.scenario}
@@ -333,7 +333,7 @@ function DecisionDetail({ decision, children }: { decision: Decision; children: 
       className="flex w-full min-w-0 items-center text-left decoration-muted-foreground pointer-coarse:min-h-11"
       entry={{
         title: (
-          <span className="font-mono wrap-anywhere">
+          <span className="font-id wrap-anywhere">
             {decision.value} · #{decision.id}
           </span>
         ),
@@ -342,7 +342,7 @@ function DecisionDetail({ decision, children }: { decision: Decision; children: 
             <p>
               {originWords(decision.origin)} · {decision.type}
             </p>
-            {decision.scenario && <p className="font-mono">{decision.scenario}</p>}
+            {decision.scenario && <p className="font-id">{decision.scenario}</p>}
             <p>{decision.until ? `Until ${timestamp(decision.until)}` : "Expiry not reported"}</p>
           </div>
         ),
@@ -449,11 +449,11 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
                 >
                   {relativeTime(a.createdAt)}
                 </TableCell>
-                <TableCell className={cn("py-2.5 font-mono", ONE_LINE, "w-2/5")} title={a.scenario}>
+                <TableCell className={cn("py-2.5 font-id", ONE_LINE, "w-2/5")} title={a.scenario}>
                   {a.scenario}
                 </TableCell>
                 <TableCell className={cn("py-2.5", ONE_LINE)}>
-                  <span className="font-mono">{source}</span>
+                  <span className="font-id">{source}</span>
                   {a.source.country && (
                     <span className="text-muted-foreground"> · {a.source.country}</span>
                   )}
@@ -514,10 +514,7 @@ export function BouncersTable({ view }: { view: CrowdSecView }) {
               )
             return (
               <TableRow key={b.name}>
-                <TableCell
-                  className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/2")}
-                  title={b.name}
-                >
+                <TableCell className={cn("py-2.5 pl-5 font-id", ONE_LINE, "w-1/2")} title={b.name}>
                   {b.name}
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-nowrap text-muted-foreground">
@@ -551,13 +548,13 @@ export function AcquisitionTable({ view }: { view: CrowdSecView }) {
         <TableBody>
           {acquisition.map((a, index) => (
             <TableRow key={`${a.file}-${index}`} title={a.file}>
-              <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-3/5")}>
+              <TableCell className={cn("py-2.5 pl-5 font-id", ONE_LINE, "w-3/5")}>
                 {a.source === "file" ? a.target : `${a.source} ${a.target}`.trim()}
                 {a.exists === false && (
                   <span className="font-sans text-muted-foreground"> · no such file</span>
                 )}
               </TableCell>
-              <TableCell className="py-2.5 font-mono whitespace-nowrap text-muted-foreground">
+              <TableCell className="py-2.5 font-id whitespace-nowrap text-muted-foreground">
                 {a.type ?? "—"}
               </TableCell>
               <TableCell className="numeric py-2.5 pr-5 text-right whitespace-nowrap">
@@ -599,7 +596,7 @@ export function HubTable({ view }: { view: CrowdSecView }) {
         <TableBody>
           {items.map((item) => (
             <TableRow key={`${item.kind}/${item.name}`}>
-              <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE, "w-1/2")}>
+              <TableCell className={cn("py-2.5 pl-5 font-id", ONE_LINE, "w-1/2")}>
                 {item.name}
               </TableCell>
               <TableCell className="py-2.5 text-muted-foreground">{item.kind}</TableCell>

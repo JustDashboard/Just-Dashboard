@@ -359,7 +359,7 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
     .locator("li")
     .filter({ hasText: "46505" })
   await expect(item).toHaveCount(1)
-  const line = item.locator(".font-mono", { hasText: "10.0.0.1" })
+  const line = item.locator(".font-id", { hasText: "10.0.0.1" })
   await expect(line).toContainText("10.0.0.1, fe80::b482:4dff:fe92:4281")
   // The protocol beside the port is whole and on the screen.
   const protocol = item.getByText("tcp", { exact: true })

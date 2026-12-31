@@ -421,7 +421,7 @@ export default function AuditPage() {
                               className={cn(arrived.has(String(entry.id)) && "animate-rise")}
                             >
                               <TableCell
-                                className="numeric font-mono text-xs"
+                                className="numeric font-id text-xs"
                                 title={`${timestamp(entry.ts)} · ${relativeTime(entry.ts)}`}
                               >
                                 {clock(entry.ts)}
@@ -439,7 +439,7 @@ export default function AuditPage() {
                                 <p className="flex min-w-0 items-baseline gap-2.5">
                                   {entry.target && (
                                     <span
-                                      className="min-w-0 truncate font-mono text-xs"
+                                      className="min-w-0 truncate font-id text-xs"
                                       title={entry.target}
                                     >
                                       {entry.target}
@@ -655,7 +655,7 @@ function AuditIdentity({
                       <span className="inline-flex max-w-full items-center gap-1.5">
                         from{" "}
                         <Address ip={last.ip}>
-                          <span className="min-w-0 font-mono wrap-anywhere">{last.ip}</span>
+                          <span className="min-w-0 font-id wrap-anywhere">{last.ip}</span>
                         </Address>
                       </span>
                     )}
@@ -772,7 +772,7 @@ function CompactActor({ entry }: { entry: AuditEntry }) {
         {(entry.target || entry.detail) && (
           <>
             {" · "}
-            <span className={cn(entry.target && "font-mono leading-none")}>
+            <span className={cn(entry.target && "font-id leading-none")}>
               {entry.target || entry.detail}
             </span>
           </>

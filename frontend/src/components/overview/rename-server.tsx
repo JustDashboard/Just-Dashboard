@@ -35,7 +35,7 @@ export function useRenameServer(host: HostInfo | undefined) {
       validate: serverNameProblem,
       hint: tailnet ? (
         <>
-          On your tailnet it stays <span className="font-mono text-foreground">{tailnet}</span>, so
+          On your tailnet it stays <span className="font-id text-foreground">{tailnet}</span>, so
           this dashboard&apos;s address keeps working.
         </>
       ) : (

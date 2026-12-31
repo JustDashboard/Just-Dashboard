@@ -350,9 +350,7 @@ function PickCard({
           {(path ?? resource.detail) && (
             <>
               {" · "}
-              <span className={cn(path && "font-mono leading-none")}>
-                {path ?? resource.detail}
-              </span>
+              <span className={cn(path && "font-id leading-none")}>{path ?? resource.detail}</span>
             </>
           )}
         </span>
@@ -416,7 +414,7 @@ function Folders({
             placeholder="/srv/app"
             spellCheck={false}
             autoComplete="off"
-            className="min-w-0 flex-1 basis-32 font-mono"
+            className="min-w-0 flex-1 basis-32 font-id"
           />
           <Button
             type="button"
@@ -437,7 +435,7 @@ function Folders({
               key={path}
               className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">{path}</span>
+              <span className="min-w-0 flex-1 truncate font-id text-xs">{path}</span>
               <IconAction
                 label={`Remove ${path}`}
                 onClick={() => onPicks(removeManual(picks, "sources", path))}

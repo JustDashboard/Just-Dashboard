@@ -83,7 +83,7 @@ export function CompactReading({
         <Modal
           open
           onOpenChange={setOpen}
-          title={<span className="min-w-0 font-mono wrap-anywhere">{title}</span>}
+          title={<span className="min-w-0 font-id wrap-anywhere">{title}</span>}
           size="sm"
           initialFocus="body"
         >
@@ -156,7 +156,7 @@ export function DatabaseBreakdown({
           >
             <span className="flex w-full min-w-0 items-center gap-2">
               {row.mark}
-              <span className="min-w-0 font-mono font-medium">{row.name}</span>
+              <span className="min-w-0 font-id font-medium">{row.name}</span>
             </span>
             <span className="flex w-full flex-wrap items-baseline justify-between gap-x-2 text-hint text-muted-foreground">
               {row.values ? (

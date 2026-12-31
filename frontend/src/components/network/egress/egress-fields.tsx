@@ -103,7 +103,7 @@ export function EgressFields({
                 >
                   <Input
                     id={`egress-m${i}-gw`}
-                    className="font-mono"
+                    className="font-id"
                     value={m.gateway}
                     onChange={(e) => setMember(i, { gateway: e.target.value })}
                   />
@@ -117,7 +117,7 @@ export function EgressFields({
               >
                 <Input
                   id={`egress-m${i}-dev`}
-                  className="font-mono"
+                  className="font-id"
                   list="egress-devices"
                   value={m.device}
                   onChange={(e) => setMember(i, { device: e.target.value })}
@@ -152,7 +152,7 @@ export function EgressFields({
                 >
                   <Input
                     id={`egress-m${i}-src`}
-                    className="font-mono"
+                    className="font-id"
                     value={m.source}
                     onChange={(e) => setMember(i, { source: e.target.value })}
                   />
@@ -215,7 +215,7 @@ export function EgressFields({
               <Field label="From" htmlFor="egress-from" error={error("egress-from")}>
                 <Input
                   id="egress-from"
-                  className="font-mono"
+                  className="font-id"
                   placeholder="10.8.0.0/24"
                   value={draft.policy.from}
                   onChange={(e) => set({ policy: { ...draft.policy, from: e.target.value } })}
@@ -224,7 +224,7 @@ export function EgressFields({
               <Field label="To" htmlFor="egress-to" error={error("egress-to")}>
                 <Input
                   id="egress-to"
-                  className="font-mono"
+                  className="font-id"
                   value={draft.policy.to}
                   onChange={(e) => set({ policy: { ...draft.policy, to: e.target.value } })}
                 />
@@ -241,7 +241,7 @@ export function EgressFields({
               >
                 <Input
                   id="egress-mark"
-                  className="font-mono"
+                  className="font-id"
                   placeholder="0x10000/0xff0000"
                   value={draft.policy.fwmark}
                   onChange={(e) => set({ policy: { ...draft.policy, fwmark: e.target.value } })}
@@ -250,7 +250,7 @@ export function EgressFields({
               <Field label="Arriving on" htmlFor="egress-iif" error={error("egress-iif")}>
                 <Input
                   id="egress-iif"
-                  className="font-mono"
+                  className="font-id"
                   list="egress-devices"
                   value={draft.policy.iif}
                   onChange={(e) => set({ policy: { ...draft.policy, iif: e.target.value } })}
@@ -268,7 +268,7 @@ export function EgressFields({
         >
           <Input
             id="egress-protected"
-            className="font-mono"
+            className="font-id"
             value={draft.protected}
             onChange={(e) => set({ protected: e.target.value })}
           />
@@ -318,7 +318,7 @@ export function EgressFields({
               >
                 <Input
                   id={`egress-p${i}-target`}
-                  className="font-mono"
+                  className="font-id"
                   placeholder={draft.family === "inet6" ? "2606:4700:4700::1111" : "1.1.1.1"}
                   value={p.target}
                   onChange={(e) => setProbe(i, { target: e.target.value })}
@@ -347,7 +347,7 @@ export function EgressFields({
                 >
                   <Input
                     id={`egress-p${i}-name`}
-                    className="font-mono"
+                    className="font-id"
                     placeholder="the root"
                     value={p.name}
                     onChange={(e) => setProbe(i, { name: e.target.value })}

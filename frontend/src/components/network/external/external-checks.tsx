@@ -136,7 +136,7 @@ export function ExternalChecks({
                         {name}
                       </button>
                     </TableCell>
-                    <TableCell className="font-mono text-hint wrap-anywhere whitespace-normal">
+                    <TableCell className="font-id text-hint wrap-anywhere whitespace-normal">
                       {checkTarget(check, vantages) ?? "Unknown target"}{" "}
                       <span className="text-muted-foreground">
                         {familyWord(check.request.family)} · {check.request.port}
@@ -203,7 +203,7 @@ export function ExternalChecks({
                       </span>
                       <CheckState check={check} className="ml-auto shrink-0 @max-3xs/checks:ml-0" />
                     </span>
-                    <span className="flex min-w-0 items-center gap-2 font-mono text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
+                    <span className="flex min-w-0 items-center gap-2 font-id text-hint text-muted-foreground @max-3xs/checks:grid @max-3xs/checks:grid-cols-1 @max-3xs/checks:gap-1">
                       <span className="min-w-0 truncate @max-3xs/checks:wrap-anywhere @max-3xs/checks:whitespace-normal">
                         {checkTarget(check, vantages) ?? "Unknown target"}
                       </span>
@@ -226,7 +226,7 @@ export function ExternalChecks({
                           key={stage}
                           className="flex min-w-0 flex-col wrap-anywhere @max-3xs/checks:flex-row @max-3xs/checks:flex-wrap @max-3xs/checks:gap-x-1"
                         >
-                          <span className="font-mono text-micro text-muted-foreground">
+                          <span className="font-id text-micro text-muted-foreground">
                             {stage.toUpperCase()}
                           </span>
                           <StageWord check={check} stage={stage} />
@@ -375,7 +375,7 @@ export function CheckReading({
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{vantage?.name ?? check.vantageId}</span>
             <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate font-mono">{target ?? "Unknown target"}</span>
+            <span className="truncate font-id">{target ?? "Unknown target"}</span>
           </span>
         }
         actions={<CheckState check={check} />}
@@ -394,7 +394,7 @@ export function CheckReading({
           <span>Received {calendarTime(check.completedAt)}</span>
         </p>
         {result ? (
-          <p className="font-mono text-body break-all">
+          <p className="font-id text-body break-all">
             {result.sourceAddress || "Source unknown"} →{" "}
             {result.address || "No connected destination"}:{check.request.port}
           </p>
@@ -413,7 +413,7 @@ export function CheckReading({
                 key={name}
                 className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-body sm:grid-cols-[3rem_9rem_7rem_minmax(0,1fr)]"
               >
-                <dt className="font-mono text-hint text-muted-foreground">{name.toUpperCase()}</dt>
+                <dt className="font-id text-hint text-muted-foreground">{name.toUpperCase()}</dt>
                 <dd className={cn("wrap-anywhere", stageTone(check, name), "text-body")}>
                   {reading.label}
                 </dd>

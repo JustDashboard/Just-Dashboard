@@ -388,7 +388,7 @@ function CaptureFacts({ run }: { run: CaptureRun }) {
     <div className="min-w-0 space-y-8">
       <DetailList aria-label="Capture facts" className="max-w-3xl pointer-coarse:gap-y-3">
         <Detail label="Interface">
-          <span className="font-mono">{request.interface}</span>
+          <span className="font-id">{request.interface}</span>
           {result && (
             <span className="text-muted-foreground"> · index {result.interfaceIndex}</span>
           )}

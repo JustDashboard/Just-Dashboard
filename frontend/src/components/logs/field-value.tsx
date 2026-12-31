@@ -88,7 +88,7 @@ export function FieldValue({
   }
   if (name === "class") {
     return (
-      <span className={cn(frame, "numeric font-mono", !plain && CLASS_TEXT[value as StatusClass])}>
+      <span className={cn(frame, "numeric font-id", !plain && CLASS_TEXT[value as StatusClass])}>
         {value}
       </span>
     )
@@ -187,13 +187,13 @@ export function FieldValue({
     }
     case "query":
       return (
-        <span title={value} className={cn(frame, "font-mono")}>
+        <span title={value} className={cn(frame, "font-id")}>
           {value}
         </span>
       )
     case "code":
       return (
-        <span title={value} className={cn(frame, "numeric font-mono text-muted-foreground")}>
+        <span title={value} className={cn(frame, "numeric font-id text-muted-foreground")}>
           {value}
         </span>
       )

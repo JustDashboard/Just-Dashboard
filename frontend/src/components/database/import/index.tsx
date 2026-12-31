@@ -255,7 +255,7 @@ export function OnlineImport() {
       confirmLabel: "Stop replicating",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{shown.database}</span>,
+        name: <span className="font-id">{shown.database}</span>,
       },
       description: (
         <p>
@@ -288,7 +288,7 @@ export function OnlineImport() {
       confirmLabel: "Forget",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{importTitle(shown)}</span>,
+        name: <span className="font-id">{importTitle(shown)}</span>,
       },
       description: (
         <p>Removes the entry from this list. {shown.database} and the source are not touched.</p>
@@ -482,7 +482,7 @@ export function OnlineImport() {
                       <ChoiceRow
                         key={one.id}
                         leading={<StatusDot tone={tone} />}
-                        title={<span className="font-mono">{one.database}</span>}
+                        title={<span className="font-id">{one.database}</span>}
                         verb={`Open the import of ${one.database}`}
                         description={`${word} · ${one.source.address} · ${relativeTime(one.updatedAt)}`}
                         busy={one.status === "running" || one.status === "cutting"}

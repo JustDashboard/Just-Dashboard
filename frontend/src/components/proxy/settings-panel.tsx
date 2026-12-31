@@ -354,7 +354,7 @@ function SettingField({
       type="button"
       onClick={() => onOpen(file, setting.line)}
       aria-label={`Open ${relativePath(file, root)} at line ${setting.line}`}
-      className="truncate rounded-sm font-mono text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
+      className="truncate rounded-sm font-id text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
     >
       {relativePath(file, root)}:{setting.line}
     </button>
@@ -372,7 +372,7 @@ function SettingField({
   return (
     <div className="min-w-0 space-y-3">
       <Field
-        label={<span className="font-mono">{setting.name}</span>}
+        label={<span className="font-id">{setting.name}</span>}
         htmlFor={id}
         info={info}
         trailing={where}
@@ -401,7 +401,7 @@ function SettingField({
             value={value}
             placeholder={setting.set ? undefined : setting.value}
             onChange={(event) => onChange(event.target.value)}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -421,7 +421,7 @@ function EditPreview({ edit, root }: { edit: ProxySettingEdit; root: string }) {
     <div className="min-w-0 animate-rise space-y-2">
       <p className="text-hint text-muted-foreground">
         {edit.created ? "Creates " : edit.before ? "Changes " : "Adds to "}
-        <span className="font-mono text-foreground">{name}</span>
+        <span className="font-id text-foreground">{name}</span>
         {edit.created ? "" : `, line ${edit.line}`}
       </p>
       <Well className="font-mono text-xs break-all whitespace-pre-wrap">

@@ -279,7 +279,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
             {timer.activates ? (
               <Link
                 href={`/processes/services/${encodeURIComponent(timer.activates)}`}
-                className="font-mono hover:underline"
+                className="font-id hover:underline"
               >
                 {timer.activates}
               </Link>
@@ -297,7 +297,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
             <Detail label="Unit file">
               <Link
                 href={`/files?path=${encodeURIComponent(props.FragmentPath)}`}
-                className="font-mono break-all hover:underline"
+                className="font-id break-all hover:underline"
               >
                 {props.FragmentPath}
               </Link>

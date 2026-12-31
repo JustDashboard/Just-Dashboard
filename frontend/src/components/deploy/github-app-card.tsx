@@ -266,7 +266,7 @@ function InstallationRow({
           href={installation.htmlUrl}
           target="_blank"
           rel="noreferrer"
-          className="hit-area rounded-sm font-mono focus-ring hover:underline"
+          className="hit-area rounded-sm font-id focus-ring hover:underline"
         >
           {installation.account}
         </a>

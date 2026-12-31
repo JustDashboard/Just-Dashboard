@@ -263,7 +263,7 @@ export function RollbackDialog({
                   {domains.map((hostname) => (
                     <li key={hostname} className="flex min-w-0 items-center gap-2">
                       <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="font-mono text-xs wrap-anywhere text-foreground">
+                      <span className="font-id text-xs wrap-anywhere text-foreground">
                         {hostname}
                       </span>
                     </li>

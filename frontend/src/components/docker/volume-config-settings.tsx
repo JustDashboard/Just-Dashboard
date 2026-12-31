@@ -137,7 +137,7 @@ function Pairs({ label, pairs }: { label: string; pairs: [string, string][] }) {
   return (
     <ul
       aria-label={label}
-      className="flex min-w-0 flex-col gap-0.5 font-mono text-xs leading-relaxed"
+      className="flex min-w-0 flex-col gap-0.5 font-id text-xs leading-relaxed"
     >
       {pairs.map(([name, value]) => (
         <li key={name} className="break-all">
@@ -171,7 +171,7 @@ function Bookkeeping({ pairs }: { pairs: [string, string][] }) {
         <span className="shrink-0 font-medium">
           {pairs.length} from {compose ? "Compose" : "Docker"}
         </span>
-        <span className="hidden min-w-0 truncate font-mono text-faint sm:inline">
+        <span className="hidden min-w-0 truncate font-id text-faint sm:inline">
           {pairs.map(([name]) => name).join(" ")}
         </span>
       </button>

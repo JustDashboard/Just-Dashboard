@@ -104,7 +104,7 @@ function FeedRow({
         )}
       >
         <span
-          className="numeric hidden font-mono text-hint text-muted-foreground @2xl/feed:block"
+          className="numeric hidden font-id text-hint text-muted-foreground @2xl/feed:block"
           title={timestamp(time)}
         >
           {clock(time)}
@@ -186,7 +186,7 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
               key={eventKey(member)}
               className="flex min-w-0 items-baseline gap-2 py-0.5 text-xs text-muted-foreground"
             >
-              <span className="numeric shrink-0 font-mono" title={timestamp(member.time)}>
+              <span className="numeric shrink-0 font-id" title={timestamp(member.time)}>
                 {clock(member.time)}
               </span>
               <span className="min-w-0 wrap-anywhere text-foreground">{member.message}</span>
@@ -212,7 +212,7 @@ function Subject({
 }) {
   if (event.type !== "container") {
     return (
-      <span className="hidden min-w-0 truncate font-mono text-hint text-muted-foreground @2xl/feed:block">
+      <span className="hidden min-w-0 truncate font-id text-hint text-muted-foreground @2xl/feed:block">
         {event.type}
       </span>
     )
@@ -231,11 +231,11 @@ function Subject({
             {event.stack}
           </span>
           {event.service && (
-            <span className="truncate font-mono text-muted-foreground">/{event.service}</span>
+            <span className="truncate font-id text-muted-foreground">/{event.service}</span>
           )}
         </>
       ) : (
-        <span className="truncate font-mono text-muted-foreground">{event.name}</span>
+        <span className="truncate font-id text-muted-foreground">{event.name}</span>
       )}
     </button>
   )

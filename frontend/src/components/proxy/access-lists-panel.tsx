@@ -298,7 +298,7 @@ function AccessListRow({
         phone && state ? (
           <span className="flex min-w-0 *:whitespace-normal">{state}</span>
         ) : (
-          <span className="font-mono">{list.path}</span>
+          <span className="font-id">{list.path}</span>
         )
       }
       trailing={
@@ -314,7 +314,7 @@ function AccessListRow({
               {list.authFile && (
                 <>
                   <Key aria-hidden className="size-3 shrink-0" />
-                  <span className="truncate font-mono">{list.authFile}</span>
+                  <span className="truncate font-id">{list.authFile}</span>
                 </>
               )}
             </span>
@@ -616,7 +616,7 @@ function AccessListSheet({
                   >
                     <Link
                       href={siteSettingsHref(use.site, "access")}
-                      className="min-w-0 truncate rounded-sm font-mono focus-ring hover:underline"
+                      className="min-w-0 truncate rounded-sm font-id focus-ring hover:underline"
                     >
                       {use.site}
                     </Link>
@@ -637,8 +637,8 @@ function AccessListSheet({
         {refusing.length > 0 && verdict !== "refused" && (
           <Notice tone="warning" icon={Warning} title="Refuses you">
             <p>
-              The dashboard sees you at <span className="font-mono break-all">{clientAddress}</span>
-              , which {siteNames(refusing)} {refusing.length === 1 ? "refuses" : "refuse"} with the
+              The dashboard sees you at <span className="font-id break-all">{clientAddress}</span>,
+              which {siteNames(refusing)} {refusing.length === 1 ? "refuses" : "refuse"} with the
               rules read beside the list.
             </p>
           </Notice>
@@ -669,7 +669,7 @@ function AccessListSheet({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="office"
-              className="font-mono text-xs"
+              className="font-id text-xs"
               autoComplete="off"
               aria-invalid={Boolean(nameError)}
             />
@@ -719,7 +719,7 @@ function AccessListSheet({
             value={authFile || NO_FILE}
             onValueChange={(v) => setAuthFile(v === NO_FILE ? "" : v)}
             id="access-auth"
-            className="w-full font-mono text-xs"
+            className="w-full font-id text-xs"
           >
             <SelectItem value={NO_FILE}>None</SelectItem>
             {fileNames.map((file) => (
@@ -774,8 +774,8 @@ function AccessListSheet({
         {verdict === "refused" && !empty && (
           <Notice tone="warning" icon={Warning} title="This list refuses you">
             <p>
-              The dashboard sees you at <span className="font-mono break-all">{clientAddress}</span>
-              . If you reach{" "}
+              The dashboard sees you at <span className="font-id break-all">{clientAddress}</span>.
+              If you reach{" "}
               {enabledUses.length > 0 ? siteNames(enabledUses) : "the sites that include it"} the
               same way, saving locks you out of them.
             </p>
@@ -791,7 +791,7 @@ function AccessListSheet({
         )}
         {verdict === "password" && (
           <FormNote>
-            From <span className="font-mono break-all">{clientAddress}</span>, where the dashboard
+            From <span className="font-id break-all">{clientAddress}</span>, where the dashboard
             sees you, you would sign in with a login from {authFile}.
           </FormNote>
         )}
@@ -860,7 +860,7 @@ function AddressField({
               }
             }}
             placeholder={placeholder}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             autoComplete="off"
             aria-invalid={Boolean(error)}
           />

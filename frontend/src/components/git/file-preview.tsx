@@ -128,7 +128,7 @@ export function FilePreview({
       title: "Discard your changes",
       description: (
         <p>
-          Your draft of <span className="font-mono break-all">{path}</span> is discarded and the
+          Your draft of <span className="font-id break-all">{path}</span> is discarded and the
           current file is read from disk.
         </p>
       ),
@@ -194,7 +194,7 @@ export function FilePreview({
       <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-3 pointer-coarse:min-h-11">
         <span
           dir="rtl"
-          className="min-w-0 flex-1 truncate text-left font-mono text-hint text-muted-foreground"
+          className="min-w-0 flex-1 truncate text-left font-id text-hint text-muted-foreground"
           title={path}
         >
           <bdi dir="ltr">{path.slice(0, -name.length) || "/"}</bdi>

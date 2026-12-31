@@ -89,7 +89,7 @@ function ConflictEditor({
       confirmLabel: choice === "delete" ? "Delete and resolve" : "Use this version",
       description: (
         <p>
-          The file <span className="font-mono wrap-anywhere">{conflict.file}</span> is{" "}
+          The file <span className="font-id wrap-anywhere">{conflict.file}</span> is{" "}
           {choice === "delete" ? "deleted" : "replaced with the selected version"} and marked
           resolved. Uncommitted edits to this file are discarded.
         </p>
@@ -132,7 +132,7 @@ function ConflictEditor({
             </p>
           )}
           {version.object && version.mode !== "160000" && (
-            <p className="px-3 py-1 font-mono text-hint text-muted-foreground">
+            <p className="px-3 py-1 font-id text-hint text-muted-foreground">
               {version.object.slice(0, 7)}
             </p>
           )}
@@ -140,7 +140,7 @@ function ConflictEditor({
             {!version.present ? (
               <p className="p-3 text-hint text-muted-foreground">This version has no file.</p>
             ) : version.mode === "160000" ? (
-              <p className="p-3 font-mono text-hint">
+              <p className="p-3 font-id text-hint">
                 Submodule commit {version.object}. Choosing it records this commit in the parent
                 repository; update the submodule checkout afterward.
               </p>
@@ -169,8 +169,8 @@ function ConflictEditor({
                 description: (
                   <p>
                     Restore the original conflict text for{" "}
-                    <span className="font-mono break-all">{conflict.file}</span>. This leaves the
-                    file on disk unchanged.
+                    <span className="font-id break-all">{conflict.file}</span>. This leaves the file
+                    on disk unchanged.
                   </p>
                 ),
                 confirmLabel: "Discard",

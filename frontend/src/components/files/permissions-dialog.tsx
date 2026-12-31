@@ -135,7 +135,7 @@ function Body({
               <Input
                 value={octal}
                 onChange={(e) => setOctal(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                className="h-7 w-16 text-center font-mono text-xs"
+                className="h-7 w-16 text-center font-id text-xs"
                 aria-label="Octal mode"
               />
             </div>
@@ -187,7 +187,7 @@ function Body({
               id="perm-owner"
               value={owner}
               onChange={(e) => setOwner(e.target.value)}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id text-xs"
             />
           </div>
           <div className="space-y-1.5">
@@ -198,7 +198,7 @@ function Body({
               id="perm-group"
               value={group}
               onChange={(e) => setGroup(e.target.value)}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id text-xs"
             />
           </div>
         </div>

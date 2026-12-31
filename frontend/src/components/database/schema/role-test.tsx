@@ -100,11 +100,11 @@ export function RoleTester({
               value={role}
               onValueChange={setRole}
               id={`${ids}-role`}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id text-xs"
               placeholder="Choose a role"
             >
               {roles.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono text-xs">
+                <SelectItem key={name} value={name} className="font-id text-xs">
                   {name}
                   {security.exempt.includes(name) ? " · not filtered" : ""}
                 </SelectItem>
@@ -115,7 +115,7 @@ export function RoleTester({
               id={`${ids}-role`}
               autoComplete="off"
               spellCheck={false}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id text-xs"
               value={role}
               onChange={(event) => setRole(event.target.value)}
             />
@@ -136,7 +136,7 @@ export function RoleTester({
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="app.tenant_id"
-                    className="h-8 min-w-0 flex-1 font-mono text-xs"
+                    className="h-8 min-w-0 flex-1 font-id text-xs"
                     value={claim.name}
                     onChange={(event) => setClaim(claim.key, { name: event.target.value })}
                   />
@@ -178,7 +178,7 @@ export function RoleTester({
                   {unset.map((name) => (
                     <FilterChip
                       key={name}
-                      className="font-mono"
+                      className="font-id"
                       aria-label={`Add the setting ${name}`}
                       onClick={() => setClaims([...claims, blankClaim({ name })])}
                     >
@@ -250,7 +250,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
   return (
     <div className="space-y-3">
       <p className="text-body">
-        <span className="font-mono font-medium">{answer.role}</span> sees{" "}
+        <span className="font-id font-medium">{answer.role}</span> sees{" "}
         <span className="numeric font-medium">{plural(result.rowCount, "row")}</span>
         {result.truncated ? ", the first of more" : ""}
         <span className="text-muted-foreground"> · {result.duration}</span>

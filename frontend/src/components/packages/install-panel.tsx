@@ -313,7 +313,7 @@ function InstallResult({
       className="pointer-coarse:min-h-16"
       busy={running}
       leading={<PackageMark name={result.name} />}
-      title={<span className="font-mono">{result.name}</span>}
+      title={<span className="font-id">{result.name}</span>}
       verb={result.name}
       description={result.summary || "No description published"}
       href={packageHref(result.name)}
@@ -321,7 +321,7 @@ function InstallResult({
         <span className="flex min-w-0 items-center gap-3">
           {result.version && (
             <span
-              className="hidden max-w-40 truncate font-mono text-hint text-muted-foreground sm:block"
+              className="hidden max-w-40 truncate font-id text-hint text-muted-foreground sm:block"
               title={result.version}
             >
               {result.version}

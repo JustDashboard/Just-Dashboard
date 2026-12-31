@@ -455,10 +455,10 @@ function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string
     facts.push(["Time in this step", spanText(row.selfMs)])
   return (
     <div className="space-y-2 px-3 py-2 text-hint wrap-anywhere">
-      {row.node.target && <p className="font-mono">{row.node.target}</p>}
+      {row.node.target && <p className="font-id">{row.node.target}</p>}
       {row.never && <p>Never ran</p>}
       {row.node.notes.map((note, index) => (
-        <p key={index} className="font-mono leading-relaxed break-words text-muted-foreground">
+        <p key={index} className="font-id leading-relaxed break-words text-muted-foreground">
           {note}
         </p>
       ))}
@@ -470,7 +470,7 @@ function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string
               className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
             >
               <dt className="max-w-full text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 font-mono break-all">{value}</dd>
+              <dd className="min-w-0 font-id break-all">{value}</dd>
             </div>
           ))}
         </dl>
@@ -484,7 +484,7 @@ function StepName({ node }: { node: PlanRow["node"] }) {
     <>
       <span className="min-w-0 truncate text-xs font-medium">{node.title}</span>
       {node.target && (
-        <span className="min-w-0 shrink-[4] truncate pl-1 font-mono text-xs text-muted-foreground">
+        <span className="min-w-0 shrink-[4] truncate pl-1 font-id text-xs text-muted-foreground">
           {node.target}
         </span>
       )}

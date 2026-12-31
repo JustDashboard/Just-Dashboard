@@ -734,7 +734,7 @@ for (const status of ["running", "failed", "rolled_back"] as const) {
       await expect(detail).toBeVisible()
       await expect(detail).toHaveCSS("white-space", "pre-wrap")
       await expect(detail).toHaveClass(status === "failed" ? /text-destructive/ : /text-warning/)
-      await expect(detail).toHaveClass(/font-mono/)
+      await expect(detail).toHaveClass(/font-id/)
       await page.setViewportSize({ width: 320, height: 770 })
       await expectTextFits(detail)
       await expect

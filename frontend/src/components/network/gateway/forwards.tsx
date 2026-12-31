@@ -307,7 +307,7 @@ export function ForwardSheet({
         id="forward-form"
         size="md"
         title={
-          forward ? <span className="font-mono">{forwardTitle(forward)}</span> : "Forward a port"
+          forward ? <span className="font-id">{forwardTitle(forward)}</span> : "Forward a port"
         }
         description="Pass a public port on to an address inside or beyond this server"
         verb={forward ? "Save forward" : "Forward port"}
@@ -367,7 +367,7 @@ export function ForwardSheet({
               inputMode="numeric"
               placeholder="8080"
               onChange={(event) => setPorts(event.target.value)}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
             />
           </Field>
@@ -394,7 +394,7 @@ export function ForwardSheet({
               inputMode="numeric"
               placeholder="same"
               onChange={(event) => setTargetPort(event.target.value)}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
             />
           </Field>

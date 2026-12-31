@@ -442,7 +442,7 @@ export function GitHubListPage() {
         index === 0 && accountPicker ? (
           <Fact key="account">{accountPicker}</Fact>
         ) : (
-          <Fact key={fact} className={index === 0 ? "font-mono" : "numeric"}>
+          <Fact key={fact} className={index === 0 ? "font-id" : "numeric"}>
             {fact}
           </Fact>
         ),
@@ -851,12 +851,12 @@ function ConnectHelp({
     <div data-slot="github-connect-help" className="space-y-3">
       <p className="text-body">
         GitHub only sends a sign-in back to the addresses registered on the App, and{" "}
-        <span className="font-mono wrap-anywhere">{origin}</span> is not one of them.
+        <span className="font-id wrap-anywhere">{origin}</span> is not one of them.
       </p>
       {registeredUrls.length > 0 && (
         <ul
           aria-label="Registered addresses"
-          className="space-y-0.5 font-mono text-xs text-muted-foreground"
+          className="space-y-0.5 font-id text-xs text-muted-foreground"
         >
           {registeredUrls.map((url) => (
             <li key={url} className="wrap-anywhere">
@@ -887,7 +887,7 @@ function ConnectHelp({
       </div>
       {admin && setup?.app && (
         <p className="text-hint text-muted-foreground">
-          Add <span className="font-mono text-foreground">{githubCallbackUrl(origin)}</span> under
+          Add <span className="font-id text-foreground">{githubCallbackUrl(origin)}</span> under
           Callback URL in the App settings first.
         </p>
       )}
@@ -1034,7 +1034,7 @@ function RepositoryList({
               >
                 <SelectItem value={ANY}>Every owner</SelectItem>
                 {owners.map((owner) => (
-                  <SelectItem key={owner.login} value={owner.login} className="font-mono">
+                  <SelectItem key={owner.login} value={owner.login} className="font-id">
                     {owner.login}
                   </SelectItem>
                 ))}

@@ -491,7 +491,7 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
             </span>
           )}
           {row.image && (
-            <span className="truncate font-mono" title={row.image}>
+            <span className="truncate font-id" title={row.image}>
               {row.image}
             </span>
           )}
@@ -592,10 +592,10 @@ function StateNow({
 
 function Failures({ row }: { row: ContainerActivity }) {
   const count = row.failures + row.unhealthy
-  if (count === 0) return <span className="font-mono text-faint">0</span>
+  if (count === 0) return <span className="font-id text-faint">0</span>
   return (
     <div className="flex flex-col items-end">
-      <span className="numeric font-mono font-medium text-destructive">{count}</span>
+      <span className="numeric font-id font-medium text-destructive">{count}</span>
       {row.oom && <Tag tone="danger">oom</Tag>}
     </div>
   )
@@ -605,7 +605,7 @@ function Restarts({ row }: { row: ContainerActivity }) {
   return (
     <span
       className={cn(
-        "numeric font-mono",
+        "numeric font-id",
         row.restarts === 0
           ? "text-faint"
           : row.looping || row.restarts >= 3

@@ -194,7 +194,7 @@ export function SetupPitr({
             value={form.path}
             onChange={(event) => set({ path: event.target.value })}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       )}
@@ -340,7 +340,7 @@ export function SetupPitr({
           label="Encrypted archive"
           hint={
             <>
-              Mounted <span className="font-mono wrap-anywhere">{plan.mounts.join(", ")}</span>
+              Mounted <span className="font-id wrap-anywhere">{plan.mounts.join(", ")}</span>
             </>
           }
         >

@@ -111,7 +111,7 @@ export function LiveCard({ resource, href }: { resource: BoardResource; href: st
         <span className="flex min-w-0 items-center gap-2">
           <ProjectStatus summary={project} live />
           {project.endpoint && (
-            <span className="truncate font-mono text-muted-foreground">
+            <span className="truncate font-id text-muted-foreground">
               {hostOf(project.endpoint)}
             </span>
           )}

@@ -253,12 +253,12 @@ export function RailRow({
         )}
       >
         {mark}
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{name}</span>
+        <span className="min-w-0 flex-1 truncate font-id text-xs">{name}</span>
         {staged && staged.count > 0 && (
           <span
             data-slot={staged.slot}
             title={staged.title}
-            className="shrink-0 font-mono text-hint text-git-modified"
+            className="shrink-0 font-id text-hint text-git-modified"
           >
             ~{staged.count}
             <span className="sr-only"> {staged.label}</span>
@@ -281,7 +281,7 @@ export function RailRow({
                 className={cn(
                   "truncate text-right text-hint",
                   // A figure is never cut; a word (a signature, a table) gives way.
-                  figure.mono ? "min-w-0 font-mono" : "numeric shrink-0",
+                  figure.mono ? "min-w-0 font-id" : "numeric shrink-0",
                   figure.quiet ? "text-faint" : "text-muted-foreground",
                   figure.className,
                 )}

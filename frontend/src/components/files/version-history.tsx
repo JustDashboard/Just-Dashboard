@@ -276,7 +276,7 @@ function VersionRow({
       mark={<VersionMark version={version} />}
       end={
         version.kind === "edit" && version.size !== undefined ? (
-          <span className="numeric font-mono text-hint text-muted-foreground">
+          <span className="numeric font-id text-hint text-muted-foreground">
             {bytes(version.size)}
           </span>
         ) : version.backup && !version.backup.local ? (

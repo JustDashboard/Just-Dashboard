@@ -214,7 +214,7 @@ export function SettingsPending({
           <ul aria-label="Waiting for this restart" className="space-y-1">
             {waiting.map((item) => (
               <li key={item.name} className="wrap-anywhere">
-                <span className="font-mono">{item.name}</span>
+                <span className="font-id">{item.name}</span>
                 {" · "}
                 {item.state === "restart"
                   ? admin && item.configured

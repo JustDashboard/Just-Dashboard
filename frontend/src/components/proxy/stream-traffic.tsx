@@ -273,7 +273,7 @@ export function StreamReadings({
           }
           name="nginx"
           hint={
-            <span className="font-mono" title={engine.path}>
+            <span className="font-id" title={engine.path}>
               {engine.path}
             </span>
           }

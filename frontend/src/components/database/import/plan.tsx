@@ -152,7 +152,7 @@ export function PlanStep({
             value={plan.database}
             onChange={(event) => onPlan({ ...plan, database: event.target.value })}
             inputMode={numbered ? "numeric" : undefined}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -174,7 +174,7 @@ export function PlanStep({
                   id={`${id}-name`}
                   value={plan.name}
                   onChange={(event) => onPlan({ ...plan, name: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />

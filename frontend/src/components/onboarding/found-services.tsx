@@ -45,7 +45,7 @@ function PortGuidance({ found }: { found: Discovery["found"] }) {
         {found.dashboardPort ? (
           <>
             Its listener uses port{" "}
-            <strong className="font-mono text-foreground">{found.dashboardPort}</strong>.
+            <strong className="font-id text-foreground">{found.dashboardPort}</strong>.
           </>
         ) : (
           <>Use the installer’s address. The default port is 8443.</>

@@ -480,7 +480,7 @@ function FleetRow({
       }
       wrapTitle
       title={
-        <span className="font-mono text-xs wrap-anywhere whitespace-normal" title={servedBy}>
+        <span className="font-id text-xs wrap-anywhere whitespace-normal" title={servedBy}>
           {label}
         </span>
       }

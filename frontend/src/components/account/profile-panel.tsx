@@ -246,7 +246,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
               <span className="shrink-0">in the rail</span>
             </span>
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="truncate font-mono text-foreground" title={draft.username}>
+              <span className="truncate font-id text-foreground" title={draft.username}>
                 @{draft.username}
               </span>{" "}
               <span className="shrink-0">in the audit log</span>

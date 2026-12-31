@@ -71,7 +71,7 @@ export function SSHIdentity({
           </Fact>
           {config.socket?.unit && (
             <Fact title="The systemd socket that holds the listener">
-              held by <span className="font-mono text-foreground">{config.socket.unit}</span>
+              held by <span className="font-id text-foreground">{config.socket.unit}</span>
             </Fact>
           )}
           {fromFile && (
@@ -80,7 +80,7 @@ export function SSHIdentity({
                 read from the file
                 <Explain label="Why the file was read">
                   sshd would not print its configuration, so these are the values in{" "}
-                  <span className="font-mono">{config.configFile ?? "sshd_config"}</span>, with
+                  <span className="font-id">{config.configFile ?? "sshd_config"}</span>, with
                   sshd&rsquo;s defaults for what it leaves out.
                 </Explain>
               </span>

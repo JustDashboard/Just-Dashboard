@@ -159,7 +159,7 @@ export default function OverviewPage() {
           facts={
             <>
               <Fact className="font-medium text-foreground">{ready.host.hostname}</Fact>
-              <Fact className="font-mono">{ready.host.kernelVersion}</Fact>
+              <Fact className="font-id">{ready.host.kernelVersion}</Fact>
               <Fact product={cpuProduct(ready.host.cpuModel, ready.host.kernelArch)}>
                 {ready.host.cpuModel || ready.host.kernelArch}
               </Fact>

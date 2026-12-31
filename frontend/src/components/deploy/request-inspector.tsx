@@ -67,7 +67,7 @@ export function senderOf(entry: RequestEntry): Sender {
 }
 
 function mono(value: string) {
-  return <span className="font-mono">{value}</span>
+  return <span className="font-id">{value}</span>
 }
 
 const SENDER: Record<Sender, { label: string; tone: "default" | "warning" | "success" }> = {
@@ -222,7 +222,7 @@ export function RequestInspector({
           ],
         ] as Fact[])
       : []),
-    ["Host", entry.host ? <span className="font-mono">{entry.host}</span> : "—", entry.host],
+    ["Host", entry.host ? <span className="font-id">{entry.host}</span> : "—", entry.host],
     [
       "Over",
       <span key="p" className="inline-flex min-w-0 items-center gap-1.5">
@@ -248,7 +248,7 @@ export function RequestInspector({
   if (entry.release)
     facts.push([
       "Release",
-      <span key="release" className="font-mono">
+      <span key="release" className="font-id">
         {entry.release}
       </span>,
     ])
@@ -316,7 +316,7 @@ export function RequestInspector({
             {bracket && <span className="text-right">{bracket}</span>}
           </p>
           <p
-            className="font-mono text-xs leading-5 break-all"
+            className="font-id text-xs leading-5 break-all"
             title={`${entry.method} ${requestURI(entry)}`}
           >
             <MethodWord method={entry.method} className="mr-2" />
@@ -391,7 +391,7 @@ export function RequestInspector({
             </div>
           )}
           {entry.userAgent && (
-            <p className="font-mono text-hint leading-4 break-all text-muted-foreground">
+            <p className="font-id text-hint leading-4 break-all text-muted-foreground">
               {entry.userAgent}
             </p>
           )}

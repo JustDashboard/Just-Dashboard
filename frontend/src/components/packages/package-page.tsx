@@ -362,7 +362,7 @@ function PackageMain({
                 className="size-10 rounded-lg [&_img]:size-6"
               />
             }
-            title={<span className="min-w-0 truncate font-mono">{name}</span>}
+            title={<span className="min-w-0 truncate font-id">{name}</span>}
             state={
               !detail ? (
                 <TextShimmer className="text-body">Reading the package…</TextShimmer>

@@ -69,7 +69,7 @@ function Destination({ to }: { to: string }) {
   const match = /^(\d+(?::\d+)?)(\/\w+)?$/.exec(to)
   if (!match) return <>{to || "Any destination"}</>
   return (
-    <span className="numeric font-mono">
+    <span className="numeric font-id">
       <span className="text-tag-pink">{match[1]}</span>
       {match[2] && <span className="text-muted-foreground">{match[2]}</span>}
     </span>
@@ -281,7 +281,7 @@ export function FirewallRules({
                   <TableCell className="relative py-4">
                     <div className="space-y-1.5">
                       <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
-                      <span className="block font-mono text-hint text-muted-foreground">
+                      <span className="block font-id text-hint text-muted-foreground">
                         {rule.number !== undefined ? `#${rule.number}` : "configured"} ·{" "}
                         {rule.direction || "IN"}
                         {rule.interface ? ` · on ${rule.interface}` : ""}
@@ -310,7 +310,7 @@ export function FirewallRules({
                           {rule.service || <Destination to={rule.to} />}
                         </span>
                         {(rule.service || rule.comment) && (
-                          <span className="block font-mono text-hint break-words text-muted-foreground">
+                          <span className="block font-id text-hint break-words text-muted-foreground">
                             {rule.service ? <Destination to={rule.to} /> : rule.comment}
                           </span>
                         )}
@@ -356,7 +356,7 @@ export function FirewallRules({
                   <TableCell className="relative py-4">
                     <div className="space-y-1.5">
                       <Tag hue={actionHue(inbound)}>{inbound}</Tag>
-                      <span className="block font-mono text-hint text-muted-foreground">
+                      <span className="block font-id text-hint text-muted-foreground">
                         default · IN
                       </span>
                     </div>
@@ -443,7 +443,7 @@ function PhoneRule({
       title={heading}
       subtitle={
         <>
-          {direction} · <span className="font-mono">{shortAddress(source, 19)}</span>
+          {direction} · <span className="font-id">{shortAddress(source, 19)}</span>
           {rule.interface && ` · on ${rule.interface}`}
         </>
       }
@@ -503,17 +503,17 @@ function PhoneRule({
                       {direction} · <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
                     </p>
                     <p>
-                      From <span className="font-mono">{source}</span> to{" "}
-                      <span className="font-mono">{rule.to || port || "Any destination"}</span>
+                      From <span className="font-id">{source}</span> to{" "}
+                      <span className="font-id">{rule.to || port || "Any destination"}</span>
                     </p>
                     {rule.interface && (
                       <p>
-                        Interface <span className="font-mono">{rule.interface}</span>
+                        Interface <span className="font-id">{rule.interface}</span>
                       </p>
                     )}
                     {rule.zone && (
                       <p>
-                        Zone <span className="font-mono">{rule.zone}</span>
+                        Zone <span className="font-id">{rule.zone}</span>
                       </p>
                     )}
                     {rule.comment && <p>{rule.comment}</p>}

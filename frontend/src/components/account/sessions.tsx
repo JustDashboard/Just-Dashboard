@@ -135,7 +135,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                       <NetworkFact
                         ip={session.ip}
                         address={
-                          <span className="min-w-0 font-mono wrap-anywhere text-faint">
+                          <span className="min-w-0 font-id wrap-anywhere text-faint">
                             {session.ip}
                           </span>
                         }

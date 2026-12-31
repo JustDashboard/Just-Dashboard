@@ -454,7 +454,7 @@ function Reported({ waiting, found }: { waiting: WaitingServer[]; found: Found }
               description={
                 <span className="flex min-w-0 items-baseline gap-1.5">
                   {host && (
-                    <span className="max-w-[45%] shrink-0 truncate font-mono">{`${host.host}:${host.port}`}</span>
+                    <span className="max-w-[45%] shrink-0 truncate font-id">{`${host.host}:${host.port}`}</span>
                   )}
                   {host && server.reason && <span aria-hidden>·</span>}
                   {server.reason && (
@@ -550,7 +550,7 @@ function FoundRow({
             besides && (
               <span
                 title={where.text}
-                className={cn("min-w-0 truncate font-mono", why && "max-w-[45%] shrink-0")}
+                className={cn("min-w-0 truncate font-id", why && "max-w-[45%] shrink-0")}
               >
                 {besides}
               </span>
@@ -691,7 +691,7 @@ function FolderOf({ path, className }: { path: string; className?: string }) {
     <span
       dir="rtl"
       title={path}
-      className={cn("block min-w-0 truncate text-left font-mono", className)}
+      className={cn("block min-w-0 truncate text-left font-id", className)}
     >
       <bdi dir="ltr">{cut > 0 ? path.slice(0, cut) : "/"}</bdi>
     </span>

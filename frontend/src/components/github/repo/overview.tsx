@@ -311,7 +311,7 @@ function OpenPulls({ read }: { read: PollState<GitHubPullPage> }) {
                   description={
                     <>
                       {pull.author} ·{" "}
-                      <span className="font-mono">
+                      <span className="font-id">
                         {pull.head.ref} → {pull.base.ref}
                       </span>{" "}
                       ·{" "}
@@ -366,7 +366,7 @@ function Readme({ read }: { read: PollState<GitHubReadme> }) {
     "on GitHub"
   )
   return (
-    <Section title={<span className="font-mono">{name}</span>} className="animate-rise">
+    <Section title={<span className="font-id">{name}</span>} className="animate-rise">
       <div
         aria-label="README"
         data-slot="github-readme"

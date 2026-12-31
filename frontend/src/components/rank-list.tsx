@@ -170,7 +170,7 @@ export function RankList({
                   }
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs leading-4",
-                    item.mono === false ? "font-medium" : "font-mono",
+                    item.mono === false ? "font-medium" : "font-id",
                   )}
                 >
                   {item.label}

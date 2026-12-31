@@ -131,7 +131,7 @@ export function PerCorePanel({ cores, color }: { cores: number[]; color: string 
                   />
                 </span>
                 {labelled && (
-                  <span className="font-mono text-micro text-muted-foreground">{index}</span>
+                  <span className="font-id text-micro text-muted-foreground">{index}</span>
                 )}
               </li>
             )
@@ -177,7 +177,7 @@ export function SensorsPanel({ sensors }: { sensors: SensorReading[] }) {
                 <div className="flex min-w-0 items-baseline justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-1.5 text-hint">
                     {product && <ProductGlyph id={product} />}
-                    <span className="truncate font-mono text-muted-foreground" title={s.name}>
+                    <span className="truncate font-id text-muted-foreground" title={s.name}>
                       {s.name}
                     </span>
                   </span>
@@ -384,7 +384,7 @@ export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
                     <Well plain className="space-y-1 p-2">
                       {breakdown[mount.mountpoint].map((entry) => (
                         <div key={entry.path} className="flex justify-between gap-2 text-hint">
-                          <span className="truncate font-mono">{entry.name}</span>
+                          <span className="truncate font-id">{entry.name}</span>
                           <span
                             className="numeric shrink-0 text-muted-foreground"
                             title={
@@ -508,7 +508,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
                 iface.isUp ? "bg-success" : "bg-muted-foreground",
               )}
             />
-            <span className="truncate font-mono text-body font-medium">{iface.interface}</span>
+            <span className="truncate font-id text-body font-medium">{iface.interface}</span>
             <Tag>{iface.kind}</Tag>
           </span>
           <span className="numeric flex shrink-0 gap-x-3 text-hint text-muted-foreground @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
@@ -523,7 +523,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
           </span>
         </div>
         <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
-          <span className="truncate font-mono" title={iface.addrs.join(", ")}>
+          <span className="truncate font-id" title={iface.addrs.join(", ")}>
             {iface.addrs.join(", ") || "no address"}
           </span>
           {/* Drops beside errors: a link that is up, error-free and dropping

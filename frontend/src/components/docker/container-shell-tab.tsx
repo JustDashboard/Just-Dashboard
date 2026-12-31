@@ -93,7 +93,7 @@ export function ContainerShellTab({
             {/* On a phone the run-as choice already names the account, and
                 the two squeezed each other to a letter. */}
             <span
-              className={cn("min-w-0 truncate font-mono text-xs", !imageRoot && "max-sm:hidden")}
+              className={cn("min-w-0 truncate font-id text-xs", !imageRoot && "max-sm:hidden")}
               title={`${account} inside ${detail.name}, not the host`}
             >
               <span className={cn("font-medium", root ? "text-warning" : "text-foreground")}>
@@ -102,7 +102,7 @@ export function ContainerShellTab({
               <span className="text-muted-foreground">@{detail.name}</span>
             </span>
             <span
-              className="min-w-0 truncate font-mono text-xs text-muted-foreground max-sm:hidden"
+              className="min-w-0 truncate font-id text-xs text-muted-foreground max-sm:hidden"
               title="Where the shell starts"
             >
               {detail.workingDir || "/"}

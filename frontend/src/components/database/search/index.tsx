@@ -455,7 +455,7 @@ export function SqlSearch() {
                   <span className="inline-flex translate-y-0.5">
                     <Explain label={`The ${engine.nouns.objects} not read`}>
                       Usually for want of a permission:{" "}
-                      <span className="font-mono">{skipped.join(", ")}</span>
+                      <span className="font-id">{skipped.join(", ")}</span>
                     </Explain>
                   </span>
                 </span>
@@ -474,7 +474,7 @@ export function SqlSearch() {
                     onClick={() => setOnly(shown === group.key ? null : group.key)}
                   >
                     <KindGlyph kind="table" className="size-3" />
-                    <span className="font-mono">{group.table}</span>
+                    <span className="font-id">{group.table}</span>
                     <ChipCount>{countText(group)}</ChipCount>
                   </FilterChip>
                 ))}
@@ -611,7 +611,7 @@ async function scanTables(
 
 /** The value being looked for, as it was typed. */
 function Needle({ children }: { children: string }) {
-  return <span className="rounded-sm bg-mark px-1 font-mono">{children}</span>
+  return <span className="rounded-sm bg-mark px-1 font-id">{children}</span>
 }
 
 /** The scan is out: what is being read, and the shape of what will come. */
@@ -771,7 +771,7 @@ function TableGroup({
         <span className="flex shrink-0 items-center">
           <KindGlyph kind="table" />
         </span>
-        <h2 className="flex min-w-0 items-baseline font-mono text-xs font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
+        <h2 className="flex min-w-0 items-baseline font-id text-xs font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
           {qualified && group.schema && (
             <span className="shrink-0 text-muted-foreground">{group.schema}.</span>
           )}
@@ -839,7 +839,7 @@ const CELL_HUE: Record<OtherCell["kind"], string> = {
 function OtherCells({ cells }: { cells: OtherCell[] }) {
   if (cells.length === 0) return null
   return (
-    <span className="font-mono">
+    <span className="font-id">
       {cells.map((cell, at) => (
         <span key={cell.column}>
           {at > 0 && <span aria-hidden> · </span>}
@@ -856,7 +856,7 @@ function OtherCells({ cells }: { cells: OtherCell[] }) {
 /** The cells of a row that hold the value: the column's name, then the cell with the value marked. */
 function HitCells({ hit }: { hit: Hit }) {
   return (
-    <span className="font-mono text-xs font-normal">
+    <span className="font-id text-xs font-normal">
       {hit.cells.slice(0, 3).map((cell, at) => (
         <span key={cell.column} className={cn(at > 0 && "ml-3")}>
           <span className="text-muted-foreground">{cell.column} </span>

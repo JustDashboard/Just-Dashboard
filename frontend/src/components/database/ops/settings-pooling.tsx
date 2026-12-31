@@ -206,8 +206,8 @@ function PoolerSection({
           <p>
             Removes {pooler.container} and the private network it shares with the database. Every
             connection going through it is dropped, and a deployment that reads{" "}
-            <span className="font-mono">{pooler.reference}</span> stops reaching the database until
-            it is pointed at the plain reference.
+            <span className="font-id">{pooler.reference}</span> stops reaching the database until it
+            is pointed at the plain reference.
           </p>
           <p>
             The database, its data and this connection are left as they are.
@@ -229,7 +229,7 @@ function PoolerSection({
   const state = pooler.enabled ? (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Status tone={reading.tone} label={reading.word} />
-      <span className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
+      <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
         {pooler.image}
       </span>
       {pooler.state !== "running" && pooler.state !== "missing" && (
@@ -447,7 +447,7 @@ function PoolerFields({
             <>
               Server connections kept for each database and account. The server&rsquo;s own limit is
               shared by every pool, so a pool size larger than{" "}
-              <span className="font-mono">max_connections</span> divided by the number of pools only
+              <span className="font-id">max_connections</span> divided by the number of pools only
               queues the difference.
             </>
           }
@@ -532,11 +532,11 @@ function PoolerFacts({
       className="gap-y-2.5"
     >
       <Detail label="Pooler" className="wrap-anywhere">
-        <span className="font-mono">{pooler.container ?? "not running"}</span>
+        <span className="font-id">{pooler.container ?? "not running"}</span>
         <span className="text-muted-foreground">
           {" "}
           · {stats?.version ? `PgBouncer ${stats.version}` : "PgBouncer"} ·{" "}
-          <span className="font-mono">{bind}</span>
+          <span className="font-id">{bind}</span>
         </span>
       </Detail>
       <Detail label="Clients">
@@ -638,7 +638,7 @@ function AddressRow({ label, caption, value }: { label: string; caption?: string
           {label}
           {caption && ` · ${caption}`}
         </p>
-        <p className="font-mono text-body wrap-anywhere">{value}</p>
+        <p className="font-id text-body wrap-anywhere">{value}</p>
       </div>
       <CopyAction text={value} label={`Copy ${label.toLowerCase()}`} />
     </div>
@@ -688,7 +688,7 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
                 data-pool={`${pool.database}:${pool.user}`}
                 className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-2.5", POOL_COLUMNS)}
               >
-                <span className="w-full min-w-0 truncate font-mono text-body sm:w-auto @max-3xs/pools:wrap-anywhere @max-3xs/pools:whitespace-normal">
+                <span className="w-full min-w-0 truncate font-id text-body sm:w-auto @max-3xs/pools:wrap-anywhere @max-3xs/pools:whitespace-normal">
                   {pool.database}
                   <span className="text-muted-foreground"> · {pool.user}</span>
                 </span>
@@ -719,7 +719,7 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
               key={stat.database}
               className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5"
             >
-              <span className="min-w-0 truncate font-mono text-body">{stat.database}</span>
+              <span className="min-w-0 truncate font-id text-body">{stat.database}</span>
               <span className="numeric text-hint text-muted-foreground">
                 {stat.avgQueryCount} queries a second · {micros(stat.avgQueryTime)} a query · waits{" "}
                 {micros(stat.avgWaitTime)} · {plural(stat.totalQueryCount, "query", "queries")} so

@@ -235,7 +235,7 @@ function GroupIdentity({
         facts={
           <>
             <Fact>
-              <span className={cn(policy.mono && "font-mono")} title={policy.hint}>
+              <span className={cn(policy.mono && "font-id")} title={policy.hint}>
                 {policy.title}
               </span>
             </Fact>

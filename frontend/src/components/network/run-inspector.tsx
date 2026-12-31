@@ -160,7 +160,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
       <DetailList aria-label="Run facts" className="max-w-3xl">
         <Detail label="Diagnostic">{runTool(run)}</Detail>
         <Detail label="Target">
-          <span className="font-mono break-all">{runTarget(run)}</span>
+          <span className="font-id break-all">{runTarget(run)}</span>
         </Detail>
         <Detail label="Vantage">
           {run.scope.vantage === "dashboard_host" ? "This server" : run.scope.vantage}
@@ -169,12 +169,12 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
         {run.scope.source && <Detail label="Source">{run.scope.source}</Detail>}
         {run.scope.sourceAddress && (
           <Detail label="Source address">
-            <span className="font-mono">{run.scope.sourceAddress}</span>
+            <span className="font-id">{run.scope.sourceAddress}</span>
           </Detail>
         )}
         {run.scope.address && (
           <Detail label="Selected destination">
-            <span className="font-mono">{run.scope.address}</span>
+            <span className="font-id">{run.scope.address}</span>
           </Detail>
         )}
         {run.scope.mark && <Detail label="Mark">{run.scope.mark}</Detail>}
@@ -205,13 +205,13 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
           </Detail>
         )}
         <Detail label="Run">
-          <span className="font-mono break-all">{run.id}</span>
+          <span className="font-id break-all">{run.id}</span>
         </Detail>
         {run.rerunOf && (
           <Detail label="Rerun of">
             <Link
               href={`/network/runs/${encodeURIComponent(run.rerunOf)}`}
-              className="font-mono break-all underline-offset-4 hover:underline"
+              className="font-id break-all underline-offset-4 hover:underline"
             >
               {run.rerunOf}
             </Link>

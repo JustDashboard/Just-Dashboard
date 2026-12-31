@@ -797,7 +797,7 @@ function RequestFilterBar({
         onClick={() => onQueryChange({ ...query, host: "" })}
       >
         <Globe aria-hidden className="size-3 text-muted-foreground" />
-        <span className="font-mono">{query.host}</span>
+        <span className="font-id">{query.host}</span>
         <Cross aria-hidden className="size-3 text-muted-foreground" />
       </FilterChip>
     ),
@@ -904,7 +904,7 @@ function RequestFilterBar({
                 })
               }
             >
-              <span className="truncate font-mono text-hint">{method}</span>
+              <span className="truncate font-id text-hint">{method}</span>
             </FilterChip>
           )
         })
@@ -948,7 +948,7 @@ function RequestFilterBar({
           onChange={(event) => onQueryChange({ ...query, path: event.target.value })}
           placeholder={pathHint}
           aria-label="Filter requests by path"
-          className="font-mono placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
+          className="font-id placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
         />
         {/* Page views: the number a person means by "visits". Off by default,
             because the honest record is everything the proxy answered. */}

@@ -154,7 +154,7 @@ export function AuthFilesPanel() {
                   verb={`Open ${file.name}`}
                   leading={<ProductLogo id={undefined} size="sm" fallback={Key} />}
                   title={file.name}
-                  description={<span className="font-mono">{file.path}</span>}
+                  description={<span className="font-id">{file.path}</span>}
                   trailing={
                     <>
                       <span
@@ -290,7 +290,7 @@ function AuthFileSheet({
               <ul aria-label={`Logins in ${file.name}`} className="divide-y divide-hairline">
                 {file.users.map((user) => (
                   <li key={user} className="flex min-h-11 min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-body">{user}</span>
+                    <span className="min-w-0 flex-1 truncate font-id text-body">{user}</span>
                     <IconAction
                       label={`Change the password of ${user}`}
                       onClick={() => onChange(file, user)}
@@ -318,7 +318,7 @@ function AuthFileSheet({
                   <li key={site} className="flex min-h-11 min-w-0 items-center">
                     <Link
                       href={siteSettingsHref(site, "access")}
-                      className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
+                      className="min-w-0 truncate rounded-sm font-id text-body focus-ring hover:underline"
                     >
                       {site}
                     </Link>
@@ -415,7 +415,7 @@ function AuthUserDialog({
                 onChange={(e) => setFile(e.target.value)}
                 list="auth-file-names"
                 placeholder="staging"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
               <datalist id="auth-file-names">
                 {files.map((f) => (

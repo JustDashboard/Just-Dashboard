@@ -130,7 +130,7 @@ function DockerConsole() {
   const root = runsAsRoot(DEFAULT_CHOICE.runAs, detail?.user)
   const destination = (
     <>
-      Inside <span className="font-mono">{service.name}</span>
+      Inside <span className="font-id">{service.name}</span>
       {number !== undefined && <span className="numeric"> · release #{number}</span>}
     </>
   )
@@ -148,7 +148,7 @@ function DockerConsole() {
           headerContent={
             <>
               <ProductGlyph id={product(service.image)} className="mx-1 @max-xs/console:hidden" />
-              <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+              <span className="min-w-0 truncate font-id text-xs text-muted-foreground">
                 {service.name}
                 <span className="@max-xl/console:sr-only"> · deployment shell</span>
               </span>

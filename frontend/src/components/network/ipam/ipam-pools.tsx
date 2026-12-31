@@ -155,7 +155,7 @@ function PoolReading({
     >
       <h3 className="min-w-0 text-body font-medium wrap-anywhere">
         {pool.name}
-        <span className="block font-mono text-hint font-normal text-muted-foreground">
+        <span className="block font-id text-hint font-normal text-muted-foreground">
           {pool.prefix} → /{pool.allocationBits}
         </span>
       </h3>

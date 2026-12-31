@@ -135,7 +135,7 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
                     {row.map((cell, column) => (
                       <TableCell
                         key={column}
-                        className="max-w-[24rem] font-mono break-all whitespace-normal"
+                        className="max-w-[24rem] font-id break-all whitespace-normal"
                       >
                         {cell}
                       </TableCell>
@@ -208,7 +208,7 @@ function AuthorityReadings({ table }: { table: ProbeTable }) {
                 key={index}
                 className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 py-2 text-hint wrap-anywhere"
               >
-                <span className="min-w-0 basis-44 font-mono">{row[0]}</span>
+                <span className="min-w-0 basis-44 font-id">{row[0]}</span>
                 <dl className="flex min-w-0 flex-1 basis-44 flex-wrap gap-x-4 gap-y-1">
                   {group.fields.map((column) => (
                     <div key={column} className="min-w-0">

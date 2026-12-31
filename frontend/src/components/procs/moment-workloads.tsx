@@ -156,7 +156,7 @@ function MomentTable({
                   <TableCell
                     key={r.key}
                     className={cn(
-                      "numeric py-2 text-right font-mono",
+                      "numeric py-2 text-right font-id",
                       shown(r.key),
                       r.key === spec.key ? "text-foreground" : "text-muted-foreground",
                     )}

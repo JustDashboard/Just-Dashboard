@@ -220,7 +220,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
                   ? "rows not counted"
                   : `${compactCount(table.rows, { exactBelow: 10_000 })} rows`}
               </Fact>
-              {table.engine && <Fact className="font-mono">{table.engine}</Fact>}
+              {table.engine && <Fact className="font-id">{table.engine}</Fact>}
               {table.kind && table.kind !== "table" && <Fact>{table.kind}</Fact>}
               {every.has("vacuum") && (
                 <Fact title={vacuumed ? timestamp(vacuumed.at) : undefined}>

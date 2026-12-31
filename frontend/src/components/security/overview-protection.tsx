@@ -298,7 +298,7 @@ function FactWords({ fact }: { fact: LayerFact }) {
     <span
       className={cn(
         "inline-flex min-w-0 shrink-0 items-center gap-1 @max-3xs/protection:max-w-full @max-3xs/protection:wrap-anywhere",
-        fact.mono && "numeric font-mono",
+        fact.mono && "numeric font-id",
         fact.tone === "danger" && "text-destructive",
         fact.tone === "warning" && "text-warning",
       )}

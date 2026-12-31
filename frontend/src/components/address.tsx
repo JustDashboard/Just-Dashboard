@@ -19,7 +19,7 @@ export function Cidr({ cidr, className }: { cidr: string; className?: string }) 
   const [address, bits] = cidr.split("/")
   const host = isHostPrefix(address, bits)
   return (
-    <span className={cn("font-mono", className)}>
+    <span className={cn("font-id", className)}>
       {address}
       {bits !== undefined && !host && (
         <>

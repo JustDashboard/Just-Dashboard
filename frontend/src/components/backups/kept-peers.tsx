@@ -39,15 +39,15 @@ export function KeptPeersPanel({ admin, confirm }: { admin: boolean; confirm: Co
       description: purge ? (
         <p>
           <b>{peer.name || peer.sender}</b> can no longer write here: the account{" "}
-          <span className="font-mono">{peer.user}</span>, its key and its SSH rule are removed, and
+          <span className="font-id">{peer.user}</span>, its key and its SSH rule are removed, and
           the archives it kept here are deleted. Its own jobs fail until it is paired with another
           server.
         </p>
       ) : (
         <p>
           <b>{peer.name || peer.sender}</b> can no longer write here: the account{" "}
-          <span className="font-mono">{peer.user}</span>, its key and its SSH rule are removed. The
-          archives stay in <span className="font-mono">{peer.folder}</span>, owned by root.
+          <span className="font-id">{peer.user}</span>, its key and its SSH rule are removed. The
+          archives stay in <span className="font-id">{peer.folder}</span>, owned by root.
         </p>
       ),
       action: async (c) => {

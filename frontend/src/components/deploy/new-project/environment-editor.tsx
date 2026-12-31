@@ -184,7 +184,7 @@ export function EnvironmentEditor({
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="DATABASE_URL"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => update(index, { name: event.target.value })}
                 />
               </Field>
@@ -267,7 +267,7 @@ export function EnvironmentEditor({
                       <ProductGlyph id={database.engine} />
                       {DATABASE_ENGINE_LABELS[database.engine] ?? database.engine}
                     </div>
-                    <span className="font-mono">{database.variable}</span> · {database.evidence}
+                    <span className="font-id">{database.variable}</span> · {database.evidence}
                   </div>
                   {/* A driver that speaks only its provider's protocol never
                       talks to a database started here, so the one honest
@@ -275,7 +275,7 @@ export function EnvironmentEditor({
                   {database.hosted ? (
                     <span className="basis-full">
                       Paste the {HOSTED_DATABASE_LABELS[database.hosted] ?? database.hosted}{" "}
-                      connection string into <span className="font-mono">{database.variable}</span>.
+                      connection string into <span className="font-id">{database.variable}</span>.
                     </span>
                   ) : (
                     <ProjectDatabase

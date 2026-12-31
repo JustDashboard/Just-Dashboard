@@ -93,7 +93,7 @@ export function ConfigFolderPicker({
               )
             }
           >
-            <span className="font-mono break-all">{label(name)}</span>
+            <span className="font-id break-all">{label(name)}</span>
           </SelectItem>
         )
       })}

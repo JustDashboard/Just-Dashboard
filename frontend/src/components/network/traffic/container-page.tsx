@@ -130,7 +130,7 @@ function ContainerHeader({
           label={`About ${name}`}
           mark={imageProduct(d?.image ?? name)}
           fallback={Box}
-          title={<span className="truncate font-mono">{name}</span>}
+          title={<span className="truncate font-id">{name}</span>}
           state={
             d ? (
               d.id ? (
@@ -148,15 +148,15 @@ function ContainerHeader({
             d ? (
               facts([
                 <span key="image">
-                  <span className="font-mono">{d.image ?? "image unknown"}</span>
+                  <span className="font-id">{d.image ?? "image unknown"}</span>
                 </span>,
                 <span key="service">
-                  <span className={d.project ? "font-mono" : undefined}>{service}</span>
+                  <span className={d.project ? "font-id" : undefined}>{service}</span>
                 </span>,
 
                 d.networks.length > 0 && (
                   <span key="networks">
-                    on <span className="font-mono">{d.networks.join(", ")}</span>
+                    on <span className="font-id">{d.networks.join(", ")}</span>
                   </span>
                 ),
               ])
@@ -367,7 +367,7 @@ function ContainerBody({
                   className={`@container/totals ${NETWORK_ROW}`}
                   key={p.address}
                   title={
-                    <span className="font-mono @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+                    <span className="font-id @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
                       {p.address}
                     </span>
                   }

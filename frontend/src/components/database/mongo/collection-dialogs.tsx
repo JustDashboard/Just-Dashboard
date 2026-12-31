@@ -297,7 +297,7 @@ export function NewCollectionDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder={draft.kind === "view" ? "active_users" : "events"}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => set({ name: event.target.value })}
           />
         </Field>
@@ -348,7 +348,7 @@ export function NewCollectionDialog({
                   value={draft.timeField}
                   spellCheck={false}
                   placeholder="timestamp"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => set({ timeField: event.target.value })}
                 />
               </Field>
@@ -362,7 +362,7 @@ export function NewCollectionDialog({
                   value={draft.metaField}
                   spellCheck={false}
                   placeholder="sensor"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => set({ metaField: event.target.value })}
                 />
               </Field>
@@ -406,11 +406,11 @@ export function NewCollectionDialog({
                 value={draft.viewOn}
                 onValueChange={(viewOn) => set({ viewOn })}
                 id="mongo-new-source"
-                className="w-full font-mono"
+                className="w-full font-id"
                 placeholder="Choose a collection"
               >
                 {sources.map((entry) => (
-                  <SelectItem key={entry.name} value={entry.name} className="font-mono">
+                  <SelectItem key={entry.name} value={entry.name} className="font-id">
                     {entry.name}
                   </SelectItem>
                 ))}
@@ -547,13 +547,13 @@ export function RenameCollectionDialog({
       title: `Replace ${existing.name}`,
       description: (
         <>
-          <span className="font-mono">{existing.name}</span> is dropped, with every document and
-          index in it, and <span className="font-mono">{collection.name}</span> takes its name.
+          <span className="font-id">{existing.name}</span> is dropped, with every document and index
+          in it, and <span className="font-id">{collection.name}</span> takes its name.
         </>
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{existing.name}</span>,
+        name: <span className="font-id">{existing.name}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -634,7 +634,7 @@ export function RenameCollectionDialog({
             value={to}
             spellCheck={false}
             autoComplete="off"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => {
               setTo(event.target.value)
               setRefused("")
@@ -662,7 +662,7 @@ export function RenameCollectionDialog({
           </OptionList>
         )}
         <FormNote>
-          Applications that read <span className="font-mono">{collection.name}</span> by name stop
+          Applications that read <span className="font-id">{collection.name}</span> by name stop
           finding it the moment it is renamed.
         </FormNote>
       </div>
@@ -855,7 +855,7 @@ export function CollectionOptionsDialog({
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
         name: (
-          <span className="flex min-w-0 items-center gap-1.5 font-mono">
+          <span className="flex min-w-0 items-center gap-1.5 font-id">
             <CollectionMark kind={kind} />
             <span className="truncate">{collection.name}</span>
           </span>
@@ -1052,13 +1052,13 @@ export function CollectionOptionsDialog({
                 value={draft.viewOn}
                 onValueChange={(viewOn) => set({ viewOn })}
                 id="mongo-options-source"
-                className="w-full font-mono"
+                className="w-full font-id"
                 placeholder="Choose a collection"
               >
                 {collections
                   .filter((entry) => !entry.system && entry.name !== collection.name)
                   .map((entry) => (
-                    <SelectItem key={entry.name} value={entry.name} className="font-mono">
+                    <SelectItem key={entry.name} value={entry.name} className="font-id">
                       {entry.name}
                     </SelectItem>
                   ))}
@@ -1105,7 +1105,7 @@ export function dropRequest(
     title: view ? `Drop the view ${collection.name}` : `Drop ${collection.name}`,
     description: view ? (
       <>
-        The view is removed. <span className="font-mono">{collection.viewOn}</span>, which it reads,
+        The view is removed. <span className="font-id">{collection.viewOn}</span>, which it reads,
         is not touched.
       </>
     ) : (
@@ -1114,7 +1114,7 @@ export function dropRequest(
     subject: {
       mark: <EngineMark engine={engine} size="sm" />,
       name: (
-        <span className="flex min-w-0 items-center gap-1.5 font-mono">
+        <span className="flex min-w-0 items-center gap-1.5 font-id">
           <CollectionMark kind={kind} />
           <span className="truncate">{collection.name}</span>
         </span>

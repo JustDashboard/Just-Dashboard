@@ -130,7 +130,7 @@ export function StackApps({
 function AppAddress({ reach }: { reach: ReturnType<typeof appReach> }) {
   if (reach.kind === "open")
     return (
-      <span className="max-w-56 truncate font-mono text-hint text-foreground max-md:hidden">
+      <span className="max-w-56 truncate font-id text-hint text-foreground max-md:hidden">
         {hostOf(reach.url)}
       </span>
     )

@@ -253,7 +253,7 @@ function GeneratedNotice({
       className="animate-rise"
     >
       <p>Shown once. Store this value now.</p>
-      <Well className="mt-3 font-mono break-all select-all">{generated.value}</Well>
+      <Well className="mt-3 font-id break-all select-all">{generated.value}</Well>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -648,7 +648,7 @@ function VariablesBody({
       confirmLabel: "Remove variable",
       subject: {
         mark: <VariableMark variable={variable} product={productOf(variable)} />,
-        name: <span className="font-mono">{variable.name}</span>,
+        name: <span className="font-id">{variable.name}</span>,
         facts: (
           <>
             <FormFact label="Reaches">{scopeWords(variable.scopes)}</FormFact>
@@ -794,7 +794,7 @@ function VariablesBody({
                 {...NOT_A_SIGN_IN}
                 spellCheck={false}
                 placeholder="STRIPE_SECRET_KEY"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           )}
@@ -905,7 +905,7 @@ function VariablesBody({
           // rises as the remove that put it here lands.
           <li key={removedName} className="flex min-w-0 animate-rise items-center gap-3 py-2.5">
             <ProductLogo size="sm" fallback={Trash} />
-            <span className="min-w-0 flex-1 truncate font-mono text-body text-muted-foreground line-through">
+            <span className="min-w-0 flex-1 truncate font-id text-body text-muted-foreground line-through">
               {removedName}
             </span>
           </li>
@@ -1296,10 +1296,10 @@ function VariableRow({
 
 /** A name in monospace, its shared prefix in the family's hue. */
 function VariableName({ name, hue }: { name: string; hue?: string }) {
-  if (!hue) return <span className="font-mono">{name}</span>
+  if (!hue) return <span className="font-id">{name}</span>
   const cut = name.indexOf("_")
   return (
-    <span className="font-mono">
+    <span className="font-id">
       <span style={{ color: hue }}>{name.slice(0, cut)}</span>
       {name.slice(cut)}
     </span>
@@ -1365,13 +1365,13 @@ function ValueLine({
         <>
           <Linked className="inline-block size-3 align-[-1px]" />{" "}
           {!href ? (
-            <span className="font-mono text-foreground">
+            <span className="font-id text-foreground">
               {reference.kind}.{reference.target}
             </span>
           ) : (
             <Link
               href={href}
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
+              className="rounded-sm font-id text-foreground focus-ring hover:underline"
             >
               {reference.kind}.{reference.target}
             </Link>
@@ -1386,12 +1386,12 @@ function ValueLine({
       ) : reference ? (
         <>
           <Key className="inline-block size-3 align-[-1px]" />{" "}
-          <span className="font-mono">
+          <span className="font-id">
             {reference.kind}.{reference.target}
           </span>
         </>
       ) : (
-        <span className="font-mono">{variable.masked}</span>
+        <span className="font-id">{variable.masked}</span>
       )}
     </>
   )
@@ -1455,7 +1455,7 @@ function VariableSubject({
       <div className="min-w-0 space-y-0.5">
         <p
           className={cn(
-            "truncate font-mono text-body font-medium",
+            "truncate font-id text-body font-medium",
             !name && "font-sans text-muted-foreground",
           )}
         >
@@ -1529,7 +1529,7 @@ function ReferencePicker({
               key={link.connectionId}
               value={String(link.connectionId)}
               hint={
-                <span aria-hidden className="font-mono">
+                <span aria-hidden className="font-id">
                   {link.hostname}
                 </span>
               }
@@ -1778,7 +1778,7 @@ function ImportSheet({
         <div className="flex min-w-0 items-center gap-3">
           <FileIcon entry={{ name: ".env", isDir: false, isSymlink: false }} className="size-8" />
           <div className="min-w-0 space-y-0.5">
-            <p className="font-mono text-body font-medium">.env</p>
+            <p className="font-id text-body font-medium">.env</p>
             <FormFacts>
               <FormFact label="Into">{configuration.variables.length} existing variables</FormFact>
               <FormFact label="Applies">on your next deployment</FormFact>
@@ -1854,7 +1854,7 @@ function ImportSheet({
                     <span className="block truncate text-body font-medium">
                       <VariableName name={verdict.name} hue={hueOf(verdict.name)} />
                     </span>
-                    <span className="block truncate font-mono text-hint text-muted-foreground">
+                    <span className="block truncate font-id text-hint text-muted-foreground">
                       <span className="numeric">line {verdict.line}</span> ·{" "}
                       {sensitivity === "secret"
                         ? "••••••••"

@@ -164,7 +164,7 @@ export function AclFields({
             {CATEGORIES.filter((one) => !commands.includes(one)).map((one) => (
               <FilterChip
                 key={one}
-                className="font-mono"
+                className="font-id"
                 onClick={() => onChange({ commands: [...commands, one].join("\n") })}
               >
                 {one}

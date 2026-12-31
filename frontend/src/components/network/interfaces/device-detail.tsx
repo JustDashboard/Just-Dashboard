@@ -107,7 +107,7 @@ export function DeviceDriver({ detail }: { detail: DetailRead }) {
             <DetailList>
               <Detail label="Driver">
                 {d.driver ? (
-                  <span className="font-mono">
+                  <span className="font-id">
                     {d.driver.name}
                     {d.driver.version ? ` ${d.driver.version}` : ""}
                   </span>
@@ -118,7 +118,7 @@ export function DeviceDriver({ detail }: { detail: DetailRead }) {
               {d.driver?.firmware && <Detail label="Firmware">{d.driver.firmware}</Detail>}
               {d.driver?.bus && (
                 <Detail label="Bus">
-                  <span className="font-mono">{d.driver.bus}</span>
+                  <span className="font-id">{d.driver.bus}</span>
                 </Detail>
               )}
             </DetailList>

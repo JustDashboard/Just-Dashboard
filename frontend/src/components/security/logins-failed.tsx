@@ -239,7 +239,7 @@ function Tried({ attacker }: { attacker: Attacker }) {
   if (!head) return <span className="text-faint">none recorded</span>
   return (
     <span className="flex min-w-0 items-center gap-1.5" title={attacker.users.join(", ")}>
-      <span className="truncate font-mono">{head}</span>
+      <span className="truncate font-id">{head}</span>
       {more > 0 && <span className="numeric shrink-0 text-muted-foreground">+{more}</span>}
     </span>
   )
@@ -389,7 +389,7 @@ function AccountTable({ accounts }: { accounts: TriedAccount[] | undefined }) {
         ) : (
           accounts.map((account) => (
             <li key={account.user} className={cn(LIST_ROW, "h-12")}>
-              <span className="min-w-0 flex-1 truncate font-mono text-body">{account.user}</span>
+              <span className="min-w-0 flex-1 truncate font-id text-body">{account.user}</span>
               <Here account={account} />
               <span className="numeric w-16 shrink-0 text-right">
                 {account.attempts.toLocaleString()}
@@ -418,7 +418,7 @@ function AccountTable({ accounts }: { accounts: TriedAccount[] | undefined }) {
               data-account={account.user}
               className={cn(TABLE_ROW, "h-11", ACCOUNT_COLUMNS, "hover:bg-row-hover")}
             >
-              <div role="cell" className="min-w-0 truncate font-mono text-foreground">
+              <div role="cell" className="min-w-0 truncate font-id text-foreground">
                 {account.user}
               </div>
               <div role="cell" className="numeric text-right">

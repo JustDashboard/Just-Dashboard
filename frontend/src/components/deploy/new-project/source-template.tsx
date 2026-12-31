@@ -557,7 +557,7 @@ export function SourceTemplate({
                   {stackServices.length > 0 ? (
                     <Tag>Compose stack</Tag>
                   ) : (
-                    <p className="font-mono text-foreground">{definition.image.reference}</p>
+                    <p className="font-id text-foreground">{definition.image.reference}</p>
                   )}
                   <p className="numeric">
                     {stackServices.length > 0
@@ -822,7 +822,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
               <ProductLogo id={imageProduct(service.image.reference)} size="sm" />
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-body text-foreground">{service.name}</span>
+                  <span className="font-id text-body text-foreground">{service.name}</span>
                   <Tag tone={owner ? "success" : "default"}>
                     {owner ? "Public" : ROLE_LABELS[service.role]}
                   </Tag>
@@ -833,7 +833,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
                 <span className="block text-hint leading-relaxed text-muted-foreground">
                   {service.purpose}
                 </span>
-                <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
+                <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
                   {service.image.reference}
                 </span>
               </span>
@@ -844,8 +844,8 @@ function StackServices({ services }: { services: BlueprintService[] }) {
       <ul className="min-w-0 list-disc space-y-1 pl-4 text-hint leading-relaxed text-muted-foreground">
         {publicService && (
           <li>
-            Only <span className="font-mono text-foreground">{publicService.name}</span> is
-            reachable, through the project&apos;s address.{" "}
+            Only <span className="font-id text-foreground">{publicService.name}</span> is reachable,
+            through the project&apos;s address.{" "}
             {privateServices.length > 0 &&
               (privateServices.length === 1
                 ? `${listNames(privateServices)} publishes no port and stays on a private network with no route out`
@@ -954,7 +954,7 @@ function GameVersionField({
           id="blueprint-version"
           value={value}
           placeholder="LATEST"
-          className="font-mono"
+          className="font-id"
           onChange={(event) => onChange(event.target.value)}
         />
       )}
@@ -1019,7 +1019,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
             disabled={busy}
             value={path}
             placeholder="/srv/minecraft"
-            className="min-w-0 flex-1 font-mono"
+            className="min-w-0 flex-1 font-id"
             onChange={(event) => setPath(event.target.value)}
           />
           <Button
@@ -1074,7 +1074,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
               <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
                 {preview.evidence.map((item) => (
                   <li key={item.path + item.reason} className="break-all">
-                    <span className="font-mono">{item.path}</span> — {item.reason}
+                    <span className="font-id">{item.path}</span> — {item.reason}
                   </li>
                 ))}
               </ul>

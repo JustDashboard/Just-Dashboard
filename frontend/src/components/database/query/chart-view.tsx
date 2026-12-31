@@ -92,7 +92,7 @@ export function ChartView({ result }: { result: QueryResult | undefined }) {
                       className="size-1.5 shrink-0 rounded-full"
                       style={{ background: entry.color }}
                     />
-                    <span className="font-mono">{entry.label}</span>
+                    <span className="font-id">{entry.label}</span>
                   </FilterChip>
                 ))}
               </div>

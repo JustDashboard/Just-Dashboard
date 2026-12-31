@@ -178,7 +178,7 @@ export function TransferProgress({
       {!running && (produced || after) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           {produced && (
-            <FormNote className="min-w-0 flex-1 font-mono break-words">{produced}</FormNote>
+            <FormNote className="min-w-0 flex-1 font-id break-words">{produced}</FormNote>
           )}
           {after}
         </div>

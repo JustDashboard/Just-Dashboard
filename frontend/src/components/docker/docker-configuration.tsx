@@ -103,7 +103,7 @@ export function ComposeExcerptSection({
       count={
         <span className="flex min-w-0 items-center gap-2">
           {external && <Tag>external</Tag>}
-          <span className="min-w-0 font-mono wrap-anywhere" title={path}>
+          <span className="min-w-0 font-id wrap-anywhere" title={path}>
             {range}
           </span>
         </span>
@@ -179,7 +179,7 @@ export function LabelsButton({
         align="end"
         className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
       >
-        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
+        <ul aria-label="Labels" className="flex flex-col gap-1 font-id text-xs leading-relaxed">
           {labels.map(([name, value]) => (
             <li key={name} className="wrap-anywhere">
               <span className={CODE.key}>{name}</span>

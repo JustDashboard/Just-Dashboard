@@ -426,7 +426,7 @@ function PromotionReview({
                     <dt className="truncate text-muted-foreground first-letter:uppercase">
                       {field.field}
                     </dt>
-                    <dd className="min-w-0 font-mono text-hint break-all">
+                    <dd className="min-w-0 font-id text-hint break-all">
                       <span className="text-muted-foreground">{ends.source} </span>
                       {field.from || "none"}
                       <span className="text-muted-foreground"> · {ends.target} </span>
@@ -442,7 +442,7 @@ function PromotionReview({
                 <ul className="space-y-1">
                   {group.changes.map((change) => (
                     <li key={change.name} className="flex min-w-0 items-baseline gap-2 text-body">
-                      <span className="truncate font-mono text-hint">{change.name}</span>
+                      <span className="truncate font-id text-hint">{change.name}</span>
                       <span className="shrink-0 text-hint text-muted-foreground">
                         {differenceWord(change, ends)}
                       </span>

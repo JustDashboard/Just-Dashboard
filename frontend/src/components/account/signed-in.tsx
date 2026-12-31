@@ -87,7 +87,7 @@ export function SignedIn({
                     <NetworkFact
                       ip={session.ip}
                       address={
-                        <span className="min-w-0 font-mono wrap-anywhere text-faint">
+                        <span className="min-w-0 font-id wrap-anywhere text-faint">
                           {session.ip}
                         </span>
                       }
@@ -121,7 +121,7 @@ export function SignedIn({
                   <Row
                     key={token.id}
                     leading={<ProductLogo id={keyProduct(token.name)} size="sm" fallback={Key} />}
-                    title={<span className="font-mono">{token.name}</span>}
+                    title={<span className="font-id">{token.name}</span>}
                     className="flex-wrap gap-y-1.5 px-0"
                     subtitle={ROLE_NAME[token.role]}
                   >

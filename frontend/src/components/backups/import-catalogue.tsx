@@ -40,7 +40,7 @@ export function CatalogueView({
   return (
     <div className="space-y-5" data-testid="backup-catalogue">
       <div className="space-y-1">
-        <p className="font-mono text-body break-all">{catalogue.destination}</p>
+        <p className="font-id text-body break-all">{catalogue.destination}</p>
         <p className="numeric text-hint text-muted-foreground">
           {catalogue.archives === 0
             ? "No archives another server wrote"
@@ -106,7 +106,7 @@ export function CatalogueView({
             </h2>
             {origin.id && (
               <span
-                className="font-mono text-hint text-muted-foreground"
+                className="font-id text-hint text-muted-foreground"
                 title={`Install ${origin.id}`}
               >
                 install {origin.id.slice(0, 8)}

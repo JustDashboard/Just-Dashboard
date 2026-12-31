@@ -139,7 +139,7 @@ export function FleetProtection({
       ) : (
         <p>
           A backup job named {NIGHTLY.name} dumps {names} every night at 03:00 into{" "}
-          <span className="font-mono">{NIGHTLY.path}</span> on this server and keeps the last{" "}
+          <span className="font-id">{NIGHTLY.path}</span> on this server and keeps the last{" "}
           {NIGHTLY.retention}. Its first run starts now.
         </p>
       ),

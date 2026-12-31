@@ -269,11 +269,11 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
       href={groupHref(group.name)}
       verb={`Open ${group.name}`}
       leading={<GroupMark group={group} />}
-      title={<span className="font-mono">{group.name}</span>}
+      title={<span className="font-id">{group.name}</span>}
       description={
         // A block each, so the line is one height whichever face it is set in.
         wide || !reach.label ? (
-          <span className="numeric block truncate font-mono">gid {group.gid}</span>
+          <span className="numeric block truncate font-id">gid {group.gid}</span>
         ) : (
           <span className={cn("block wrap-anywhere", REACH_INK[reach.tone])}>{reach.label}</span>
         )
@@ -297,10 +297,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
               ) : (
                 <>
                   {people.slice(0, 3).map((member) => (
-                    <span
-                      key={member}
-                      className="inline-flex shrink-0 items-center gap-1 font-mono"
-                    >
+                    <span key={member} className="inline-flex shrink-0 items-center gap-1 font-id">
                       <InitialsMark name={member} size="xs" />
                       {member}
                     </span>

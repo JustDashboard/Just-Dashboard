@@ -446,7 +446,7 @@ function TLSReport() {
                 aria-invalid={fieldError ? true : undefined}
                 autoComplete="off"
                 inputMode="numeric"
-                className="w-18 flex-none pl-1.5 font-mono sm:text-xs @max-3xs/scan:w-full"
+                className="w-18 flex-none pl-1.5 font-id sm:text-xs @max-3xs/scan:w-full"
               />
             </InputGroup>
             <Button
@@ -578,7 +578,7 @@ function TLSReport() {
                     {scan.protocols.map((protocol) => (
                       <ReportRow
                         key={protocol.name}
-                        title={<span className="font-mono text-xs">{protocol.name}</span>}
+                        title={<span className="font-id text-xs">{protocol.name}</span>}
                         subtitle={protocol.detail}
                         trailing={
                           <Status
@@ -696,7 +696,7 @@ function TLSReport() {
                                   />
                                 )
                               }
-                              title={<span className="font-mono text-xs">{header.name}</span>}
+                              title={<span className="font-id text-xs">{header.name}</span>}
                               subtitle={header.present ? header.value : header.detail}
                               mono={header.present}
                               trailing={
@@ -760,11 +760,7 @@ function TLSReport() {
                       }
                     />
                     <CopyDetail label="Signature" value={scan.signatureAlgorithm} />
-                    <CopyDetail
-                      label="Serial"
-                      value={scan.serial}
-                      className="font-mono break-all"
-                    />
+                    <CopyDetail label="Serial" value={scan.serial} className="font-id break-all" />
                     <Detail label="OCSP stapled">
                       {scan.ocspStapled
                         ? "yes"
@@ -779,7 +775,7 @@ function TLSReport() {
                       <CopyDetail
                         label="OCSP"
                         value={scan.ocspServers.join(" ")}
-                        className="font-mono text-micro wrap-anywhere"
+                        className="font-id text-micro wrap-anywhere"
                       />
                     ) : null}
                     {scan.crlUrls?.length ? (
@@ -797,7 +793,7 @@ function TLSReport() {
                     <CopyDetail
                       label="SPKI pin"
                       value={scan.spkiPin}
-                      className="font-mono text-micro break-all"
+                      className="font-id text-micro break-all"
                     />
                   </DetailList>
                 </PanelBody>
@@ -922,7 +918,7 @@ function reportFacts({
     if (served)
       facts.push(
         <Fact key="served" product="nginx">
-          <Link href={sitePath(served)} className="font-mono hover:underline">
+          <Link href={sitePath(served)} className="font-id hover:underline">
             {served}
           </Link>
         </Fact>,
@@ -1104,7 +1100,7 @@ function SuggestedScans({ names }: { names: string[] }) {
         <Button key={name} variant="outline" size="sm" className="max-w-full max-sm:h-11" asChild>
           <Link href={tlsReportHref({ host: name, port: 443 })}>
             <Inspect className="size-3.5" />
-            Scan <span className="truncate font-mono">{name}</span>
+            Scan <span className="truncate font-id">{name}</span>
           </Link>
         </Button>
       ))}
@@ -1266,7 +1262,7 @@ function ChainLinkRow({
         <CopyDetail
           label="SHA-256"
           value={link.fingerprint}
-          className="font-mono text-micro break-all"
+          className="font-id text-micro break-all"
         />
         {!last && (
           <Detail label="Next">{link.issuedByNext ? "its issuer" : "not its issuer"}</Detail>
@@ -1330,7 +1326,7 @@ function RevocationFact({ scan }: { scan: TLSScan }) {
         {via && `, by ${via}`}
       </span>
       {revocation.source && (
-        <span className="block font-mono text-micro wrap-anywhere text-muted-foreground">
+        <span className="block font-id text-micro wrap-anywhere text-muted-foreground">
           {revocation.source}
         </span>
       )}
@@ -1591,7 +1587,7 @@ function AdvancedScan({
             spellCheck={false}
             autoCapitalize="none"
             autoCorrect="off"
-            className="font-mono sm:text-xs"
+            className="font-id sm:text-xs"
           />
         </Field>
         {/* One address is asked for, or all of them: both at once would
@@ -1618,10 +1614,10 @@ function AdvancedScan({
               onValueChange={(method) => onChange({ method })}
               disabled={upgrade !== undefined}
               id="tls-method"
-              className="w-full font-mono"
+              className="w-full font-id"
             >
               {SCAN_METHODS.map((method) => (
-                <SelectItem key={method} value={method} className="font-mono">
+                <SelectItem key={method} value={method} className="font-id">
                   {method}
                 </SelectItem>
               ))}
@@ -1639,7 +1635,7 @@ function AdvancedScan({
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
-              className="font-mono sm:text-xs"
+              className="font-id sm:text-xs"
             />
           </Field>
           <Field label="Host header" htmlFor="tls-host">
@@ -1654,7 +1650,7 @@ function AdvancedScan({
               spellCheck={false}
               autoCapitalize="none"
               autoCorrect="off"
-              className="font-mono sm:text-xs"
+              className="font-id sm:text-xs"
             />
           </Field>
         </FieldRow>
@@ -1697,7 +1693,7 @@ function AddressesPanel({ scan }: { scan: TLSScan }) {
               return (
                 <ReportRow
                   key={address.address}
-                  title={<span className="font-mono text-xs">{address.address}</span>}
+                  title={<span className="font-id text-xs">{address.address}</span>}
                   subtitle={`${address.family} · ${addressKindLabel(address.kind)} · ${addressAnswer(address)}`}
                   trailing={
                     !address.reachable ? (
@@ -1757,7 +1753,7 @@ function ReportRow({
             <div
               className={cn(
                 "text-hint leading-relaxed wrap-anywhere text-muted-foreground",
-                mono && "font-mono",
+                mono && "font-id",
               )}
             >
               {subtitle}

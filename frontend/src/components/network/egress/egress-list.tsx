@@ -311,7 +311,7 @@ function EgressRow({
         busy={simulating}
         description={
           wide ? (
-            <span className="font-mono">{egressRowLine(group)}</span>
+            <span className="font-id">{egressRowLine(group)}</span>
           ) : (
             <>
               <span className={TONE_TEXT[carrying.tone]}>{carrying.label}</span>

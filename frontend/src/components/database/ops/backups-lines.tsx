@@ -140,7 +140,7 @@ export function DumpsLines({
         {/* Mono's taller ascent would grow the line box by 2px as the directory lands:
             set on the line's top, it keeps the line the height it waited at. */}
         {data ? (
-          <span className="align-top font-mono">{data.dir}</span>
+          <span className="align-top font-id">{data.dir}</span>
         ) : (
           <NoReading>Reading…</NoReading>
         )}

@@ -171,11 +171,11 @@ function Configuration() {
               {changes.map((change) => (
                 <li key={change.key} className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">{change.label}</span>
-                  <span className="font-mono text-muted-foreground line-through">
+                  <span className="font-id text-muted-foreground line-through">
                     {change.from || "—"}
                   </span>
                   <span className="text-muted-foreground">→</span>
-                  <span className="font-mono">{change.to || "—"}</span>
+                  <span className="font-id">{change.to || "—"}</span>
                 </li>
               ))}
             </ul>
@@ -544,7 +544,7 @@ function Configuration() {
                   value={draft.site}
                   disabled={!editable}
                   onChange={(e) => set("site", e.target.value)}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
 
@@ -560,7 +560,7 @@ function Configuration() {
                   value={draft.port}
                   disabled={!editable}
                   onChange={(e) => set("port", Number(e.target.value))}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             </FieldRow>
@@ -576,7 +576,7 @@ function Configuration() {
                 placeholder={draft.site}
                 disabled={!editable}
                 onChange={(e) => set("bind", e.target.value)}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
 
@@ -594,7 +594,7 @@ function Configuration() {
                     value={draft.frontendPort}
                     disabled={!editable}
                     onChange={(e) => set("frontendPort", Number(e.target.value))}
-                    className="font-mono text-body"
+                    className="font-id text-body"
                   />
                 </Field>
                 <Field label="Backend port" htmlFor="cfg-backend" info="The Go API, on 127.0.0.1.">
@@ -605,7 +605,7 @@ function Configuration() {
                     value={draft.backendPort}
                     disabled={!editable}
                     onChange={(e) => set("backendPort", Number(e.target.value))}
-                    className="font-mono text-body"
+                    className="font-id text-body"
                   />
                 </Field>
               </FieldRow>
@@ -667,7 +667,7 @@ function Configuration() {
                   value={draft.sessionTtl}
                   disabled={!editable}
                   onChange={(e) => set("sessionTtl", e.target.value)}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
               <Field
@@ -681,7 +681,7 @@ function Configuration() {
                   value={draft.idleTtl}
                   disabled={!editable}
                   onChange={(e) => set("idleTtl", e.target.value)}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             </FieldRow>
@@ -775,18 +775,18 @@ function ConfigurationIdentity({
             {report.dir ? (
               <>
                 <Fact product="docker-compose">
-                  <span className="font-mono text-foreground">{report.dir}</span>
+                  <span className="font-id text-foreground">{report.dir}</span>
                 </Fact>
                 {report.compose && (
-                  <Fact className="font-mono">{within(report.dir, report.compose)}</Fact>
+                  <Fact className="font-id">{within(report.dir, report.compose)}</Fact>
                 )}
                 {report.envPath && (
-                  <Fact className="font-mono">{within(report.dir, report.envPath)}</Fact>
+                  <Fact className="font-id">{within(report.dir, report.envPath)}</Fact>
                 )}
               </>
             ) : (
               <Fact>
-                No compose project · settings read from <span className="font-mono">.env</span>
+                No compose project · settings read from <span className="font-id">.env</span>
               </Fact>
             )}
           </>
@@ -809,10 +809,10 @@ function PendingSettings({
     name: (
       <>
         {change.label}{" "}
-        <span className="font-mono text-hint text-muted-foreground line-through">
+        <span className="font-id text-hint text-muted-foreground line-through">
           {change.from || "—"}
         </span>{" "}
-        → <span className="font-mono text-hint text-foreground">{change.to || "—"}</span>
+        → <span className="font-id text-hint text-foreground">{change.to || "—"}</span>
       </>
     ),
     state: "changed",
@@ -897,7 +897,7 @@ function StackMenu({
           run: onRestart,
           hint: (
             <>
-              <span className="font-mono">docker compose up -d --force-recreate</span>
+              <span className="font-id">docker compose up -d --force-recreate</span>
               <span className="block">seconds · sessions survive</span>
             </>
           ),
@@ -921,7 +921,7 @@ function StackMenu({
 
 /** A certificate mode's address and scheme, under its sentence on the card. */
 function ModeReading({ children }: { children: React.ReactNode }) {
-  return <span className="pt-1 font-mono text-hint text-muted-foreground">{children}</span>
+  return <span className="pt-1 font-id text-hint text-muted-foreground">{children}</span>
 }
 
 /** The certificate on disk, as the Certificate section's head reads it. */
@@ -966,7 +966,7 @@ function TailnetReading({ tailnet }: { tailnet: TailscaleIdentity }) {
   if (!tailnet.running || !tailnet.hostname) return null
   return (
     <span className="flex min-w-0 flex-col gap-1 pt-1">
-      <span className="truncate font-mono text-hint text-foreground">{tailnet.hostname}</span>
+      <span className="truncate font-id text-hint text-foreground">{tailnet.hostname}</span>
       {!tailnet.httpsEnabled && (
         <Status tone="warning" label="HTTPS off in your tailnet" className="text-hint" />
       )}

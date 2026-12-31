@@ -161,7 +161,7 @@ function WhatDeploys({
   const line =
     watching?.automatic && watching.branch ? (
       <>
-        Each push to <span className="font-mono">{watching.branch}</span>
+        Each push to <span className="font-id">{watching.branch}</span>
         {watching.status === "awaiting_first_deployment"
           ? ", after the first deployment"
           : watching.status === "watching"

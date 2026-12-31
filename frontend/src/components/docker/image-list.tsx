@@ -399,7 +399,7 @@ function Identity({ image }: { image: DockerImage }) {
               href={imageHref(image.id)}
               prefetch={false}
               title={image.repoTags.join(", ")}
-              className={cn(link, "font-mono")}
+              className={cn(link, "font-id")}
             >
               <ReferenceWords reference={tag} />
             </Link>
@@ -428,7 +428,7 @@ function Identity({ image }: { image: DockerImage }) {
           {version && !tag?.endsWith(`:${version}`) && (
             <>
               <span aria-hidden>·</span>
-              <span className="min-w-0 truncate font-mono">v{version.replace(/^v/, "")}</span>
+              <span className="min-w-0 truncate font-id">v{version.replace(/^v/, "")}</span>
             </>
           )}
           {others > 0 && (
@@ -567,7 +567,7 @@ function Size({ image, used }: { image: DockerImage; used: boolean }) {
     <div className="flex flex-col items-end">
       <span
         className={cn(
-          "numeric h-5 font-mono text-body leading-5",
+          "numeric h-5 font-id text-body leading-5",
           image.dangling && "text-muted-foreground",
         )}
       >

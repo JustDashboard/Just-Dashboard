@@ -582,7 +582,7 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
                   const differs = tableDiffers(table)
                   return (
                     <TableRow key={`${table.schema}.${table.name}`}>
-                      <TableCell className="font-mono">
+                      <TableCell className="font-id">
                         {table.schema ? `${table.schema}.${table.name}` : table.name}
                       </TableCell>
                       <TableCell className="numeric text-right">

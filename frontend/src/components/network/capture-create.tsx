@@ -216,7 +216,7 @@ export function CaptureCreate({
               value={draft.source ?? ""}
               onChange={(event) => change("source", event.target.value)}
               disabled={busy}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Destination address" htmlFor="capture-destination" hint="Optional literal.">
@@ -225,7 +225,7 @@ export function CaptureCreate({
               value={draft.destination ?? ""}
               onChange={(event) => change("destination", event.target.value)}
               disabled={busy}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Port" htmlFor="capture-port" hint="Optional TCP or UDP.">

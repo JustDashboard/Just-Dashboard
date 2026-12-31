@@ -272,7 +272,7 @@ function NameForm({
               aria-invalid={Boolean(error)}
               autoComplete="off"
               spellCheck={false}
-              className="font-mono"
+              className="font-id"
             />
             {/* A count is for typing; on a name that cannot be edited it made
                 the field look editable. */}
@@ -298,7 +298,7 @@ function NameForm({
  */
 function Checkout({ record }: { record: DeployProject }) {
   const literal = (value: string | undefined) =>
-    value ? <span className="font-mono break-all">{value}</span> : "—"
+    value ? <span className="font-id break-all">{value}</span> : "—"
   return (
     <SettingSection
       id="checkout"
@@ -306,7 +306,7 @@ function Checkout({ record }: { record: DeployProject }) {
       state={
         <span className="flex min-w-0 items-center gap-1.5 text-foreground">
           <ProductGlyph id="docker-compose" />
-          <span className="truncate font-mono">{record.composeFile || "compose.yml"}</span>
+          <span className="truncate font-id">{record.composeFile || "compose.yml"}</span>
         </span>
       }
     >
@@ -666,7 +666,7 @@ function SourceForm({
                   readOnly={!canEdit}
                   aria-invalid={Boolean(fieldErrors.url)}
                   placeholder="https://github.com/owner/repository.git"
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -690,7 +690,7 @@ function SourceForm({
                     readOnly={!canEdit}
                     aria-invalid={Boolean(fieldErrors.ref)}
                     placeholder="main"
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     spellCheck={false}
                   />
@@ -704,7 +704,7 @@ function SourceForm({
               >
                 <InputGroup>
                   <InputGroupAddon align="inline-start">
-                    <InputGroupText className="font-mono">/</InputGroupText>
+                    <InputGroupText className="font-id">/</InputGroupText>
                   </InputGroupAddon>
                   <InputGroupInput
                     id="source-subdirectory"
@@ -713,7 +713,7 @@ function SourceForm({
                     readOnly={!canEdit}
                     aria-invalid={Boolean(fieldErrors.subdirectory)}
                     placeholder="apps/api"
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     spellCheck={false}
                   />
@@ -769,7 +769,7 @@ function SourceForm({
                   readOnly={!canEdit}
                   aria-invalid={Boolean(fieldErrors.image)}
                   placeholder="ghcr.io/owner/image:tag"
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -788,7 +788,7 @@ function SourceForm({
                       ? `${identity.os}/${identity.architecture}`
                       : "linux/amd64"
                   }
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -865,7 +865,7 @@ function GitSourceState({
         <ShortSha sha={revision} />
       </span>
       {repoPath && (
-        <span className="block truncate font-mono" title={repoPath}>
+        <span className="block truncate font-id" title={repoPath}>
           {repoPath}
         </span>
       )}
@@ -887,7 +887,7 @@ function ImageSourceState({
     <span className="block space-y-1">
       <span className="flex min-w-0 items-center gap-1.5">
         <ProductGlyph id={reference ? imageProduct(reference) : "docker"} />
-        <span className="truncate font-mono text-foreground" title={reference}>
+        <span className="truncate font-id text-foreground" title={reference}>
           {reference || "No image yet"}
         </span>
       </span>
@@ -1288,7 +1288,7 @@ function AutomaticDeploymentForm({
                   onChange={(event) => patch({ exclude: event.target.value })}
                   readOnly={!canEdit}
                   placeholder={"docs/**\n**/*.md"}
-                  className="min-h-20 font-mono sm:text-xs"
+                  className="min-h-20 font-id sm:text-xs"
                 />
               </Field>
             </FieldRow>
@@ -1374,7 +1374,7 @@ function CommitStatusOption({
     warning = true
     hint = reading.reason?.includes("Deployments → Credentials") ? (
       <>
-        Save a provider token for <span className="font-mono">{reading.host}</span> under{" "}
+        Save a provider token for <span className="font-id">{reading.host}</span> under{" "}
         {credentials} to report here.
       </>
     ) : (
@@ -1397,7 +1397,7 @@ function CommitStatusOption({
   } else if (reading.credential) {
     hint = (
       <>
-        Written as <span className="font-mono">{reading.context}</span> with {reading.credential}.
+        Written as <span className="font-id">{reading.context}</span> with {reading.credential}.
       </>
     )
   }
@@ -1461,7 +1461,7 @@ function PushLine({
     <span className="block">
       {watch.branch && (
         <>
-          <span className="font-mono">{watch.branch}</span>
+          <span className="font-id">{watch.branch}</span>
           {" · "}
         </>
       )}

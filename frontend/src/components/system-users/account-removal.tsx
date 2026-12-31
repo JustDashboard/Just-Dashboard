@@ -88,7 +88,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
         <span className="flex items-center gap-2">
           <AccountMark user={user} size="sm" />
           <span className="min-w-0 wrap-anywhere">
-            Delete <span className="font-mono">{user.username}</span>
+            Delete <span className="font-id">{user.username}</span>
           </span>
         </span>
       }
@@ -211,7 +211,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
                   <Input
                     id="removal-phrase"
                     disabled={busy}
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}

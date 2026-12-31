@@ -464,7 +464,7 @@ export function ProjectRuntime() {
                   {reached.map((service, index) => (
                     <Fragment key={service.containerId}>
                       {index > 0 && ", "}
-                      <span className="font-mono text-foreground">
+                      <span className="font-id text-foreground">
                         {service.name || service.containerId.slice(0, 12)}
                       </span>
                     </Fragment>
@@ -935,7 +935,7 @@ function ServiceCard({
           <span aria-hidden>·</span>
         </>
       )}
-      <span className="shrink-0 font-mono">{service.containerId.slice(0, 12)}</span>
+      <span className="shrink-0 font-id">{service.containerId.slice(0, 12)}</span>
     </span>
   )
   const cpu = container && <CpuReading compact stat={stat} container={container} />
@@ -1162,13 +1162,13 @@ function DomainCard({
           fallback={domain.https ? LockClosed : LockOpen}
         />
       }
-      title={<span className="font-mono">{domain.hostname}</span>}
+      title={<span className="font-id">{domain.hostname}</span>}
       description={
         <>
           {elsewhere && (
             <>
               {foreign ? "answered by " : "served by "}
-              <span className="font-mono">{domain.servedBy}</span>
+              <span className="font-id">{domain.servedBy}</span>
               {" · "}
             </>
           )}
@@ -1242,16 +1242,14 @@ function MountCard({
       href={mount.deepLink}
       disabled={!mount.deepLink || mount.status === "missing"}
       leading={<MountMark source={mount.source} product={product} />}
-      title={
-        mount.kind === "bind" ? <span className="font-mono">{mount.source}</span> : mount.source
-      }
+      title={mount.kind === "bind" ? <span className="font-id">{mount.source}</span> : mount.source}
       description={
         <>
-          mounted at <span className="font-mono">{mount.target}</span>
+          mounted at <span className="font-id">{mount.target}</span>
           {keeper && (
             <>
               {" in "}
-              <span className="font-mono">{keeper}</span>
+              <span className="font-id">{keeper}</span>
             </>
           )}
           {mount.readOnly && " · read-only"}
@@ -1437,7 +1435,7 @@ function DependencyCard({
     : (link || (database && connection)) && (link?.detail ?? item.detail)
   const facts = link ? (
     <>
-      {engine} · <span className="font-mono">{link.hostname}</span>
+      {engine} · <span className="font-id">{link.hostname}</span>
       {link.database && ` · database ${link.database}`}
     </>
   ) : database && connection ? (

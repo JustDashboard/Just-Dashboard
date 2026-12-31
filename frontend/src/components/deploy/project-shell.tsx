@@ -441,7 +441,7 @@ function Address({
       <span className="truncate">
         Private service
         {deployment.internalPort && (
-          <span className="font-mono text-body leading-none font-normal text-muted-foreground">
+          <span className="font-id text-body leading-none font-normal text-muted-foreground">
             {" "}
             :{deployment.internalPort}
           </span>
@@ -501,7 +501,7 @@ function Fact({
   return (
     <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", className)}>
       {mark}
-      <span className={cn("truncate", mono && "font-mono")}>{children}</span>
+      <span className={cn("truncate", mono && "font-id")}>{children}</span>
     </span>
   )
 }

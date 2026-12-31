@@ -342,7 +342,7 @@ function Connected({
                 ? sentence(status.api.reason)
                 : "No Cloudflare credentials are saved here."}{" "}
               Add each as a public hostname of the tunnel, with a proxied CNAME to{" "}
-              <span className="font-mono text-foreground">{cnameTarget(tunnelId)}</span>.
+              <span className="font-id text-foreground">{cnameTarget(tunnelId)}</span>.
             </p>
             <Well className="py-2 font-mono break-all whitespace-pre-wrap">
               {status.routes
@@ -396,7 +396,7 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
           <Globe aria-hidden />
         </WireMark>
       }
-      title={<span className="font-mono">{hostname.hostname}</span>}
+      title={<span className="font-id">{hostname.hostname}</span>}
       description={
         refused ? (
           <span className="text-destructive" title={hostname.error}>
@@ -479,7 +479,7 @@ function TunnelWay({ status }: { status: TunnelStatus }) {
         <ReadingLine
           mark={<WireHost size="md" />}
           name="This server"
-          hint={origin && <span className="font-mono">{origin.service}</span>}
+          hint={origin && <span className="font-id">{origin.service}</span>}
         >
           {!origin ? "this server's proxy" : origin.hostGateway ? "nginx" : "Caddy ingress"}
         </ReadingLine>
@@ -519,7 +519,7 @@ function Setup({
         <p className="text-body text-muted-foreground">
           Cloudflare terminates HTTPS and forwards requests to{" "}
           {status.origin ? (
-            <span className="font-mono wrap-anywhere text-foreground">{status.origin.service}</span>
+            <span className="font-id wrap-anywhere text-foreground">{status.origin.service}</span>
           ) : (
             "this server’s proxy"
           )}{" "}
@@ -607,7 +607,7 @@ function TokenForm({
           type="password"
           autoComplete="off"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
           value={token}
           onChange={(event) => {
             setToken(event.target.value)
@@ -702,7 +702,7 @@ function CreateForm({
           value={account}
           autoComplete="off"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
           onChange={(event) => setAccount(event.target.value)}
         />
       </Field>

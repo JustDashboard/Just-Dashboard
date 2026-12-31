@@ -214,7 +214,7 @@ export function LimitsSection({
               value={String(limits?.connPerIp ?? 0)}
               inputMode="numeric"
               onChange={(e) => setLimits({ connPerIp: Number(e.target.value) || 0 })}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           )}
         </OptionRow>
@@ -284,7 +284,7 @@ export function CachingSection({
                   value={asset.maxAge}
                   onChange={(e) => setAsset({ maxAge: e.target.value.trim() })}
                   placeholder="30d"
-                  className="font-mono text-xs"
+                  className="font-id text-xs"
                 />
               </SiteField>
               <label className="flex items-center gap-2 text-hint text-muted-foreground">
@@ -317,7 +317,7 @@ export function CachingSection({
                       value={proxy.maxSize}
                       onChange={(e) => setProxy({ maxSize: e.target.value.trim() })}
                       placeholder="1g"
-                      className="font-mono text-xs"
+                      className="font-id text-xs"
                     />
                   </SiteField>
                   <SiteField
@@ -330,7 +330,7 @@ export function CachingSection({
                       value={proxy.valid}
                       onChange={(e) => setProxy({ valid: e.target.value.trim() })}
                       placeholder="10m"
-                      className="font-mono text-xs"
+                      className="font-id text-xs"
                     />
                   </SiteField>
                 </FieldRow>

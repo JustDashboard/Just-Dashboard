@@ -183,12 +183,12 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
           )}
         </span>
       }
-      title={peer.name || <span className="align-top font-mono">{peer.address}</span>}
+      title={peer.name || <span className="align-top font-id">{peer.address}</span>}
       description={
         <>
           {/* On the line's top, not its baseline: the mono face's own
               baseline grew the row a pixel over the rows that waited. */}
-          <span className="align-top font-mono" title={reach}>
+          <span className="align-top font-id" title={reach}>
             {reach}
           </span>
           {findings.length > 0 && (

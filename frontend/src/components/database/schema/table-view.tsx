@@ -1032,10 +1032,10 @@ function Indexes({
             <li key={index.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-xs font-medium break-all">{index.name}</span>
+                  <span className="font-id text-xs font-medium break-all">{index.name}</span>
                   {kind(index)}
                 </div>
-                <p className="font-mono text-xs break-words" title={index.definition}>
+                <p className="font-id text-xs break-words" title={index.definition}>
                   {over(index)}
                 </p>
                 {(index.method || index.size !== undefined) && (
@@ -1069,7 +1069,7 @@ function Indexes({
           <TableBody>
             {detail.indexes.map((index) => (
               <TableRow key={index.name} className="group">
-                <TableCell className={cn(CELL, "font-mono font-medium")}>{index.name}</TableCell>
+                <TableCell className={cn(CELL, "font-id font-medium")}>{index.name}</TableCell>
                 <TableCell className={cn(CELL, "max-w-96 font-mono")}>
                   <span className="block truncate" title={index.definition}>
                     {over(index)}
@@ -1297,7 +1297,7 @@ function Keys({
             <li key={entry.id} className="group flex items-start gap-2 py-2 pr-2 pl-4">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-xs font-medium break-all">{entry.name}</span>
+                  <span className="font-id text-xs font-medium break-all">{entry.name}</span>
                   {entry.kind}
                 </div>
                 <div className="font-mono text-xs break-words" title={entry.title}>
@@ -1325,7 +1325,7 @@ function Keys({
           <TableBody>
             {entries.map((entry) => (
               <TableRow key={entry.id} className="group">
-                <TableCell className={cn(CELL, "font-mono font-medium")}>{entry.name}</TableCell>
+                <TableCell className={cn(CELL, "font-id font-medium")}>{entry.name}</TableCell>
                 <TableCell className={CELL}>{entry.kind}</TableCell>
                 <TableCell className={cn(CELL, "max-w-[40rem] font-mono")}>
                   {typeof entry.definition === "string" ? (
@@ -1363,12 +1363,12 @@ function Keys({
                   className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                 >
                   <GroupGlyph group="tables" />
-                  <span className="font-mono text-xs font-medium">
+                  <span className="font-id text-xs font-medium">
                     {reference.schema && reference.schema !== detail.schema
                       ? `${reference.schema}.${reference.table}`
                       : reference.table}
                   </span>
-                  <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate font-id text-xs text-muted-foreground">
                     ({reference.columns.join(", ")}) → ({reference.refColumns.join(", ")})
                   </span>
                   {reference.onDelete && reference.onDelete !== "NO ACTION" && (
@@ -1429,7 +1429,7 @@ function Triggers({
               className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
             >
               <GroupGlyph group="triggers" />
-              <span className="font-mono text-xs font-medium">{trigger.name}</span>
+              <span className="font-id text-xs font-medium">{trigger.name}</span>
               {trigger.detail && (
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {trigger.detail}

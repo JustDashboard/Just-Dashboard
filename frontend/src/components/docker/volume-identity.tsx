@@ -65,7 +65,7 @@ export function VolumeIdentity({
       fallback={Database}
       title={
         <span
-          className={cn("truncate font-mono", isAnonymous(volume) && "text-muted-foreground")}
+          className={cn("truncate font-id", isAnonymous(volume) && "text-muted-foreground")}
           title={volume.name}
         >
           {/* A hash nobody chose is its first twelve characters, as its row
@@ -92,10 +92,10 @@ export function VolumeIdentity({
           {(volume.driver !== "local" || volume.mountType) && (
             <Fact>
               {volume.driver === "local" ? (
-                <span className="font-mono">{volume.mountType} mount</span>
+                <span className="font-id">{volume.mountType} mount</span>
               ) : (
                 <>
-                  kept by <span className="font-mono">{volume.driver}</span>
+                  kept by <span className="font-id">{volume.driver}</span>
                 </>
               )}
             </Fact>

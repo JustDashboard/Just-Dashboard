@@ -96,7 +96,7 @@ export function TLSCheck({
                       key={c.server}
                       title={
                         <>
-                          <span className="font-mono">{c.server}</span>
+                          <span className="font-id">{c.server}</span>
                           <span className="font-normal text-muted-foreground"> · {c.scope}</span>
                         </>
                       }
@@ -122,8 +122,7 @@ export function TLSCheck({
               )}
               {report.omitted.map((o) => (
                 <p key={o.server} className="text-hint break-words text-muted-foreground">
-                  <span className="font-mono">{o.server}</span> ({o.label}): not checked —{" "}
-                  {o.reason}
+                  <span className="font-id">{o.server}</span> ({o.label}): not checked — {o.reason}
                 </p>
               ))}
               {report.limitations.map((line) => (

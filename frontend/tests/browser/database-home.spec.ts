@@ -1919,7 +1919,7 @@ test("another database of the same server is opened, connected, or made", async 
       await cards.evaluateAll((rows) =>
         rows.map((row) =>
           Math.round(
-            row.querySelector("span.font-mono")!.getBoundingClientRect().x -
+            row.querySelector("span.font-id")!.getBoundingClientRect().x -
               row.getBoundingClientRect().x,
           ),
         ),

@@ -143,7 +143,7 @@ function GroupMain({
               loading
               className="border-b-0 pb-0"
               fallback={Users}
-              title={<span className="font-mono">{name}</span>}
+              title={<span className="font-id">{name}</span>}
               facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
               state
               menu={false}
@@ -305,7 +305,7 @@ function GroupViews({
         <IdentityHeader
           className="animate-rise border-b-0 pb-0 @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
           logo={<GroupMark group={group} size="lg" />}
-          title={<span className="truncate font-mono">{group.name}</span>}
+          title={<span className="truncate font-id">{group.name}</span>}
           state={
             reach.label ? (
               <Status
@@ -377,7 +377,7 @@ function GroupViews({
                 <SettingSection
                   title="Name and number"
                   state={
-                    <span className="font-mono">
+                    <span className="font-id">
                       {group.name} · gid {group.gid}
                     </span>
                   }
@@ -417,7 +417,7 @@ function GroupViews({
                     >
                       <Input
                         id="group-name"
-                        className="font-mono"
+                        className="font-id"
                         autoComplete="off"
                         value={name}
                         disabled={!editable}
@@ -594,7 +594,7 @@ function GroupOverview({
                   className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5"
                 >
                   <span className="min-w-0 font-mono text-body break-words">{sudoRule.text}</span>
-                  <span className="min-w-0 truncate font-mono text-hint text-muted-foreground">
+                  <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
                     {sudoRule.file}:{sudoRule.line}
                   </span>
                 </li>
@@ -708,7 +708,7 @@ function MemberName({ user }: { user: Pick<SystemUser, "username" | "system" | "
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <AccountMark user={user} size="sm" />
-      <span className="min-w-0 truncate font-mono">{user.username}</span>
+      <span className="min-w-0 truncate font-id">{user.username}</span>
     </span>
   )
 }

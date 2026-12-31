@@ -537,7 +537,7 @@ function InviteDialog({
         >
           <Input
             id="invite-login"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             value={login}

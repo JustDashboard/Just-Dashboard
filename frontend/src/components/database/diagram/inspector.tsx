@@ -124,7 +124,7 @@ export function Inspector({
       <PaneHeader className="min-h-10 justify-between gap-2 pointer-coarse:min-h-11">
         <span className="min-w-0 truncate text-body font-medium">
           {focused ? (
-            <span className="font-mono text-xs">
+            <span className="font-id text-xs">
               {qualified && focused.schema && (
                 <span className="font-normal text-muted-foreground">{focused.schema}.</span>
               )}
@@ -156,7 +156,7 @@ export function Inspector({
             <DetailList>
               {focused.schema && (
                 <Detail label="Schema">
-                  <span className="font-mono">{focused.schema}</span>
+                  <span className="font-id">{focused.schema}</span>
                 </Detail>
               )}
               <Detail label="Rows">
@@ -279,8 +279,8 @@ export function Inspector({
                     ) : (
                       <span className="size-3 shrink-0" />
                     )}
-                    <span className="min-w-0 flex-1 truncate font-mono">{c.name}</span>
-                    <span className="shrink-0 truncate font-mono text-micro text-muted-foreground">
+                    <span className="min-w-0 flex-1 truncate font-id">{c.name}</span>
+                    <span className="shrink-0 truncate font-id text-micro text-muted-foreground">
                       {c.type.toLowerCase()}
                       {c.nullable ? "" : " · not null"}
                     </span>
@@ -293,16 +293,16 @@ export function Inspector({
           <div className="space-y-4 p-3">
             <DetailList>
               <Detail label="Constraint">
-                <span className="font-mono">{relation.name || "unnamed"}</span>
+                <span className="font-id">{relation.name || "unnamed"}</span>
               </Detail>
               <Detail label="From">
-                <span className="font-mono">
+                <span className="font-id">
                   {label(relation.from, relation.fromSchema, relation.fromTable)}.
                   {relation.fromColumn}
                 </span>
               </Detail>
               <Detail label="To">
-                <span className="font-mono">
+                <span className="font-id">
                   {label(relation.to, relation.toSchema, relation.toTable)}.{relation.toColumn}
                 </span>
               </Detail>
@@ -397,7 +397,7 @@ export function Inspector({
                         disabled={!visible}
                         aria-label={visible ? `Focus ${name}` : `${name} is hidden`}
                         className={cn(
-                          "block min-w-0 flex-1 truncate rounded-sm px-0 text-left font-mono text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
+                          "block min-w-0 flex-1 truncate rounded-sm px-0 text-left font-id text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
                           !visible && "text-muted-foreground",
                         )}
                       >
@@ -481,7 +481,7 @@ function RelationList({
                   onClick={() => onFocus(other(e))}
                   className={row}
                 >
-                  <span className="min-w-0 flex-1 font-mono wrap-anywhere whitespace-normal">
+                  <span className="min-w-0 flex-1 font-id wrap-anywhere whitespace-normal">
                     {describe(e)}
                   </span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
@@ -493,7 +493,7 @@ function RelationList({
                   className={row}
                   title="Not in this picture: open it in Schema"
                 >
-                  <span className="min-w-0 flex-1 font-mono wrap-anywhere whitespace-normal">
+                  <span className="min-w-0 flex-1 font-id wrap-anywhere whitespace-normal">
                     {describe(e)}
                   </span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}

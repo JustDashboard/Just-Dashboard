@@ -96,7 +96,7 @@ export function TargetField({
         value={question.target}
         onChange={(event) => onChange({ ...question, target: event.target.value })}
         placeholder="IP address or network"
-        className="font-mono placeholder:font-sans"
+        className="font-id placeholder:font-sans"
         containerClassName="sm:w-80"
         spellCheck={false}
         autoCapitalize="none"
@@ -127,7 +127,7 @@ export function TargetField({
               value={question.source}
               onChange={(event) => onChange({ ...question, source: event.target.value })}
               placeholder="Whichever the kernel picks"
-              className="font-mono text-xs"
+              className="font-id text-xs"
               spellCheck={false}
             />
           </Field>
@@ -137,7 +137,7 @@ export function TargetField({
               value={question.mark}
               onChange={(event) => onChange({ ...question, mark: event.target.value })}
               placeholder="0x80000"
-              className="font-mono text-xs"
+              className="font-id text-xs"
               spellCheck={false}
             />
           </Field>
@@ -148,7 +148,7 @@ export function TargetField({
 }
 
 const mono =
-  "font-mono text-foreground break-all pointer-coarse:inline-block pointer-coarse:max-w-full"
+  "font-id text-foreground break-all pointer-coarse:inline-block pointer-coarse:max-w-full"
 
 // A touch target has its own column beside both lines of a short answer.
 // The words can wrap there without the icon adding another 44px line.

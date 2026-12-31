@@ -154,7 +154,7 @@ export function CertificateNameFields({
             onEdit?.()
           }}
           placeholder="nas.lan 192.168.1.10"
-          className="font-mono text-xs"
+          className="font-id text-xs"
           autoComplete="off"
           spellCheck={false}
         />
@@ -168,7 +168,7 @@ export function CertificateNameFields({
             onEdit?.()
           }}
           placeholder={state.suggested || "nas.lan"}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           autoComplete="off"
           spellCheck={false}
           aria-invalid={state.problem ? true : undefined}

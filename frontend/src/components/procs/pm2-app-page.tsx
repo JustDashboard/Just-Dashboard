@@ -233,7 +233,7 @@ function AppAbsent({
               {resolved.apps.map((app) => (
                 <Button key={app.key} size="sm" variant="outline" asChild>
                   <Link href={pm2AppHref(app, { tab, account: true })}>
-                    {name} <span className="font-mono text-muted-foreground">{app.daemonId}</span>
+                    {name} <span className="font-id text-muted-foreground">{app.daemonId}</span>
                   </Link>
                 </Button>
               ))}

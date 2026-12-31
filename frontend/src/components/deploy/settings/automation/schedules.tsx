@@ -519,7 +519,7 @@ function StepChain({
             {program && (
               <>
                 <span aria-hidden>·</span>
-                <span className="truncate font-mono">{program}</span>
+                <span className="truncate font-id">{program}</span>
               </>
             )}
           </span>
@@ -547,7 +547,7 @@ function StepWords({ schedule, jobs }: { schedule: DeploymentSchedule; jobs?: Ba
             {program && (
               <>
                 {" · "}
-                <span className="font-mono">{program}</span>
+                <span className="font-id">{program}</span>
               </>
             )}
           </Fragment>
@@ -957,7 +957,7 @@ function ScheduleRunsSheet({
                   {schedule.timezone}
                   <span className="text-muted-foreground"> · {zoneOffset(schedule.timezone)}</span>
                 </FormFact>
-                <FormFact label="Expression" mono>
+                <FormFact label="Expression" code>
                   {schedule.expression}
                 </FormFact>
                 <FormFact label="Next">
@@ -1454,7 +1454,7 @@ export function ScheduleSheet({
                       >
                         <Input
                           id="schedule-container"
-                          className="font-mono sm:text-xs"
+                          className="font-id sm:text-xs"
                           value={draft.containerId}
                           onChange={(event) => patch({ containerId: event.target.value })}
                           spellCheck={false}

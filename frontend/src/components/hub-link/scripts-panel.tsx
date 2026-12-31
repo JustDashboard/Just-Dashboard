@@ -91,7 +91,7 @@ export function ScriptsPanel({
                 key={script.id}
                 leading={<MarkTile mark={{ glyph: Terminal, hue: "var(--tag-violet)" }} />}
                 verb={`Review ${script.id}`}
-                title={<span className="font-mono">{script.id}</span>}
+                title={<span className="font-id">{script.id}</span>}
                 description={<span className="font-mono">{shortDigest(script.revision)}</span>}
                 trailing={
                   script.approved ? (
@@ -208,7 +208,7 @@ function ScriptReview({
           </Detail>
           <Detail label="Runs as">{identity}</Detail>
           <Detail label="Limits">{limits}</Detail>
-          <Detail label="SHA-256" mono className="wrap-anywhere">
+          <Detail label="SHA-256" code className="wrap-anywhere">
             {revision}
           </Detail>
         </DetailList>

@@ -247,7 +247,7 @@ function RulePopover({ sid, signature }: { sid: number; signature: string }) {
   return (
     <Popover phoneTitle={`Rule ${sid}`} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="xs" variant="ghost" className="font-mono" aria-label={`Rule ${sid}`}>
+        <Button size="xs" variant="ghost" className="font-id" aria-label={`Rule ${sid}`}>
           {sid}
         </Button>
       </PopoverTrigger>
@@ -303,7 +303,7 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
       <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-hint break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {rule.text}
       </pre>
-      <span className="font-mono text-hint wrap-anywhere text-muted-foreground select-text">
+      <span className="font-id text-hint wrap-anywhere text-muted-foreground select-text">
         {rule.file}:{rule.line}
       </span>
       {rule.references.length > 0 && (
@@ -313,14 +313,14 @@ function RuleDetail({ sid, signature }: { sid: number; signature: string }) {
               <span className="text-muted-foreground">{ref.kind} </span>
               {ref.url ? (
                 <a
-                  className="font-mono underline-offset-2 hover:underline"
+                  className="font-id underline-offset-2 hover:underline"
                   href={ref.url}
                   rel="noreferrer"
                 >
                   {ref.value}
                 </a>
               ) : (
-                <span className="font-mono">{ref.value}</span>
+                <span className="font-id">{ref.value}</span>
               )}
             </li>
           ))}
@@ -372,7 +372,7 @@ function EventsTable({
       {sid !== undefined && (
         <p role="status" className="px-5 pb-3 text-body wrap-anywhere">
           Events for {signature || "signature"}{" "}
-          <span className="font-mono text-muted-foreground">#{sid}</span>
+          <span className="font-id text-muted-foreground">#{sid}</span>
         </p>
       )}
       {rows.length === 0 ? (
@@ -422,7 +422,7 @@ function EventsTable({
                             Rule {a.signatureId} · {severityWord(a.severity)}
                             {a.time && ` · ${timestamp(a.time)}`}
                           </p>
-                          <p className="font-mono">
+                          <p className="font-id">
                             {endpoint(a.srcIp, a.srcPort)} → {endpoint(a.destIp, a.destPort)}
                           </p>
                           <p>{[a.category, a.proto, a.appProto].filter(Boolean).join(" · ")}</p>
@@ -433,15 +433,13 @@ function EventsTable({
                     <span className="line-clamp-2 min-h-[2lh] wrap-anywhere">{a.signature}</span>
                   </Explain>
                 </TableCell>
-                <TableCell
-                  className={cn("hidden py-2.5 font-mono @2xl/alerts:table-cell", ONE_LINE)}
-                >
+                <TableCell className={cn("hidden py-2.5 font-id @2xl/alerts:table-cell", ONE_LINE)}>
                   {endpoint(a.srcIp, a.srcPort)} <span className="text-faint">→</span>{" "}
                   {endpoint(a.destIp, a.destPort)}
                 </TableCell>
                 <TableCell
                   className={cn(
-                    "hidden py-2.5 font-mono whitespace-nowrap text-muted-foreground @xl/alerts:table-cell",
+                    "hidden py-2.5 font-id whitespace-nowrap text-muted-foreground @xl/alerts:table-cell",
                     !ips && "pr-5",
                   )}
                 >

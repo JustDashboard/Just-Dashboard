@@ -94,7 +94,7 @@ export function ResolverOwnerPanel({ owner }: { owner: ResolverOwner }) {
               key={`${fact.source}:${index}`}
               className="text-hint break-words text-muted-foreground"
             >
-              <span className="font-mono">{fact.source}</span> · {fact.detail}
+              <span className="font-id">{fact.source}</span> · {fact.detail}
             </li>
           ))}
         </ul>

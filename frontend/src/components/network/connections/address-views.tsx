@@ -101,7 +101,7 @@ export function AddressSummary({
             )
           }
         >
-          <span className="font-mono">{address}</span>
+          <span className="font-id">{address}</span>
         </ReadingLine>
         <ReadingLine
           href={listener?.href}
@@ -119,7 +119,7 @@ export function AddressSummary({
           ) : !peer ? (
             "Not connected"
           ) : peer.ports.length > 0 ? (
-            <span className="font-mono">
+            <span className="font-id">
               {listener ? (
                 `:${peer.ports[0]}`
               ) : (
@@ -363,7 +363,7 @@ function SocketLine({
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 py-3 sm:flex-nowrap">
       <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-        <span className="block truncate font-mono text-body font-medium" title={tuple}>
+        <span className="block truncate font-id text-body font-medium" title={tuple}>
           {tuple}
         </span>
         <span className="flex min-w-0 flex-col text-hint text-muted-foreground sm:flex-row">
@@ -595,8 +595,8 @@ export function AddressPast({
       empty={
         rows.length ? undefined : (
           <>
-            Socket history kept nothing of{" "}
-            <span className="font-mono wrap-anywhere">{address}</span> in this hour.
+            Socket history kept nothing of <span className="font-id wrap-anywhere">{address}</span>{" "}
+            in this hour.
           </>
         )
       }

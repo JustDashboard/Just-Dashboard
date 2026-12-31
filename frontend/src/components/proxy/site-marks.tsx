@@ -213,8 +213,8 @@ export function ServingStatus({
  * it. Who writes the route is the page's own line (`SiteOriginLine`).
  */
 export function SiteNotes({ vhost }: { vhost: VHost }) {
-  const link = <span className="font-mono">sites-enabled/{vhost.name}</span>
-  const target = <span className="font-mono break-all">{vhost.linkTarget}</span>
+  const link = <span className="font-id">sites-enabled/{vhost.name}</span>
+  const target = <span className="font-id break-all">{vhost.linkTarget}</span>
   const lines: { key: string; text: React.ReactNode }[] = []
   if (vhost.broken === "dangling") {
     lines.push({
@@ -250,7 +250,7 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
           {vhost.linkedAs.map((alias, i) => (
             <span key={alias}>
               {i > 0 && " and "}
-              <span className="font-mono break-all">sites-enabled/{alias}</span>
+              <span className="font-id break-all">sites-enabled/{alias}</span>
             </span>
           ))}
           .
@@ -263,11 +263,11 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
       key: "outside",
       text: (
         <>
-          <span className="font-mono">
+          <span className="font-id">
             {vhost.layout}/{vhost.name}
           </span>{" "}
-          links to <span className="font-mono break-all">{vhost.resolvesTo}</span>, outside the
-          nginx directory, so this page does not open it.
+          links to <span className="font-id break-all">{vhost.resolvesTo}</span>, outside the nginx
+          directory, so this page does not open it.
         </>
       ),
     })
@@ -277,7 +277,7 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
       key: "package",
       text: (
         <>
-          As the <span className="font-mono">{vhost.package}</span> package installed it, unchanged
+          As the <span className="font-id">{vhost.package}</span> package installed it, unchanged
           since.
         </>
       ),

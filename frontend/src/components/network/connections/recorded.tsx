@@ -120,12 +120,12 @@ export function RecordedHistory({
         <Select
           value={hour}
           onValueChange={onHour}
-          className="w-full max-w-full min-w-0 font-mono @xl/history:w-72"
+          className="w-full max-w-full min-w-0 font-id @xl/history:w-72"
           size="sm"
           aria-label="Which hour"
         >
           {hours.map((h) => (
-            <SelectItem key={h.from} value={h.from} className="font-mono">
+            <SelectItem key={h.from} value={h.from} className="font-id">
               {h.label}
             </SelectItem>
           ))}

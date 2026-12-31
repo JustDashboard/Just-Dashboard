@@ -97,7 +97,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
             <>
               {action.label ?? <ActionName action={action.action} />}
               {action.target && (
-                <span className="ml-2 font-mono font-normal text-muted-foreground">
+                <span className="ml-2 font-id font-normal text-muted-foreground">
                   {action.target}
                 </span>
               )}

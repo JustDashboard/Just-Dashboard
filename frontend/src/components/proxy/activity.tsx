@@ -103,7 +103,7 @@ export function RecentChanges() {
                   <span title={entry.target ? `${entry.target} · ${actorName(entry)}` : undefined}>
                     {entry.target && (
                       <span
-                        className={cn("align-top font-mono", !entry.success && "text-foreground")}
+                        className={cn("align-top font-id", !entry.success && "text-foreground")}
                       >
                         {entry.target}
                       </span>

@@ -143,7 +143,7 @@ export function StreamListen({
               inputMode="numeric"
               onChange={(e) => onChange({ listenEnd: Number(e.target.value) || 0 }, "spec.listen")}
               placeholder={spec.listen ? String(spec.listen + 15) : "27030"}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
         </OptionRow>

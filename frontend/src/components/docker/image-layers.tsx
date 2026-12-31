@@ -110,7 +110,7 @@ export function ImageLayersView({
           <EmptyState
             icon={Layers}
             title="Docker could not read its history"
-            description={<span className="font-mono text-hint">{detail.historyError}</span>}
+            description={<span className="font-id text-hint">{detail.historyError}</span>}
             action={
               <Button size="sm" variant="outline" onClick={onRetry}>
                 Retry

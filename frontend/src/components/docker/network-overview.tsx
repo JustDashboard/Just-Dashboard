@@ -500,7 +500,7 @@ function Leads({
               {way.words}
               <Link
                 href={deviceHref(way.device)}
-                className="rounded-sm font-mono focus-ring hover:underline"
+                className="rounded-sm font-id focus-ring hover:underline"
               >
                 {way.device}
               </Link>

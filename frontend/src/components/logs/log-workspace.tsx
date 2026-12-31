@@ -400,7 +400,7 @@ export function LogWorkspace(props: WorkspaceProps) {
         }}
       >
         <EyeOff aria-hidden className="size-3 text-muted-foreground" />
-        <span className="max-w-40 truncate font-mono">{filter.exclude}</span>
+        <span className="max-w-40 truncate font-id">{filter.exclude}</span>
         <Cross aria-hidden className="size-3 text-muted-foreground" />
       </FilterChip>
     ),

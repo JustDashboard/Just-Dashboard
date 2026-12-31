@@ -588,7 +588,7 @@ function MatchToggle({
       tooltip={hint}
       aria-pressed={active}
       onClick={onClick}
-      className="h-full rounded-none font-mono text-hint text-muted-foreground focus-ring-inset hover:text-foreground aria-pressed:text-brand aria-[pressed=false]:hover:bg-accent"
+      className="h-full rounded-none font-id text-hint text-muted-foreground focus-ring-inset hover:text-foreground aria-pressed:text-brand aria-[pressed=false]:hover:bg-accent"
     >
       {glyph}
     </IconAction>

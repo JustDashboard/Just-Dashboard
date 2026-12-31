@@ -183,13 +183,13 @@ function WorkerRow({
       title={
         <>
           Worker {position}{" "}
-          <span className="numeric font-mono text-hint font-normal text-muted-foreground">
+          <span className="numeric font-id text-hint font-normal text-muted-foreground">
             #{worker.id}
           </span>
         </>
       }
       description={
-        <span className="numeric font-mono">
+        <span className="numeric font-id">
           {worker.pid > 0 ? `PID ${worker.pid}` : "no process"}
           {up !== undefined && <span className="font-sans"> · up {duration(up)}</span>}
           {!online && pm2Failing(worker) && worker.unstableRestarts > 0 && (
@@ -201,7 +201,7 @@ function WorkerRow({
         <span className="flex items-center gap-4 text-hint">
           <span
             className={cn(
-              "numeric w-14 text-right font-mono max-sm:hidden",
+              "numeric w-14 text-right font-id max-sm:hidden",
               !online || cpuTone(cpu) === "default"
                 ? "text-muted-foreground"
                 : cpuTone(cpu) === "danger"
@@ -218,7 +218,7 @@ function WorkerRow({
                 : undefined
             }
             className={cn(
-              "numeric w-20 text-right font-mono max-sm:hidden",
+              "numeric w-20 text-right font-id max-sm:hidden",
               !online || share === undefined || share < 80
                 ? "text-muted-foreground"
                 : share >= 95
@@ -379,7 +379,7 @@ export function PM2AppEnvironment({ app, row }: { app: PM2App; row?: ProcessRow 
         scope={
           app.instances.length > 1 && (
             <span title="Every worker is given the same, apart from its own instance number.">
-              of worker <span className="numeric font-mono">#{lead.id}</span>
+              of worker <span className="numeric font-id">#{lead.id}</span>
             </span>
           )
         }

@@ -215,7 +215,7 @@ export function RequestConsole({
         tabIndex={-1}
         onScroll={onScroll}
         data-slot="request-rows"
-        className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed"
+        className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-id text-xs leading-relaxed"
       >
         {entries.length === 0 ? (
           <div className="flex min-h-full items-center justify-center p-6 font-sans">{empty}</div>

@@ -91,7 +91,7 @@ function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeDat
         <button
           type="button"
           onClick={() => data.onOpen(table)}
-          className="min-w-0 flex-1 cursor-[inherit] truncate rounded-sm text-left font-mono text-xs font-semibold focus-ring-inset"
+          className="min-w-0 flex-1 cursor-[inherit] truncate rounded-sm text-left font-id text-xs font-semibold focus-ring-inset"
           title={full}
         >
           {/* Two schemas in one picture are told apart at a glance by their
@@ -237,7 +237,7 @@ function ColumnRow({ table, column, hit }: { table: string; column: DbGraphColum
       )}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate font-mono text-hint",
+          "min-w-0 flex-1 truncate font-id text-hint",
           // Never a faded ink (FND-07): the key is told by its weight.
           column.primaryKey ? "font-semibold text-foreground" : "text-foreground",
         )}
@@ -246,7 +246,7 @@ function ColumnRow({ table, column, hit }: { table: string; column: DbGraphColum
       </span>
       <span
         className={cn(
-          "shrink-0 truncate font-mono text-micro",
+          "shrink-0 truncate font-id text-micro",
           column.nullable ? "text-faint" : "text-muted-foreground",
         )}
       >

@@ -125,7 +125,7 @@ export function TailscaleBlock({
         facts={
           <>
             <Fact>
-              <span className="block truncate font-mono">
+              <span className="block truncate font-id">
                 {self?.tailscaleIps.join(", ") || "no address"}
               </span>
             </Fact>
@@ -242,7 +242,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
               : []
             const approvedRoutes = approved.length ? (
               <span>
-                Approved routes <span className="font-mono">{approved.join(", ")}</span>
+                Approved routes <span className="font-id">{approved.join(", ")}</span>
               </span>
             ) : (
               <span className="text-muted-foreground">
@@ -251,7 +251,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
             )
             const pendingRoutes = pending.length ? (
               <span className="text-warning">
-                awaiting approval <span className="font-mono">{pending.join(", ")}</span>
+                awaiting approval <span className="font-id">{pending.join(", ")}</span>
               </span>
             ) : n.routesKnown ? (
               <span className="text-muted-foreground">Nothing awaiting approval</span>
@@ -264,7 +264,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
                 name={n.givenName || n.name}
                 line={
                   <>
-                    <span className="font-mono">{n.ipAddresses[0] ?? "no address"}</span>
+                    <span className="font-id">{n.ipAddresses[0] ?? "no address"}</span>
                     {[n.user, expiry?.label].filter(Boolean).map((word) => ` · ${word}`)}
                   </>
                 }

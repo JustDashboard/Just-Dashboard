@@ -336,7 +336,7 @@ function ResourcesReading({ data }: { data: DbResources }) {
     >
       {data.container && (
         <DetailList className="animate-rise gap-y-2.5">
-          <Detail label="Container" className="font-mono wrap-anywhere">
+          <Detail label="Container" className="font-id wrap-anywhere">
             {data.container}
           </Detail>
           <Detail label="Memory limit" className="numeric">

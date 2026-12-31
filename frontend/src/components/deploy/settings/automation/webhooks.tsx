@@ -595,20 +595,20 @@ function WebhookCard({
       description={
         <span className={cn(!wide && "whitespace-normal")}>
           {trigger.config.repository ? (
-            <span className="font-mono">{trigger.config.repository}</span>
+            <span className="font-id">{trigger.config.repository}</span>
           ) : (
             providerLabel(trigger)
           )}
           {trigger.config.ref && (
             <>
               <SourceBranch aria-hidden className="mx-1 glyph-inline size-3" />
-              <span className="font-mono">{trigger.config.ref}</span>
+              <span className="font-id">{trigger.config.ref}</span>
             </>
           )}
           {forge && include.length > 0 && (
             <>
               {" · "}
-              <span className="font-mono">{include[0]}</span>
+              <span className="font-id">{include[0]}</span>
               {include.length > 1 && <span className="numeric">{` +${include.length - 1}`}</span>}
             </>
           )}
@@ -1223,7 +1223,7 @@ export function WebhookSheet({
                       placeholder="owner/repository"
                       value={draft.repository}
                       onChange={(event) => patch({ repository: event.target.value })}
-                      className="font-mono sm:text-xs"
+                      className="font-id sm:text-xs"
                       spellCheck={false}
                       autoComplete="off"
                     />
@@ -1239,7 +1239,7 @@ export function WebhookSheet({
                       placeholder="main"
                       value={draft.branch}
                       onChange={(event) => patch({ branch: event.target.value })}
-                      className="font-mono sm:text-xs"
+                      className="font-id sm:text-xs"
                       spellCheck={false}
                       autoComplete="off"
                     />
@@ -1315,7 +1315,7 @@ export function WebhookSheet({
                         placeholder="pr-{number}.example.com"
                         value={draft.previewDomain}
                         onChange={(event) => patch({ previewDomain: event.target.value })}
-                        className="font-mono sm:text-xs"
+                        className="font-id sm:text-xs"
                         spellCheck={false}
                         autoComplete="off"
                       />

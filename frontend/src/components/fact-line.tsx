@@ -57,6 +57,7 @@ export function FactLine({
 export function Fact({
   product,
   mono,
+  code,
   title,
   className,
   children,
@@ -67,6 +68,8 @@ export function Fact({
 }: Omit<React.ComponentProps<"span">, "title"> & {
   product?: string
   mono?: boolean
+  /** The fact is code: a digest, a command. */
+  code?: boolean
   title?: string
   /** Set by `FactLine` on its first fact, which has no dot before it. */
   lead?: boolean
@@ -85,7 +88,12 @@ export function Fact({
       data-priority={priority || undefined}
       // Mono is the whole fact's, not an inline span's: a span in another
       // face inside the line box grew the line a pixel past its 16.
-      className={cn("relative max-w-full min-w-0 pl-4", mono && "font-mono", className)}
+      className={cn(
+        "relative max-w-full min-w-0 pl-4",
+        mono && "font-id",
+        code && "font-mono",
+        className,
+      )}
       {...props}
     >
       {(!lead || dotted) && (
@@ -102,7 +110,7 @@ export function Fact({
               // inline box it opens with (a link, an address, a tag) sat on the
               // baseline, and a span in the mono face brought its taller ascent,
               // and either grew the line past the 16px its loading line keeps.
-              "[&_.font-mono:not(.inline-flex,.inline-flex>*)]:leading-none [&>.inline-flex]:align-top"
+              "[&_.font-id:not(.inline-flex,.inline-flex>*)]:leading-none [&>.inline-flex]:align-top"
         }
       >
         {product && <ProductGlyph id={product} />}

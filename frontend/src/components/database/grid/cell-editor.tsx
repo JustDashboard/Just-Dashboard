@@ -341,7 +341,7 @@ function InlineEditor({
           aria-invalid={error ? true : undefined}
           aria-describedby={hintId}
           className={cn(
-            "absolute inset-0 z-raised w-full min-w-0 bg-popover px-2 font-mono text-xs text-foreground focus-ring-inset placeholder:text-faint max-sm:text-base",
+            "absolute inset-0 z-raised w-full min-w-0 bg-popover px-2 font-id text-xs text-foreground focus-ring-inset placeholder:text-faint max-sm:text-base",
             column.kind === "number" && "text-right",
           )}
           onChange={(event) => setText(event.target.value)}
@@ -675,7 +675,7 @@ function ListEditor({
               role="option"
               aria-selected={index === highlight}
               className={cn(
-                "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 font-mono text-xs select-none",
+                "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 font-id text-xs select-none",
                 option.special && "caps font-sans text-micro",
                 index === highlight && "bg-menu-hover",
               )}

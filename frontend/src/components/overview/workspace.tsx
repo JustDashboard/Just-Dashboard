@@ -97,7 +97,7 @@ export function ShellsPanel({ read }: { read: PollState<TerminalList> }) {
                   description={
                     <>
                       {session.cwd && (
-                        <span className="font-mono">{tilde(session.cwd, home)} · </span>
+                        <span className="font-id">{tilde(session.cwd, home)} · </span>
                       )}
                       {plural(session.windows, "window")}
                       {" · started "}

@@ -183,7 +183,7 @@ test.describe("under a finger", () => {
   })
 
   test("a field asked for text-xs is still 16px and 44 tall", async ({ page }) => {
-    // The attach dialog's alias field passes `font-mono text-xs`.
+    // The attach dialog's alias field passes `font-id text-xs`.
     await mockNetworkPage(page)
     await page.goto("/docker/networks/shop_backend?tab=members")
     await risen(page)
@@ -207,7 +207,7 @@ test.describe("under a finger", () => {
   })
 
   test("every field on a form is 16px, though each asks for text-body", async ({ page }) => {
-    // Configuration's fields all pass `font-mono text-body`.
+    // Configuration's fields all pass `font-id text-body`.
     await mockApi(page)
     await page.goto("/dashboard/configuration")
     await risen(page)

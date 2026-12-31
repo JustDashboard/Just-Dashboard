@@ -277,7 +277,7 @@ export function ResolverSettings({
               certificate renewals and this dashboard included. A wrong one breaks all of them at
               once.
             </p>
-            <p className="font-mono text-xs break-all text-muted-foreground">
+            <p className="font-id text-xs break-all text-muted-foreground">
               {servers.length > 0
                 ? servers.join("  ")
                 : clear.includes("servers")
@@ -376,7 +376,7 @@ export function ResolverSettings({
           state={
             view.managed.exists ? (
               <>
-                set here in <span className="font-mono">{view.managed.path}</span>
+                set here in <span className="font-id">{view.managed.path}</span>
               </>
             ) : (
               "the host's own settings"
@@ -480,7 +480,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
               placeholder="~. lan.example.net"
             />
           </Field>
@@ -678,7 +678,7 @@ export function ResolverOutcomeNote({ outcome }: { outcome: ResolverOutcome }) {
           className="text-body"
           label={
             <>
-              Verified: <span className="font-mono">{applied.via}</span> resolved in{" "}
+              Verified: <span className="font-id">{applied.via}</span> resolved in{" "}
               <span className="numeric">{Math.round(applied.millis ?? 0)}</span> ms
             </>
           }

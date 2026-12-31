@@ -244,7 +244,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
             {data.others.length > 0 && (
               <Notice tone="warning" title="Another file already claims default_server">
                 {data.others.map((c) => (
-                  <span key={`${c.file}:${c.line}:${c.listen}`} className="block font-mono text-xs">
+                  <span key={`${c.file}:${c.line}:${c.listen}`} className="block font-id text-xs">
                     {c.file}:{c.line} on {socketLabel(c.listen)}
                   </span>
                 ))}
@@ -279,7 +279,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
                     <Input
                       id="default-site-redirect"
                       required
-                      className="font-mono text-xs"
+                      className="font-id text-xs"
                       placeholder="https://example.com"
                       value={redirectTo}
                       onChange={(e) => setRedirectDraft(e.target.value)}

@@ -65,7 +65,7 @@ export function EgressReview({
           {group.members.map((member, i) => (
             <li key={i}>
               <span className="font-medium">{member.name || member.device}</span>{" "}
-              <span className="font-mono">{egressHop(member)}</span>
+              <span className="font-id">{egressHop(member)}</span>
               <p className="text-hint text-muted-foreground">
                 Tier {member.priority} · weight {member.weight} · probes from{" "}
                 {member.source || "device address"}
@@ -81,7 +81,7 @@ export function EgressReview({
           {protectedNetworks.length ? (
             <>
               Protected on the main table ·{" "}
-              <span className="font-mono">{protectedNetworks.join(", ")}</span>
+              <span className="font-id">{protectedNetworks.join(", ")}</span>
             </>
           ) : (
             "No extra protected addresses."
@@ -96,7 +96,7 @@ export function EgressReview({
         <ul className="space-y-1">
           {group.probes.map((probe, i) => (
             <li key={i}>
-              {probe.kind.toUpperCase()} · <span className="font-mono">{probe.target}</span>
+              {probe.kind.toUpperCase()} · <span className="font-id">{probe.target}</span>
               {probe.kind !== "icmp" && (
                 <> · port {probe.port ?? (probe.kind === "dns" ? 53 : 443)}</>
               )}

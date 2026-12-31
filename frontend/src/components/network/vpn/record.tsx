@@ -204,7 +204,7 @@ export function PeerTraffic({
             {endpoints.map((e) => (
               <Row
                 key={e.endpoint}
-                title={<span className="font-mono">{e.endpoint}</span>}
+                title={<span className="font-id">{e.endpoint}</span>}
                 subtitle={`first ${relativeTime(iso(e.firstSeen))} · ${plural(e.observations, "reading")}`}
                 trailing={
                   <time dateTime={iso(e.lastSeen)} className="text-hint text-muted-foreground">
@@ -336,7 +336,7 @@ function PeerBudget({
             placeholder="50 GB"
             onChange={(event) => setLimit(event.target.value)}
             aria-invalid={Boolean(problem)}
-            className="w-32 font-mono"
+            className="w-32 font-id"
           />
         </Field>
         <Button size="sm" onClick={() => void save()} disabled={!parsed || busy} pending={busy}>
@@ -360,11 +360,11 @@ export function EndpointEvidence({ evidence }: { evidence: WGEndpointEvidence })
       <p className="text-hint text-muted-foreground">{evidence.explanation}</p>
       <DetailList>
         <Detail label="Endpoint">
-          <span className="font-mono">{evidence.endpoint}</span>
+          <span className="font-id">{evidence.endpoint}</span>
         </Detail>
         {evidence.addresses.map((a) => (
           <Detail key={a.address} label={evidence.kind === "hostname" ? "Resolves to" : "Address"}>
-            <span className="font-mono">{a.address}</span>
+            <span className="font-id">{a.address}</span>
             <span className="text-muted-foreground">
               {" · "}
               {a.onHost ? `held on ${a.device}` : "not held here"}

@@ -228,19 +228,15 @@ export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
                   value={version || SERVER_CHOICE}
                   onValueChange={(next) => setVersion(next === SERVER_CHOICE ? "" : next)}
                   id={`${ids}-version`}
-                  className="w-full font-mono text-xs"
+                  className="w-full font-id text-xs"
                 >
-                  <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
+                  <SelectItem value={SERVER_CHOICE} className="font-id text-xs">
                     {data.availableVersion} (default)
                   </SelectItem>
                   {data.versions
                     .filter((one) => one.version !== data.availableVersion)
                     .map((one) => (
-                      <SelectItem
-                        key={one.version}
-                        value={one.version}
-                        className="font-mono text-xs"
-                      >
+                      <SelectItem key={one.version} value={one.version} className="font-id text-xs">
                         {one.version}
                       </SelectItem>
                     ))}
@@ -259,15 +255,15 @@ export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
               }
             >
               {fixed ? (
-                <p className="flex h-8 items-center font-mono text-xs">{fixed}</p>
+                <p className="flex h-8 items-center font-id text-xs">{fixed}</p>
               ) : (
                 <Select
                   value={schema || SERVER_CHOICE}
                   onValueChange={(next) => setSchema(next === SERVER_CHOICE ? "" : next)}
                   id={`${ids}-schema`}
-                  className="w-full font-mono text-xs"
+                  className="w-full font-id text-xs"
                 >
-                  <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
+                  <SelectItem value={SERVER_CHOICE} className="font-id text-xs">
                     {data.defaultSchema
                       ? `${data.defaultSchema} (default)`
                       : "The search path's first"}
@@ -275,7 +271,7 @@ export function EnableExtension({ extension, onClose, onDone }: DialogProps) {
                   {data.schemas
                     .filter((one) => one !== data.defaultSchema)
                     .map((one) => (
-                      <SelectItem key={one} value={one} className="font-mono text-xs">
+                      <SelectItem key={one} value={one} className="font-id text-xs">
                         {one}
                       </SelectItem>
                     ))}
@@ -377,10 +373,10 @@ export function UpdateExtension({ extension, onClose, onDone }: DialogProps) {
               value={target}
               onValueChange={setPicked}
               id={`${ids}-target`}
-              className="w-full font-mono text-xs"
+              className="w-full font-id text-xs"
             >
               {updates.map((one) => (
-                <SelectItem key={one} value={one} className="font-mono text-xs">
+                <SelectItem key={one} value={one} className="font-id text-xs">
                   {one === data.availableVersion ? `${one} (default)` : one}
                 </SelectItem>
               ))}
@@ -433,7 +429,7 @@ export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
       description={`Drop ${extension.name} from ${conn.database || conn.name}, with what depends on it`}
       subject={{
         mark: <ExtensionMark extension={extension} />,
-        name: <span className="font-mono">{extension.name}</span>,
+        name: <span className="font-id">{extension.name}</span>,
         facts: <ExtensionFacts extension={extension} />,
       }}
       dirty={cascade}
@@ -469,7 +465,7 @@ export function DisableExtension({ extension, onClose, onDone }: DialogProps) {
                     key={dependent.object}
                     className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5"
                   >
-                    <span className="min-w-0 font-mono text-xs wrap-anywhere">
+                    <span className="min-w-0 font-id text-xs wrap-anywhere">
                       {dependent.object}
                     </span>
                     {dependent.via && (

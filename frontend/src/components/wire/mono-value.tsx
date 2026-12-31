@@ -19,7 +19,7 @@ export function MonoValue({
 }: { value: string; className?: string } & Omit<React.ComponentProps<"span">, "children">) {
   const pieces = monoBreaks(value)
   return (
-    <span className={cn("font-mono break-words", className)} {...props}>
+    <span className={cn("font-id break-words", className)} {...props}>
       {pieces.map((piece, index) => (
         <Fragment key={index}>
           {index > 0 && <wbr />}

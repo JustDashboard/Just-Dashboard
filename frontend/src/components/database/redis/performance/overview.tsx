@@ -305,7 +305,7 @@ export function OverviewView({
                     `Nothing has taken longer than ${latency.data.thresholdMs ?? 0} ms.`}{" "}
                   {!latency.data.enabled && latency.data.supported && (
                     <>
-                      Set <span className="font-mono text-xs">latency-monitor-threshold</span> under{" "}
+                      Set <span className="font-id text-xs">latency-monitor-threshold</span> under{" "}
                       <TextLink href={href("settings")}>Settings</TextLink> to record them.
                     </>
                   )}
@@ -323,7 +323,7 @@ export function OverviewView({
                   <TableBody>
                     {latency.data.events.map((event) => (
                       <TableRow key={event.event}>
-                        <TableCell className="font-mono">{event.event}</TableCell>
+                        <TableCell className="font-id">{event.event}</TableCell>
                         <TableCell className="numeric text-right">{event.latestMs} ms</TableCell>
                         <TableCell className="numeric text-right">{event.maxMs} ms</TableCell>
                         <TableCell className="text-right text-muted-foreground">

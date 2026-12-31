@@ -158,7 +158,7 @@ export function AddressLine({
   const host = hostOf(url) ?? url
   if (!published)
     return (
-      <span title="Not reachable until the preview is deployed" className="truncate font-mono">
+      <span title="Not reachable until the preview is deployed" className="truncate font-id">
         {host}
       </span>
     )
@@ -171,7 +171,7 @@ export function AddressLine({
       target="_blank"
       rel="noreferrer"
       className={cn(
-        "rounded-sm font-mono text-foreground underline-offset-2 focus-ring hover:underline",
+        "rounded-sm font-id text-foreground underline-offset-2 focus-ring hover:underline",
         standalone && "hit-area",
       )}
     >
@@ -285,7 +285,7 @@ export function Previews({
         previewTriggers.length === 0
           ? "Off — no webhook creates them"
           : patterns.length > 0 && (
-              <span className="font-mono text-foreground">{patterns.join(", ")}</span>
+              <span className="font-id text-foreground">{patterns.join(", ")}</span>
             )
       }
       actions={
@@ -450,11 +450,11 @@ function ApprovalCard({
       description={
         <span className={cn(!wide && "whitespace-normal")}>
           {approval.author || "unknown author"} ·{" "}
-          <span className="font-mono">{approval.headRepository || approval.repository}</span>
+          <span className="font-id">{approval.headRepository || approval.repository}</span>
           {approval.headRef && (
             <>
               <SourceBranch aria-hidden className="mx-1 glyph-inline size-3" />
-              <span className="font-mono">{approval.headRef}</span>
+              <span className="font-id">{approval.headRef}</span>
             </>
           )}
           {" · "}
@@ -718,7 +718,7 @@ function PreviewCard({
       // A closed preview is said by its state and the name's muted ink (FND-07).
       leading={<AuthorFace login={author} trigger={trigger} />}
       title={
-        <span className={cn("font-mono", !open && "text-muted-foreground")}>
+        <span className={cn("font-id", !open && "text-muted-foreground")}>
           {preview.environmentSlug}
         </span>
       }

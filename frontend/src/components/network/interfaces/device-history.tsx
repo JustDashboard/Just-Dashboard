@@ -69,8 +69,8 @@ export function DeviceHistory({
             title="Nothing was changed from the dashboard"
             description={
               <>
-                Setting <span className="font-mono">{name}</span> up or down, its MTU, its bridge
-                and its addresses are recorded here once somebody changes them.
+                Setting <span className="font-id">{name}</span> up or down, its MTU, its bridge and
+                its addresses are recorded here once somebody changes them.
               </>
             }
             action={
@@ -99,7 +99,7 @@ export function DeviceHistory({
                     {words.title}
                     {!entry.success && " (refused)"}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-hint text-muted-foreground">
+                  <span className="min-w-0 flex-1 truncate font-id text-hint text-muted-foreground">
                     {words.value}
                   </span>
                   <span className="hidden shrink-0 text-hint text-muted-foreground sm:inline">

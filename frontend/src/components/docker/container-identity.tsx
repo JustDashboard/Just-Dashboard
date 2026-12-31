@@ -92,7 +92,7 @@ export function ContainerIdentity({
           )}
           {!ownImage && (
             <Fact>
-              <span className="inline-flex min-w-0 items-baseline font-mono" title={detail.image}>
+              <span className="inline-flex min-w-0 items-baseline font-id" title={detail.image}>
                 <span className="truncate">{image.name}</span>
                 {/* A tag is short; a CI's `sha-…` one is cut at a length a
                     line of facts can hold rather than pushing the rest off. */}

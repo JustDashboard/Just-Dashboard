@@ -230,11 +230,11 @@ function LeadsOut({
       <Section title="Details">
         <DetailList size="body" className="gap-y-2.5">
           <Detail icon={Linked} label="Links to">
-            <span className="font-mono text-xs break-all">{entry.linkTarget}</span>
+            <span className="font-id text-xs break-all">{entry.linkTarget}</span>
           </Detail>
           {linkLeadsTo(entry) !== entry.linkTarget && (
             <Detail icon={FolderOpen} label="On this server">
-              <span className="font-mono text-xs break-all">{linkLeadsTo(entry)}</span>
+              <span className="font-id text-xs break-all">{linkLeadsTo(entry)}</span>
             </Detail>
           )}
         </DetailList>
@@ -307,7 +307,7 @@ function Hero({
         </h2>
         <p className="numeric flex items-center justify-center gap-1.5 truncate text-hint text-muted-foreground">
           {kind?.ext && (
-            <span className="font-mono font-semibold uppercase" style={{ color: kind.tone }}>
+            <span className="font-id font-semibold uppercase" style={{ color: kind.tone }}>
               {kind.ext}
             </span>
           )}
@@ -658,7 +658,7 @@ function Details({ entry, preview }: { entry: FileEntry; preview: FilePreview })
         </Detail>
         {preview.isSymlink && (
           <Detail icon={Linked} label="Links to" className="numeric">
-            <span className="font-mono text-xs break-all">{preview.symlinkTarget}</span>
+            <span className="font-id text-xs break-all">{preview.symlinkTarget}</span>
             {preview.linkBroken && <span className="ml-1 text-destructive">broken</span>}
           </Detail>
         )}
@@ -681,7 +681,7 @@ function AccessSection({ preview, isDir }: { preview: FilePreview; isDir: boolea
   return (
     <Section
       title="Access"
-      aside={<span className="font-mono text-hint text-muted-foreground">{preview.modeOctal}</span>}
+      aside={<span className="font-id text-hint text-muted-foreground">{preview.modeOctal}</span>}
     >
       <p className="text-body">{accessSummary(rows, isDir)}</p>
       <table className="w-full text-hint">
@@ -751,7 +751,7 @@ function Location({ entry, current, onNavigate }: PreviewProps) {
               disabled={current && crumb.path === dir}
               onClick={() => onNavigate(crumb.path)}
               className={cn(
-                "min-h-6 max-w-40 min-w-6 truncate rounded-sm px-1 py-0.5 font-mono text-xs focus-ring transition-colors hover:bg-accent disabled:pointer-events-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                "min-h-6 max-w-40 min-w-6 truncate rounded-sm px-1 py-0.5 font-id text-xs focus-ring transition-colors hover:bg-accent disabled:pointer-events-none pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                 crumb.path === dir ? "text-foreground" : "text-muted-foreground",
               )}
             >
@@ -764,9 +764,7 @@ function Location({ entry, current, onNavigate }: PreviewProps) {
             {parts.length > 0 && (
               <ChevronRight aria-hidden className="size-3 text-muted-foreground/60" />
             )}
-            <span className="truncate px-1 font-mono text-xs font-medium">
-              {baseOf(entry.path)}
-            </span>
+            <span className="truncate px-1 font-id text-xs font-medium">{baseOf(entry.path)}</span>
           </span>
         )}
       </nav>

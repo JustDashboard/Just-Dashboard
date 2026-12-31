@@ -157,12 +157,12 @@ function ProfileForm() {
         className="@container/profile"
         state={
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <span className="inline-flex items-center gap-1.5 font-mono">
+            <span className="inline-flex items-center gap-1.5 font-id">
               <ShellGlyph shell={user.shell} />
               {user.shell}
             </span>
             <span className="text-faint">·</span>
-            <span className="font-mono">{user.primaryGroup ?? `gid ${user.gid}`}</span>
+            <span className="font-id">{user.primaryGroup ?? `gid ${user.gid}`}</span>
           </span>
         }
         status={settingStatus({ dirty: changes > 0 })}
@@ -176,7 +176,7 @@ function ProfileForm() {
           >
             <Input
               id="profile-name"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               value={name}
               disabled={readOnly || user.protected}
@@ -199,10 +199,10 @@ function ProfileForm() {
               onValueChange={setShell}
               disabled={readOnly}
               id="profile-shell"
-              className="w-full font-mono @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
+              className="w-full font-id @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
             >
               {shells.map((option) => (
-                <SelectItem key={option} value={option} className="font-mono">
+                <SelectItem key={option} value={option} className="font-id">
                   <span className="inline-flex items-center gap-1.5 @max-3xs/profile:wrap-anywhere @max-3xs/profile:whitespace-normal">
                     <ShellGlyph shell={option} />
                     {option}
@@ -217,10 +217,10 @@ function ProfileForm() {
               onValueChange={setPrimary}
               disabled={readOnly || user.protected}
               id="profile-primary"
-              className="w-full font-mono"
+              className="w-full font-id"
             >
               {(groups ?? []).map((group) => (
-                <SelectItem key={group.name} value={group.name} className="font-mono">
+                <SelectItem key={group.name} value={group.name} className="font-id">
                   {group.name}
                 </SelectItem>
               ))}
@@ -231,7 +231,7 @@ function ProfileForm() {
           <Field label="Home" htmlFor="profile-home" error={errors.home}>
             <Input
               id="profile-home"
-              className="font-mono"
+              className="font-id"
               value={home}
               disabled={readOnly || user.protected}
               onChange={(e) => setHome(e.target.value)}

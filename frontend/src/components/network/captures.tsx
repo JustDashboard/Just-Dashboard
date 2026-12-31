@@ -314,7 +314,7 @@ function CaptureRow({
         <DiagnosticFacts
           tone={reading.tone}
           state={word}
-          subject={<span className="font-mono">{captureFilter(run.request).title}</span>}
+          subject={<span className="font-id">{captureFilter(run.request).title}</span>}
           target={`${run.request.interface} · ${familyWord(run.request.family)}`}
         />
       }

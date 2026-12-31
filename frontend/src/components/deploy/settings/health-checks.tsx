@@ -442,7 +442,7 @@ function CheckEditor({
                 id={id("path")}
                 value={config.path ?? "/"}
                 readOnly={disabled}
-                className="font-mono"
+                className="font-id"
                 placeholder="/health"
                 onChange={(event) => updateConfig({ path: event.target.value })}
               />
@@ -450,7 +450,7 @@ function CheckEditor({
             <Field label="Port" htmlFor={id("port")}>
               <InputGroup>
                 <InputGroupAddon align="inline-start">
-                  <InputGroupText className="font-mono">:</InputGroupText>
+                  <InputGroupText className="font-id">:</InputGroupText>
                 </InputGroupAddon>
                 <InputGroupInput
                   id={id("port")}
@@ -459,7 +459,7 @@ function CheckEditor({
                   max={65535}
                   value={config.port ?? ""}
                   readOnly={disabled}
-                  className="font-mono"
+                  className="font-id"
                   placeholder={portPlaceholder}
                   onChange={(event) =>
                     updateConfig({
@@ -489,7 +489,7 @@ function CheckEditor({
                 id={id("status")}
                 value={(config.expectedStatus ?? []).join(", ")}
                 readOnly={disabled}
-                className="font-mono"
+                className="font-id"
                 placeholder={
                   config.acceptAnyAnswer
                     ? "any answer below 500 but 400, 421"
@@ -534,7 +534,7 @@ function CheckEditor({
               id={id("host")}
               value={config.host ?? ""}
               readOnly={disabled}
-              className="font-mono"
+              className="font-id"
               placeholder="container"
               onChange={(event) => updateConfig({ host: event.target.value || undefined })}
             />
@@ -542,7 +542,7 @@ function CheckEditor({
           <Field label="Port" htmlFor={id("tcp-port")}>
             <InputGroup>
               <InputGroupAddon align="inline-start">
-                <InputGroupText className="font-mono">:</InputGroupText>
+                <InputGroupText className="font-id">:</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
                 id={id("tcp-port")}
@@ -551,7 +551,7 @@ function CheckEditor({
                 max={65535}
                 value={config.port || ""}
                 readOnly={disabled}
-                className="font-mono"
+                className="font-id"
                 placeholder={portPlaceholder}
                 onChange={(event) => updateConfig({ port: number(event.target.value) })}
               />
@@ -662,11 +662,11 @@ function NumberField({
           max={max}
           value={value}
           readOnly={disabled}
-          className="font-mono"
+          className="font-id"
           onChange={(event) => onChange(Number(event.target.value))}
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupText className="font-mono">{unit}</InputGroupText>
+          <InputGroupText className="font-id">{unit}</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
     </Field>

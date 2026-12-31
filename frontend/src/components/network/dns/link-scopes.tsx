@@ -103,10 +103,10 @@ function LinkRow({ link, onSplit }: { link: Link; onSplit?: () => void }) {
   return (
     <ChoiceRow
       leading={<ProductLogo id={interfaceProduct(link.name)} size="sm" fallback={NetworkDevice} />}
-      title={<span className="align-top font-mono">{link.name}</span>}
+      title={<span className="align-top font-id">{link.name}</span>}
       verb={`Edit split DNS for ${link.name}`}
       description={
-        <span className="align-top font-mono">
+        <span className="align-top font-id">
           {[
             link.servers.length > 0 ? link.servers.join(" ") : "no servers",
             routing.length > 0 && `routes ${routing.join(" ")}`,

@@ -176,7 +176,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                         {connection.management ? "Reviewed changes" : "Read-only"} ·{" "}
                       </span>
                       {dnsEngineName(connection.engine)} ·{" "}
-                      <span className="align-top font-mono">{connection.endpoint}</span>
+                      <span className="align-top font-id">{connection.endpoint}</span>
                     </>
                   }
                   trailing={
@@ -233,7 +233,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                   description={
                     <>
                       {dnsEngineName(setup.request.engine)} ·{" "}
-                      <span className="align-top font-mono">127.0.0.1:{setup.request.dnsPort}</span>
+                      <span className="align-top font-id">127.0.0.1:{setup.request.dnsPort}</span>
                     </>
                   }
                   trailing={

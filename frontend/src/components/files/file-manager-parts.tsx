@@ -360,7 +360,7 @@ function SymlinkBody({
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             placeholder="/path/it/points/to"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </div>
         <div className="space-y-1.5">
@@ -373,9 +373,9 @@ function SymlinkBody({
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && create()}
             placeholder="link-name"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
-          <p className="font-mono text-hint break-all text-muted-foreground">
+          <p className="font-id text-hint break-all text-muted-foreground">
             {joinPath(dir, name || "…")} → {target || "…"}
           </p>
         </div>

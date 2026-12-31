@@ -452,7 +452,7 @@ function TestReadings({ results }: { results: StreamTestResult[] }) {
             <Status {...testStatus(result)} />
           </div>
           {result.address && (
-            <span className="block font-mono text-hint break-all text-muted-foreground">
+            <span className="block font-id text-hint break-all text-muted-foreground">
               {result.address}
             </span>
           )}

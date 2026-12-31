@@ -41,7 +41,7 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
                 {entry.id !== undefined && ` · native ID ${entry.id}`}
                 {entry.enabled !== undefined && (entry.enabled ? " · Enabled" : " · Disabled")}
               </p>
-              {entry.origin && <p className="font-mono break-all">Origin: {entry.origin}</p>}
+              {entry.origin && <p className="font-id break-all">Origin: {entry.origin}</p>}
               {!entry.origin && (
                 <p className="text-muted-foreground">Content or destination redacted.</p>
               )}

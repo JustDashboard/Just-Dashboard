@@ -59,7 +59,7 @@ export function RevealedValue({ name, value }: { name: string; value: string }) 
       aria-label={`Value of ${name}`}
       onClick={(event) => event.stopPropagation()}
       className={cn(
-        "block h-4 animate-rise cursor-text [scrollbar-width:none] overflow-x-auto rounded-sm font-mono leading-4 whitespace-nowrap focus-ring-inset select-all [&::-webkit-scrollbar]:hidden",
+        "block h-4 animate-rise cursor-text [scrollbar-width:none] overflow-x-auto rounded-sm font-id leading-4 whitespace-nowrap focus-ring-inset select-all [&::-webkit-scrollbar]:hidden",
         value ? "text-foreground" : "text-muted-foreground",
       )}
     >

@@ -215,7 +215,7 @@ export function PM2StartDialog({
                 value={script}
                 onChange={(e) => setScript(e.target.value)}
                 placeholder="/srv/api/dist/server.js"
-                className="font-mono"
+                className="font-id"
                 spellCheck={false}
               />
             </div>
@@ -272,7 +272,7 @@ export function PM2StartDialog({
                   value={cwd}
                   onChange={(e) => setCwd(e.target.value)}
                   placeholder="/srv/api"
-                  className="font-mono"
+                  className="font-id"
                   spellCheck={false}
                 />
               </Field>
@@ -351,7 +351,7 @@ export function PM2StartDialog({
                     value={memory}
                     onChange={(e) => setMemory(e.target.value.toUpperCase())}
                     placeholder="300M"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
               </FieldRow>

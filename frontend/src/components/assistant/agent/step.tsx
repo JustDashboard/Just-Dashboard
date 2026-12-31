@@ -304,9 +304,7 @@ function StepDetails({ step }: { step: AgentStep }) {
         <ApiRoute route={step.call.route!} />
       ) : (
         step.call.operation && (
-          <p className="truncate font-mono text-hint text-muted-foreground">
-            {step.call.operation}
-          </p>
+          <p className="truncate font-id text-hint text-muted-foreground">{step.call.operation}</p>
         )
       )}
       {step.call.reason && !step.change && (
@@ -400,7 +398,7 @@ function ChangeCard({
       className="mx-1 mt-1 mb-1.5 animate-rise sm:mr-0 sm:ml-10.5"
     >
       {change.diff && change.diff.length > 0 && (
-        <ul className="space-y-0.5 font-mono text-hint">
+        <ul className="space-y-0.5 font-id text-hint">
           {change.diff.map((line) => (
             <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className="text-muted-foreground">{line.path}</span>
@@ -651,7 +649,7 @@ function TerminalNote({ step }: { step: AgentStep }) {
         ) : (
           <>
             <span className="text-muted-foreground">Asking </span>
-            <span className="font-mono">{held.prompt}</span>
+            <span className="font-id">{held.prompt}</span>
           </>
         )}
       </span>
@@ -696,7 +694,7 @@ function PasswordField({ step }: { step: AgentStep }) {
             {state === "sent" ? "Sent to the terminal" : "Waiting for your password"}
           </span>
           {held.prompt && state !== "sent" && (
-            <span className="font-mono text-muted-foreground"> · {held.prompt}</span>
+            <span className="font-id text-muted-foreground"> · {held.prompt}</span>
           )}
         </span>
         <Shortcut label="Terminal" href={terminalHref(held.session)} />

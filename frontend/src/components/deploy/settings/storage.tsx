@@ -291,10 +291,10 @@ function StorageForm({
                         product={mount.kind === "volume" ? product : undefined}
                       />
                     }
-                    title={<span className="font-mono">{mount.target}</span>}
+                    title={<span className="font-id">{mount.target}</span>}
                     description={
                       <>
-                        <span className="font-mono">{mount.source}</span>
+                        <span className="font-id">{mount.source}</span>
                         {/* The editor's word for the same thing, not the engine's "bind". */}
                         {" · "}
                         <span>{mount.kind === "volume" ? "volume" : "host path"}</span>

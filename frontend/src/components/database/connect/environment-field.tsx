@@ -53,7 +53,7 @@ export function EnvironmentField({
         maxLength={32}
         autoComplete="off"
         spellCheck={false}
-        className="font-mono"
+        className="font-id"
       />
       <div role="group" aria-label="The usual four" className="flex flex-wrap gap-1">
         {ENVIRONMENTS.map((word) => (
@@ -62,7 +62,7 @@ export function EnvironmentField({
             selected={chosen === word}
             // A second press takes the word away again.
             onClick={() => onChange(chosen === word ? "" : word)}
-            className="font-mono pointer-coarse:my-2"
+            className="font-id pointer-coarse:my-2"
           >
             <span style={{ color: environmentHue(word) }}>{word}</span>
           </FilterChip>

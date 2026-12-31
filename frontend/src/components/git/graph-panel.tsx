@@ -553,7 +553,7 @@ const GraphRow = memo(function GraphRow({
       <span className="hidden w-28 shrink-0 truncate text-right text-hint text-muted-foreground @xl:block">
         {commit.author}
       </span>
-      <span className="w-16 shrink-0 text-right font-mono text-hint text-muted-foreground">
+      <span className="w-16 shrink-0 text-right font-id text-hint text-muted-foreground">
         {commit.short}
       </span>
       <span

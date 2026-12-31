@@ -149,7 +149,7 @@ export function RunHeader({
         <span
           className={cn(
             wrapTitle ? "block min-w-0 wrap-anywhere whitespace-normal" : "truncate",
-            titleIsLiteral && "font-mono text-body",
+            titleIsLiteral && "font-id text-body",
           )}
         >
           {title}
@@ -194,7 +194,7 @@ export function RunHeader({
                   <ShortSha sha={shortRevision(revision)} />
                 </Fact>
               )
-            : kind && revision && <Fact mono>{shortDigest(revision)}</Fact>}
+            : kind && revision && <Fact code>{shortDigest(revision)}</Fact>}
           {commit?.author && (
             <Fact>
               <span className="inline-flex min-w-0 items-center gap-1.5">

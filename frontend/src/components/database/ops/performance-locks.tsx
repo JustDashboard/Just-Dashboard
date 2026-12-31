@@ -221,7 +221,7 @@ function LockRow({
               tone={root ? "warning" : late ? "danger" : "notice"}
               label={
                 <>
-                  Session <span className="font-mono">{node.pid}</span>
+                  Session <span className="font-id">{node.pid}</span>
                 </>
               }
             />
@@ -378,17 +378,14 @@ function LockTable({
             >
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="font-mono">{lock.pid}</span>
+                  <span className="font-id">{lock.pid}</span>
                   {lock.user && <Named name={lock.user} />}
                 </span>
                 {held(lock)}
               </div>
               {mode(lock)}
               {lock.object && (
-                <p
-                  className="truncate font-mono text-hint text-muted-foreground"
-                  title={lock.object}
-                >
+                <p className="truncate font-id text-hint text-muted-foreground" title={lock.object}>
                   on {lock.object}
                 </p>
               )}
@@ -418,12 +415,12 @@ function LockTable({
               <TableRow key={`${lock.pid}:${lock.object}:${lock.mode}:${index}`}>
                 <TableCell className="py-2">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="font-mono">{lock.pid}</span>
+                    <span className="font-id">{lock.pid}</span>
                     {lock.user && <Named name={lock.user} />}
                   </span>
                 </TableCell>
                 <TableCell className="px-2 py-2">{mode(lock)}</TableCell>
-                <TableCell className="truncate px-2 py-2 font-mono" title={lock.object}>
+                <TableCell className="truncate px-2 py-2 font-id" title={lock.object}>
                   {lock.object || <NoFigure />}
                 </TableCell>
                 <TableCell className="px-2 py-2">{held(lock)}</TableCell>

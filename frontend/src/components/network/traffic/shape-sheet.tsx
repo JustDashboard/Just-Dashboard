@@ -155,7 +155,7 @@ export function ShapeSheet({
       initialFocus="body"
       title={
         <>
-          <span className="font-mono">{device.name}</span>
+          <span className="font-id">{device.name}</span>
           <Status tone={state.tone} label={state.label} />
         </>
       }
@@ -307,7 +307,7 @@ function MbitField({
         placeholder="no limit"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="font-mono"
+        className="font-id"
       />
       <InputGroupAddon align="inline-end">
         <InputGroupText>Mbit/s</InputGroupText>

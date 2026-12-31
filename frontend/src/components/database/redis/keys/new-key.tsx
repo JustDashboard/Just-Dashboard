@@ -199,7 +199,7 @@ export function NewKeyDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder="user:42:profile"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => set({ name: event.target.value })}
           />
         </Field>
@@ -215,7 +215,7 @@ export function NewKeyDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder="No expiry"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => set({ ttl: event.target.value })}
           />
         </Field>
@@ -228,7 +228,7 @@ export function NewKeyDialog({
             value={draft.field}
             spellCheck={false}
             autoComplete="off"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => set({ field: event.target.value })}
           />
         </Field>
@@ -247,7 +247,7 @@ export function NewKeyDialog({
                 value={pair.field}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono sm:w-2/5"
+                className="font-id sm:w-2/5"
                 onChange={(event) =>
                   set({
                     pairs: draft.pairs.map((other, at) =>
@@ -262,7 +262,7 @@ export function NewKeyDialog({
                 value={pair.value}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) =>
                   set({
                     pairs: draft.pairs.map((other, at) =>
@@ -329,7 +329,7 @@ export function NewKeyDialog({
                 value={draft.score}
                 inputMode="decimal"
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => set({ score: event.target.value })}
               />
             </Field>

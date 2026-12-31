@@ -101,7 +101,7 @@ function PendingLine({ item }: { item: PendingItem }) {
       <span
         className={cn(
           "min-w-0 truncate @max-3xs/pending:wrap-anywhere @max-3xs/pending:whitespace-normal",
-          item.mono && "font-mono",
+          item.mono && "font-id",
         )}
       >
         {item.name}

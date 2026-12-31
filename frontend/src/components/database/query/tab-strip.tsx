@@ -168,7 +168,7 @@ export function TabStrip({
                   {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
                   <span className="min-w-0 truncate">{tab.title}</span>
                   {isChanged(tab) && (
-                    <span className="shrink-0 font-mono text-hint text-git-modified">
+                    <span className="shrink-0 font-id text-hint text-git-modified">
                       ~<span className="sr-only"> changed since it was saved</span>
                     </span>
                   )}

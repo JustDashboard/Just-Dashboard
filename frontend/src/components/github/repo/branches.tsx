@@ -257,7 +257,7 @@ function BranchRow({
           here ? "text-foreground" : "text-muted-foreground hover:text-foreground",
         )}
       >
-        <span className="min-w-0 truncate font-mono text-body" title={branch.name}>
+        <span className="min-w-0 truncate font-id text-body" title={branch.name}>
           {branch.name}
         </span>
         {branch.default && <Tag className="shrink-0 text-brand">default</Tag>}
@@ -334,7 +334,7 @@ function ProtectionBody({ branch }: { branch: string }) {
     : []
   return (
     <div className="space-y-3 text-body" data-slot="github-protection">
-      <p className="truncate font-mono font-medium">{data.branch}</p>
+      <p className="truncate font-id font-medium">{data.branch}</p>
       <section className="space-y-1">
         <h3 className="text-hint font-medium text-muted-foreground">Protection</h3>
         {!data.protectionReadable ? (
@@ -439,7 +439,7 @@ function NewBranch({
         <Field label="Name" htmlFor="branch-name" error={error ?? refused}>
           <Input
             id="branch-name"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             value={name}
@@ -451,14 +451,9 @@ function NewBranch({
           />
         </Field>
         <Field label="From" htmlFor="branch-from">
-          <Select
-            value={from}
-            onValueChange={setFrom}
-            id="branch-from"
-            className="w-full font-mono"
-          >
+          <Select value={from} onValueChange={setFrom} id="branch-from" className="w-full font-id">
             {names.map((branch) => (
-              <SelectItem key={branch} value={branch} className="font-mono">
+              <SelectItem key={branch} value={branch} className="font-id">
                 {branch}
               </SelectItem>
             ))}

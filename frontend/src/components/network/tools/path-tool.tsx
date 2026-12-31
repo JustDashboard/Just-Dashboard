@@ -153,7 +153,7 @@ export function PathTool({
                 placeholder="private.corp or 192.0.2.8"
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </div>
@@ -194,7 +194,7 @@ export function PathTool({
                 onChange={(event) => change("port", event.target.value)}
                 onKeyDown={onEnter}
                 disabled={busy}
-                className="w-24 font-mono"
+                className="w-24 font-id"
               />
             </Field>
             {/* The verbs follow the last field, as on every tool's form (Ping's
@@ -246,7 +246,7 @@ export function PathTool({
                   disabled={busy}
                   placeholder="the kernel's choice"
                   spellCheck={false}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field label="Mark" htmlFor="path-mark">
@@ -258,7 +258,7 @@ export function PathTool({
                   disabled={busy}
                   placeholder="0x1"
                   spellCheck={false}
-                  className="w-32 font-mono"
+                  className="w-32 font-id"
                 />
               </Field>
             </div>

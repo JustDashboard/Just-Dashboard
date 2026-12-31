@@ -155,14 +155,14 @@ export function HistoryPanel({
       confirmLabel: hard ? "Reset hard" : "Undo to here",
       description: hard ? (
         <p className="text-destructive">
-          The branch moves back to <span className="font-mono">{c.short}</span> — “{c.subject}” —
-          and every file is overwritten to match it. Commits after it and every uncommitted change
-          are gone.
+          The branch moves back to <span className="font-id">{c.short}</span> — “{c.subject}” — and
+          every file is overwritten to match it. Commits after it and every uncommitted change are
+          gone.
         </p>
       ) : (
         <div className="space-y-1.5">
           <p>
-            The branch moves back to <span className="font-mono">{c.short}</span> — “{c.subject}”.
+            The branch moves back to <span className="font-id">{c.short}</span> — “{c.subject}”.
             Every commit after it is undone, but the changes they made stay in your working tree as
             edits you can re-commit or discard.
           </p>
@@ -299,7 +299,7 @@ export function HistoryPanel({
       {file && (
         <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-header/60 px-3 py-1.5 text-hint text-muted-foreground">
           <span className="shrink-0">History of</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-foreground" title={file}>
+          <span className="min-w-0 flex-1 truncate font-id text-foreground" title={file}>
             {file}
           </span>
           <Button

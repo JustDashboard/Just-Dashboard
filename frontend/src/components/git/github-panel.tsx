@@ -114,7 +114,7 @@ function PullControls({
             <TooltipContent>
               {branch ? (
                 <>
-                  Propose <span className="font-mono">{branch}</span> for review and merging
+                  Propose <span className="font-id">{branch}</span> for review and merging
                 </>
               ) : (
                 "Check out a branch to propose a change"
@@ -545,7 +545,7 @@ export function GitHubPanel({
                           {fromCheckout(p) && <Tag>this branch</Tag>}
                           {defaultBranch && p.base !== defaultBranch && (
                             <span
-                              className="min-w-0 truncate font-mono text-micro"
+                              className="min-w-0 truncate font-id text-micro"
                               title={`Merges into ${p.base}`}
                             >
                               → {p.base}
@@ -679,7 +679,7 @@ export function GitHubPanel({
                           {r.workflow || r.name}
                         </span>
                         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-hint text-muted-foreground">
-                          <span className="font-mono wrap-anywhere">{r.branch || branch}</span>
+                          <span className="font-id wrap-anywhere">{r.branch || branch}</span>
                           <span aria-hidden>·</span>
                           {r.event && <span className="truncate">{r.event}</span>}
                           {r.event && <span aria-hidden>·</span>}

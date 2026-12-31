@@ -110,8 +110,8 @@ export function StatementPlan({
           <FormNote>
             The server keeps a statement&apos;s shape, with a placeholder where each value was, and
             an engine plans values. Put in values like the real ones, written as they would be in
-            the statement — <span className="font-mono">42</span>,{" "}
-            <span className="font-mono">&apos;paid&apos;</span> — and the engine plans the result.
+            the statement — <span className="font-id">42</span>,{" "}
+            <span className="font-id">&apos;paid&apos;</span> — and the engine plans the result.
             Nothing is executed.
           </FormNote>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -119,7 +119,7 @@ export function StatementPlan({
               <InputGroup key={field.key} className="h-9 sm:h-8">
                 <InputGroupAddon>
                   <InputGroupText
-                    className="max-w-40 truncate font-mono"
+                    className="max-w-40 truncate font-id"
                     title={`${field.before} ${field.token}`}
                   >
                     {field.before && <span className="text-faint">{field.before} </span>}
@@ -132,7 +132,7 @@ export function StatementPlan({
                   placeholder="NULL"
                   autoComplete="off"
                   spellCheck={false}
-                  className="font-mono sm:text-xs"
+                  className="font-id sm:text-xs"
                   onChange={(event) =>
                     setValues((held) => ({ ...held, [field.key]: event.target.value }))
                   }

@@ -185,13 +185,13 @@ export function BranchesPanel({
       confirmLabel: force ? "Force delete" : "Delete",
       description: force ? (
         <p className="text-destructive">
-          Deletes <span className="font-mono">{b.name}</span> even if it has commits that exist
+          Deletes <span className="font-id">{b.name}</span> even if it has commits that exist
           nowhere else. Those commits may become unreachable.
         </p>
       ) : (
         <p>
-          Deletes the local branch <span className="font-mono">{b.name}</span>. Git refuses if it
-          has commits not merged anywhere, so nothing is lost by accident.
+          Deletes the local branch <span className="font-id">{b.name}</span>. Git refuses if it has
+          commits not merged anywhere, so nothing is lost by accident.
         </p>
       ),
       action: async () => {
@@ -207,8 +207,8 @@ export function BranchesPanel({
       confirmLabel: "Delete on remote",
       description: (
         <p>
-          Removes the branch <span className="font-mono">{name}</span> from{" "}
-          <span className="font-mono">{remote}</span>. Everyone who fetches will see it gone. The
+          Removes the branch <span className="font-id">{name}</span> from{" "}
+          <span className="font-id">{remote}</span>. Everyone who fetches will see it gone. The
           commits stay on the remote until it prunes them, and in any local branch that has them.
         </p>
       ),
@@ -259,9 +259,9 @@ export function BranchesPanel({
               confirmLabel: "Merge",
               description: (
                 <p>
-                  Every commit on <span className="font-mono">{b.name}</span> that{" "}
-                  <span className="font-mono">{current}</span> lacks is brought in. A conflict
-                  pauses the merge so you can resolve it in Changes and continue.
+                  Every commit on <span className="font-id">{b.name}</span> that{" "}
+                  <span className="font-id">{current}</span> lacks is brought in. A conflict pauses
+                  the merge so you can resolve it in Changes and continue.
                 </p>
               ),
               action: async () => {
@@ -848,7 +848,7 @@ function LocalBranchRow({
       )}
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5">
-          <span className={cn("truncate font-mono text-xs", b.current && "font-semibold")}>
+          <span className={cn("truncate font-id text-xs", b.current && "font-semibold")}>
             {b.name}
           </span>
           {b.current && <Tag tone="success">current</Tag>}
@@ -868,7 +868,7 @@ function LocalBranchRow({
                   and says nothing; an upstream under another name is
                   worth the room. */}
               {b.upstream && b.upstream !== `origin/${b.name}` && (
-                <span className="max-w-[50%] min-w-0 truncate font-mono text-muted-foreground">
+                <span className="max-w-[50%] min-w-0 truncate font-id text-muted-foreground">
                   {b.upstream}
                 </span>
               )}
@@ -927,7 +927,7 @@ function RemoteBranchRow({
     <li className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-muted-foreground transition-colors hover:bg-row-hover">
       <CloudDownload aria-hidden className="size-4 shrink-0 opacity-60" />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-mono text-xs">{b.name}</p>
+        <p className="truncate font-id text-xs">{b.name}</p>
         {b.subject && (
           <p className="truncate text-micro">
             {b.subject}
@@ -998,14 +998,14 @@ function TagRow({
             type="button"
             disabled={!t.commit}
             onClick={() => t.commit && onSelect({ kind: "commit", sha: t.commit })}
-            className="min-h-6 min-w-6 truncate text-left font-mono text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="min-h-6 min-w-6 truncate text-left font-id text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             {t.name}
           </button>
           {t.annotated && <Tag>annotated</Tag>}
         </p>
         <p className="truncate text-micro text-muted-foreground" title={t.message}>
-          {t.commit ? <span className="font-mono">{t.commit}</span> : null}
+          {t.commit ? <span className="font-id">{t.commit}</span> : null}
           {t.message ? ` · ${t.message}` : ""}
           {t.at ? ` · ${relativeTime(t.at)}` : ""}
         </p>
@@ -1062,7 +1062,7 @@ function CreateBranchRow({
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
         placeholder="New branch name"
         aria-label="New branch name"
-        className="h-7 min-w-0 flex-1 font-mono text-xs sm:h-7"
+        className="h-7 min-w-0 flex-1 font-id text-xs sm:h-7"
       />
       <Select
         value={from}
@@ -1073,7 +1073,7 @@ function CreateBranchRow({
       >
         <SelectItem value="HEAD">from here</SelectItem>
         {branches.map((b) => (
-          <SelectItem key={b.name} value={b.name} className="font-mono text-xs">
+          <SelectItem key={b.name} value={b.name} className="font-id text-xs">
             {b.name}
           </SelectItem>
         ))}
@@ -1118,7 +1118,7 @@ function CreateTagRow({
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
         placeholder="v1.0.0"
         aria-label="Tag name"
-        className="h-7 w-32 font-mono text-xs sm:h-7"
+        className="h-7 w-32 font-id text-xs sm:h-7"
       />
       <Input
         value={message}

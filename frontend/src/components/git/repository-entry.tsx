@@ -15,7 +15,7 @@ export function RepositoryEntry({
     <li className="@container/entry min-w-0 py-3">
       <div className="flex min-w-0 flex-col gap-2 @lg/entry:flex-row @lg/entry:items-center">
         <div className="min-w-0 flex-1 space-y-1 text-hint wrap-anywhere text-muted-foreground">
-          <p className="font-mono text-body font-medium text-foreground">{name}</p>
+          <p className="font-id text-body font-medium text-foreground">{name}</p>
           {children}
         </div>
         {actions && (

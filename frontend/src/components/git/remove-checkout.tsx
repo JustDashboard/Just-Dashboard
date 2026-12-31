@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 
 function CheckoutFacts({ checkout }: { checkout: GitRepo }) {
   return (
-    <span className="min-w-0 font-mono wrap-anywhere text-foreground">
+    <span className="min-w-0 font-id wrap-anywhere text-foreground">
       {checkout.path}
       <span className="block">{branchLabel(checkout.branch, checkout.detached)}</span>
     </span>
@@ -122,7 +122,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
         <p>
           The folder is removed from the server.{" "}
           {worktree.detached ? "Its commits stay" : <>The branch and its commits stay</>} in the
-          repository at <span className="font-mono break-all">{main}</span>, so nothing committed is
+          repository at <span className="font-id break-all">{main}</span>, so nothing committed is
           lost.
         </p>
       ),
@@ -155,7 +155,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
           {blocked.removal.nested.length > 0 && (
             <ul className="space-y-1">
               {blocked.removal.nested.map((path) => (
-                <li key={path} className="font-mono text-hint wrap-anywhere text-muted-foreground">
+                <li key={path} className="font-id text-hint wrap-anywhere text-muted-foreground">
                   {path}
                 </li>
               ))}
@@ -173,10 +173,10 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
             {blocked.removal.worktrees.map((tree) => (
               <li key={tree.path} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
                 <div className="min-w-0 basis-full space-y-0.5 sm:flex-1">
-                  <p className="font-mono text-body wrap-anywhere">
+                  <p className="font-id text-body wrap-anywhere">
                     {tree.branch || "detached HEAD"}
                   </p>
-                  <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+                  <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                     {tree.path}
                   </p>
                 </div>
@@ -256,7 +256,7 @@ function Losses({ removal }: { removal: GitRemoval }) {
               {names.slice(0, 3).map((name, i) => (
                 <span key={name}>
                   {i > 0 && ", "}
-                  <span className="font-mono">{name}</span>
+                  <span className="font-id">{name}</span>
                 </span>
               ))}
               {names.length > 3 && <> and {names.length - 3} more</>}
@@ -299,8 +299,8 @@ function Losses({ removal }: { removal: GitRemoval }) {
         </p>
       )}
       <p className="text-hint text-muted-foreground">
-        Ignored files — <span className="font-mono">.env</span>, build output, local data — are
-        never on a remote and go with the folder.
+        Ignored files — <span className="font-id">.env</span>, build output, local data — are never
+        on a remote and go with the folder.
       </p>
     </div>
   )

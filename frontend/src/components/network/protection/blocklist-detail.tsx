@@ -202,7 +202,7 @@ export function Provenance({ sources }: { sources: NonNullable<ProtectionBlockli
       <ul className="mt-1.5 space-y-1">
         {sources.map((s) => (
           <li key={s.url} className="min-w-0 break-all">
-            <span className="font-mono text-foreground">{s.url}</span>
+            <span className="font-id text-foreground">{s.url}</span>
             {" — "}
             {s.status === "absent"
               ? "no zone published for this family"
@@ -286,7 +286,7 @@ export function SessionRevoke({ list }: { list: ProtectionBlocklist }) {
               setNetwork(event.target.value)
               setPreview(undefined)
             }}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
           />
         </Field>

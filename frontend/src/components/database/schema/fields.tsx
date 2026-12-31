@@ -69,7 +69,7 @@ export function TypeField({
         autoComplete="off"
         spellCheck={false}
         placeholder={types[0] ?? "type"}
-        className="font-mono text-xs"
+        className="font-id text-xs"
         onChange={(event) => onChange(event.target.value)}
       />
       {types.length > 0 && (
@@ -89,7 +89,7 @@ export function TypeField({
               {types.map((type) => (
                 <DropdownMenuItem
                   key={type}
-                  className={cn("font-mono text-xs", type === value && "bg-accent")}
+                  className={cn("font-id text-xs", type === value && "bg-accent")}
                   onSelect={() => onChange(type)}
                 >
                   {type}
@@ -130,7 +130,7 @@ export function ColumnChips({
           <FilterChip
             key={column}
             selected={at >= 0}
-            className="font-mono"
+            className="font-id"
             onClick={() =>
               onChange(at >= 0 ? chosen.filter((name) => name !== column) : [...chosen, column])
             }

@@ -201,7 +201,7 @@ export function PendingStrip({
         </p>
         {pending.problem && (
           <Notice tone="warning" title="Fix the configuration before reloading">
-            <p className="font-mono break-all">{pending.problem}</p>
+            <p className="font-id break-all">{pending.problem}</p>
           </Notice>
         )}
         {count > 0 && (
@@ -229,7 +229,7 @@ export function PendingStrip({
 function PendingLine({ file, nginxDir }: { file: PendingFile; nginxDir: string | undefined }) {
   return (
     <li className="min-w-0 break-all">
-      <span className="font-mono text-foreground">{configName(file.path, nginxDir)}</span>{" "}
+      <span className="font-id text-foreground">{configName(file.path, nginxDir)}</span>{" "}
       {changeVerb(file)}
       {file.modified && (
         <>

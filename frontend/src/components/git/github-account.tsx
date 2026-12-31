@@ -249,17 +249,14 @@ export function GitHubAccountControl({
             <div className="space-y-2.5 px-3 py-2.5">
               <DetailList>
                 {account.committerEmail && (
-                  <Detail
-                    label="Commits as"
-                    className="truncate font-mono text-hint text-foreground"
-                  >
+                  <Detail label="Commits as" className="truncate font-id text-hint text-foreground">
                     <span title={`${account.committerName} <${account.committerEmail}>`}>
                       {account.committerName} &lt;{account.committerEmail}&gt;
                     </span>
                   </Detail>
                 )}
                 {account.owner && (
-                  <Detail label="Host account" className="font-mono text-hint text-foreground">
+                  <Detail label="Host account" className="font-id text-hint text-foreground">
                     {account.owner}
                   </Detail>
                 )}
@@ -571,9 +568,9 @@ function SignInDialog({
             htmlFor="gh-token"
             hint={
               <>
-                Needs the <span className="font-mono">repo</span> scope, and{" "}
-                <span className="font-mono">workflow</span> to push changes under{" "}
-                <span className="font-mono">.github/workflows</span>.
+                Needs the <span className="font-id">repo</span> scope, and{" "}
+                <span className="font-id">workflow</span> to push changes under{" "}
+                <span className="font-id">.github/workflows</span>.
               </>
             }
           >
@@ -585,7 +582,7 @@ function SignInDialog({
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="ghp_…"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Host" htmlFor="gh-host" hint="github.com, or a GitHub Enterprise host.">
@@ -594,7 +591,7 @@ function SignInDialog({
               value={host}
               onChange={(e) => setHost(e.target.value)}
               placeholder="github.com"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <div className="flex gap-2">

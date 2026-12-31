@@ -322,7 +322,7 @@ function SettingsForm({
               value={draft.baseUrl}
               aria-invalid={Boolean(errorOf("baseUrl"))}
               onChange={(event) => change({ baseUrl: event.target.value })}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}
@@ -410,7 +410,7 @@ function SettingsForm({
               value={draft.model}
               aria-invalid={Boolean(errorOf("model"))}
               onChange={(event) => change({ model: event.target.value })}
-              className="font-mono"
+              className="font-id"
             />
           )}
           {listing && <LoadingLine />}
@@ -494,7 +494,7 @@ function KeyField({
           value={value}
           aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
-          className={cn(shown && "font-mono")}
+          className={cn(shown && "font-id")}
         />
         <InputGroupAddon align="inline-end" className="gap-0 p-0">
           <InputGroupToggle

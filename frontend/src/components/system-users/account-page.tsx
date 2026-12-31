@@ -186,7 +186,7 @@ function AccountMain({
             loading
             className="border-b-0 pb-0"
             logo={<AccountMark user={{ username: name, system: false, uid: -1 }} size="lg" />}
-            title={<span className="font-mono">{name}</span>}
+            title={<span className="font-id">{name}</span>}
             facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
             state
             command
@@ -290,7 +290,7 @@ function AccountMain({
               logo={<AccountMark user={user} size="lg" />}
               title={
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                  <span className="font-mono">{user.username}</span>
+                  <span className="font-id">{user.username}</span>
                   {user.comment && user.comment !== user.username && (
                     <span className="text-body font-normal text-muted-foreground">
                       {user.comment}

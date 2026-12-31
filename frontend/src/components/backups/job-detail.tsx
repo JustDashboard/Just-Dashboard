@@ -389,7 +389,7 @@ export function JobPage() {
                   {job.excludes.length > 0 && (
                     <div className="min-w-0 space-y-2">
                       <h3 className="eyebrow">Excludes</h3>
-                      <ul className="min-w-0 space-y-0.5 font-mono text-xs wrap-anywhere text-muted-foreground">
+                      <ul className="min-w-0 space-y-0.5 font-id text-xs wrap-anywhere text-muted-foreground">
                         {job.excludes.map((path) => (
                           <li key={path}>{path}</li>
                         ))}
@@ -553,7 +553,7 @@ function JobIdentity({
           )}
           {pauses.length > 0 && (
             <Fact>
-              pauses <span className="mx-0.5 font-mono">{pauses.join(", ")}</span> while it archives
+              pauses <span className="mx-0.5 font-id">{pauses.join(", ")}</span> while it archives
             </Fact>
           )}
           {job.encrypt && <Fact>encrypted with this server&apos;s backup key</Fact>}
@@ -679,7 +679,7 @@ function RunInspector({
             </Detail>
           </DetailList>
           {verification.applicationImage && (
-            <p className="font-mono text-hint break-all text-muted-foreground">
+            <p className="font-id text-hint break-all text-muted-foreground">
               {verification.applicationImage}
             </p>
           )}
@@ -731,7 +731,7 @@ function RunOrigin({ run }: { run: BackupRun }) {
       </Detail>
       <Detail label="Read from">
         {run.localCopy ? (
-          <span className="font-mono text-xs break-all">{run.localCopy}, else the destination</span>
+          <span className="font-id text-xs break-all">{run.localCopy}, else the destination</span>
         ) : (
           "the destination, on every restore"
         )}
@@ -854,7 +854,7 @@ function ArchiveBrowser({
                   [next]?.focus()
               }
             }}
-            className="divide-y divide-hairline font-mono text-xs"
+            className="divide-y divide-hairline font-id text-xs"
           >
             {visible.slice(0, 1000).map((entry) => (
               <li
@@ -994,7 +994,7 @@ function RestoreFilesDialog({
                   : "these paths"}
                 {paths.length > 0 ? ` for the ${paths.length} selected entries` : ""}:
               </p>
-              <ul className="space-y-0.5 font-mono text-xs">
+              <ul className="space-y-0.5 font-id text-xs">
                 {targets
                   .filter((target) => target.exists)
                   .map((target) => (
@@ -1008,7 +1008,7 @@ function RestoreFilesDialog({
           {targets.some((target) => target.creates) && (
             <>
               <p>Makes on this server first:</p>
-              <ul className="space-y-0.5 font-mono text-xs">
+              <ul className="space-y-0.5 font-id text-xs">
                 {targets
                   .filter((target) => target.creates)
                   .map((target) => (
@@ -1025,7 +1025,7 @@ function RestoreFilesDialog({
       ) : (
         <p>
           Unpacks {paths.length > 0 ? `${paths.length} selected entries` : "the archive"} into{" "}
-          <span className="font-mono wrap-anywhere">{destination.trim()}</span>, overwriting files
+          <span className="font-id wrap-anywhere">{destination.trim()}</span>, overwriting files
           that already exist there.
         </p>
       ),
@@ -1069,7 +1069,7 @@ function RestoreFilesDialog({
         {paths.length > 0 && (
           <div className="space-y-1">
             <p className="eyebrow">Restoring {paths.length} selected</p>
-            <ul className="max-h-24 overflow-y-auto font-mono text-xs text-muted-foreground">
+            <ul className="max-h-24 overflow-y-auto font-id text-xs text-muted-foreground">
               {paths.map((p) => (
                 <li key={p} className="wrap-anywhere">
                   {p}
@@ -1108,7 +1108,7 @@ function RestoreFilesDialog({
             <ul className="space-y-1 text-xs" aria-label="Where each source goes">
               {targets.map((target) => (
                 <li key={target.archivePath} className="min-w-0">
-                  <span className="block font-mono wrap-anywhere">
+                  <span className="block font-id wrap-anywhere">
                     {target.archivePath} →{" "}
                     {target.creates === "volume" ? `volume ${target.volume}` : target.target}
                   </span>
@@ -1147,7 +1147,7 @@ function RestoreFilesDialog({
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               placeholder="/srv/restore"
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -1236,9 +1236,9 @@ function RestoreDatabaseDialog({
                 workingLabel: `Restoring ${target} from the backup…`,
                 description: (
                   <p className="wrap-anywhere">
-                    The <span className="font-mono">{selected.method}</span> dump of{" "}
-                    <span className="font-mono">{selected.database}</span> ({bytes(selected.bytes)})
-                    replaces the contents of <span className="font-mono">{target}</span> on{" "}
+                    The <span className="font-id">{selected.method}</span> dump of{" "}
+                    <span className="font-id">{selected.database}</span> ({bytes(selected.bytes)})
+                    replaces the contents of <span className="font-id">{target}</span> on{" "}
                     {selected.name}. Review the target before restoring.
                   </p>
                 ),
@@ -1346,7 +1346,7 @@ function RestoreDatabaseDialog({
             value={database}
             onChange={(e) => setDatabase(e.target.value)}
             placeholder={(imported ? intoConnection?.database : selected?.database) ?? ""}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       </div>

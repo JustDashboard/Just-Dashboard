@@ -148,7 +148,7 @@ export function useVolumeChoice({
               </>
             )}
           </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
+          <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
             {apply.map((v) => (
               <li key={v.name} className="flex min-w-0 justify-between gap-3">
                 <span className="truncate">{v.name}</span>

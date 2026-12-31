@@ -145,7 +145,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
       aria-label={`DNS record for ${hostname}`}
       className="settings-column grid grid-cols-1 items-center gap-5 sm:grid-cols-main-end"
     >
-      <h2 className="min-w-0 font-mono text-lg/6 font-semibold tracking-tight break-all">
+      <h2 className="min-w-0 font-id text-lg/6 font-semibold tracking-tight break-all">
         {hostname}
       </h2>
       {dryRun.error && !shown ? (

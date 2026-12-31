@@ -226,7 +226,7 @@ export function FleetCard({
                   title={place.text}
                   className={cn(
                     "min-w-0 flex-1 truncate pr-0.5 @max-3xs/choice:basis-full",
-                    place.mono && "font-mono",
+                    place.mono && "font-id",
                   )}
                 >
                   {truncateMiddle(place.text, 28)}

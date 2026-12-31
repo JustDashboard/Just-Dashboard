@@ -307,7 +307,7 @@ function RemovedTunnel({
           mark="wireguard"
           fallback={LockClosed}
           className="animate-rise border-b-0 pb-0"
-          title={<span className="truncate font-mono">{name}</span>}
+          title={<span className="truncate font-id">{name}</span>}
           state={
             <Status
               tone="unknown"
@@ -322,11 +322,11 @@ function RemovedTunnel({
             archived ? (
               <>
                 <Fact>
-                  <span className="block truncate font-mono">{archivedLine(archived)}</span>
+                  <span className="block truncate font-id">{archivedLine(archived)}</span>
                 </Fact>
                 {archived.restorable && archived.endpoint && (
                   <Fact>
-                    <span className="block truncate font-mono">{archived.endpoint}</span>
+                    <span className="block truncate font-id">{archived.endpoint}</span>
                   </Fact>
                 )}
               </>

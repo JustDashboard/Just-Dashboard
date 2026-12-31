@@ -247,7 +247,7 @@ export function ValidationView({ mongo, catalog, collection: info, confirm }: Wo
         "Nothing checks a write to this collection any more. Documents already stored are not touched.",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{collection}</span>,
+        name: <span className="font-id">{collection}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>

@@ -114,7 +114,7 @@ export function BarList({
                 <span
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs",
-                    item.mono === false ? "font-medium" : "font-mono",
+                    item.mono === false ? "font-medium" : "font-id",
                   )}
                 >
                   {item.label}

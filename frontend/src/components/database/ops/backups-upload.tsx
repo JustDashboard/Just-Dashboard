@@ -134,7 +134,7 @@ export function UploadDump({
       note={
         file && !problem ? (
           <>
-            Keep <span className="font-mono">{name.trim()}</span> with the dumps of {conn.name}.
+            Keep <span className="font-id">{name.trim()}</span> with the dumps of {conn.name}.
             Nothing is restored.
           </>
         ) : (
@@ -188,7 +188,7 @@ export function UploadDump({
               onChange={(event) => setName(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field

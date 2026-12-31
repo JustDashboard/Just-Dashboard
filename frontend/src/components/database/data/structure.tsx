@@ -68,8 +68,8 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
               <TableBody>
                 {detail.indexes.map((index) => (
                   <TableRow key={index.name} className="hover:bg-transparent">
-                    <TableCell className="py-1.5 font-mono font-medium">{index.name}</TableCell>
-                    <TableCell className="max-w-96 truncate py-1.5 font-mono">
+                    <TableCell className="py-1.5 font-id font-medium">{index.name}</TableCell>
+                    <TableCell className="max-w-96 truncate py-1.5 font-id">
                       {index.columns.join(", ")}
                       {index.predicate && (
                         <span className="text-muted-foreground"> where {index.predicate}</span>
@@ -112,14 +112,14 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
               <TableBody>
                 {detail.foreignKeys.map((key) => (
                   <TableRow key={`fk:${key.name}`} className="hover:bg-transparent">
-                    <TableCell className="py-1.5 font-mono font-medium">{key.name}</TableCell>
+                    <TableCell className="py-1.5 font-id font-medium">{key.name}</TableCell>
                     <TableCell className="py-1.5">
                       <span className="flex items-center gap-1">
                         <Linked aria-hidden className="size-3 text-chart-1" />
                         <Tag>foreign key</Tag>
                       </span>
                     </TableCell>
-                    <TableCell className="py-1.5 font-mono">
+                    <TableCell className="py-1.5 font-id">
                       <span className="flex flex-wrap items-center gap-x-1.5">
                         ({key.columns.join(", ")})
                         <ArrowRight className="size-3 text-muted-foreground" />
@@ -149,7 +149,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                 ))}
                 {detail.constraints.map((constraint, index) => (
                   <TableRow key={`c:${index}:${constraint.name}`} className="hover:bg-transparent">
-                    <TableCell className="py-1.5 font-mono font-medium">
+                    <TableCell className="py-1.5 font-id font-medium">
                       {constraint.name || <span className="text-muted-foreground">unnamed</span>}
                     </TableCell>
                     <TableCell className="py-1.5">
@@ -178,8 +178,8 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                     className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                   >
                     <KindGlyph kind="table" />
-                    <span className="font-mono text-xs font-medium">{reference.table}</span>
-                    <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                    <span className="font-id text-xs font-medium">{reference.table}</span>
+                    <span className="min-w-0 truncate font-id text-xs text-muted-foreground">
                       ({reference.columns.join(", ")}) → ({reference.refColumns.join(", ")})
                     </span>
                   </Link>

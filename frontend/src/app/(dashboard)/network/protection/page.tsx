@@ -322,7 +322,7 @@ export default function NetworkProtectionPage() {
                         title={`${holdingYou.map((l) => l.name).join(", ")} ${holdingYou.length === 1 ? "holds" : "hold"} your own address`}
                       >
                         Nothing is cut off while{" "}
-                        <span className="font-mono text-foreground">{view.client}</span> stays among
+                        <span className="font-id text-foreground">{view.client}</span> stays among
                         the addresses never refused.
                       </Notice>
                     )}

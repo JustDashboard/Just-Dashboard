@@ -104,7 +104,7 @@ export function CopyDatabase({
             {!problem && (
               <>
                 {" "}
-                · <span className="font-mono">{name.trim()}</span>
+                · <span className="font-id">{name.trim()}</span>
               </>
             )}
             {structureOnly ? ". Structure only." : "."} The source stays unchanged.
@@ -160,7 +160,7 @@ export function CopyDatabase({
           inputMode={numbered ? "numeric" : undefined}
           autoComplete="off"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
         />
       </Field>
       {engine.can("copyStructureOnly") && (

@@ -18,7 +18,7 @@ export const menuDangerClasses =
   "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-wash-danger data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:data-[highlighted]:bg-wash-danger data-[variant=destructive]:data-[highlighted]:text-destructive data-[variant=destructive]:*:[svg]:text-destructive!"
 
 export const menuLabelClasses =
-  "eyebrow px-2.5 pt-2 pb-1 data-[inset]:pl-8 [&.font-mono]:tracking-normal [&.font-mono]:normal-case"
+  "eyebrow px-2.5 pt-2 pb-1 data-[inset]:pl-8 [&.font-id]:tracking-normal [&.font-id]:normal-case"
 
 export const menuShortcutClasses =
   "numeric ml-auto max-w-1/2 shrink-0 text-hint text-muted-foreground"

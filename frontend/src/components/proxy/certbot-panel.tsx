@@ -1017,7 +1017,7 @@ function DnsTestModal({
           value={domain}
           onChange={(e) => setDomain(e.target.value)}
           placeholder="example.com"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       </Field>
     </Modal>
@@ -1414,7 +1414,7 @@ function IssueDialogBody({
             value={domains}
             onChange={(e) => setDomains(e.target.value)}
             placeholder="app.example.com www.app.example.com"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         {nginxSites.length > 0 && (
@@ -1479,7 +1479,7 @@ function IssueDialogBody({
                 value={customDirectory}
                 onChange={(e) => setCustomDirectory(e.target.value)}
                 placeholder="https://ca.internal:9000/acme/acme/directory"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             )}
           </div>
@@ -1502,7 +1502,7 @@ function IssueDialogBody({
                 value={eabKeyId}
                 onChange={(e) => setEabKeyId(e.target.value)}
                 autoComplete="off"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             </Field>
             <Field
@@ -1582,7 +1582,7 @@ function IssueDialogBody({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder={parseDomains(domains)[0]?.replace(/^\*\./, "") ?? "app.example.com"}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           )}
         </Field>
@@ -1729,7 +1729,7 @@ function IssueDialogBody({
                   value={dnsWait}
                   onChange={(e) => setDnsWait(e.target.value)}
                   placeholder={String(provider.defaultWait)}
-                  className="font-mono text-xs"
+                  className="font-id text-xs"
                   aria-invalid={waitInvalid || undefined}
                 />
               </Field>
@@ -1747,7 +1747,7 @@ function IssueDialogBody({
               id="issue-webroot"
               value={webRoot}
               onChange={(e) => setWebRoot(e.target.value)}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
         )}

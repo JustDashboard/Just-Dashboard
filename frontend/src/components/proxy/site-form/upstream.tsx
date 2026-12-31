@@ -63,7 +63,7 @@ export function UpstreamAdvanced({
               value={spec.hostHeaderValue ?? ""}
               onChange={(e) => set("hostHeaderValue", e.target.value)}
               placeholder="app.internal"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </SiteField>
         )}
@@ -95,7 +95,7 @@ export function UpstreamAdvanced({
                 value={spec.upstreamCa ?? ""}
                 onChange={(e) => set("upstreamCa", e.target.value)}
                 placeholder="/etc/ssl/certs/ca-certificates.crt"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             </SiteField>
           </OptionRow>
@@ -115,7 +115,7 @@ export function UpstreamAdvanced({
               value={spec.upstreamTlsName ?? ""}
               onChange={(e) => set("upstreamTlsName", e.target.value)}
               placeholder="api.example.com"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </SiteField>
         )}
@@ -237,7 +237,7 @@ export function PoolField({
               onChange={(e) => update(i, { address: e.target.value })}
               placeholder="127.0.0.1:3000"
               aria-label={`Server ${i + 1} address`}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
             <IconAction
               label={`Remove ${server.address || `server ${i + 1}`}`}
@@ -261,7 +261,7 @@ export function PoolField({
                 inputMode="numeric"
                 placeholder="1"
                 onChange={(e) => update(i, { weight: count(e.target.value) })}
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             </SiteField>
             <SiteField label="Max fails" htmlFor={`site-pool-${i}-fails`}>
@@ -271,7 +271,7 @@ export function PoolField({
                 inputMode="numeric"
                 placeholder="1"
                 onChange={(e) => update(i, { maxFails: count(e.target.value) })}
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             </SiteField>
             <SiteField label="Fail timeout" htmlFor={`site-pool-${i}-timeout`}>
@@ -281,7 +281,7 @@ export function PoolField({
                 inputMode="numeric"
                 placeholder="10"
                 onChange={(e) => update(i, { failTimeout: count(e.target.value) })}
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             </SiteField>
           </FieldRow>
@@ -347,7 +347,7 @@ export function PoolField({
             inputMode="numeric"
             placeholder="no cap"
             onChange={(e) => set("tries", count(e.target.value))}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </SiteField>
         <SiteField
@@ -361,7 +361,7 @@ export function PoolField({
             inputMode="numeric"
             placeholder="32"
             onChange={(e) => set("keepalive", count(e.target.value))}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </SiteField>
       </FieldRow>

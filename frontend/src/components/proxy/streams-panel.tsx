@@ -641,7 +641,7 @@ function StreamRow({
               {" "}
               ·{" "}
             </span>
-            <span className="font-mono">{routeLine(stream)}</span>
+            <span className="font-id">{routeLine(stream)}</span>
           </>
         )
       }
@@ -654,7 +654,7 @@ function StreamRow({
             title={who.label}
             className={cn(
               "w-40 truncate text-hint @max-3xl/choice:hidden",
-              who.mono && "font-mono",
+              who.mono && "font-id",
               scopeTone,
             )}
           >

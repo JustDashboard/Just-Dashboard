@@ -63,7 +63,7 @@ export function WireNode({
           nodes stood ten past the grey rows it waited in. Not `leading-none`:
           a mono name that is its own block (an image's, a volume's) would
           shrink to its glyphs' height and the picture land short instead. */}
-      <div className="text-body leading-snug font-medium break-words [&_.font-mono]:align-top">
+      <div className="text-body leading-snug font-medium break-words [&_.font-id]:align-top">
         {title}
       </div>
       {hint && <div className="text-hint leading-snug text-muted-foreground">{hint}</div>}

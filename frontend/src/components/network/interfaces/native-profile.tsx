@@ -396,7 +396,7 @@ function NativeFamilyFields({
                 >
                   <Input
                     id={`${id}-route-${index}-${key}`}
-                    className="font-mono"
+                    className="font-id"
                     type={key === "metric" || key === "table" ? "number" : "text"}
                     value={route[key] ?? ""}
                     onChange={(event) =>

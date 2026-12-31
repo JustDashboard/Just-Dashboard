@@ -652,7 +652,7 @@ function FileMode({
         id="file-mode"
         value={mode}
         onChange={(e) => onMode(e.target.value)}
-        className="h-8 w-20 font-mono text-xs"
+        className="h-8 w-20 font-id text-xs"
       />
       <Button size="sm" variant="outline" onClick={onApply} disabled={mode === saved}>
         Apply
@@ -664,7 +664,7 @@ function FileMode({
     <Popover phoneTitle="File mode">
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline">
-          Mode <span className="font-mono @max-xs/editor:sr-only">{saved}</span>
+          Mode <span className="font-id @max-xs/editor:sr-only">{saved}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -695,7 +695,7 @@ function EditorStatus({
   return (
     <div className="flex min-h-7 shrink-0 items-center gap-3 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0">
       {sheetPath && (
-        <span className="truncate font-mono" title={sheetPath}>
+        <span className="truncate font-id" title={sheetPath}>
           {sheetPath}
         </span>
       )}
@@ -802,7 +802,7 @@ function SaveAsButton({
             setOpen(false)
           }
         }}
-        className="h-8 w-48 font-mono text-xs"
+        className="h-8 w-48 font-id text-xs"
       />
       <Button
         size="sm"

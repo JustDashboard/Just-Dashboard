@@ -786,7 +786,7 @@ function SocketRow({
           data-slot="port-row"
           className="flex min-w-0 items-baseline gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0"
         >
-          <span className="numeric shrink-0 font-mono font-semibold">{socket.port}</span>
+          <span className="numeric shrink-0 font-id font-semibold">{socket.port}</span>
           <span className="shrink-0 text-hint font-normal text-muted-foreground uppercase">
             {socket.protocol}
           </span>
@@ -802,7 +802,7 @@ function SocketRow({
         <span className="flex min-w-0 items-center gap-2 @max-xs/choice:flex-col @max-xs/choice:items-start @max-xs/choice:gap-y-0.5">
           <ReachWord socket={socket} className="max-w-full shrink-0" />
           <span
-            className="min-w-0 truncate font-mono @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal"
+            className="min-w-0 truncate font-id @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal"
             title={addressLine(socket)}
           >
             {addressLine(socket)}
@@ -855,7 +855,7 @@ function OwnerDetail({ socket }: { socket: Socket }) {
     <span
       className={cn(
         "min-w-0 truncate text-hint font-normal text-muted-foreground max-sm:hidden @max-xs/choice:hidden",
-        !label && "font-mono",
+        !label && "font-id",
       )}
       title={[label, proxy, command, nat ? undefined : who].filter(Boolean).join("\n")}
     >

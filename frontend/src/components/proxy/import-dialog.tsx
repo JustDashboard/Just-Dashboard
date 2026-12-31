@@ -294,7 +294,7 @@ function ImportDialogBody({
               value={name}
               onChange={(e) => edit(setName)(e.target.value)}
               placeholder="example.com"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
           {pfx && (
@@ -385,7 +385,7 @@ function ImportPreview({
     <div className="space-y-4">
       <dl className="grid grid-cols-start-main gap-x-4 gap-y-2 text-body">
         <dt className="text-muted-foreground">Saved as</dt>
-        <dd className="font-mono text-xs">{inspection.name}</dd>
+        <dd className="font-id text-xs">{inspection.name}</dd>
         <dt className="text-muted-foreground">Covers</dt>
         <dd className="flex flex-wrap gap-x-3 gap-y-1">
           {cert.domains.map((domain) => (
@@ -405,7 +405,7 @@ function ImportPreview({
             verdict={inspection.chainComplete ? "ok" : "warning"}
             label={inspection.chainComplete ? "Reaches a root" : "Stops short of a root"}
           />
-          <p className="font-mono text-xs break-words text-muted-foreground">
+          <p className="font-id text-xs break-words text-muted-foreground">
             {inspection.chain.join(" → ")}
           </p>
         </dd>

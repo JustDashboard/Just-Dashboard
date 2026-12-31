@@ -64,13 +64,15 @@ export function DetailList({
 }
 
 /**
- * One row of a `DetailList`: the label, then the value. `mono` sets a literal
- * from the host (a path, an id) in mono, `icon` draws a glyph before the
- * label, and `after` sits at the value's end (a copy button, a link).
+ * One row of a `DetailList`: the label, then the value. `mono` marks a name the
+ * host gave (a path, an id), `code` a value that is code (a command, a hash),
+ * `icon` draws a glyph before the label, and `after` sits at the value's end (a
+ * copy button, a link).
  */
 export function Detail({
   label,
   mono,
+  code,
   icon: Glyph,
   after,
   children,
@@ -78,6 +80,7 @@ export function Detail({
 }: {
   label: React.ReactNode
   mono?: boolean
+  code?: boolean
   icon?: React.ComponentType<{ className?: string }>
   after?: React.ReactNode
   children: React.ReactNode
@@ -100,7 +103,8 @@ export function Detail({
         className={cn(
           "min-w-0",
           size,
-          mono && "font-mono",
+          mono && "font-id",
+          code && "font-mono",
           after !== undefined && "flex items-center gap-2",
           className,
         )}

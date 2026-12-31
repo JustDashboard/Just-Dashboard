@@ -230,7 +230,7 @@ export function BlocklistList({
                   <span className="@max-3xl/choice:hidden">
                     {/* Its own line box is the letters' height, or the mono
                         face's taller one makes a feed's row a pixel taller. */}
-                    <span className={list.kind === "feed" ? "font-mono leading-none" : undefined}>
+                    <span className={list.kind === "feed" ? "font-id leading-none" : undefined}>
                       {listSource(list)}
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
@@ -258,7 +258,7 @@ export function BlocklistList({
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>
                     {/* Held when there is nothing to say, so the line above
                         sits where it does on every row. */}
-                    <span className="truncate font-mono text-micro text-muted-foreground">
+                    <span className="truncate font-id text-micro text-muted-foreground">
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>
@@ -561,7 +561,7 @@ export function BlocklistModal({
                       value={url}
                       placeholder="https://example.net/blocklist.txt"
                       onChange={(event) => setUrl(event.target.value)}
-                      className="font-mono"
+                      className="font-id"
                       autoComplete="off"
                     />
                   </Field>
@@ -581,7 +581,7 @@ export function BlocklistModal({
                     value={signatureUrl}
                     placeholder="https://example.net/blocklist.txt.sig"
                     onChange={(event) => setSignatureUrl(event.target.value)}
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                   />
                 </Field>

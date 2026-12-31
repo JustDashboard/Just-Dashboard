@@ -307,7 +307,7 @@ function InspectPanel({
               </span>
             )}
           </div>
-          <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
+          <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-id text-xs leading-relaxed">
             {narrowed === undefined ? (
               <EmptyNote className="font-sans">
                 Nothing in {current.label} matches &ldquo;{query.trim()}&rdquo;.

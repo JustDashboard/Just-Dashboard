@@ -114,7 +114,7 @@ export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
             autoFocus
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             aria-invalid={taken || undefined}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
@@ -277,7 +277,7 @@ export function EditColumnDialog({
             id={`${ids}-using`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={edit.using}
             onChange={(event) => setEdit({ ...edit, using: event.target.value })}
           />
@@ -359,7 +359,7 @@ export function RenameDialog({
           autoFocus
           autoComplete="off"
           spellCheck={false}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={to}
           aria-invalid={taken || undefined}
           onFocus={(event) => event.target.select()}
@@ -468,7 +468,7 @@ export function AddIndexDialog({ detail, onClose, onDone }: TableFormProps) {
             id={`${ids}-name`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
           />
@@ -604,10 +604,10 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 set({ refSchema, refTable: "", refColumns: draft.refColumns.map(() => "") })
               }
               id={`${ids}-schema`}
-              className="w-full font-mono text-xs"
+              className="w-full font-id text-xs"
             >
               {schemas.map((schema) => (
-                <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
+                <SelectItem key={schema.name} value={schema.name} className="font-id text-xs">
                   {schema.name}
                 </SelectItem>
               ))}
@@ -623,11 +623,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
             value={draft.refTable}
             onValueChange={chooseTable}
             id={`${ids}-table`}
-            className="w-full font-mono text-xs"
+            className="w-full font-id text-xs"
             placeholder={catalog.data ? "Choose a table" : "Reading the tables…"}
           >
             {tables.map((table) => (
-              <SelectItem key={table.name} value={table.name} className="font-mono text-xs">
+              <SelectItem key={table.name} value={table.name} className="font-id text-xs">
                 {table.name}
               </SelectItem>
             ))}
@@ -643,11 +643,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 value={column}
                 onValueChange={(value) => pair(index, "columns", value)}
                 aria-label={`Column ${index + 1} of ${detail.name}`}
-                className="min-w-0 flex-1 font-mono text-xs"
+                className="min-w-0 flex-1 font-id text-xs"
                 placeholder="Column"
               >
                 {own.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id text-xs">
                     {name}
                   </SelectItem>
                 ))}
@@ -658,11 +658,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 disabled={draft.refTable === ""}
                 onValueChange={(value) => pair(index, "refColumns", value)}
                 aria-label={`Column ${index + 1} of ${draft.refTable || "the referenced table"}`}
-                className="min-w-0 flex-1 font-mono text-xs"
+                className="min-w-0 flex-1 font-id text-xs"
                 placeholder={draft.refTable ? `Column of ${draft.refTable}` : "Its column"}
               >
                 {refColumns.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id text-xs">
                     {name}
                   </SelectItem>
                 ))}
@@ -722,7 +722,7 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
             id={`${ids}-name`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
           />
@@ -838,7 +838,7 @@ function MethodField({
           The engine&rsquo;s default
         </SelectItem>
         {methods.map((method) => (
-          <SelectItem key={method} value={method} className="font-mono text-xs">
+          <SelectItem key={method} value={method} className="font-id text-xs">
             {method}
           </SelectItem>
         ))}
@@ -855,7 +855,7 @@ function MethodField({
           autoComplete="off"
           spellCheck={false}
           placeholder="hnsw"
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={value}
           onChange={(event) => onChange(event.target.value, true)}
         />
@@ -944,7 +944,7 @@ export function AddConstraintDialog({ detail, onClose, onDone }: TableFormProps)
           id={`${ids}-name`}
           autoComplete="off"
           spellCheck={false}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={draft.name}
           onChange={(event) => set({ name: event.target.value })}
         />

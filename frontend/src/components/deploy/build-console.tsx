@@ -450,7 +450,7 @@ export const BuildConsole = memo(function BuildConsole({
               ref={content}
               role="group"
               aria-label="Deployment transcript"
-              className={cn("pb-3 font-mono text-xs leading-6", !wrap && "min-w-max")}
+              className={cn("pb-3 font-id text-xs leading-6", !wrap && "min-w-max")}
             >
               {groups.map((group) => (
                 // One step's lines, in a box of their own so its rule stays

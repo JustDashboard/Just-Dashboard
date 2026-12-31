@@ -733,7 +733,7 @@ export function UploadStrip({
               <span className="min-w-0 flex-1 truncate" title={`${item.dir}/${item.name}`}>
                 {item.name}
                 {item.dir !== currentDir && (
-                  <span className="ml-1.5 font-mono text-hint text-muted-foreground">
+                  <span className="ml-1.5 font-id text-hint text-muted-foreground">
                     → {item.dir}
                   </span>
                 )}

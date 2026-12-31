@@ -113,7 +113,7 @@ function About() {
               <a
                 href={repo.parent.htmlUrl}
                 rel="noopener noreferrer"
-                className="hit-area block rounded-sm font-mono focus-ring hover:underline"
+                className="hit-area block rounded-sm font-id focus-ring hover:underline"
               >
                 <span className="block truncate">{repo.parent.fullName}</span>
               </a>
@@ -195,7 +195,7 @@ function OnThisServer({
             <Link
               href={localGitHref(shown.path)}
               title={shown.worktree ? `A worktree of ${shown.main}` : shown.path}
-              className="hit-area min-w-0 rounded-sm font-mono text-body focus-ring hover:underline"
+              className="hit-area min-w-0 rounded-sm font-id text-body focus-ring hover:underline"
             >
               <span className="block truncate">{shown.path}</span>
             </Link>

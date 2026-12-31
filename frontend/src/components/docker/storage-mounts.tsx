@@ -201,7 +201,7 @@ function PlaceRow({
         <span
           className={cn(
             "block truncate text-body",
-            mono && "font-mono",
+            mono && "font-id",
             active && "font-medium",
             !onPick && "text-muted-foreground",
           )}

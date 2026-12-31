@@ -249,7 +249,7 @@ export function ActionName({ action, className }: { action: string; className?: 
   const head = dot < 0 ? bare : bare.slice(0, dot)
   const tail = dot < 0 ? "" : bare.slice(dot)
   return (
-    <span className={cn("min-w-0 truncate font-mono", className)} title={action}>
+    <span className={cn("min-w-0 truncate font-id", className)} title={action}>
       {method && <span className="text-faint">{method}</span>}
       <span style={{ color: hueFor(head, NAMESPACE_HUES) }}>{head}</span>
       <span className="text-foreground">{tail}</span>

@@ -367,13 +367,11 @@ function Identity({
       mark={resolver.product}
       fallback={Globe}
       label="About the resolver"
-      title={resolver.path ? <span className="font-mono">{resolver.name}</span> : resolver.name}
+      title={resolver.path ? <span className="font-id">{resolver.name}</span> : resolver.name}
       state={<Status tone={resolver.state.tone} label={resolver.state.label} />}
       facts={
         <FactLine className={FACT_LINE}>
-          {resolver.address && (
-            <Fact className="font-mono text-foreground">{resolver.address}</Fact>
-          )}
+          {resolver.address && <Fact className="font-id text-foreground">{resolver.address}</Fact>}
           <Fact product={upstream.product}>{upstream.words}</Fact>
           {stats && <Fact className="numeric">{Math.round(stats.hitPercent)}% from cache</Fact>}
         </FactLine>

@@ -186,9 +186,9 @@ describe("Tag", () => {
     expect(html).toContain('style="color:var(--git-modified)"')
   })
 
-  test("mono keeps its literal face", () => {
+  test("a name the host gave keeps its own case", () => {
     const html = renderToStaticMarkup(createElement(Tag, { mono: true }, "TLS_AES_128"))
-    expect(html).toContain("font-mono")
+    expect(html).toContain("font-id")
     expect(html).not.toContain("caps")
   })
 })

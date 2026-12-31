@@ -212,7 +212,7 @@ export function AttachDialog({
             disabled={busy}
             value={alias}
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             placeholder="db"
             onChange={(e) => setAlias(e.target.value)}
           />
@@ -274,11 +274,7 @@ export function RemoveNetworkDialog({
         shown && (
           <p className="text-body">
             Removes <b>{shown.name}</b> and returns{" "}
-            {shown.subnets[0] ? (
-              <span className="font-mono">{shown.subnets[0]}</span>
-            ) : (
-              "its subnet"
-            )}{" "}
+            {shown.subnets[0] ? <span className="font-id">{shown.subnets[0]}</span> : "its subnet"}{" "}
             to the pool. A compose project recreates its own network on the next deploy.
           </p>
         )
@@ -412,7 +408,7 @@ export function PruneDialog({
                 <ul aria-label="Networks removed" className="space-y-1">
                   {plan.removed.map((c) => (
                     <li key={c.id} className="text-hint">
-                      <span className="font-mono">{c.name}</span>
+                      <span className="font-id">{c.name}</span>
                       <span className="text-muted-foreground"> · {ownerLabel(c.owner)}</span>
                       {c.conflicts.length > 0 && (
                         <span className="block text-muted-foreground">
@@ -430,7 +426,7 @@ export function PruneDialog({
                 <ul aria-label="Networks kept" className="space-y-1.5">
                   {plan.kept.map((c) => (
                     <li key={c.id} className="text-hint leading-relaxed">
-                      <span className="font-mono">{c.name}</span>
+                      <span className="font-id">{c.name}</span>
                       <span className="block text-muted-foreground">{c.reason}</span>
                     </li>
                   ))}

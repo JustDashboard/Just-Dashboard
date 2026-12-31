@@ -154,7 +154,7 @@ export function PullDialog({
         label="Image reference"
         hint={
           <>
-            Leave the version off and you get <span className="font-mono">latest</span>, which is{" "}
+            Leave the version off and you get <span className="font-id">latest</span>, which is{" "}
             <Definition name="tag">whatever the publisher last pushed</Definition>.
           </>
         }
@@ -163,7 +163,7 @@ export function PullDialog({
           value={ref}
           spellCheck={false}
           placeholder="nginx:alpine"
-          className="font-mono"
+          className="font-id"
           disabled={pull.active}
           onChange={(e) => setRef(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && ref.trim() && !pull.active && start()}

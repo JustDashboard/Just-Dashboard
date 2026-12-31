@@ -140,18 +140,18 @@ export function ChangesPanel({
           />
         ),
         name: file.path.split("/").pop() ?? file.path,
-        facts: <span className="font-mono break-all">{file.path}</span>,
+        facts: <span className="font-id break-all">{file.path}</span>,
       },
       description: (
         <p>
           {untracked ? (
             <>
-              <span className="font-mono break-all">{file.path}</span> has never been committed, so
+              <span className="font-id break-all">{file.path}</span> has never been committed, so
               discarding it deletes it. It is not recoverable.
             </>
           ) : (
             <>
-              Restores <span className="font-mono break-all">{file.path}</span> to{" "}
+              Restores <span className="font-id break-all">{file.path}</span> to{" "}
               {file.staged ? "the version you staged" : "the last committed version"}. The unstaged
               edits are not recoverable.
             </>
@@ -171,12 +171,12 @@ export function ChangesPanel({
       confirmLabel: "Discard all",
       description: (
         <p>
-          <span className="block font-mono wrap-anywhere">{repoPath}</span>
+          <span className="block font-id wrap-anywhere">{repoPath}</span>
           All staged and unstaged changes to tracked files
           {status.data?.repo.branch ? (
             <>
               {" "}
-              on <span className="font-mono wrap-anywhere">{status.data.repo.branch}</span>
+              on <span className="font-id wrap-anywhere">{status.data.repo.branch}</span>
             </>
           ) : null}{" "}
           are reset to the last commit.{" "}
@@ -570,7 +570,7 @@ function FileRow({
     >
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="w-3 shrink-0 text-center font-mono text-micro font-medium text-(--git-colour)">
+          <span className="w-3 shrink-0 text-center font-id text-micro font-medium text-(--git-colour)">
             {gitLetter(file, side)}
           </span>
         </TooltipTrigger>

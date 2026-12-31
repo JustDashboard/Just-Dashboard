@@ -215,7 +215,7 @@ export function EngineIdentity({
           {version && (
             <>
               {" "}
-              <span className="font-mono text-body leading-none font-normal text-muted-foreground">
+              <span className="font-id text-body leading-none font-normal text-muted-foreground">
                 {version}
               </span>
             </>
@@ -766,7 +766,7 @@ export function EngineExtras({
             <span className="inline-flex flex-wrap items-center gap-2">
               <span>
                 {upgrade.name}{" "}
-                <span className="font-mono">
+                <span className="font-id">
                   {upgrade.current} → {upgrade.candidate}
                 </span>
               </span>
@@ -879,7 +879,7 @@ export function ModulesFact({
                 title={chip.detail}
                 className="flex min-h-6 min-w-0 items-center justify-between gap-3"
               >
-                <span className="truncate font-mono">{chip.label}</span>
+                <span className="truncate font-id">{chip.label}</span>
                 {admin && chip.package ? (
                   <Button
                     size="xs"

@@ -87,7 +87,7 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
         {error && <ErrorState error={error} />}
         {plan && (
           <>
-            <p className="font-mono text-hint wrap-anywhere">
+            <p className="font-id text-hint wrap-anywhere">
               Base {base} · {plan.base.slice(0, 7)} → {ctx.branch}
             </p>
             <ol className="divide-y divide-hairline border-y border-hairline">
@@ -159,8 +159,8 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
                     description: (
                       <p className="wrap-anywhere">
                         Apply this order and these messages to{" "}
-                        <span className="font-mono">{ctx.branch}</span> from{" "}
-                        <span className="font-mono">
+                        <span className="font-id">{ctx.branch}</span> from{" "}
+                        <span className="font-id">
                           {base} ({plan.base.slice(0, 7)})
                         </span>
                         . The original history will remain on a recovery branch.

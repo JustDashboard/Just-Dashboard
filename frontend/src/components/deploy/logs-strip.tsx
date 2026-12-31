@@ -94,7 +94,7 @@ export function LogsStrip({
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{record.name}</span>
           {url && !shortTouch && (
-            <span className="truncate font-mono text-hint font-normal text-muted-foreground max-md:hidden">
+            <span className="truncate font-id text-hint font-normal text-muted-foreground max-md:hidden">
               {hostOf(url)}
             </span>
           )}

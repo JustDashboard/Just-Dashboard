@@ -378,7 +378,7 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
         icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
         eyebrow: `Listens · ${protos.join(" and ")}`,
         title: (
-          <span className="font-mono">
+          <span className="font-id">
             {ports
               .slice(0, 4)
               .map((port) => `:${port}`)
@@ -520,13 +520,13 @@ function CommandBlock({
             {plural(argv.length - 1, "argument")} after the program
           </Detail>
         )}
-        <Detail label="Executable" className="font-mono break-all">
+        <Detail label="Executable" className="font-id break-all">
           {row.exe || inspect?.exe || "Not readable"}
           {inspect?.exeDeleted && (
             <span className="ml-2 font-sans text-warning">replaced on disk since it started</span>
           )}
         </Detail>
-        <Detail label="Working directory" className="font-mono break-all">
+        <Detail label="Working directory" className="font-id break-all">
           {row.cwd ? (
             <Link href={`/files?path=${encodeURIComponent(row.cwd)}`} className="hover:underline">
               {row.cwd}
@@ -536,7 +536,7 @@ function CommandBlock({
           )}
         </Detail>
         {root && root !== "/" && (
-          <Detail label="Root directory" className="font-mono break-all">
+          <Detail label="Root directory" className="font-id break-all">
             {root}{" "}
             <span className="font-sans text-muted-foreground">· a chroot or a container</span>
           </Detail>
@@ -566,7 +566,7 @@ function WhoItRunsAs({
   return (
     <Section title="Who it runs as">
       <DetailList stackOnNarrow>
-        <Detail label="User" className="font-mono">
+        <Detail label="User" className="font-id">
           {id?.ready ? idWords(id.user) : row.username || "unknown"}
           {changed && (
             <span className="ml-2 font-sans text-warning">acts as {idWords(id.effectiveUser)}</span>
@@ -574,11 +574,11 @@ function WhoItRunsAs({
         </Detail>
         {id?.ready && (
           <>
-            <Detail label="Group" className="font-mono">
+            <Detail label="Group" className="font-id">
               {idWords(id.group)}
             </Detail>
             {id.groups.length > 0 && (
-              <Detail label="Also in" className="font-mono break-words">
+              <Detail label="Also in" className="font-id break-words">
                 {id.groups
                   .filter((g) => g.id !== id.group.id)
                   .map((g) => g.name || g.id)
@@ -587,7 +587,7 @@ function WhoItRunsAs({
             )}
             <Detail label="Terminal">
               {id.terminal ? (
-                <span className="font-mono">
+                <span className="font-id">
                   {id.terminal}
                   {id.foreground ? (
                     <span className="font-sans text-muted-foreground"> · in the foreground</span>
@@ -597,7 +597,7 @@ function WhoItRunsAs({
                 <span className="text-muted-foreground">none — it runs detached</span>
               )}
             </Detail>
-            <Detail label="Session · group" className="numeric font-mono">
+            <Detail label="Session · group" className="numeric font-id">
               {id.session} · {id.processGroup}
             </Detail>
           </>
@@ -626,7 +626,7 @@ function WhoItRunsAs({
           </Detail>
         )}
         {inspect?.cgroup.path && (
-          <Detail label="Control group" className="font-mono break-all">
+          <Detail label="Control group" className="font-id break-all">
             {inspect.cgroup.path}
           </Detail>
         )}
@@ -672,7 +672,7 @@ function HowItIsScheduled({
     <Section title="How it is scheduled">
       <DetailList stackOnNarrow>
         <Detail label="Priority">
-          nice <span className="numeric font-mono">{row.nice}</span>
+          nice <span className="numeric font-id">{row.nice}</span>
           {s?.ready && s.policy !== "normal" && (
             <span className="text-warning">
               {" "}
@@ -686,7 +686,7 @@ function HowItIsScheduled({
             <Detail label="Processors">
               {s.cpuCount > 0 && s.cpuCount < s.hostCpus ? (
                 <span className="text-warning">
-                  {s.cpuCount} of {s.hostCpus} · <span className="font-mono">{s.cpus}</span>
+                  {s.cpuCount} of {s.hostCpus} · <span className="font-id">{s.cpus}</span>
                 </span>
               ) : (
                 <span>any of {s.hostCpus}</span>
@@ -715,7 +715,7 @@ function HowItIsScheduled({
               </Detail>
             )}
             {inspect?.waitChannel && row.state !== "running" && (
-              <Detail label="Waiting in" className="font-mono">
+              <Detail label="Waiting in" className="font-id">
                 {inspect.waitChannel}
               </Detail>
             )}
@@ -797,11 +797,11 @@ function MemoryBlock({ process: row, inspect }: { process: ProcessRow; inspect?:
           {memory.rollupReady && (
             <>
               <Detail label="Only its own">
-                <span className="numeric font-mono">{bytes(memory.unique)}</span>
+                <span className="numeric font-id">{bytes(memory.unique)}</span>
                 <span className="text-muted-foreground"> · what ending it gives back</span>
               </Detail>
               <Detail label="Its fair share">
-                <span className="numeric font-mono">{bytes(memory.proportional)}</span>
+                <span className="numeric font-id">{bytes(memory.proportional)}</span>
                 <span className="text-muted-foreground">
                   {" "}
                   · shared pages split between their users
@@ -810,16 +810,16 @@ function MemoryBlock({ process: row, inspect }: { process: ProcessRow; inspect?:
             </>
           )}
           <Detail label="Most it has held">
-            <span className="numeric font-mono">{bytes(memory.peak)}</span>
+            <span className="numeric font-id">{bytes(memory.peak)}</span>
             {memory.peak > row.rss * 1.5 && (
               <span className="text-muted-foreground"> · {bytes(row.rss)} now</span>
             )}
           </Detail>
-          <Detail label="Address space" className="numeric font-mono">
+          <Detail label="Address space" className="numeric font-id">
             {bytes(memory.virtual)}
           </Detail>
           {memory.locked > 0 && (
-            <Detail label="Locked in RAM" className="numeric font-mono">
+            <Detail label="Locked in RAM" className="numeric font-id">
               {bytes(memory.locked)}
             </Detail>
           )}

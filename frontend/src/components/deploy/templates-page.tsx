@@ -460,7 +460,7 @@ function TemplateCard({
       title={<span data-template-id={template.id}>{template.name}</span>}
       verb={`Show ${template.name}`}
       description={
-        <span className="block truncate font-mono" title={templateRuns(summary)}>
+        <span className="block truncate font-id" title={templateRuns(summary)}>
           {templateRuns(summary)}
         </span>
       }
@@ -558,7 +558,7 @@ function TemplateFacts({
           </Detail>
           {services.length === 0 && (
             <Detail label="Image">
-              <span className="font-mono">{summary.image}</span> · {summary.memoryMb} MB
+              <span className="font-id">{summary.image}</span> · {summary.memoryMb} MB
             </Detail>
           )}
         </DetailList>
@@ -742,7 +742,7 @@ function ComposeTemplateSheet({
                 onChange={(event) => edit(() => setPublicService(event.target.value))}
                 autoComplete="off"
                 spellCheck={false}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field
@@ -758,7 +758,7 @@ function ComposeTemplateSheet({
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="/health"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </div>

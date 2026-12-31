@@ -498,13 +498,13 @@ function StoreRow({
       // its skeleton's height by taking those four pixels out of the inset.
       className={verbs.length > 0 ? "pointer-coarse:py-2" : undefined}
       leading={<StoreLogo kind={store.kind} />}
-      title={<span className="font-mono">{store.name}</span>}
+      title={<span className="font-id">{store.name}</span>}
       verb={`Edit ${store.name}`}
       onSelect={onEdit}
       disabled={!onEdit}
       description={
         <>
-          <span className="font-mono" title={endpoint}>
+          <span className="font-id" title={endpoint}>
             {host}
           </span>
           {wide && ` · ${where}${access}`}
@@ -589,7 +589,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
             </p>
           )}
           <div className="space-y-1 border-t border-hairline pt-3 wrap-anywhere text-muted-foreground">
-            <p className="font-mono">{store.endpoint || store.address}</p>
+            <p className="font-id">{store.endpoint || store.address}</p>
             <p>{storeWhere(store)}</p>
             <p>{store.allowPreviews ? "Previews allowed" : "Previews blocked"}</p>
           </div>
@@ -644,8 +644,8 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
               </TextLink>
               {project.uses.map((use) => (
                 <span key={`${use.environmentId}-${use.variable}`} className="block break-words">
-                  {use.environmentName} as <span className="font-mono">{use.variable}</span>
-                  <span className="block font-mono break-all text-faint">{use.reference}</span>
+                  {use.environmentName} as <span className="font-id">{use.variable}</span>
+                  <span className="block font-id break-all text-faint">{use.reference}</span>
                 </span>
               ))}
             </li>
@@ -750,7 +750,7 @@ function StoreForm({
             name && validStoreName(name) ? (
               <>
                 Reference{" "}
-                <span className="font-mono wrap-anywhere text-foreground">
+                <span className="font-id wrap-anywhere text-foreground">
                   {storeReference({ store: name, ...info.sample })}
                 </span>
                 {info.keyOptional &&
@@ -774,7 +774,7 @@ function StoreForm({
             onChange={(event) => patch({ name: event.target.value.toLowerCase() })}
             placeholder={info.namePlaceholder}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
         {draft.kind === "aws" && (
@@ -792,7 +792,7 @@ function StoreForm({
               onChange={(event) => setting({ region: event.target.value.trim().toLowerCase() })}
               placeholder="us-east-1"
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -813,7 +813,7 @@ function StoreForm({
                   onChange={(event) => setting({ vaultName: event.target.value.trim() })}
                   placeholder="my-vault"
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
               <Field
@@ -827,7 +827,7 @@ function StoreForm({
                   value={draft.settings.tenantId ?? ""}
                   onChange={(event) => setting({ tenantId: event.target.value.trim() })}
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             </FieldRow>
@@ -870,7 +870,7 @@ function StoreForm({
             onChange={(event) => patch({ address: event.target.value })}
             placeholder={info.placeholder}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
         {vaultLike && (
@@ -883,7 +883,7 @@ function StoreForm({
                   onChange={(event) => setting({ mount: event.target.value })}
                   placeholder="secret"
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
               <Field label="Namespace" htmlFor="store-namespace" hint="Optional.">
@@ -892,7 +892,7 @@ function StoreForm({
                   value={draft.settings.namespace ?? ""}
                   onChange={(event) => setting({ namespace: event.target.value })}
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             </FieldRow>
@@ -907,7 +907,7 @@ function StoreForm({
                 value={draft.settings.project ?? ""}
                 onChange={(event) => setting({ project: event.target.value })}
                 spellCheck={false}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
             <Field label="Environment" htmlFor="store-environment" hint="Environment slug.">
@@ -920,7 +920,7 @@ function StoreForm({
                 onChange={(event) => setting({ environment: event.target.value })}
                 placeholder="prod"
                 spellCheck={false}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
           </FieldRow>
@@ -980,7 +980,7 @@ function StoreForm({
               onChange={(event) => setting({ authMount: event.target.value })}
               placeholder="approle"
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -1008,7 +1008,7 @@ function StoreForm({
                   }
                   placeholder={field.placeholder}
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             ))}
@@ -1113,7 +1113,7 @@ function StoreTest({
               }}
               placeholder={info.pathPlaceholder}
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -1139,7 +1139,7 @@ function StoreTest({
             }}
             placeholder={info.keyOptional ? "whole secret" : "DATABASE_URL"}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       </FieldRow>

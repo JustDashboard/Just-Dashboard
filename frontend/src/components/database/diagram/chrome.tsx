@@ -80,7 +80,7 @@ export function CanvasHolds({
         <Button
           size="xs"
           variant="outline"
-          className="pointer-events-auto max-w-full min-w-0 font-mono"
+          className="pointer-events-auto max-w-full min-w-0 font-id"
           aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
           title={relation.description}
           onClick={relation.open}
@@ -100,7 +100,7 @@ export function CanvasHolds({
             onClick={onClear}
           >
             <Crosshair className="size-3" />
-            <span className="min-w-0 truncate font-mono">{focus}</span>
+            <span className="min-w-0 truncate font-id">{focus}</span>
             <span className="text-muted-foreground">· clear</span>
           </Button>
           <IconAction
@@ -178,7 +178,7 @@ export function Legend({ schemas }: { schemas?: readonly string[] }) {
         <>
           <span aria-hidden className="h-3 w-px bg-border" />
           {schemas.slice(0, SCHEMAS_NAMED).map((schema) => (
-            <span key={schema} className="flex min-w-0 items-center gap-1 font-mono">
+            <span key={schema} className="flex min-w-0 items-center gap-1 font-id">
               <NameMark name={schema} />
               <span className="max-w-28 truncate">{schema}</span>
             </span>
@@ -267,7 +267,7 @@ export function NoteDialog({
       <Field
         label={
           <>
-            Note on <span className="font-mono">{name}</span>
+            Note on <span className="font-id">{name}</span>
           </>
         }
         htmlFor={`${id}-note`}

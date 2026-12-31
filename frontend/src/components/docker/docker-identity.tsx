@@ -23,7 +23,7 @@ export function DockerTitle({ version }: { version?: string }) {
         // On an 18px line rather than the body's 20: set on the name's
         // baseline, the mono face's 20px line reached a pixel past the name's
         // 24, and the bands under the header stepped down as the version landed.
-        <span className="max-w-full truncate font-mono text-body leading-4.5 font-normal text-muted-foreground">
+        <span className="max-w-full truncate font-id text-body leading-4.5 font-normal text-muted-foreground">
           {version}
         </span>
       )}

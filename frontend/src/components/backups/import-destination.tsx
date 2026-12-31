@@ -47,7 +47,7 @@ export function EnteredDestination({
             id="import-path"
             value={fields.path}
             onChange={(e) => set({ path: e.target.value })}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       ) : fields.kind === "sftp" ? (
@@ -89,7 +89,7 @@ export function EnteredDestination({
                 id="import-sftp-path"
                 value={fields.path}
                 onChange={(e) => set({ path: e.target.value })}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
           </FieldRow>
@@ -161,7 +161,7 @@ export function EnteredDestination({
               id="import-rclone-path"
               value={fields.path}
               onChange={(e) => set({ path: e.target.value })}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         </>

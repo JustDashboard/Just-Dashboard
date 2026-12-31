@@ -575,7 +575,7 @@ function AddressCard({
           size="sm"
         />
         <ChoiceCardTitle>
-          <span className="font-mono">{address.address}</span>
+          <span className="font-id">{address.address}</span>
         </ChoiceCardTitle>
       </span>
       <ChoiceCardHint>
@@ -666,7 +666,7 @@ function AllowedAddresses({
               event.preventDefault()
               add(candidate)
             }}
-            className="min-w-0 font-mono text-body"
+            className="min-w-0 font-id text-body"
           />
           <Button
             type="button"
@@ -686,7 +686,7 @@ function AllowedAddresses({
       )}
       {offerClient && (
         <FormNote>
-          You are connected from <span className="font-mono text-foreground">{client}</span>.{" "}
+          You are connected from <span className="font-id text-foreground">{client}</span>.{" "}
           <button
             type="button"
             className={cn(INLINE_LINK, "font-medium text-foreground")}
@@ -758,14 +758,14 @@ function ReachFacts({
           quiet(
             <>
               {" · "}
-              <span className="font-mono">{machine.join(", ")}</span>
+              <span className="font-id">{machine.join(", ")}</span>
             </>,
           )}
       </Detail>
       {!remote &&
         (listed ? (
           <Detail label="Allowed addresses" className="wrap-anywhere">
-            <span className="font-mono">
+            <span className="font-id">
               {allow.slice(0, 2).join(", ")}
               {allow.length > 2 ? ` +${allow.length - 2}` : ""}
             </span>
@@ -773,7 +773,7 @@ function ReachFacts({
           </Detail>
         ) : one ? (
           <Detail label={network ? addressWords(network).label : "One network"}>
-            <span className="font-mono wrap-anywhere">{access?.address}</span>
+            <span className="font-id wrap-anywhere">{access?.address}</span>
             {quiet(
               ` · ${network?.interface ? `published on ${network.interface}` : "one address of this machine"}`,
             )}
@@ -781,7 +781,7 @@ function ReachFacts({
         ) : (
           <Detail label="Anywhere" className="wrap-anywhere">
             {anywhere && (
-              <span className="font-mono">
+              <span className="font-id">
                 {access?.publicAddresses.length
                   ? access.publicAddresses.join(", ")
                   : "every interface"}{" "}
@@ -831,14 +831,14 @@ function ReachFacts({
         <Detail label="Container" className="wrap-anywhere">
           <TextLink
             href={`/docker/containers/${encodeURIComponent(name ?? "")}`}
-            className="font-mono"
+            className="font-id"
           >
             {name}
           </TextLink>
           {quiet(
             <>
               {" · "}
-              <span className="font-mono">
+              <span className="font-id">
                 {bind}:{port ?? "?"}
               </span>
               {access?.composeProject && ` · compose project ${access.composeProject}`}
@@ -847,7 +847,7 @@ function ReachFacts({
         </Detail>
       )}
       <Detail label={`${engine.label}${summary?.versionNumber ? ` ${summary.versionNumber}` : ""}`}>
-        <span className="font-mono wrap-anywhere">
+        <span className="font-id wrap-anywhere">
           {conn.port ? `${conn.host}:${conn.port}` : `:${port ?? "?"}`}
         </span>
         {quiet(remote ? " · on its own machine" : " · listens")}

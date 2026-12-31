@@ -226,7 +226,7 @@ function Account({ session }: { session: LoginSession }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5 @max-xs/sessions:flex-wrap @max-xs/sessions:gap-y-0">
       <InitialsMark name={session.user} className="size-6" />
-      <span className="truncate font-mono text-body text-foreground">{session.user}</span>
+      <span className="truncate font-id text-body text-foreground">{session.user}</span>
       {session.you && <Tag className="shrink-0">{YOUR_ADDRESS}</Tag>}
     </span>
   )
@@ -284,7 +284,7 @@ function SessionRow({
       <div role="cell" className="min-w-0 truncate">
         <From session={session} />
       </div>
-      <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">
+      <div role="cell" className="min-w-0 truncate font-id text-muted-foreground">
         {session.tty || "—"}
       </div>
       <div role="cell" className="min-w-0 truncate text-muted-foreground" title={howWords(session)}>
@@ -302,7 +302,7 @@ function SessionRow({
       </div>
       <div
         role="cell"
-        className="min-w-0 truncate font-mono text-muted-foreground"
+        className="min-w-0 truncate font-id text-muted-foreground"
         title={session.running}
       >
         {session.running || "—"}
@@ -350,12 +350,12 @@ function SessionItem({
           <span className="min-w-0 truncate @max-xs/sessions:basis-full">
             <From session={session} />
           </span>
-          <span className="shrink-0 font-mono">{session.tty}</span>
+          <span className="shrink-0 font-id">{session.tty}</span>
           <span className="shrink-0">{howWords(session)}</span>
           <span className="numeric shrink-0">{idleWords(session)}</span>
         </span>
         {session.running && (
-          <span className="min-w-0 pl-8.5 font-mono text-hint wrap-anywhere text-muted-foreground @max-xs/sessions:col-span-full @max-xs/sessions:row-start-3 @max-xs/sessions:pl-0">
+          <span className="min-w-0 pl-8.5 font-id text-hint wrap-anywhere text-muted-foreground @max-xs/sessions:col-span-full @max-xs/sessions:row-start-3 @max-xs/sessions:pl-0">
             <span className="sr-only">Running </span>
             {session.running}
           </span>

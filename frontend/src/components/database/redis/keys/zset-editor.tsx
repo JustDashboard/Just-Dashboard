@@ -189,7 +189,7 @@ export function ZsetEditor(context: KeyEditorProps) {
             value={range.min}
             onChange={(event) => setRange({ ...range, min: event.target.value })}
             onBlur={applyRange}
-            className="h-7 w-20 min-w-0 px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+            className="h-7 w-20 min-w-0 px-2 font-id text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
           />
           <span>to</span>
           <Input
@@ -200,7 +200,7 @@ export function ZsetEditor(context: KeyEditorProps) {
             value={range.max}
             onChange={(event) => setRange({ ...range, max: event.target.value })}
             onBlur={applyRange}
-            className="h-7 w-20 min-w-0 px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+            className="h-7 w-20 min-w-0 px-2 font-id text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
           />
           {(invalidMin || invalidMax) && (
             <FormNote id={help} role="alert" tone="danger" className="basis-full">
@@ -229,7 +229,7 @@ export function ZsetEditor(context: KeyEditorProps) {
                 value={draft.member}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => setDraft({ ...draft, member: event.target.value })}
               />
             </Field>
@@ -247,7 +247,7 @@ export function ZsetEditor(context: KeyEditorProps) {
                 value={draft.score}
                 inputMode="decimal"
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => setDraft({ ...draft, score: event.target.value })}
               />
             </Field>

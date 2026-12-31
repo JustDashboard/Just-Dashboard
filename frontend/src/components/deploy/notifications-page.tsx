@@ -686,8 +686,8 @@ export function NotificationsPage() {
       description: (
         <p>
           Deployment events and alerts will stop reaching{" "}
-          <span className="font-mono wrap-anywhere">{channel.target || channel.url}</span>. This
-          also deletes the channel’s delivery history.
+          <span className="font-id wrap-anywhere">{channel.target || channel.url}</span>. This also
+          deletes the channel’s delivery history.
         </p>
       ),
       action: async () => {
@@ -1241,7 +1241,7 @@ function ChannelCard({
       description={
         <>
           {wide && `${eventLabel(channel.events)} · `}
-          <span className="font-mono">{channel.target || channel.url}</span>
+          <span className="font-id">{channel.target || channel.url}</span>
           {channel.via && ` · via ${channel.via}`}
         </>
       }
@@ -1392,7 +1392,7 @@ function ChannelSheet({
             <ChannelTile channel={channel} size="md" />
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-title font-semibold tracking-tight">{kindTitle(channel.kind)}</p>
-              <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+              <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                 {channel.target || channel.url}
                 {channel.via && ` · via ${channel.via}`}
               </p>
@@ -1695,7 +1695,7 @@ function ChannelFields({
               </Button>
             }
           >
-            {storedTarget && <p className="font-mono text-body wrap-anywhere">{storedTarget}</p>}
+            {storedTarget && <p className="font-id text-body wrap-anywhere">{storedTarget}</p>}
             <FormNote>{stored.hint}</FormNote>
           </FormSection>
         )
@@ -1742,7 +1742,7 @@ function ChannelFields({
               placeholder="-1001234567890 or @channel"
               value={draft.config.chatId ?? ""}
               onChange={(event) => config({ chatId: event.target.value })}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -1879,7 +1879,7 @@ function SecretInput({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        className={cn(shown && "font-mono")}
+        className={cn(shown && "font-id")}
       />
       <InputGroupAddon align="inline-end" className="gap-0 p-0">
         <InputGroupToggle
@@ -1978,7 +1978,7 @@ function PushFields({
                 placeholder="jd-deploys-…"
                 value={draft.config.topic ?? ""}
                 onChange={(event) => config({ topic: event.target.value })}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />

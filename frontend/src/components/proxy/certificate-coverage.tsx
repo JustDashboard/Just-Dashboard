@@ -83,7 +83,7 @@ export function CertificateCoveragePanel({
                   return (
                     <li key={`${row.name}:${row.file}:${row.line}`}>
                       <Row
-                        title={<span className="font-mono">{row.name}</span>}
+                        title={<span className="font-id">{row.name}</span>}
                         subtitle={[
                           `${row.site}:${row.line}`,
                           row.certificateName &&

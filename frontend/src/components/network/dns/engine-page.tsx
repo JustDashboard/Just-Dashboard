@@ -560,7 +560,7 @@ function Identity({
             {snapshot?.version ? ` ${snapshot.version}` : ""}
           </Fact>
           <Fact className="hidden @3xl/engine-facts:flex" title={connection.endpoint}>
-            <span className="block truncate font-mono">{connection.endpoint}</span>
+            <span className="block truncate font-id">{connection.endpoint}</span>
           </Fact>
         </IdentityFacts>
       }

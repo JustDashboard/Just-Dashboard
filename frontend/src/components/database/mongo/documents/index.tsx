@@ -454,7 +454,7 @@ function Documents({
                   description: "The document is deleted. This cannot be undone.",
                   subject: {
                     mark: <EngineMark engine={engine} size="sm" />,
-                    name: <span className="font-mono">{label}</span>,
+                    name: <span className="font-id">{label}</span>,
                     facts: (
                       <FormFacts>
                         <FormFact label="Collection" mono>
@@ -733,8 +733,8 @@ function Documents({
                     ? `Page ${window_.page + 1} could not be read.`
                     : "The documents could not be read again."}
             </span>{" "}
-            {!stopped && <span className="font-mono">{failure.message}</span>} These are the
-            documents from before.
+            {!stopped && <span className="font-id">{failure.message}</span>} These are the documents
+            from before.
           </p>
           <Button size="xs" variant="outline" onClick={poll.refresh}>
             {stopped ? "Find again" : "Try again"}

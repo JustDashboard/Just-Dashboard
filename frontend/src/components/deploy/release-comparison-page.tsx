@@ -305,7 +305,7 @@ function ChangeRow({ change }: { change: Change }) {
       <div className="flex min-w-0 items-center gap-2 @max-3xs/comparison:flex-wrap @max-3xs/comparison:gap-y-1">
         <span
           title={change.change}
-          className={cn("w-3 shrink-0 font-mono text-xs font-semibold", tone && GIT_TEXT[tone])}
+          className={cn("w-3 shrink-0 font-id text-xs font-semibold", tone && GIT_TEXT[tone])}
         >
           {LETTER[change.change]}
         </span>
@@ -313,7 +313,7 @@ function ChangeRow({ change }: { change: Change }) {
         <span
           className={cn(
             "min-w-0 flex-1 truncate @max-3xs/comparison:basis-1/2 @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal",
-            change.mono ? "font-mono text-xs" : "text-body font-medium",
+            change.mono ? "font-id text-xs" : "text-body font-medium",
           )}
         >
           {change.name}
@@ -325,7 +325,7 @@ function ChangeRow({ change }: { change: Change }) {
         )}
       </div>
       <p
-        className="ml-5 rounded-sm px-1.5 py-0.5 font-mono text-hint wrap-anywhere"
+        className="ml-5 rounded-sm px-1.5 py-0.5 font-id text-hint wrap-anywhere"
         style={{ background: WASH[change.change] ?? "var(--surface-sunken)" }}
       >
         <Value
@@ -362,7 +362,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
       <ProductLogo id={update.reference ? imageProduct(update.reference) : undefined} size="sm" />
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="min-w-0 truncate font-mono text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+          <span className="min-w-0 truncate font-id text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
             {update.reference ?? "Upstream image"}
           </span>
           {update.status !== "available" || !status ? (
@@ -422,7 +422,7 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
               <ProductLogo id={imageProduct(artifact.reference)} size="sm" />
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="min-w-0 truncate font-mono text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
+                  <span className="min-w-0 truncate font-id text-xs @max-3xs/comparison:wrap-anywhere @max-3xs/comparison:whitespace-normal">
                     {artifact.reference}
                   </span>
                   <Tag>{artifact.kind}</Tag>

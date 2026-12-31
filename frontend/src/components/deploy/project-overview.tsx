@@ -577,7 +577,7 @@ function PreviewServices({
     >
       {services.map((service) => (
         <li key={service.name} className="inline-flex min-w-0 items-center gap-1.5 text-hint">
-          <span className="truncate font-mono">{service.name}</span>
+          <span className="truncate font-id">{service.name}</span>
           {service.public && <Tag>public</Tag>}
           <Status tone={service.reading.tone} label={service.reading.label} />
         </li>

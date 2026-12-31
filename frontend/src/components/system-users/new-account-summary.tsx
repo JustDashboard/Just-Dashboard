@@ -89,14 +89,14 @@ export function NewAccountSummary({
           </span>
         </Detail>
         <Detail label="Account">
-          <span className="font-mono wrap-anywhere">
+          <span className="font-id wrap-anywhere">
             {username || <span className="text-muted-foreground">not named yet</span>}
           </span>
           {other.length > 0 && (
             <span className="flex flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
               in
               {other.map((name) => (
-                <span key={name} className="font-mono wrap-anywhere" title={groupGrant(name)}>
+                <span key={name} className="font-id wrap-anywhere" title={groupGrant(name)}>
                   {name}
                 </span>
               ))}

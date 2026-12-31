@@ -303,7 +303,7 @@ export function LensBar({
                 <FieldValue name={key} value={only.value} compact lens={lensId} />
               </span>
             ) : (
-              <span className="max-w-48 truncate font-mono">
+              <span className="max-w-48 truncate font-id">
                 {values.map((v) => predicateText(key, v)).join(", ")}
               </span>
             )}

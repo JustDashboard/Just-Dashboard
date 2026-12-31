@@ -96,7 +96,7 @@ export function RuntimeLimits({
             max={65535}
             value={configuration.runtime.hostPort ?? 0}
             onChange={(event) => updateRuntime({ hostPort: Number(event.target.value) || 0 })}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field label="Bind address" htmlFor="adv-bind-address">
@@ -104,7 +104,7 @@ export function RuntimeLimits({
             value={configuration.runtime.bindAddress || "127.0.0.1"}
             onValueChange={(bindAddress) => updateRuntime({ bindAddress })}
             id="adv-bind-address"
-            className="w-full font-mono"
+            className="w-full font-id"
           >
             <SelectItem value="127.0.0.1">127.0.0.1 · loopback</SelectItem>
             <SelectItem value="::1">::1 · loopback IPv6</SelectItem>
@@ -152,7 +152,7 @@ export function RuntimeLimits({
             min={0}
             value={configuration.runtime.memoryMb ?? 0}
             onChange={(event) => updateRuntime({ memoryMb: Number(event.target.value) || 0 })}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field label="CPU limit (cores)" htmlFor="adv-cpus" hint="0 for no limit.">
@@ -164,7 +164,7 @@ export function RuntimeLimits({
             step="0.1"
             value={configuration.runtime.cpus ?? 0}
             onChange={(event) => updateRuntime({ cpus: Number(event.target.value) || 0 })}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field label="Process limit" htmlFor="adv-pids" hint="0 for no limit.">
@@ -175,7 +175,7 @@ export function RuntimeLimits({
             min={0}
             value={configuration.runtime.pidsLimit ?? 0}
             onChange={(event) => updateRuntime({ pidsLimit: Number(event.target.value) || 0 })}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -194,7 +194,7 @@ export function RuntimeLimits({
             onChange={(event) =>
               updateRuntime({ maxRequestBodyMb: Number(event.target.value) || undefined })
             }
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </FieldRow>
@@ -405,7 +405,7 @@ export function BuildExtras({
             value={configuration.build.targetPlatform ?? ""}
             onChange={(event) => updateBuild({ targetPlatform: event.target.value })}
             placeholder="linux/amd64"
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <OptionRow
@@ -534,7 +534,7 @@ function CheckFields({
               spellCheck={false}
               value={String(config.path ?? "/")}
               onChange={(event) => updateConfig({ path: event.target.value })}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field
@@ -552,7 +552,7 @@ function CheckFields({
               onChange={(event) =>
                 updateConfig({ port: event.target.value ? Number(event.target.value) : undefined })
               }
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -587,7 +587,7 @@ function CheckFields({
               spellCheck={false}
               value={String(config.host ?? "")}
               onChange={(event) => updateConfig({ host: event.target.value })}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Port" htmlFor={`${idPrefix}-tcp-port`}>
@@ -601,7 +601,7 @@ function CheckFields({
               onChange={(event) =>
                 updateConfig({ port: event.target.value ? Number(event.target.value) : undefined })
               }
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -628,7 +628,7 @@ function CheckFields({
               max={60}
               value={config.attempts ? String(config.attempts) : ""}
               onChange={(event) => updateConfig({ attempts: Number(event.target.value) || 0 })}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Timeout (seconds)" htmlFor={`${idPrefix}-timeout`}>
@@ -642,7 +642,7 @@ function CheckFields({
               onChange={(event) =>
                 updateConfig({ timeoutSeconds: Number(event.target.value) || 0 })
               }
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Interval (seconds)" htmlFor={`${idPrefix}-interval`}>
@@ -656,7 +656,7 @@ function CheckFields({
               onChange={(event) =>
                 updateConfig({ intervalSeconds: Number(event.target.value) || 0 })
               }
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -707,7 +707,7 @@ function VariableEditor({
                   )
                 }
                 placeholder="NPM_TOKEN"
-                className="font-mono"
+                className="font-id"
               />
               <Select
                 value={variable.sensitivity}
@@ -741,7 +741,7 @@ function VariableEditor({
                       : `Generated on save (${variable.generate} characters)`
                   }
                   readOnly
-                  className="font-mono text-muted-foreground"
+                  className="font-id text-muted-foreground"
                 />
               ) : variable.value !== undefined && variable.sensitivity === "plain" ? (
                 <Input
@@ -755,7 +755,7 @@ function VariableEditor({
                     )
                   }
                   placeholder="value"
-                  className="font-mono"
+                  className="font-id"
                 />
               ) : (
                 <Input
@@ -777,7 +777,7 @@ function VariableEditor({
                     )
                   }
                   placeholder="${{credential.name}}"
-                  className="font-mono"
+                  className="font-id"
                 />
               )}
               <IconAction
@@ -881,7 +881,7 @@ function BuildSecretEditor({
                 }
                 list="build-variable-names"
                 placeholder="NPM_TOKEN"
-                className="font-mono"
+                className="font-id"
                 aria-invalid={Boolean(error)}
               />
               <Select
@@ -971,7 +971,7 @@ function ReleaseTaskEditor({
                   onChange={(event) =>
                     update(index, { timeoutSeconds: Number(event.target.value) })
                   }
-                  className="font-mono"
+                  className="font-id"
                 />
                 <IconAction
                   label={`Remove release task ${task.name || index + 1}`}
@@ -985,7 +985,7 @@ function ReleaseTaskEditor({
                 value={task.workingDirectory ?? ""}
                 onChange={(event) => update(index, { workingDirectory: event.target.value })}
                 placeholder="Working directory (source root by default)"
-                className="font-mono"
+                className="font-id"
               />
               <Textarea
                 aria-label={`Release task ${index + 1} command`}
@@ -1035,7 +1035,7 @@ function ReleaseTaskEditor({
                             })
                           }
                         />
-                        <span className="font-mono">{variable.name}</span>
+                        <span className="font-id">{variable.name}</span>
                       </Label>
                     ))}
                   </div>

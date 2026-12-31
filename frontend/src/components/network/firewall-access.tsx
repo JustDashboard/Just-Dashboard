@@ -91,7 +91,7 @@ function AccessTable({ checks }: { checks: (FirewallAccessCheck & { before?: str
         {checks.map((check, index) => (
           <li key={`${check.name}:${index}`} className="space-y-1 py-2 text-body wrap-anywhere">
             <p className="font-medium">{check.name}</p>
-            <p className="font-mono text-hint text-muted-foreground">{where(check)}</p>
+            <p className="font-id text-hint text-muted-foreground">{where(check)}</p>
             <p className="flex flex-wrap items-center gap-2">
               {comparing && (
                 <>
@@ -124,7 +124,7 @@ function AccessTable({ checks }: { checks: (FirewallAccessCheck & { before?: str
           <TableRow key={`${check.name}:${check.port}:${check.family}:${check.source}:${index}`}>
             <TableCell className="whitespace-normal">
               <span className="block text-body">{check.name}</span>
-              <span className="font-mono text-hint text-muted-foreground">{where(check)}</span>
+              <span className="font-id text-hint text-muted-foreground">{where(check)}</span>
             </TableCell>
             {comparing && (
               <TableCell>
@@ -239,7 +239,7 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
                   key={d.backend}
                   className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2"
                 >
-                  <span className="w-24 shrink-0 font-mono text-xs">{d.backend}</span>
+                  <span className="w-24 shrink-0 font-id text-xs">{d.backend}</span>
                   <Status
                     tone={
                       d.active === "active"
@@ -304,7 +304,7 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
                   key={`${i.interface}:${i.zone}`}
                   className="flex min-w-0 flex-wrap items-baseline gap-x-3 px-3 py-2 text-xs"
                 >
-                  <span className="font-mono">{i.interface}</span>
+                  <span className="font-id">{i.interface}</span>
                   {i.zone && <span className="text-muted-foreground">zone {i.zone}</span>}
                   <span>inbound {i.incoming || "—"}</span>
                   <span className="numeric text-muted-foreground">
@@ -334,11 +334,11 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
                 {zones.map((z) => (
                   <TableRow key={z.name}>
                     <TableCell className="text-xs">
-                      <span className="font-mono">{z.name}</span>
+                      <span className="font-id">{z.name}</span>
                       {z.default && <Tag className="ml-2">default</Tag>}
                     </TableCell>
-                    <TableCell className="font-mono text-xs">{z.target}</TableCell>
-                    <TableCell className="font-mono text-xs whitespace-normal">
+                    <TableCell className="font-id text-xs">{z.target}</TableCell>
+                    <TableCell className="font-id text-xs whitespace-normal">
                       {[...z.interfaces, ...z.sources].join(", ") ||
                         (z.default ? "every unbound interface" : "—")}
                     </TableCell>
@@ -352,7 +352,7 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
         {(status.foreign?.length ?? 0) > 0 && (
           <p className="text-hint text-muted-foreground">
             Other nftables tables keep enforcing beside the dashboard&rsquo;s own and are not
-            changed from here: <span className="font-mono">{status.foreign!.join(", ")}</span>. An
+            changed from here: <span className="font-id">{status.foreign!.join(", ")}</span>. An
             accept in the dashboard&rsquo;s table cannot override a drop in theirs.
           </p>
         )}

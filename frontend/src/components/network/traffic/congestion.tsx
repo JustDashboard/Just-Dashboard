@@ -68,8 +68,8 @@ export function CongestionPanel({
         actions={
           view.data && (
             <span className="numeric text-hint text-muted-foreground">
-              new sockets get <span className="font-mono">{view.data.now.default || "?"}</span> ·
-              read {relativeTime(view.data.now.at)}
+              new sockets get <span className="font-id">{view.data.now.default || "?"}</span> · read{" "}
+              {relativeTime(view.data.now.at)}
             </span>
           )
         }
@@ -106,8 +106,8 @@ export function CongestionPanel({
                 label="Before the last switch"
                 title={
                   <>
-                    Before the last switch, <span className="font-mono">{last.before}</span> →{" "}
-                    <span className="font-mono">{last.after}</span>
+                    Before the last switch, <span className="font-id">{last.before}</span> →{" "}
+                    <span className="font-id">{last.after}</span>
                   </>
                 }
                 detail={`kept ${relativeTime(last.at)}${last.actor ? ` when ${last.actor} switched` : ""}`}
@@ -157,13 +157,13 @@ function BBRSwitch({
           bbr.available ? (
             <>
               Paces by measured bandwidth instead of waiting for loss. Now{" "}
-              <span className="font-mono">{bbr.congestion}</span> over{" "}
-              <span className="font-mono">{bbr.defaultQdisc}</span>.
+              <span className="font-id">{bbr.congestion}</span> over{" "}
+              <span className="font-id">{bbr.defaultQdisc}</span>.
             </>
           ) : (
             <>
-              This kernel offers <span className="font-mono">{bbr.algorithms.join(" ")}</span>. Load
-              it on the host with <span className="font-mono">modprobe tcp_bbr</span> to turn it on
+              This kernel offers <span className="font-id">{bbr.algorithms.join(" ")}</span>. Load
+              it on the host with <span className="font-id">modprobe tcp_bbr</span> to turn it on
               here.
             </>
           )
@@ -215,7 +215,7 @@ function Groups({
             {comparison.groups.map((g) => (
               <li key={g.algorithm} className="flex min-w-0 flex-col gap-0.5 py-3">
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-mono text-body font-medium">{g.algorithm}</span>
+                  <span className="font-id text-body font-medium">{g.algorithm}</span>
                   <span className="numeric text-hint text-muted-foreground">
                     {plural(g.sockets, "socket")}
                   </span>
@@ -258,7 +258,7 @@ function Groups({
               {comparison.groups.map((g) => (
                 <TableRow key={g.algorithm}>
                   <TableCell>
-                    <span className="font-mono">{g.algorithm}</span>
+                    <span className="font-id">{g.algorithm}</span>
                     {/* Between a phone and a laptop there is room for four
                         columns: the other three are said under the algorithm
                         rather than dropped. */}

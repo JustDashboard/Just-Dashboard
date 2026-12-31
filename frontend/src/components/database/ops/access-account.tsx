@@ -501,7 +501,7 @@ function AccountSettings({
   const signInState = [
     data.authPlugin ? (
       <span key="plugin">
-        by <span className="font-mono">{data.authPlugin}</span>
+        by <span className="font-id">{data.authPlugin}</span>
       </span>
     ) : null,
     data.validUntil ? (
@@ -559,7 +559,7 @@ function AccountSettings({
                               placeholder="No limit"
                               inputMode="numeric"
                               autoComplete="off"
-                              className="font-mono"
+                              className="font-id"
                               onChange={(event) => {
                                 const typed = event.target.value.replace(/[^0-9]/g, "")
                                 const saved = data.connectionLimit > 0 ? data.connectionLimit : -1
@@ -583,7 +583,7 @@ function AccountSettings({
                             <Input
                               id={`${field}-until`}
                               type="date"
-                              className="font-mono"
+                              className="font-id"
                               value={edits.validUntil ?? (data.validUntil ?? "").slice(0, 10)}
                               onChange={(event) => {
                                 const next = event.target.value
@@ -636,7 +636,7 @@ function AccountSettings({
             <SettingSection title="Set for it">
               <ul className="divide-y divide-hairline" aria-label="Settings of the account">
                 {settings.map((setting) => (
-                  <li key={setting} className="py-2 font-mono text-xs wrap-anywhere">
+                  <li key={setting} className="py-2 font-id text-xs wrap-anywhere">
                     {setting}
                   </li>
                 ))}

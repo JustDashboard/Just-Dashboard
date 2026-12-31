@@ -575,7 +575,7 @@ function OptionFold({
                     id={`${id}-${option.id}`}
                     value={value}
                     spellCheck={false}
-                    className="font-mono sm:max-w-xs"
+                    className="font-id sm:max-w-xs"
                     onChange={(event) => onChange(option, event.target.value)}
                   />
                 </Field>
@@ -660,7 +660,7 @@ function Output({
         // The file's name, and what the files hold between them.
         label={
           <span className="flex min-w-0 items-baseline gap-3">
-            <span className="min-w-0 truncate font-mono">{current.filename}</span>
+            <span className="min-w-0 truncate font-id">{current.filename}</span>
             <span className="numeric shrink-0 text-hint text-muted-foreground max-sm:hidden">
               {countsLine(result.counts)}
             </span>

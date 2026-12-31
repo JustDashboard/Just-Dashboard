@@ -97,7 +97,7 @@ function ExtensionRow({
       {mark}
       <div className="min-w-0 flex-1 space-y-0.5 @max-3xs/extensions:order-last @max-3xs/extensions:col-span-full">
         <p className="flex min-w-0 items-center gap-x-2 @max-3xs/extensions:flex-wrap @max-3xs/extensions:gap-y-1">
-          <span className="min-w-0 truncate font-mono text-body font-medium @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal">
+          <span className="min-w-0 truncate font-id text-body font-medium @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal">
             {name}
           </span>
           {version !== undefined && version !== "" && (
@@ -506,8 +506,8 @@ function Modules() {
       ) : modules.length === 0 ? (
         <p className="animate-rise text-body leading-relaxed text-muted-foreground">
           No module is loaded: the server has its built-in types only. A module — JSON, search, time
-          series — is loaded with <span className="font-mono">loadmodule</span> in the
-          server&rsquo;s configuration, or by running an image that carries it.
+          series — is loaded with <span className="font-id">loadmodule</span> in the server&rsquo;s
+          configuration, or by running an image that carries it.
         </p>
       ) : (
         <div className="animate-rise space-y-3">

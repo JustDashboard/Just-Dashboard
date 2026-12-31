@@ -577,7 +577,7 @@ function Outline({
             title={section.key}
             className={cn(
               row,
-              "font-mono text-hint text-muted-foreground",
+              "font-id text-hint text-muted-foreground",
               at.section === section.key && !at.child && "bg-accent text-foreground",
             )}
           >
@@ -607,7 +607,7 @@ function Outline({
                           className="flex-1"
                         />
                       ) : (
-                        <span className="min-w-0 flex-1 truncate font-mono text-hint">
+                        <span className="min-w-0 flex-1 truncate font-id text-hint">
                           {child.key}
                         </span>
                       )}

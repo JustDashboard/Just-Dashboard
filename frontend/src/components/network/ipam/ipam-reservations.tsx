@@ -95,14 +95,14 @@ export function IPAMReservations({
               const creates = row.owner === "docker_network" ? "Docker" : "WireGuard"
               const owner = (
                 <span className="wrap-anywhere">
-                  <span className="font-mono">{row.resource}</span> · {ownerLabel[row.owner]}
+                  <span className="font-id">{row.resource}</span> · {ownerLabel[row.owner]}
                 </span>
               )
               const help = (
                 <Explain layout="control" label={`About the plan for ${row.resource}`}>
                   {row.detail || "No native configuration has been applied by this reservation."}
                   {row.nativeId && (
-                    <span className="mt-1 block font-mono break-all">
+                    <span className="mt-1 block font-id break-all">
                       Observed owner ID: {row.nativeId}
                     </span>
                   )}
@@ -144,7 +144,7 @@ export function IPAMReservations({
                     />
                   }
                   title={
-                    <span className="font-mono wrap-anywhere @max-xl/choice:text-hint">
+                    <span className="font-id wrap-anywhere @max-xl/choice:text-hint">
                       {row.prefix}
                     </span>
                   }
@@ -256,7 +256,7 @@ export function IPAMCoverageTable({
                 key={i}
                 className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
               >
-                <span className="font-mono wrap-anywhere">{row.source}</span>
+                <span className="font-id wrap-anywhere">{row.source}</span>
                 <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
                 <span className="min-w-0 wrap-anywhere text-muted-foreground @max-xl/sources:col-span-full @max-xl/sources:text-hint">
                   {row.detail}

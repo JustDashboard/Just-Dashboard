@@ -663,7 +663,7 @@ function RuntimeForm({
               value={runtime.image ?? ""}
               readOnly={!canEdit}
               aria-invalid={Boolean(errorFor("runtime-image"))}
-              className="font-mono"
+              className="font-id"
               placeholder={built ? "The image Build produces" : "ghcr.io/owner/image:tag"}
               autoComplete="off"
               spellCheck={false}
@@ -716,7 +716,7 @@ function RuntimeForm({
             <InputGroup>
               <InputGroupAddon align="inline-start">
                 {portMark && <ProductGlyph id={portMark} />}
-                <InputGroupText className="font-mono">container :</InputGroupText>
+                <InputGroupText className="font-id">container :</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
                 id="runtime-internal-port"
@@ -726,7 +726,7 @@ function RuntimeForm({
                 value={runtime.internalPort ?? 0}
                 readOnly={!canEdit}
                 aria-invalid={Boolean(errorFor("runtime-internal-port"))}
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => patch({ internalPort: clampPort(event.target.value) })}
               />
             </InputGroup>
@@ -753,7 +753,7 @@ function RuntimeForm({
                 value={runtime.maxRequestBodyMb ?? 0}
                 readOnly={!canEdit}
                 aria-invalid={Boolean(errorFor("runtime-max-body"))}
-                className="font-mono"
+                className="font-id"
                 onChange={(event) =>
                   patch({
                     maxRequestBodyMb:
@@ -791,7 +791,7 @@ function RuntimeForm({
                 >
                   <InputGroup>
                     <InputGroupAddon align="inline-start">
-                      <InputGroupText className="max-w-28 font-mono">
+                      <InputGroupText className="max-w-28 font-id">
                         <span className="truncate">{bind}</span> :
                       </InputGroupText>
                     </InputGroupAddon>
@@ -803,7 +803,7 @@ function RuntimeForm({
                       value={hostPort || ""}
                       readOnly={!canEdit}
                       aria-invalid={Boolean(errorFor("runtime-host-port"))}
-                      className="font-mono"
+                      className="font-id"
                       onChange={(event) => {
                         const next = clampPort(event.target.value)
                         setHostPortCleared(next === 0)
@@ -1018,7 +1018,7 @@ function RuntimeForm({
                     value={terms.percent}
                     readOnly={!canEdit}
                     aria-invalid={Boolean(errorFor("runtime-canary-percent"))}
-                    className="font-mono"
+                    className="font-id"
                     onChange={(event) =>
                       patch({ canary: { ...terms, percent: Number(event.target.value) || 0 } })
                     }
@@ -1043,7 +1043,7 @@ function RuntimeForm({
                     value={Math.round(terms.durationSeconds / 60)}
                     readOnly={!canEdit}
                     aria-invalid={Boolean(errorFor("runtime-canary-window"))}
-                    className="font-mono"
+                    className="font-id"
                     onChange={(event) =>
                       patch({
                         canary: {
@@ -1225,7 +1225,7 @@ function RuntimeForm({
                 value={runtime.gracePeriodSeconds ?? ""}
                 readOnly={!canEdit}
                 aria-invalid={Boolean(errorFor("runtime-grace"))}
-                className="font-mono"
+                className="font-id"
                 placeholder={String(DEFAULT_GRACE_SECONDS)}
                 onChange={(event) =>
                   patch({ gracePeriodSeconds: shutdownSeconds(event.target.value) })
@@ -1251,7 +1251,7 @@ function RuntimeForm({
                 value={runtime.drainSeconds ?? ""}
                 readOnly={!canEdit}
                 aria-invalid={Boolean(errorFor("runtime-drain"))}
-                className="font-mono"
+                className="font-id"
                 placeholder="0"
                 onChange={(event) => patch({ drainSeconds: shutdownSeconds(event.target.value) })}
               />
@@ -1307,7 +1307,7 @@ function RuntimeForm({
                   value={flags.user}
                   readOnly={!canEdit}
                   aria-invalid={Boolean(errorFor("runtime-user"))}
-                  className="font-mono"
+                  className="font-id"
                   placeholder="the image's user"
                   autoComplete="off"
                   spellCheck={false}
@@ -1533,7 +1533,7 @@ function RuntimeForm({
                         value={flags.gpuCount}
                         readOnly={!canEdit}
                         aria-invalid={Boolean(errorFor("runtime-gpu-count"))}
-                        className="font-mono"
+                        className="font-id"
                         onChange={(event) => patchFlags({ gpuCount: event.target.value })}
                       />
                       <InputGroupAddon align="inline-end">
@@ -1555,7 +1555,7 @@ function RuntimeForm({
                         value={flags.gpuDevices}
                         readOnly={!canEdit}
                         aria-invalid={Boolean(errorFor("runtime-gpu-devices"))}
-                        className="font-mono"
+                        className="font-id"
                         placeholder="0, 1"
                         autoComplete="off"
                         spellCheck={false}
@@ -1614,7 +1614,7 @@ function ListenLine({
   return (
     <span className="block">
       {domain ? (
-        <span className="font-mono">
+        <span className="font-id">
           {domain.hostname}
           {domains.length > 1 && <span className="font-sans"> and {domains.length - 1} more</span>}
         </span>
@@ -1627,7 +1627,7 @@ function ListenLine({
       <span key={hostKind} className="inline-block animate-rise">
         {hostNetwork ? (
           <>
-            host network, <span className="font-mono">:{port || "any"}</span> on the server
+            host network, <span className="font-id">:{port || "any"}</span> on the server
           </>
         ) : port === 0 ? (
           // No application port leases no host port (activation_executor.go):
@@ -1636,17 +1636,17 @@ function ListenLine({
         ) : (
           <>
             forwarded through{" "}
-            <span className="font-mono">
+            <span className="font-id">
               {hostPort > 0 ? `${bind}:${hostPort}` : "127.0.0.1:leased"}
             </span>{" "}
-            to <span className="font-mono">:{port}</span>
+            to <span className="font-id">:{port}</span>
           </>
         )}
       </span>
       {exposed && (
         <span key="anywhere" className="inline-block animate-rise text-warning">
           {" · "}
-          <span className="font-mono">
+          <span className="font-id">
             {bind}:{hostPort}
           </span>{" "}
           answers any address, past the proxy

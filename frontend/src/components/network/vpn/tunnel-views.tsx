@@ -65,7 +65,7 @@ export function TunnelEndpoint({ tunnel }: { tunnel: WGInterface }) {
           <EndpointEvidence evidence={evidence} />
         ) : (
           <p className="text-body">
-            <span className="font-mono">{tunnel.endpoint || "No endpoint"}</span>
+            <span className="font-id">{tunnel.endpoint || "No endpoint"}</span>
             <span className="text-muted-foreground"> · not checked yet</span>
           </p>
         )}

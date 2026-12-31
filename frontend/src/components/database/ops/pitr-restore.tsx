@@ -126,7 +126,7 @@ export function RestorePitr({
       note={
         plan ? (
           <>
-            New server <span className="font-mono">{plan.container}</span> on 127.0.0.1:{plan.port}
+            New server <span className="font-id">{plan.container}</span> on 127.0.0.1:{plan.port}
           </>
         ) : undefined
       }
@@ -211,7 +211,7 @@ export function RestorePitr({
               onChange={(event) => setPoint(event.target.value)}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         ))}
@@ -223,7 +223,7 @@ export function RestorePitr({
       {plan && (
         <FormFacts className="[&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal [&>*]:max-w-full">
           <FormFact label="Starts from">
-            <span className="font-mono">{plan.backup}</span> · {momentWords(plan.backupAt)}
+            <span className="font-id">{plan.backup}</span> · {momentWords(plan.backupAt)}
           </FormFact>
           <FormFact label="Runs as" mono>
             {plan.container} · 127.0.0.1:{plan.port}

@@ -129,7 +129,7 @@ export function KernelSettings({
                 return (
                   <li key={key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                     <span className="font-medium">{s.label}</span>
-                    <span className="font-mono text-hint text-muted-foreground">
+                    <span className="font-id text-hint text-muted-foreground">
                       {settingWord(s, s.current)} → {settingWord(s, changes[key])}
                     </span>
                   </li>
@@ -353,7 +353,7 @@ function SettingRow({
               aria-invalid={!valid || undefined}
               aria-describedby={valid ? undefined : `${id}-range`}
               onChange={(event) => onChange(event.target.value)}
-              className="h-8 font-mono"
+              className="h-8 font-id"
             />
           )}
         </div>
@@ -369,7 +369,7 @@ function SettingRow({
             </span>
           ) : edited ? (
             <span style={{ color: "var(--git-modified)" }}>
-              running <span className="font-mono">{settingWord(s, s.current)}</span>
+              running <span className="font-id">{settingWord(s, s.current)}</span>
             </span>
           ) : s.setHere ? (
             <>

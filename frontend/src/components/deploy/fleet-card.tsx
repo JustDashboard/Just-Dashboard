@@ -200,7 +200,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-my-1 pointer-fine:min-w-6 pointer-fine:py-1"
+        className="min-w-0 truncate rounded-sm font-id focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-my-1 pointer-fine:min-w-6 pointer-fine:py-1"
       >
         {hostOf(url)}
       </a>
@@ -208,9 +208,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
   if (!deployment.liveReleaseId) return null
   const literal = deployment.endpoint || deployment.hostPort || deployment.internalPort
   return (
-    <span className={cn("min-w-0 truncate", literal && "font-mono")}>
-      {reachableAt(deployment)}
-    </span>
+    <span className={cn("min-w-0 truncate", literal && "font-id")}>{reachableAt(deployment)}</span>
   )
 }
 
@@ -278,7 +276,7 @@ function SourceLine({ deployment: d }: { deployment: DeploymentSummary }) {
         <>
           {host && <ProductGlyph id={host} />}
           {d.sourceRepository && (
-            <span className="min-w-0 truncate font-mono">{d.sourceRepository}</span>
+            <span className="min-w-0 truncate font-id">{d.sourceRepository}</span>
           )}
           <BranchChip
             branch={d.sourceRef || "main"}
@@ -298,7 +296,7 @@ function SourceLine({ deployment: d }: { deployment: DeploymentSummary }) {
       line = (
         <>
           <ProductGlyph id={product ?? "docker"} />
-          <span className="min-w-0 truncate font-mono">{imageReference(d) || "Docker image"}</span>
+          <span className="min-w-0 truncate font-id">{imageReference(d) || "Docker image"}</span>
         </>
       )
       break

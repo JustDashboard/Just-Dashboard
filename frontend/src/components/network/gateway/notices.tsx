@@ -37,7 +37,7 @@ export function GatewayNotices({ view }: { view: GatewayView }) {
           {capability.blocker && (
             <p className="mt-1">
               The chain that refuses is{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {capability.blocker.family} {capability.blocker.table} {capability.blocker.chain}
               </span>
               . Add this rule there, and forwards and NAT can be made here:{" "}
@@ -151,7 +151,7 @@ export function PolicyEvidence({
           >
             {chains.map((chain) => (
               <div key={`${chain.family}:${chain.chain}`} className="contents">
-                <dt className="font-mono text-muted-foreground">
+                <dt className="font-id text-muted-foreground">
                   {chain.family === "inet6" ? "IPv6" : "IPv4"} {chain.chain}
                 </dt>
                 <dd className="min-w-0">
@@ -185,7 +185,7 @@ export function PolicyEvidence({
             <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto phone-screen:max-h-none">
               {capability.layers?.map((layer, index) => (
                 <li key={index}>
-                  <span className="font-mono">
+                  <span className="font-id">
                     {layer.family} {layer.table} {layer.chain}
                   </span>
                   : {layer.status}
@@ -264,7 +264,7 @@ export function EntryEvidence({
         // A press in here is not a press on the row the word sits in.
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-mono text-xs font-medium break-all">{name}</p>
+        <p className="font-id text-xs font-medium break-all">{name}</p>
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>

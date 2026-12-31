@@ -87,7 +87,7 @@ function DeviceRow({ link }: { link: NetworkLink }) {
       leading={<LinkMark link={link} />}
       title={
         <span className="inline-flex min-w-0 items-center gap-2 @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap">
-          <span className="truncate font-mono @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+          <span className="truncate font-id @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
             {link.name}
           </span>
           {!state.up && (

@@ -210,7 +210,7 @@ export function ComputerFields({
             <Field label="Address" htmlFor={`${id}-host`} hint="A tailnet name, or an IP address.">
               <Input
                 id={`${id}-host`}
-                className="font-mono"
+                className="font-id"
                 value={draft.host}
                 onChange={(event) => onChange({ host: event.target.value })}
                 autoComplete="off"
@@ -224,7 +224,7 @@ export function ComputerFields({
             >
               <Input
                 id={`${id}-port`}
-                className="font-mono"
+                className="font-id"
                 inputMode="numeric"
                 value={draft.port}
                 onChange={(event) => onChange({ port: event.target.value.replace(/\D/g, "") })}

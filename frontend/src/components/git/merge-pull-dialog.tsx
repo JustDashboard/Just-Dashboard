@@ -37,8 +37,8 @@ export function MergeTarget({
       <p className="text-hint text-muted-foreground">
         {repository && <span>{repository} · </span>}
         {login && <span>as @{login} · </span>}
-        <span className="font-mono text-foreground">{head}</span> into{" "}
-        <span className="font-mono text-foreground">{base}</span>
+        <span className="font-id text-foreground">{head}</span> into{" "}
+        <span className="font-id text-foreground">{base}</span>
       </p>
       {sha && (
         <p className="text-hint text-muted-foreground">

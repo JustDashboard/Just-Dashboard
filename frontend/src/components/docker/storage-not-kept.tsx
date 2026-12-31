@@ -94,7 +94,7 @@ export function NotKeptView({ containerId, paths }: { containerId: string; paths
           <TableBody>
             {paths.map((item) => (
               <TableRow key={item.path}>
-                <TableCell className="max-w-0 truncate font-mono text-body" title={item.path}>
+                <TableCell className="max-w-0 truncate font-id text-body" title={item.path}>
                   {item.path}
                 </TableCell>
                 <TableCell className="text-hint text-muted-foreground max-md:hidden">

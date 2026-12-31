@@ -355,7 +355,7 @@ function PageViewControls<T extends string>({
   const itemClass = cn(
     "min-h-9 w-full justify-start rounded-md border-0 px-3 py-1.5 text-left whitespace-normal pointer-coarse:min-h-11",
     compact && "min-h-11",
-    mono && "font-mono",
+    mono && "font-id",
   )
   const choices = links ? (
     <nav {...listProps}>
@@ -612,7 +612,7 @@ function HorizontalViews<T extends string>({
             key={view.key}
             value={view.key}
             disabled={view.disabled}
-            className={cn(TRIGGER, HEIGHT[size], STRIP_TARGET, mono && "font-mono")}
+            className={cn(TRIGGER, HEIGHT[size], STRIP_TARGET, mono && "font-id")}
           >
             {view.label}
             <ViewCount count={view.count} room={view.countRoom} />

@@ -95,7 +95,7 @@ export function StackLogin({
           <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
             <dt className="w-24 shrink-0 text-hint text-muted-foreground">User name</dt>
             <dd className="flex min-w-0 flex-1 items-center gap-1">
-              <span className="truncate font-mono text-body">{login.username}</span>
+              <span className="truncate font-id text-body">{login.username}</span>
               <CopyAction text={login.username} label="Copy the user name" className="shrink-0" />
             </dd>
           </div>

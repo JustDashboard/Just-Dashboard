@@ -256,7 +256,7 @@ export function RepoCard({
                 <span className="truncate">no remote — only on this server</span>
               )}
             </p>
-            <p className="mt-0.5 truncate font-mono text-hint text-faint" title={repo.path}>
+            <p className="mt-0.5 truncate font-id text-hint text-faint" title={repo.path}>
               {repo.path}
             </p>
           </>

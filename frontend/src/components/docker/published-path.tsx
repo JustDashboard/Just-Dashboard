@@ -204,7 +204,7 @@ function PortTrace({ id, binding }: { id: string; binding: PublishedBinding }) {
           oneLine
           mark={data?.image ? imageProduct(data.image) : undefined}
           fallback={Route}
-          title={<span className="font-mono">{port}</span>}
+          title={<span className="font-id">{port}</span>}
           state={
             publication ? (
               <Status

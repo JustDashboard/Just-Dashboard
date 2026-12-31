@@ -96,7 +96,7 @@ function Values({ values, empty }: { values: string[]; empty: string }) {
   return values.length ? (
     <ul className="min-w-0 space-y-1 text-body">
       {values.map((value, index) => (
-        <li key={`${index}-${value}`} className="font-mono break-all">
+        <li key={`${index}-${value}`} className="font-id break-all">
           {value}
         </li>
       ))}
@@ -131,8 +131,8 @@ function Groups({ groups }: { groups: DNSNativeGroup[] }) {
             <dl className="min-w-0">
               {Object.entries(group.translations).map(([from, to]) => (
                 <div key={from} className="grid min-w-0 gap-1 sm:grid-cols-2">
-                  <dt className="font-mono break-all">{from}</dt>
-                  <dd className="font-mono break-all">→ {to}</dd>
+                  <dt className="font-id break-all">{from}</dt>
+                  <dd className="font-id break-all">→ {to}</dd>
                 </div>
               ))}
             </dl>
@@ -220,7 +220,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.listeners.map((listener, index) => (
                 <li key={index} className="min-w-0 py-3 text-body">
-                  <p className="font-mono break-all">
+                  <p className="font-id break-all">
                     {listener.address.includes(":") && !listener.address.startsWith("[")
                       ? `[${listener.address}]`
                       : listener.address}
@@ -304,7 +304,7 @@ export function DNSEngineReadings({
                     {client.name || client.id} ·{" "}
                     {client.inherited ? "Inherited settings" : "Client-specific settings"}
                   </p>
-                  <p className="font-mono break-all">
+                  <p className="font-id break-all">
                     ID {client.id} · {client.addresses.join(", ") || "No declared addresses"}
                   </p>
                   <p>
@@ -335,9 +335,7 @@ export function DNSEngineReadings({
                   className="grid min-w-0 gap-1 py-3 text-body sm:grid-cols-[12rem_minmax(0,1fr)]"
                 >
                   <dt className="font-medium break-words">{name}</dt>
-                  <dd className="font-mono break-all">
-                    {scopes.join(", ") || "No declared scopes"}
-                  </dd>
+                  <dd className="font-id break-all">{scopes.join(", ") || "No declared scopes"}</dd>
                 </div>
               ))}
             </dl>
@@ -379,7 +377,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.zones.map((zone, index) => (
                 <li key={`${index}-${zone.name}`} className="min-w-0 py-3 text-body">
-                  <p className="font-mono break-all">
+                  <p className="font-id break-all">
                     {zone.name} · {zone.type} · {zone.disabled ? "Disabled" : "Enabled"}
                   </p>
                   <p className="text-muted-foreground">
@@ -396,7 +394,7 @@ export function DNSEngineReadings({
               {snapshot.localOverrides.map((override, index) => (
                 <li
                   key={`${index}-${override.name}`}
-                  className="min-w-0 py-3 font-mono text-body break-all"
+                  className="min-w-0 py-3 font-id text-body break-all"
                 >
                   {override.name} · {override.type} → {override.value}
                   {override.enabled === undefined
@@ -417,7 +415,7 @@ export function DNSEngineReadings({
             <ol className="min-w-0 divide-y divide-hairline">
               {snapshot.queries.map((query, index) => (
                 <li key={`${index}-${query.at}`} className="min-w-0 space-y-1 py-3 text-body">
-                  <p className="font-mono break-all">
+                  <p className="font-id break-all">
                     {query.name} · {query.type} · {query.status}
                   </p>
                   <p className="break-all text-muted-foreground">
@@ -708,7 +706,7 @@ function ChangeForm({
             >
               <Input
                 id={`${id}-zone`}
-                className="font-mono"
+                className="font-id"
                 value={zone}
                 onChange={(event) => setZone(event.target.value)}
                 disabled={Boolean(problem) || busy}

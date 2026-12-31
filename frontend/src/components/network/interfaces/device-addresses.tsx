@@ -58,9 +58,9 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
       confirmLabel: "Remove",
       description: (
         <p>
-          <span className="font-mono">{link.name}</span> stops answering at{" "}
-          <span className="font-mono">{cidr}</span>, and the routes the kernel made for its network
-          go with it.
+          <span className="font-id">{link.name}</span> stops answering at{" "}
+          <span className="font-id">{cidr}</span>, and the routes the kernel made for its network go
+          with it.
         </p>
       ),
       action: async () => {
@@ -94,7 +94,7 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
       <PanelBody>
         {link.addresses.length === 0 ? (
           <p className="py-2 text-body text-muted-foreground">
-            <span className="font-mono">{link.name}</span> has no address.
+            <span className="font-id">{link.name}</span> has no address.
           </p>
         ) : (
           <ul aria-label="Addresses" className="flex flex-col divide-y divide-hairline">
@@ -139,7 +139,7 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
               placeholder="10.20.0.1/24 or 2001:db8::1/64"
               onChange={(event) => setAddress(event.target.value)}
               aria-label="Address in CIDR form"
-              className="min-w-0 flex-1 font-mono"
+              className="min-w-0 flex-1 font-id"
             />
             <Button
               type="submit"

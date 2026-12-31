@@ -80,7 +80,7 @@ export function StackChoiceRow({ line }: { line: StackLine }) {
             {words.short}
           </span>
           <span className="max-md:hidden">
-            <span className="font-mono" title={stack.workingDir}>
+            <span className="font-id" title={stack.workingDir}>
               {stack.workingDir || "no compose directory"}
             </span>
           </span>

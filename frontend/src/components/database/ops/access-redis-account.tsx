@@ -144,7 +144,7 @@ export function RedisAccount({ name }: { name: string }) {
       }
       facts={
         <AccountFacts>
-          <Fact className="min-w-0 truncate font-mono text-foreground" title={aclSummary(user)}>
+          <Fact className="min-w-0 truncate font-id text-foreground" title={aclSummary(user)}>
             {aclSummary(user)}
           </Fact>
           <Fact className="numeric shrink-0">{passwordWords(user)}</Fact>

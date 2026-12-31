@@ -570,7 +570,7 @@ export function ObjectHead({
           <h2
             aria-label={prefix ? full : undefined}
             title={title ?? full}
-            className="flex min-w-0 items-baseline font-mono text-body font-medium @max-2xs/object:[scrollbar-width:none] @max-2xs/object:overflow-x-auto @max-2xs/object:[&>span]:shrink-0"
+            className="flex min-w-0 items-baseline font-id text-body font-medium @max-2xs/object:[scrollbar-width:none] @max-2xs/object:overflow-x-auto @max-2xs/object:[&>span]:shrink-0"
           >
             {prefix && (
               <>

@@ -99,7 +99,7 @@ export function CopyIdentifier({
         void copy(value, announce)
       }}
       className={cn(
-        "group relative font-mono focus-ring select-text",
+        "group relative font-id focus-ring select-text",
         framed
           ? "w-full rounded-md border border-hairline bg-surface-sunken p-2 text-left text-micro break-all transition-colors hover:border-border-strong pointer-coarse:min-h-[44px]"
           : // A drag has to start on the text, above the enlarged press box.

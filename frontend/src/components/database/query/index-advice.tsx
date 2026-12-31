@@ -252,7 +252,7 @@ function WhatIfDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
                     id={fieldId}
                     autoComplete="off"
                     spellCheck={false}
-                    className="font-mono text-xs"
+                    className="font-id text-xs"
                     value={text}
                     onChange={(event) => setEdited({ key, text: event.target.value })}
                     onKeyDown={(event) => {
@@ -335,7 +335,7 @@ function CandidateRow({
         aria-label={`${qualified(candidate.schema, candidate.table)} (${columnsText(candidate.columns)})`}
       />
       <span className="min-w-0 flex-1 space-y-0.5">
-        <span className="block font-mono text-xs font-medium break-all">
+        <span className="block font-id text-xs font-medium break-all">
           {qualified(candidate.schema, candidate.table)} ({columnsText(candidate.columns)})
         </span>
         <span className="block text-hint text-muted-foreground">{usesText(candidate)}</span>
@@ -491,7 +491,7 @@ function MissingIndexesDialog({
               {report.indexes.map((index) => (
                 <li key={index.statement} className="min-w-0 space-y-1.5 py-3 first:pt-0 last:pb-0">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <p className="min-w-0 font-mono text-xs font-medium break-all">
+                    <p className="min-w-0 font-id text-xs font-medium break-all">
                       {index.schema}.{index.table}
                     </p>
                     <FormFacts>
@@ -505,7 +505,7 @@ function MissingIndexesDialog({
                       </FormFact>
                     </FormFacts>
                   </div>
-                  <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+                  <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                     {missingColumnsText(index)}
                   </p>
                   <p className="font-mono text-hint wrap-anywhere">{index.statement}</p>

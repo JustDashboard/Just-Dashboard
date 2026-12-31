@@ -927,7 +927,7 @@ function SiteFormBody({
           // Routing starts with the one field every site needs.
           autoFocus={!editing}
           placeholder="app.example.com www.app.example.com"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       </SiteField>
       <DomainChecks checks={dnsChecks.filter((c) => spec.domains.includes(c.domain ?? ""))} />
@@ -963,7 +963,7 @@ function SiteFormBody({
           onChange={(e) => setName(e.target.value)}
           placeholder="app.example.com"
           aria-invalid={nameError ? true : undefined}
-          className={cn("font-mono text-xs", editing && "text-muted-foreground")}
+          className={cn("font-id text-xs", editing && "text-muted-foreground")}
         />
       </SiteField>
     </>
@@ -1022,7 +1022,7 @@ function SiteFormBody({
               value={spec.root ?? ""}
               onChange={(e) => set("root", e.target.value)}
               placeholder="/var/www/site"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </SiteField>
           <IndexFilesField spec={spec} onChange={(v) => set("indexFiles", v)} />
@@ -1060,7 +1060,7 @@ function SiteFormBody({
               value={spec.root ?? ""}
               onChange={(e) => set("root", e.target.value)}
               placeholder="/var/www/site"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </SiteField>
           <SiteField
@@ -1079,7 +1079,7 @@ function SiteFormBody({
                 value={spec.phpSocket ?? ""}
                 onValueChange={(v) => set("phpSocket", v)}
                 id="site-php-socket"
-                className="w-full font-mono text-xs"
+                className="w-full font-id text-xs"
                 placeholder="Choose a socket"
               >
                 {[
@@ -1088,7 +1088,7 @@ function SiteFormBody({
                     ? [spec.phpSocket]
                     : []),
                 ].map((socket) => (
-                  <SelectItem key={socket} value={socket} className="font-mono text-xs">
+                  <SelectItem key={socket} value={socket} className="font-id text-xs">
                     {socket}
                   </SelectItem>
                 ))}
@@ -1099,7 +1099,7 @@ function SiteFormBody({
                 value={spec.phpSocket ?? ""}
                 onChange={(e) => set("phpSocket", e.target.value)}
                 placeholder="/run/php/php8.3-fpm.sock"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             )}
           </SiteField>
@@ -1130,7 +1130,7 @@ function SiteFormBody({
               value={spec.redirectTo ?? ""}
               onChange={(e) => set("redirectTo", e.target.value)}
               placeholder="https://new.example.com"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </SiteField>
           <SiteField
@@ -1237,7 +1237,7 @@ function SiteFormBody({
                   id="site-cert"
                   value={spec.certPath ?? ""}
                   onChange={(e) => setCertificate("certPath", e.target.value)}
-                  className="font-mono text-hint"
+                  className="font-id text-hint"
                 />
               </SiteField>
               <SiteField label="Private key" htmlFor="site-key">
@@ -1245,7 +1245,7 @@ function SiteFormBody({
                   id="site-key"
                   value={spec.keyPath ?? ""}
                   onChange={(e) => setCertificate("keyPath", e.target.value)}
-                  className="font-mono text-hint"
+                  className="font-id text-hint"
                 />
               </SiteField>
             </FieldRow>
@@ -1340,7 +1340,7 @@ function SiteFormBody({
             value={spec.clientMaxBody ?? ""}
             onChange={(e) => set("clientMaxBody", e.target.value)}
             placeholder="50m"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </SiteField>
         <SiteField
@@ -1353,7 +1353,7 @@ function SiteFormBody({
             value={String(spec.proxyTimeout ?? 60)}
             inputMode="numeric"
             onChange={(e) => set("proxyTimeout", Number(e.target.value) || 0)}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </SiteField>
       </FieldRow>
@@ -1764,7 +1764,7 @@ function SiteFormBody({
                 {view === "file" && (
                   <SettingSection
                     title="The file"
-                    state={filePath && <span className="font-mono">{filePath}</span>}
+                    state={filePath && <span className="font-id">{filePath}</span>}
                   >
                     {/* A pane's height of its own: beside the sheet's fields it
                       took what the sheet had left, and a column has no such

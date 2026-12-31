@@ -218,13 +218,13 @@ function FileSection({
         />
         <span
           className={cn(
-            "w-3 shrink-0 font-mono text-xs font-semibold",
+            "w-3 shrink-0 font-id text-xs font-semibold",
             LETTER[letter] ?? "text-muted-foreground",
           )}
         >
           {letter}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+        <span className="min-w-0 flex-1 truncate font-id text-xs">
           <span className="text-muted-foreground">{dir}</span>
           <span className={cn("text-foreground", letter === "D" && "line-through")}>{name}</span>
         </span>

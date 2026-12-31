@@ -211,7 +211,7 @@ function DeepReport({
           <PanelBody className="space-y-3">
             <p className="text-hint text-muted-foreground">
               <Ago at={deep.checkedAt} verb="Checked" /> · {deep.connections} connections to{" "}
-              <span className="font-mono break-all">{deep.address}</span>
+              <span className="font-id break-all">{deep.address}</span>
               {elsewhere && ", which is not this server"}
             </p>
             <FindingList findings={findings} emptyLabel="Nothing beyond the findings above" />
@@ -302,7 +302,7 @@ function VersionGroup({ version }: { version: VersionSuites }) {
   return (
     <section aria-label={version.name} className="min-w-0 space-y-1">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h3 className="font-mono text-xs font-medium">{version.name}</h3>
+        <h3 className="font-id text-xs font-medium">{version.name}</h3>
         <ReadingStatus reading={reading} />
       </div>
       {reading.detail && (
@@ -316,7 +316,7 @@ function VersionGroup({ version }: { version: VersionSuites }) {
             <DeepRow
               key={suite.id}
               title={
-                <span className="font-mono text-xs" title={suite.name}>
+                <span className="font-id text-xs" title={suite.name}>
                   {suite.openssl}
                 </span>
               }
@@ -350,7 +350,7 @@ function KeyExchangePanel({ deep }: { deep: DeepScan }) {
                 key={group.id}
                 title={
                   <span className="inline-flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs">{group.name}</span>
+                    <span className="font-id text-xs">{group.name}</span>
                     {group.postQuantum && <Tag>post-quantum</Tag>}
                   </span>
                 }

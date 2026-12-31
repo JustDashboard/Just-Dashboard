@@ -154,7 +154,7 @@ function Entries({
       title: "Delete entry",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{row.id}</span>,
+        name: <span className="font-id">{row.id}</span>,
         facts: (
           <>
             <FormFact label="Of" mono>
@@ -302,12 +302,12 @@ function Entries({
       <Modal
         open={shown !== null}
         onOpenChange={(next) => !next && setShown(null)}
-        title={<span className="font-mono text-body">{shown?.id}</span>}
+        title={<span className="font-id text-body">{shown?.id}</span>}
         description="One entry of the stream, with every field in full."
         size="lg"
         initialFocus="body"
       >
-        <DetailList className="font-mono">
+        <DetailList className="font-id">
           {(shown?.fields ?? []).map(([field, value], index) => (
             <Detail key={index} label={bytesLabel(field)} className="break-all whitespace-pre-wrap">
               {bytesLabel(value)}
@@ -345,7 +345,7 @@ function Entries({
               value={draft.id}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
               onChange={(event) => setDraft({ ...draft, id: event.target.value })}
             />
           </Field>
@@ -361,7 +361,7 @@ function Entries({
                   value={pair.field}
                   spellCheck={false}
                   autoComplete="off"
-                  className="font-mono sm:w-2/5"
+                  className="font-id sm:w-2/5"
                   onChange={(event) =>
                     setDraft({
                       ...draft,
@@ -377,7 +377,7 @@ function Entries({
                   value={pair.value}
                   spellCheck={false}
                   autoComplete="off"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) =>
                     setDraft({
                       ...draft,
@@ -541,7 +541,7 @@ function TrimDialog({
             id="redis-stream-keep"
             inputMode="numeric"
             value={keep}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setKeep(event.target.value)}
           />
         </Field>
@@ -560,7 +560,7 @@ function TrimDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder="1727800000000-0"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setBefore(event.target.value)}
           />
         </Field>
@@ -600,7 +600,7 @@ function Groups({
 
   const subject = (label: React.ReactNode) => ({
     mark: <EngineMark engine={engine} size="sm" />,
-    name: <span className="font-mono">{label}</span>,
+    name: <span className="font-id">{label}</span>,
     facts: (
       <>
         <FormFact label="Of" mono>
@@ -671,9 +671,8 @@ function Groups({
                   </Fact>
                 )}
                 <Fact title="First and last entry">
-                  <span className="font-mono text-xs text-foreground">{stream.firstId ?? "—"}</span>{" "}
-                  to{" "}
-                  <span className="font-mono text-xs text-foreground">{stream.lastId ?? "—"}</span>
+                  <span className="font-id text-xs text-foreground">{stream.firstId ?? "—"}</span>{" "}
+                  to <span className="font-id text-xs text-foreground">{stream.lastId ?? "—"}</span>
                 </Fact>
               </FactLine>
             </p>
@@ -719,7 +718,7 @@ function Groups({
                 return (
                   <section key={bytesId(group.name)} className="space-y-2">
                     <div className="flex min-w-0 items-center gap-2 pb-1.5">
-                      <h3 className="min-w-0 truncate font-mono text-xs font-medium">{label}</h3>
+                      <h3 className="min-w-0 truncate font-id text-xs font-medium">{label}</h3>
                       <span className="min-w-0 flex-1" />
                       {verbs.length > 0 && (
                         <VerbActions verbs={verbs} menuLabel={`Actions for group ${label}`} />
@@ -729,7 +728,7 @@ function Groups({
                       <FactLine>
                         <Fact>
                           read up to{" "}
-                          <span className="font-mono text-xs text-foreground">
+                          <span className="font-id text-xs text-foreground">
                             {group.lastDeliveredId}
                           </span>
                         </Fact>
@@ -765,7 +764,7 @@ function Groups({
                         <TableBody>
                           {group.consumers.map((consumer) => (
                             <TableRow key={bytesId(consumer.name)} className="group">
-                              <TableCell className="px-2 py-1.5 font-mono">
+                              <TableCell className="px-2 py-1.5 font-id">
                                 {bytesLabel(consumer.name) || (
                                   <span className="text-muted-foreground italic">empty name</span>
                                 )}
@@ -908,8 +907,8 @@ function Pending({
         <TableBody>
           {entries.map((entry) => (
             <TableRow key={entry.id}>
-              <TableCell className="px-2 py-1.5 font-mono">{entry.id}</TableCell>
-              <TableCell className="px-2 py-1.5 font-mono">{bytesLabel(entry.consumer)}</TableCell>
+              <TableCell className="px-2 py-1.5 font-id">{entry.id}</TableCell>
+              <TableCell className="px-2 py-1.5 font-id">{bytesLabel(entry.consumer)}</TableCell>
               <TableCell className="numeric px-2 py-1.5 text-right text-muted-foreground">
                 {duration(entry.idleMs / 1000)}
               </TableCell>
@@ -1050,7 +1049,7 @@ function ClaimDialog({
       error={refused}
       disabled={to === ""}
     >
-      <DetailList className="font-mono">
+      <DetailList className="font-id">
         <Detail label="Entry">{entry}</Detail>
         <Detail label="Group">{group}</Detail>
         <Detail label="Held by">{bytesLabel(holder) || "(empty name)"}</Detail>
@@ -1065,7 +1064,7 @@ function ClaimDialog({
           value={to}
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
           onChange={(event) => setTo(event.target.value)}
         />
       </Field>
@@ -1099,7 +1098,7 @@ function ConsumerChips({
         <FilterChip
           key={consumer}
           selected={value === consumer}
-          className="font-mono"
+          className="font-id"
           onClick={() => onPick(consumer)}
         >
           {consumer}
@@ -1184,7 +1183,7 @@ function SweepDialog({
       error={refused}
       disabled={!valid}
     >
-      <DetailList className="font-mono">
+      <DetailList className="font-id">
         <Detail label="Group">{group}</Detail>
       </DetailList>
       <Field label="Hand them to" htmlFor="redis-sweep-consumer">
@@ -1194,7 +1193,7 @@ function SweepDialog({
           disabled={started}
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
           onChange={(event) => setTo(event.target.value)}
         />
       </Field>
@@ -1209,7 +1208,7 @@ function SweepDialog({
           inputMode="decimal"
           value={minutes}
           disabled={started}
-          className="w-28 font-mono"
+          className="w-28 font-id"
           onChange={(event) => setMinutes(event.target.value)}
         />
       </Field>
@@ -1289,7 +1288,7 @@ function GroupDialog({
             value={label}
             spellCheck={false}
             autoComplete="off"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setLabel(event.target.value)}
           />
         </Field>
@@ -1318,7 +1317,7 @@ function GroupDialog({
             value={id}
             spellCheck={false}
             autoComplete="off"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setId(event.target.value)}
           />
         </Field>

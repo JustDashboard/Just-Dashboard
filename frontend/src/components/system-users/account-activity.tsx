@@ -100,7 +100,7 @@ export function ActivityPanel() {
                 title={
                   <span className="flex flex-wrap items-center gap-x-2">
                     {session.from ? <Address ip={session.from} /> : "On this machine"}
-                    <span className="font-mono text-hint text-muted-foreground">{session.tty}</span>
+                    <span className="font-id text-hint text-muted-foreground">{session.tty}</span>
                   </span>
                 }
                 subtitle={[

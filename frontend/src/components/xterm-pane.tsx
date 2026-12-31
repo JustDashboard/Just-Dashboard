@@ -1528,7 +1528,7 @@ export function XtermPane({
               {headerContent}
             </div>
           ) : (
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate font-id text-xs text-muted-foreground">
               {subtitle ?? path}
               {shellTitle && (
                 <span className="ml-2 rounded-sm bg-muted px-1 py-px text-micro text-foreground">
@@ -1814,7 +1814,7 @@ function ControlKeys({
             <Button
               size="xs"
               variant="ghost"
-              className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
+              className="h-6 shrink-0 rounded-sm px-1.5 font-id text-hint font-normal text-muted-foreground hover:text-foreground"
               // Keep the keyboard open. Focusing the key can pan WebKit's viewport
               // between mouse down and click, swallowing the press.
               onMouseDown={(event) => event.preventDefault()}

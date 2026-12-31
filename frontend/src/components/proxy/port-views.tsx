@@ -62,7 +62,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
         <PanelBody className="@container/port space-y-3">
           <DetailList stackOnNarrow>
             <Detail label={socketAddresses(socket).length > 1 ? "Addresses" : "Address"}>
-              <span className="font-mono">{socketAddresses(socket).join(", ")}</span>
+              <span className="font-id">{socketAddresses(socket).join(", ")}</span>
             </Detail>
             <Detail label="Reach">
               <span className="block">
@@ -79,7 +79,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
             </Detail>
             {socket.interface && (
               <Detail label="Interface">
-                <span className="font-mono">{socket.interface}</span>
+                <span className="font-id">{socket.interface}</span>
               </Detail>
             )}
             <Detail label="Firewall">
@@ -106,7 +106,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
                 <li key={route.site} className="flex items-center gap-2">
                   <Link
                     href={siteHref(route.site)}
-                    className="rounded-sm font-mono focus-ring hover:underline"
+                    className="rounded-sm font-id focus-ring hover:underline"
                   >
                     {route.serverName || route.site}
                   </Link>
@@ -162,7 +162,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
                         <Link
                           key={pid}
                           href={processHref(pid)}
-                          className="numeric rounded-sm font-mono underline-offset-2 focus-ring hover:underline"
+                          className="numeric rounded-sm font-id underline-offset-2 focus-ring hover:underline"
                         >
                           {pid}
                           {pid === socket.pid && holders.length > 1 && " (owner)"}
@@ -186,7 +186,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
               <li>
                 <span className="text-muted-foreground">Process </span>
                 {socket.displayName || socket.process}{" "}
-                <span className="numeric font-mono text-muted-foreground">PID {socket.pid}</span>
+                <span className="numeric font-id text-muted-foreground">PID {socket.pid}</span>
               </li>
             )}
             {!nat && socket.ppid !== undefined && socket.ppid > 0 && (
@@ -194,7 +194,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
                 <span className="text-muted-foreground">started by </span>
                 <Link
                   href={processHref(socket.ppid)}
-                  className="numeric rounded-sm font-mono underline-offset-2 focus-ring hover:underline"
+                  className="numeric rounded-sm font-id underline-offset-2 focus-ring hover:underline"
                 >
                   PID {socket.ppid}
                 </Link>
@@ -204,17 +204,17 @@ export function PortOwner({ socket }: { socket: Socket }) {
               <li>
                 <span className="text-muted-foreground">supervised by </span>
                 {MANAGER_WORDS[socket.manager]}
-                {socket.managerName && <span className="font-mono"> {socket.managerName}</span>}
+                {socket.managerName && <span className="font-id"> {socket.managerName}</span>}
               </li>
             )}
             {socket.socketUnit && (
               <li>
                 <span className="text-muted-foreground">socket unit </span>
-                <span className="font-mono">{socket.socketUnit}</span>
+                <span className="font-id">{socket.socketUnit}</span>
                 {socket.activates && (
                   <>
                     <span className="text-muted-foreground"> starts </span>
-                    <span className="font-mono">{socket.activates}</span>
+                    <span className="font-id">{socket.activates}</span>
                   </>
                 )}
               </li>
@@ -285,7 +285,7 @@ export function PortClients({ socket }: { socket: Socket }) {
                 <li key={peer.address} className="flex h-9 items-center justify-between gap-3">
                   <Link
                     href={`/network/connections?q=${encodeURIComponent(peer.address)}`}
-                    className="truncate rounded-sm font-mono text-xs underline-offset-2 focus-ring hover:underline"
+                    className="truncate rounded-sm font-id text-xs underline-offset-2 focus-ring hover:underline"
                   >
                     {peer.address}
                   </Link>
@@ -356,7 +356,7 @@ function Identify({ socket }: { socket: Socket }) {
             value={serverName}
             onChange={(e) => setServerName(e.target.value.trim())}
             placeholder="app.example.com"
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Button type="submit" variant="outline" size="sm" disabled={busy}>
@@ -386,11 +386,11 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
   return (
     <DetailList>
       <Detail label="Asked">
-        <span className="font-mono">{result.endpoint}</span>
+        <span className="font-id">{result.endpoint}</span>
       </Detail>
       {result.banner !== undefined && (
         <Detail label="Banner">
-          <span className="font-mono break-all">{result.banner}</span>
+          <span className="font-id break-all">{result.banner}</span>
         </Detail>
       )}
       {!result.banner && (
@@ -403,9 +403,9 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
                 {tls.version}
                 {tls.alpn ? ` · ALPN ${tls.alpn}` : " · no ALPN"}
               </span>
-              {tls.subject && <span className="block font-mono">{tls.subject}</span>}
+              {tls.subject && <span className="block font-id">{tls.subject}</span>}
               {tls.names && tls.names.length > 0 && (
-                <span className="block font-mono break-all text-muted-foreground">
+                <span className="block font-id break-all text-muted-foreground">
                   {tls.names.join(", ")}
                 </span>
               )}
@@ -439,7 +439,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
                 <span className="text-muted-foreground"> · Server {http.server}</span>
               )}
               {http.location && (
-                <span className="block font-mono break-all text-muted-foreground">
+                <span className="block font-id break-all text-muted-foreground">
                   to {http.location}
                 </span>
               )}

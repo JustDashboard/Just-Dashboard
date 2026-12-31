@@ -241,7 +241,7 @@ function NetworkSettings({
       <Facts title="Driver options" facts={read.options} actions={headActions("options")} />
       {read.labels.length > 0 && (
         <Section title="Labels" count={read.labels.length} actions={headActions("labels")}>
-          <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
+          <ul aria-label="Labels" className="flex flex-col gap-1 font-id text-xs leading-relaxed">
             {read.labels.map(([name, value]) => (
               <li key={name} className="break-all">
                 <span className={CODE.key}>{name}</span>
@@ -281,7 +281,7 @@ function Facts({
             key={fact.label}
             label={
               fact.rawLabel ? (
-                <span className="font-mono text-xs break-all" title={fact.label}>
+                <span className="font-id text-xs break-all" title={fact.label}>
                   {fact.label}
                 </span>
               ) : (

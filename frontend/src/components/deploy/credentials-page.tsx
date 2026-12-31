@@ -870,7 +870,7 @@ function CredentialCard({
     <ChoiceRow
       leading={<CredentialMark credential={credential} installation={installation} />}
       title={
-        <span className="font-mono" title={credential.name}>
+        <span className="font-id" title={credential.name}>
           {credential.name}
         </span>
       }
@@ -881,7 +881,7 @@ function CredentialCard({
       description={
         <span className="flex min-w-0 flex-wrap items-center gap-1">
           {where ? (
-            <span className="min-w-0 font-mono wrap-anywhere whitespace-normal" title={where}>
+            <span className="min-w-0 font-id wrap-anywhere whitespace-normal" title={where}>
               {where}
             </span>
           ) : (
@@ -980,7 +980,7 @@ function CredentialForm({
       hint={
         host && host !== draft.target.trim() ? (
           <span className="wrap-anywhere">
-            saves as <span className="font-mono text-foreground">{host}</span>
+            saves as <span className="font-id text-foreground">{host}</span>
           </span>
         ) : (
           TARGET_HINT[draft.kind]
@@ -1000,7 +1000,7 @@ function CredentialForm({
           value={draft.target}
           onChange={(event) => onChange({ ...draft, target: event.target.value })}
           placeholder={TARGET_PLACEHOLDER[draft.kind]}
-          className="font-mono"
+          className="font-id"
           autoComplete="off"
           spellCheck={false}
         />
@@ -1014,7 +1014,7 @@ function CredentialForm({
         <div className="flex min-w-0 items-start gap-3">
           <CredentialMark credential={saved} installation={installation} />
           <div className="min-w-0 space-y-1">
-            <p className="truncate font-mono text-body font-medium">{saved.name}</p>
+            <p className="truncate font-id text-body font-medium">{saved.name}</p>
             <FormFacts>
               <FormFact label="Kind">
                 <span className="inline-flex items-center gap-1 align-[-2px]">
@@ -1108,7 +1108,7 @@ function CredentialForm({
         >
           <Input
             id="credential-name"
-            className="font-mono"
+            className="font-id"
             value={draft.name}
             onChange={(event) => onChange({ ...draft, name: event.target.value })}
             placeholder={suggestedName(draft)}
@@ -1128,7 +1128,7 @@ function CredentialForm({
               <Input
                 id="credential-username"
                 aria-required
-                className="font-mono"
+                className="font-id"
                 value={draft.username}
                 onChange={(event) => onChange({ ...draft, username: event.target.value })}
                 autoComplete="off"
@@ -1259,7 +1259,7 @@ function CredentialSecretField({
               onChange={(event) => set(event.target.value)}
               autoComplete="new-password"
               spellCheck={false}
-              className={cn(shown && "font-mono")}
+              className={cn(shown && "font-id")}
             />
             {token && (
               <InputGroupAddon align="inline-end">
@@ -1433,7 +1433,7 @@ function TestCredentialDialog({
                     ? "owner/name"
                     : "https://git.example.org/owner/app.git"
               }
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />

@@ -193,7 +193,7 @@ export function RollbackWatchForm({
         type="number"
         value={String(value[field])}
         readOnly={!canEdit}
-        className="font-mono"
+        className="font-id"
         onChange={(event) => patch({ [field]: event.target.value })}
         {...props}
       />

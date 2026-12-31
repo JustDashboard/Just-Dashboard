@@ -191,7 +191,7 @@ export default function DashboardVersionPage() {
               detail={
                 <>
                   <span className="hidden sm:inline">
-                    in <span className="font-mono wrap-anywhere">{report.install.dir}</span> ·{" "}
+                    in <span className="font-id wrap-anywhere">{report.install.dir}</span> ·{" "}
                   </span>
                   kept by the update
                 </>
@@ -204,7 +204,7 @@ export default function DashboardVersionPage() {
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 space-y-2 text-xs">
-                  <p className="font-mono wrap-anywhere sm:hidden">{report.install.dir}</p>
+                  <p className="font-id wrap-anywhere sm:hidden">{report.install.dir}</p>
                   <ul className="space-y-0.5 font-mono text-hint">
                     {dirty.slice(0, 6).map((line) => (
                       <li key={line} className="wrap-anywhere">
@@ -329,7 +329,7 @@ function Identity({ report, command }: { report: SelfUpdateReport; command: Reac
           <span className="numeric shrink-0">{report.version}</span>
           {report.commit && (
             <span
-              className="shrink-0 font-mono text-xs font-normal text-muted-foreground @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere"
+              className="shrink-0 font-id text-xs font-normal text-muted-foreground @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere"
               title={`Built from commit ${report.commit}, which is not the ${report.version} release`}
             >
               +{report.commit}
@@ -368,12 +368,12 @@ function Identity({ report, command }: { report: SelfUpdateReport; command: Reac
               className="inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:text-foreground"
             >
               <ProductGlyph id="github" />
-              <span className="truncate font-mono text-foreground">{report.check.repo}</span>
+              <span className="truncate font-id text-foreground">{report.check.repo}</span>
               <External aria-hidden className="size-3 shrink-0" />
             </a>
           </Fact>
           <Fact>
-            tracking <span className="font-mono text-foreground">{report.check.ref}</span>
+            tracking <span className="font-id text-foreground">{report.check.ref}</span>
           </Fact>
           <Fact>
             {report.install.supported ? (

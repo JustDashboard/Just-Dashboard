@@ -79,9 +79,9 @@ export function RemotesDialog({
       confirmLabel: "Forget",
       description: (
         <p>
-          <span className="font-mono">{r.name}</span> and its remote-tracking branches are removed
+          <span className="font-id">{r.name}</span> and its remote-tracking branches are removed
           from this checkout. The repository at{" "}
-          <span className="font-mono break-all">{r.fetchUrl}</span> is untouched, and adding the
+          <span className="font-id break-all">{r.fetchUrl}</span> is untouched, and adding the
           remote back is the whole of the undo.
         </p>
       ),
@@ -146,8 +146,8 @@ export function RemotesDialog({
                   )
                 }
               >
-                <p className="font-mono">{r.fetchUrl}</p>
-                {r.pushUrl && <p className="font-mono">push {r.pushUrl}</p>}
+                <p className="font-id">{r.fetchUrl}</p>
+                {r.pushUrl && <p className="font-id">push {r.pushUrl}</p>}
               </RepositoryEntry>
             ))}
           </ul>
@@ -184,7 +184,7 @@ export function RemotesDialog({
                   disabled={editing || busy}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="origin"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field
@@ -199,7 +199,7 @@ export function RemotesDialog({
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="git@github.com:owner/repo.git"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>

@@ -186,7 +186,7 @@ export function Segments<T extends string>({
             // Split the spare space after the words fit. "Through nginx" needs
             // more of a narrow track than "DNS" does.
             fill === "auto" && !scrollable && "max-sm:flex-none max-sm:grow max-sm:px-px",
-            option.mono && "font-mono",
+            option.mono && "font-id",
           )}
         >
           {option.icon}

@@ -54,7 +54,7 @@ function Pairs({ pairs }: { pairs: { name: string; value: string; hidden?: boole
       {pairs.map((pair, i) => (
         <div key={`${pair.name}:${i}`} className="min-w-0">
           <dt className="text-hint break-all text-muted-foreground">{pair.name}</dt>
-          <dd className="font-mono leading-4 break-all">
+          <dd className="font-id leading-4 break-all">
             {pair.hidden && pair.value === "hidden" ? (
               <span className="font-sans text-faint">hidden — a credential</span>
             ) : (
@@ -74,7 +74,7 @@ export function AddressSection({ entry, url }: { entry: RequestEntry; url?: stri
     <>
       {url && (
         <PaneSection title="Address" aside={<CopyAction text={url} label="Copy URL" />}>
-          <p className="font-mono text-xs leading-5 break-all">{url}</p>
+          <p className="font-id text-xs leading-5 break-all">{url}</p>
         </PaneSection>
       )}
       {params.length > 0 && (

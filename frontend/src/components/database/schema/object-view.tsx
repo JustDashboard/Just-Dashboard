@@ -222,7 +222,7 @@ export function ObjectView({
         <h2
           aria-label={routine ? `${full}(${selected.signature})` : full}
           title={routine ? `${full}(${selected.signature})` : full}
-          className="flex min-w-0 items-baseline font-mono text-body font-medium"
+          className="flex min-w-0 items-baseline font-id text-body font-medium"
         >
           {selected.schema && (
             <span className="shrink-0 text-muted-foreground max-sm:hidden">{selected.schema}.</span>
@@ -304,7 +304,7 @@ export function ObjectView({
                       ...tableParams(data.schema, data.table),
                       view: "triggers",
                     })}
-                    className="rounded-sm font-mono text-foreground underline-offset-2 focus-ring hover:underline"
+                    className="rounded-sm font-id text-foreground underline-offset-2 focus-ring hover:underline"
                   >
                     {data.table}
                   </Link>

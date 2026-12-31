@@ -313,7 +313,7 @@ function Head({
           <span
             className={cn(
               "flex min-w-0 items-center gap-1 truncate text-hint text-muted-foreground",
-              shape === "window" && "font-mono",
+              shape === "window" && "font-id",
             )}
           >
             {shape === "window" && <Terminal aria-hidden className="size-3 shrink-0" />}

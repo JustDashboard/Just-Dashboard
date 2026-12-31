@@ -215,20 +215,20 @@ export function Policies({
             <li key={policy.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-xs font-medium break-all">{policy.name}</span>
+                  <span className="font-id text-xs font-medium break-all">{policy.name}</span>
                   <Tag>{policy.permissive ? "permissive" : "restrictive"}</Tag>
                 </div>
                 <p className="text-hint text-muted-foreground">
                   {appliesTo(policy)} · for {who(policy)}
                 </p>
                 {policy.using && (
-                  <p className="font-mono text-xs break-words">
+                  <p className="font-id text-xs break-words">
                     <span className="text-muted-foreground">using </span>
                     {policy.using}
                   </p>
                 )}
                 {policy.withCheck && (
-                  <p className="font-mono text-xs break-words">
+                  <p className="font-id text-xs break-words">
                     <span className="text-muted-foreground">with check </span>
                     {policy.withCheck}
                   </p>
@@ -257,15 +257,15 @@ export function Policies({
           <TableBody>
             {security.policies.map((policy) => (
               <TableRow key={policy.name} className="group">
-                <TableCell className={cn(CELL, "font-mono font-medium")}>{policy.name}</TableCell>
+                <TableCell className={cn(CELL, "font-id font-medium")}>{policy.name}</TableCell>
                 <TableCell className={CELL}>
                   <span className="flex flex-wrap items-center gap-x-2">
                     {appliesTo(policy)}
                     <Tag>{policy.permissive ? "permissive" : "restrictive"}</Tag>
                   </span>
                 </TableCell>
-                <TableCell className={cn(CELL, "font-mono")}>{who(policy)}</TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
+                <TableCell className={cn(CELL, "font-id")}>{who(policy)}</TableCell>
+                <TableCell className={cn(CELL, "max-w-80 font-id")}>
                   {policy.using ? (
                     <span className="block truncate" title={policy.using}>
                       {policy.using}
@@ -274,7 +274,7 @@ export function Policies({
                     <span className="text-muted-foreground">none</span>
                   )}
                 </TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
+                <TableCell className={cn(CELL, "max-w-80 font-id")}>
                   {policy.withCheck ? (
                     <span className="block truncate" title={policy.withCheck}>
                       {policy.withCheck}
@@ -429,7 +429,7 @@ function RolePicker({
             <FilterChip
               key={role}
               selected
-              className="font-mono"
+              className="font-id"
               aria-label={`${role}: press to take it out`}
               onClick={() => onChange(chosen.filter((one) => one !== role))}
             >
@@ -579,11 +579,11 @@ export function PolicyDialog({
                   value={template.inputs.column}
                   onValueChange={(column) => fill(chosen.id, { ...template.inputs, column })}
                   aria-label="Column the policy compares"
-                  className="h-8 font-mono text-xs"
+                  className="h-8 font-id text-xs"
                   placeholder="Choose"
                 >
                   {columns.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                    <SelectItem key={name} value={name} className="font-id text-xs">
                       {name}
                     </SelectItem>
                   ))}
@@ -610,11 +610,11 @@ export function PolicyDialog({
                   value={template.inputs.role}
                   onValueChange={(role) => fill(chosen.id, { ...template.inputs, role })}
                   aria-label="Role the policy is for"
-                  className="h-8 font-mono text-xs"
+                  className="h-8 font-id text-xs"
                   placeholder="Choose"
                 >
                   {roles.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                    <SelectItem key={name} value={name} className="font-id text-xs">
                       {name}
                     </SelectItem>
                   ))}
@@ -633,7 +633,7 @@ export function PolicyDialog({
             id={`${ids}-name`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => edit({ name: event.target.value })}
           />

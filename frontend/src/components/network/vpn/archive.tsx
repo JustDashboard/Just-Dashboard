@@ -112,8 +112,8 @@ export function ArchivedTunnels({ onRestored }: { onRestored: () => void }) {
               href={tunnelHref(a.name, "history")}
               verb={`Open ${a.name}'s history`}
               leading={<ProductLogo id="wireguard" size="sm" />}
-              title={<span className="font-mono">{a.name}</span>}
-              description={<span className="font-mono">{archivedLine(a)}</span>}
+              title={<span className="font-id">{a.name}</span>}
+              description={<span className="font-id">{archivedLine(a)}</span>}
               trailing={
                 <>
                   <span className="text-hint text-muted-foreground max-sm:hidden">

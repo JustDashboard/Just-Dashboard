@@ -61,7 +61,7 @@ function ColumnFacts({ column }: { column: GridColumn }) {
   return (
     <div className="max-w-72 px-2 pt-2 pb-1 phone-screen:max-w-none">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 truncate font-mono text-body font-medium phone-screen:wrap-anywhere phone-screen:whitespace-normal">
+        <span className="min-w-0 truncate font-id text-body font-medium phone-screen:wrap-anywhere phone-screen:whitespace-normal">
           {column.name}
         </span>
         <Tag mono className="min-w-0 shrink">
@@ -73,7 +73,7 @@ function ColumnFacts({ column }: { column: GridColumn }) {
           {facts.map(([label, value]) => (
             <div key={label} className="contents">
               <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 font-mono break-words">{value}</dd>
+              <dd className="min-w-0 font-id break-words">{value}</dd>
             </div>
           ))}
         </dl>

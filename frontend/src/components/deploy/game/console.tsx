@@ -244,7 +244,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
               <div className="flex h-full min-h-40 items-center justify-center px-6 text-center text-body text-muted-foreground">
                 {data.console ? (
                   <p>
-                    Nothing sent yet. Try <span className="font-mono text-foreground">list</span> to
+                    Nothing sent yet. Try <span className="font-id text-foreground">list</span> to
                     see who is online.
                   </p>
                 ) : (
@@ -278,7 +278,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
                   {recent.map((entry) => (
                     <FilterChip
                       key={entry}
-                      className="font-mono"
+                      className="font-id"
                       onClick={() => {
                         setCommand(entry)
                         field.current?.focus()
@@ -291,7 +291,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
               )}
               <InputGroup>
                 <InputGroupAddon>
-                  <InputGroupText className="font-mono text-body text-brand">&gt;</InputGroupText>
+                  <InputGroupText className="font-id text-body text-brand">&gt;</InputGroupText>
                 </InputGroupAddon>
                 <InputGroupInput
                   ref={field}

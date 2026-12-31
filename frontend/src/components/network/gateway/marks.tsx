@@ -12,7 +12,7 @@ import { targetProduct } from "@/components/network/gateway/reading"
  */
 export function Port({ port, className }: { port: string; className?: string }) {
   return (
-    <span className={cn("font-mono", className)}>
+    <span className={cn("font-id", className)}>
       <span className="text-muted-foreground">:</span>
       <span className="text-tag-pink">{port}</span>
     </span>
@@ -31,7 +31,7 @@ export function Endpoint({
 }) {
   const v6 = address.includes(":")
   return (
-    <span className={cn("font-mono", className)}>
+    <span className={cn("font-id", className)}>
       {v6 ? `[${address}]` : address}
       <Port port={port} />
     </span>

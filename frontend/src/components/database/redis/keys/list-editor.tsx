@@ -158,7 +158,7 @@ export function ListEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       title: "Remove element",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{bytesLabel(row.value ?? "").slice(0, 120)}</span>,
+        name: <span className="font-id">{bytesLabel(row.value ?? "").slice(0, 120)}</span>,
         facts: (
           <>
             <FormFact label="Position">{row.index}</FormFact>
@@ -367,7 +367,7 @@ export function ListEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
                 id="redis-list-position"
                 inputMode="numeric"
                 value={draft.before}
-                className="font-mono"
+                className="font-id"
                 onChange={(event) =>
                   setDraft({ ...draft, before: event.target.value, expect: undefined })
                 }

@@ -70,11 +70,11 @@ export function RestartProgress({
           {run.changes.map((change) => (
             <li key={change.key} className="flex min-w-0 items-baseline gap-1.5">
               <span className="text-muted-foreground">{change.label}</span>
-              <span className="truncate font-mono text-hint text-muted-foreground line-through">
+              <span className="truncate font-id text-hint text-muted-foreground line-through">
                 {change.from || "—"}
               </span>
               <span className="text-muted-foreground">→</span>
-              <span className="truncate font-mono text-hint">{change.to || "—"}</span>
+              <span className="truncate font-id text-hint">{change.to || "—"}</span>
             </li>
           ))}
         </ul>

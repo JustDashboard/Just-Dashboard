@@ -115,7 +115,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
               {data.members.map((member) => (
                 <li key={member.id} data-slot="mongo-member" className="space-y-1 px-4 py-2.5">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate font-mono text-xs font-medium">
+                    <span className="min-w-0 truncate font-id text-xs font-medium">
                       {member.name}
                     </span>
                     {member.self && <Tag>this server</Tag>}
@@ -160,7 +160,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                   <TableRow key={member.id} data-slot="mongo-member">
                     <TableCell>
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-mono font-medium">{member.name}</span>
+                        <span className="truncate font-id font-medium">{member.name}</span>
                         {member.self && <Tag>this server</Tag>}
                       </span>
                       {member.message && (
@@ -196,7 +196,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                     <TableCell className="numeric text-right text-muted-foreground">
                       {uptimeWords(member.uptime)}
                     </TableCell>
-                    <TableCell className="font-mono text-muted-foreground max-lg:hidden">
+                    <TableCell className="font-id text-muted-foreground max-lg:hidden">
                       {member.syncSource || "—"}
                     </TableCell>
                   </TableRow>
@@ -213,7 +213,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
           {!oplog ? (
             <p className="text-body text-muted-foreground">
               The log&rsquo;s size and reach could not be read: the account this dashboard connects
-              as may not read the <span className="font-mono">local</span> database.
+              as may not read the <span className="font-id">local</span> database.
             </p>
           ) : (
             <div className="max-w-2xl space-y-3">

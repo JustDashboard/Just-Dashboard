@@ -33,7 +33,7 @@ export function FactsLine({
         {facts.map((fact) => (
           <Fact key={fact.key} title={fact.title} className="truncate">
             {fact.lead && <span>{fact.lead} </span>}
-            <span className={cn("text-foreground", fact.mono ? "font-mono text-xs" : "numeric")}>
+            <span className={cn("text-foreground", fact.mono ? "font-id text-xs" : "numeric")}>
               {fact.text}
             </span>
             {fact.tail && <span> {fact.tail}</span>}

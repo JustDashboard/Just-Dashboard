@@ -225,7 +225,7 @@ function PeerIdentity({
         slot="peer-identity"
         fallback={peer.kind === "site" ? Location : DesktopDevice}
         className="animate-rise border-b-0 pb-0"
-        title={<span className={peer.name ? "truncate" : "truncate font-mono"}>{name}</span>}
+        title={<span className={peer.name ? "truncate" : "truncate font-id"}>{name}</span>}
         state={
           <>
             <Status tone={handshake.tone} label={handshake.label} />
@@ -242,7 +242,7 @@ function PeerIdentity({
           <>
             <Fact>
               a {peer.kind === "site" ? "site" : "device"} on{" "}
-              <span className="font-mono">{tunnel.name}</span>
+              <span className="font-id">{tunnel.name}</span>
             </Fact>
             <Fact mono className="truncate">
               {peer.address}
@@ -389,15 +389,15 @@ function PeerOverview({
       <DetailList stackOnNarrow>
         <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
         <Detail label="Address">
-          <span className="font-mono">{peer.address}</span>
+          <span className="font-id">{peer.address}</span>
         </Detail>
         {peer.address6 && (
           <Detail label="IPv6 address">
-            <span className="font-mono break-all">{peer.address6}</span>
+            <span className="font-id break-all">{peer.address6}</span>
           </Detail>
         )}
         <Detail label="Routes to it">
-          <span className="font-mono">{peer.allowedIps.join(", ") || "—"}</span>
+          <span className="font-id">{peer.allowedIps.join(", ") || "—"}</span>
         </Detail>
         <Detail label="Last handshake">
           {peer.latestHandshake

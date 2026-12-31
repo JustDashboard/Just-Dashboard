@@ -97,8 +97,8 @@ export function mongoDropRequest(
     },
     description: (
       <p>
-        Removes the user from <span className="font-mono">{user.db}</span>. Whatever signs in with
-        it stops signing in.
+        Removes the user from <span className="font-id">{user.db}</span>. Whatever signs in with it
+        stops signing in.
       </p>
     ),
     action: async () => {
@@ -141,10 +141,10 @@ export function RolePicker({
               setRole("")
             }}
             id={`${field}-db`}
-            className="w-full font-mono"
+            className="w-full font-id"
           >
             {databases.map((one) => (
-              <SelectItem key={one} value={one} className="font-mono">
+              <SelectItem key={one} value={one} className="font-id">
                 {one}
               </SelectItem>
             ))}
@@ -156,11 +156,11 @@ export function RolePicker({
             onValueChange={setRole}
             disabled={!roles.data}
             id={`${field}-role`}
-            className="w-full font-mono"
+            className="w-full font-id"
             placeholder={roles.data ? "Choose a role" : "Reading the roles…"}
           >
             {offered.map((one) => (
-              <SelectItem key={one.role} value={one.role} className="font-mono">
+              <SelectItem key={one.role} value={one.role} className="font-id">
                 {one.role}
               </SelectItem>
             ))}

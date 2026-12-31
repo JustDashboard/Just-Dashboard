@@ -101,7 +101,7 @@ export function Allowlist({
             value={adding}
             placeholder="192.168.1.0/24"
             onChange={(event) => setAdding(event.target.value)}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
           <Button type="submit" variant="outline" disabled={!valid}>
             Add
@@ -115,7 +115,7 @@ export function Allowlist({
 export function CidrText({ cidr }: { cidr: string }) {
   const [address, prefix] = cidr.split("/")
   return (
-    <span className="numeric font-mono">
+    <span className="numeric font-id">
       {address}
       {prefix !== undefined && <span className="text-muted-foreground">/{prefix}</span>}
     </span>

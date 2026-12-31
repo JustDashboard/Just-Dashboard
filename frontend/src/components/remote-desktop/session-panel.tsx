@@ -83,7 +83,7 @@ export function SessionPanel({
           <p className="truncate text-title leading-tight font-semibold">{computer.name}</p>
           <p className="truncate text-hint text-muted-foreground">
             {osLabel(computer.os)} ·{" "}
-            <span className="font-mono">{computer.peer?.address || computer.host}</span>
+            <span className="font-id">{computer.peer?.address || computer.host}</span>
           </p>
         </div>
         {latencyMs !== undefined && <RoundTrip ms={latencyMs} />}
@@ -276,7 +276,7 @@ export function StreamSections({
       <PanelSection
         title="Route"
         aside={
-          <span className="flex items-center gap-1.5 font-mono text-hint text-muted-foreground">
+          <span className="flex items-center gap-1.5 font-id text-hint text-muted-foreground">
             H.264
             <span
               className={cn(
@@ -406,7 +406,7 @@ export function ControlSections({
       <PanelSection
         title="Route"
         aside={
-          <span className="font-mono text-hint text-muted-foreground">
+          <span className="font-id text-hint text-muted-foreground">
             {computer.protocol.toUpperCase()}
           </span>
         }
@@ -494,7 +494,7 @@ export function ControlSections({
           <div className="flex min-w-0 items-start gap-2 rounded-lg border border-rule-brand bg-wash-brand p-2.5">
             <div className="min-w-0 flex-1 space-y-0.5">
               <p className="text-micro font-semibold text-brand">Copied on {computer.name}</p>
-              <p className="line-clamp-3 font-mono text-hint break-words">{remoteClip}</p>
+              <p className="line-clamp-3 font-id text-hint break-words">{remoteClip}</p>
             </div>
             <IconAction
               label="Copy what the computer copied"
@@ -571,7 +571,7 @@ export function ControlSections({
               key={combo.key}
               size="sm"
               variant="outline"
-              className="justify-start font-mono text-hint"
+              className="justify-start font-id text-hint"
               disabled={!connected}
               onClick={() => onKeys(combo)}
             >

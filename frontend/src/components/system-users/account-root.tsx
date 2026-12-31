@@ -63,7 +63,7 @@ export function RootPanel() {
       confirmLabel: "Remove",
       description: (
         <p>
-          Rewrites <span className="font-mono">{rule.file}</span> without it. sudo checks the file
+          Rewrites <span className="font-id">{rule.file}</span> without it. sudo checks the file
           before it takes effect, and the old one comes back if the check fails.
         </p>
       ),
@@ -214,7 +214,7 @@ function RootRouteRow({
     ) : (
       <>
         {via && `Through ${via} · `}
-        <span className="font-mono">{route.file}</span>
+        <span className="font-id">{route.file}</span>
       </>
     )
   const fixed = readOnly || kind === "uid0" || (kind === "sudo" && rule?.managed)

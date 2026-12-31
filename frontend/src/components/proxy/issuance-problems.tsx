@@ -21,13 +21,13 @@ export function IssuanceProblems({ problems }: { problems: IssuanceProblem[] }) 
         {problems.map((p, i) => (
           <li key={`${p.domain ?? ""}:${i}`} className="min-w-0 space-y-1 py-2">
             <p className="text-body">
-              {p.domain && <span className="font-mono">{p.domain} · </span>}
+              {p.domain && <span className="font-id">{p.domain} · </span>}
               <span className="font-medium">{p.stageTitle}</span>
               {" — "}
               {p.owner}
             </p>
             <p className="text-body break-words">{p.action}</p>
-            <p className="font-mono text-hint break-all text-muted-foreground">
+            <p className="font-id text-hint break-all text-muted-foreground">
               {p.address &&
                 (p.here === undefined
                   ? `${p.address}: `

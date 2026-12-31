@@ -180,11 +180,11 @@ function Rows({
     <>
       <div className="flex items-center gap-1.5 border-b border-hairline bg-surface-header px-3 py-2">
         <KindGlyph kind="table" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium">
+        <span className="min-w-0 flex-1 truncate font-id text-xs font-medium">
           {schema ? `${schema}.` : ""}
           {foreignKey.table}
         </span>
-        <span className="shrink-0 font-mono text-hint text-muted-foreground">
+        <span className="shrink-0 font-id text-hint text-muted-foreground">
           {foreignKey.column}
         </span>
       </div>

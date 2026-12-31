@@ -136,7 +136,7 @@ export function RepoPullsWorkbench() {
               meta={
                 <>
                   {pull.author} ·{" "}
-                  <span className="font-mono">
+                  <span className="font-id">
                     {pull.head.ref} → {pull.base.ref}
                   </span>
                 </>
@@ -258,8 +258,8 @@ function PullDetail({
             {/* Bot branches can run past the width of a phone without a space. */}
             <Fact className="wrap-anywhere">
               <span className="text-foreground">{pull.author}</span> wants{" "}
-              <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
-              <span className="font-mono text-foreground">{pull.base.ref}</span>
+              <span className="font-id text-foreground">{pull.head.ref}</span> into{" "}
+              <span className="font-id text-foreground">{pull.base.ref}</span>
             </Fact>
             <Fact className="numeric" data-slot="github-pull-size">
               <span className="text-success">+{pull.additions}</span>{" "}

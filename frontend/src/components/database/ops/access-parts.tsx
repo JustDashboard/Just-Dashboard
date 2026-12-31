@@ -27,7 +27,7 @@ export function AccountName({
   className?: string
 }) {
   return (
-    <span className={cn("font-mono text-xs", className)}>
+    <span className={cn("font-id text-xs", className)}>
       <span style={{ color: nameHue(name) }}>{name}</span>
       {host && <span className="text-muted-foreground">@{host}</span>}
     </span>

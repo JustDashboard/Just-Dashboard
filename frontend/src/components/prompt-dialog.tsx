@@ -186,7 +186,7 @@ function PromptBody({
             onFocus={onFocus}
             onChange={(event) => setValue(event.target.value)}
             placeholder={placeholder}
-            className={cn(mono && "font-mono")}
+            className={cn(mono && "font-id")}
           />
         </Field>
         {message && (

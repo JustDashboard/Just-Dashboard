@@ -156,7 +156,7 @@ function NamespaceRow({
       }
       title={
         <span className="inline-flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono">{ns.name}</span>
+          <span className="truncate font-id">{ns.name}</span>
           {ns.managed && <Tag>made here</Tag>}
           {ns.kind === "container" && <Tag>container</Tag>}
         </span>
@@ -170,7 +170,7 @@ function NamespaceRow({
             </span>
           ) : first ? (
             <>
-              <span className="font-mono">{first.name}</span>
+              <span className="font-id">{first.name}</span>
               {first.addresses[0] ? <Cidr cidr={first.addresses[0]} /> : <span>no address</span>}
               {ns.pid ? <span className="truncate">· pid {ns.pid}</span> : null}
             </>
@@ -277,7 +277,7 @@ function CreateNamespace({
             value={name}
             placeholder="lab"
             onChange={(event) => setName(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -317,7 +317,7 @@ function CreateNamespace({
                     value={hostAddress}
                     placeholder="10.60.0.1/30"
                     onChange={(event) => setHostAddress(event.target.value)}
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
               )}
@@ -327,7 +327,7 @@ function CreateNamespace({
                   value={peerAddress}
                   placeholder={bridge === NONE ? "10.60.0.2/30" : "192.168.50.20/24"}
                   onChange={(event) => setPeerAddress(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>

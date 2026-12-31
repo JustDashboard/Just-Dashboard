@@ -159,7 +159,7 @@ export function PullPreview({
               {ctx.canControl && open && ctx.githubLogin && (
                 <span className="basis-full text-hint wrap-anywhere text-muted-foreground">
                   Acting as @{ctx.githubLogin} on #{p.number} into{" "}
-                  <span className="font-mono">{p.base}</span>
+                  <span className="font-id">{p.base}</span>
                 </span>
               )}
               {ctx.canControl && open && (
@@ -277,7 +277,7 @@ function DiffStat({
   return (
     <span className="numeric inline-flex items-center gap-1.5 text-hint text-muted-foreground">
       {plural(files ?? 0, "file")}
-      <span className="font-mono">
+      <span className="font-id">
         <span className="text-git-added">+{grouped(additions)}</span>{" "}
         <span className="text-git-deleted">−{grouped(deletions)}</span>
       </span>

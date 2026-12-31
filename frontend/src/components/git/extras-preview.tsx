@@ -104,7 +104,7 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
                       confirmLabel: label,
                       description: (
                         <div className="space-y-2">
-                          <p className="font-mono wrap-anywhere">{abs}</p>
+                          <p className="font-id wrap-anywhere">{abs}</p>
                           <p>
                             {status}
                             {r.head && ` · ${r.head.slice(0, 7)}`}
@@ -529,7 +529,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                       description: (
                         <p className="wrap-anywhere">
                           Change {check.files.length} {check.files.length === 1 ? "file" : "files"}{" "}
-                          in <span className="font-mono">{ctx.repoPath}</span>
+                          in <span className="font-id">{ctx.repoPath}</span>
                           {staged ? " and stage the result" : ""}.
                         </p>
                       ),

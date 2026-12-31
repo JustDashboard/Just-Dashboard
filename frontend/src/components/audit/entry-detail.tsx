@@ -72,13 +72,13 @@ export function EntryDetail({ entry }: { entry: AuditEntry }) {
           </Detail>
         )}
         {entry.path && (
-          <Detail label="Request" className="font-mono break-all">
+          <Detail label="Request" className="font-id break-all">
             <MethodWord method={entry.method} />{" "}
             <RequestPath path={entry.path} className="whitespace-normal" />
           </Detail>
         )}
         {entry.target && (
-          <Detail label="Target" className="font-mono break-all">
+          <Detail label="Target" className="font-id break-all">
             {entry.target}
           </Detail>
         )}

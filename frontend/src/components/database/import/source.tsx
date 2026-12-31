@@ -86,7 +86,7 @@ export function SourceStep({
                 value={draft.pasted}
                 onChange={(event) => onDraft({ ...draft, pasted: event.target.value })}
                 placeholder={engine.dsnExample}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />

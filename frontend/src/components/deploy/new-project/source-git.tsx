@@ -560,7 +560,7 @@ export function SourceGit({
                     value={manualUrl}
                     onChange={(event) => setManualUrl(event.target.value)}
                     placeholder="https://git.test/app"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </InputGroup>
               </Field>
@@ -568,7 +568,7 @@ export function SourceGit({
                 quiet
                 summary="Branch & authentication"
                 facts={
-                  <span className="font-mono">
+                  <span className="font-id">
                     {manualRef.trim() || "main"}
                     {credentialId ? " · Credential set" : ""}
                   </span>
@@ -583,7 +583,7 @@ export function SourceGit({
                       spellCheck={false}
                       value={manualRef}
                       onChange={(event) => setManualRef(event.target.value)}
-                      className="font-mono"
+                      className="font-id"
                     />
                   </Field>
                   <Field label="Credential" htmlFor="manual-credential">

@@ -535,7 +535,7 @@ function DirectiveBody({ names, scan, onEditor }: BodyProps & { names: string[] 
                         title: `${use.path}:${use.line}`,
                       })
                     }
-                    title={<span className="font-mono">{use.value}</span>}
+                    title={<span className="font-id">{use.value}</span>}
                     subtitle={`${use.path}:${use.line} · ${use.context || "main"}${
                       use.server?.length ? ` · ${use.server.join(" ")}` : ""
                     }`}

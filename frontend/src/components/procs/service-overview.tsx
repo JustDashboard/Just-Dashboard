@@ -567,7 +567,7 @@ function ServiceWhere({
       icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
       eyebrow: `Listens · ${protos.join(" and ")}`,
       title: (
-        <span className="font-mono">
+        <span className="font-id">
           {ports
             .slice(0, 4)
             .map((port) => `:${port}`)
@@ -696,7 +696,7 @@ function HowItRuns({
     <Section title="How it runs">
       <DetailList stackOnNarrow>
         <Detail label="Runs as">
-          <span className="font-mono">
+          <span className="font-id">
             {p.User || (p.DynamicUser === "yes" ? "a dynamic user" : "root")}
           </span>
           <span className="text-muted-foreground"> : {p.Group || "its default group"}</span>
@@ -764,7 +764,7 @@ function HowItRuns({
         {p.WatchdogUSec && p.WatchdogUSec !== "0" && (
           <Detail label="Watchdog">must check in every {p.WatchdogUSec}</Detail>
         )}
-        <Detail label="Working directory" className="font-mono break-all">
+        <Detail label="Working directory" className="font-id break-all">
           {p.WorkingDirectory ? (
             <Link
               href={`/files?path=${encodeURIComponent(p.WorkingDirectory.replace(/^[-!]/, ""))}`}
@@ -777,12 +777,12 @@ function HowItRuns({
           )}
         </Detail>
         {p.RootDirectory && (
-          <Detail label="Root directory" className="font-mono break-all">
+          <Detail label="Root directory" className="font-id break-all">
             {p.RootDirectory}
           </Detail>
         )}
         {(p.Slice || p.ControlGroup) && (
-          <Detail label="Cgroup" className="font-mono text-xs break-all">
+          <Detail label="Cgroup" className="font-id text-xs break-all">
             {p.ControlGroup || p.Slice}
           </Detail>
         )}
@@ -791,7 +791,7 @@ function HowItRuns({
             <button
               type="button"
               onClick={() => onTab("file")}
-              className="rounded-sm text-left font-mono focus-ring hover:underline"
+              className="rounded-sm text-left font-id focus-ring hover:underline"
             >
               {unit.fragmentPath}
             </button>

@@ -143,7 +143,7 @@ export function LimitList({
                   title={totalWord(limit.total, calendarDate)}
                 >
                   <span className="text-body font-medium">{compactCount(limit.packets)}</span>
-                  <span className="font-mono text-micro text-muted-foreground">refused</span>
+                  <span className="font-id text-micro text-muted-foreground">refused</span>
                 </span>
                 {admin ? (
                   <Switch
@@ -189,7 +189,7 @@ function RefusalPeak({ points }: { points?: { value: number }[] }) {
       title="Most refusals in one minute over the last 24 hours"
     >
       <span className="text-body font-medium">{compactCount(peak)}/min</span>
-      <span className="font-mono text-micro text-muted-foreground">24h peak</span>
+      <span className="font-id text-micro text-muted-foreground">24h peak</span>
     </span>
   )
 }
@@ -371,7 +371,7 @@ export function LimitModal({
                       onClick={() => applyProfile(p)}
                     >
                       <ChoiceCardTitle>{p.name}</ChoiceCardTitle>
-                      <ChoiceCardHint className="font-mono">
+                      <ChoiceCardHint className="font-id">
                         {p.ports}/{p.protocol === "both" ? "tcp+udp" : p.protocol}
                       </ChoiceCardHint>
                     </ChoiceCard>
@@ -412,7 +412,7 @@ export function LimitModal({
                   inputMode="numeric"
                   placeholder="22"
                   onChange={(event) => setPorts(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                 />
               </Field>

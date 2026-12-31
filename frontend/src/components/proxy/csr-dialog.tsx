@@ -190,7 +190,7 @@ function CsrDialogBody({
                   onChange={(e) => setCountry(e.target.value)}
                   placeholder="DE"
                   maxLength={2}
-                  className="w-20 font-mono text-xs uppercase"
+                  className="w-20 font-id text-xs uppercase"
                   aria-invalid={countryProblem ? true : undefined}
                 />
               </Field>

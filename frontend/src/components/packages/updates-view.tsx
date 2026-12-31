@@ -60,7 +60,7 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
               <li key={name}>
                 <Link
                   href={packageHref(name)}
-                  className="block rounded-sm py-2 font-mono text-hint break-all focus-ring hover:underline pointer-coarse:py-3.5"
+                  className="block rounded-sm py-2 font-id text-hint break-all focus-ring hover:underline pointer-coarse:py-3.5"
                 >
                   {name}
                 </Link>
@@ -161,7 +161,7 @@ export function UpdatesView({
                 leading={<PackageMark name={p.name} section={sections.get(p.name)} />}
                 title={
                   <span className="flex min-w-0 items-center justify-between gap-2">
-                    <span className="truncate font-mono">{p.name}</span>
+                    <span className="truncate font-id">{p.name}</span>
                     {p.security && <Status verdict="warning" label="Security" />}
                   </span>
                 }

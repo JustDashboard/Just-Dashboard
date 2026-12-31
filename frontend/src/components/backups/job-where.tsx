@@ -139,7 +139,7 @@ export function WhereFields({
             value={draft.path}
             onChange={(event) => onChange({ path: event.target.value })}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       ) : draft.targetKind === "sftp" ? (
@@ -295,7 +295,7 @@ function RcloneFields({
           onChange={(event) => onChange({ rclonePath: event.target.value })}
           placeholder="backups/this-server"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
         />
       </Field>
     </>
@@ -371,7 +371,7 @@ function SftpFields({
             value={draft.sftpPath}
             onChange={(event) => onChange({ sftpPath: event.target.value })}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </FieldRow>

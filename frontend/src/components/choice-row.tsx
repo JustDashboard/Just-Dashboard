@@ -52,7 +52,7 @@ export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-xl px-3 py-2.5"
  * other face's taller ascent grew the line a pixel, and the row past the 58px
  * its ghost keeps.
  */
-const CHOICE_ROW_TITLE = "text-body font-medium [&_.font-mono]:leading-none"
+const CHOICE_ROW_TITLE = "text-body font-medium [&_.font-id]:leading-none"
 
 /** The resting edge and ground of a card that does not answer the pointer. */
 const CHOICE_ROW_EDGE = "relative isolate rounded-xl border bg-choice-surface"
@@ -223,7 +223,7 @@ export function ChoiceRow({
           // ghost keep. An inline box the line opens with (a key beside a
           // face) is held to the line's top for the same reason: at the
           // baseline, the shorter mono inside it lifted it 1.5px.
-          <span className="block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-mono]:leading-none [&>.inline-flex]:align-top">
+          <span className="block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-id]:leading-none [&>.inline-flex]:align-top">
             {description}
           </span>
         )}
@@ -329,9 +329,7 @@ export function GroupRule({
         <span className="numeric shrink-0 text-micro text-muted-foreground">{count}</span>
       )}
       {detail && (
-        <span className="min-w-0 truncate font-mono text-micro text-muted-foreground">
-          {detail}
-        </span>
+        <span className="min-w-0 truncate font-id text-micro text-muted-foreground">{detail}</span>
       )}
       <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline" />
     </div>

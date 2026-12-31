@@ -308,7 +308,7 @@ function ContainerCard({
           {memory && (
             <span
               className={cn(
-                "numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal md:hidden @max-3xs/choice:hidden",
+                "numeric ml-auto shrink-0 pl-1 font-id text-hint font-normal md:hidden @max-3xs/choice:hidden",
                 near ? "text-warning" : "text-muted-foreground",
               )}
             >
@@ -324,7 +324,7 @@ function ContainerCard({
             {detail && " · "}
             {detail && <span className={cn(near && "text-warning")}>{detail}</span>}
           </span>
-          <span className="font-mono max-md:hidden @max-3xs/choice:hidden" title={container.image}>
+          <span className="font-id max-md:hidden @max-3xs/choice:hidden" title={container.image}>
             {container.image}
           </span>
         </>
@@ -351,7 +351,7 @@ function ContainerCard({
           <span className="w-[4.5rem] text-right @max-3xs/choice:w-auto" data-container-usage>
             <span
               className={cn(
-                "numeric block font-mono text-body @max-3xs/choice:text-hint",
+                "numeric block font-id text-body @max-3xs/choice:text-hint",
                 near ? "text-warning" : "@max-3xs/choice:text-muted-foreground",
               )}
               title={

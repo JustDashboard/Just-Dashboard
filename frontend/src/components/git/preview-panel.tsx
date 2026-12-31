@@ -373,7 +373,7 @@ function CommitPreview({
                 email={c.email}
                 className="mr-1 inline-flex align-text-bottom"
               />
-              <span className="font-mono">{c.short}</span> · {c.author} · {timestamp(c.at)}
+              <span className="font-id">{c.short}</span> · {c.author} · {timestamp(c.at)}
               {c.isMerge ? " · merge" : ""}
             </>
           ) : (
@@ -398,12 +398,12 @@ function CommitPreview({
                 <span className="numeric">
                   {c.changes.length} file{c.changes.length === 1 ? "" : "s"}
                 </span>
-                <span className="numeric font-mono">
+                <span className="numeric font-id">
                   <span className="text-git-added">+{c.insertions}</span>{" "}
                   <span className="text-git-deleted">−{c.deletions}</span>
                 </span>
                 {c.parents && c.parents.length > 0 && (
-                  <span className="numeric font-mono">
+                  <span className="numeric font-id">
                     parent{c.parents.length === 1 ? "" : "s"}{" "}
                     {c.parents.map((p, i) => (
                       <button
@@ -510,7 +510,7 @@ function ChangedFileRow({
     >
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="w-3 shrink-0 text-center font-mono text-micro font-medium text-(--git-colour)">
+          <span className="w-3 shrink-0 text-center font-id text-micro font-medium text-(--git-colour)">
             {CHANGE_LETTER[file.status] ?? "M"}
           </span>
         </TooltipTrigger>
@@ -524,7 +524,7 @@ function ChangedFileRow({
         onClick={onClick}
         aria-pressed={active}
         className={cn(
-          "min-h-6 min-w-0 flex-1 truncate text-left font-mono text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11",
+          "min-h-6 min-w-0 flex-1 truncate text-left font-id text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11",
           file.status === "deleted" && "text-muted-foreground line-through",
         )}
       >
@@ -533,7 +533,7 @@ function ChangedFileRow({
       {file.binary ? (
         <Tag>binary</Tag>
       ) : (
-        <span className="numeric shrink-0 font-mono text-micro">
+        <span className="numeric shrink-0 font-id text-micro">
           <span className="text-git-added">+{file.insertions}</span>{" "}
           <span className="text-git-deleted">−{file.deletions}</span>
         </span>
@@ -714,7 +714,7 @@ function ComparePreview({
               <span className="numeric">{d.ahead}</span> commit{d.ahead === 1 ? "" : "s"} to bring
               in{d.behind > 0 ? ` · ${base} is ${d.behind} ahead of ${head}` : ""} ·{" "}
               <span className="numeric">{d.files}</span> file{d.files === 1 ? "" : "s"} ·{" "}
-              <span className="numeric font-mono">
+              <span className="numeric font-id">
                 <span className="text-git-added">+{d.insertions}</span>{" "}
                 <span className="text-git-deleted">−{d.deletions}</span>
               </span>
@@ -796,11 +796,11 @@ export function CommitRow({ commit: c, onClick }: { commit: GitCommit; onClick: 
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs">{c.subject}</span>
           <span className="block truncate text-micro text-muted-foreground">
-            <span className="font-mono">{c.short}</span> · {c.author} · {relativeTime(c.at)}
+            <span className="font-id">{c.short}</span> · {c.author} · {relativeTime(c.at)}
           </span>
         </span>
         {(c.insertions > 0 || c.deletions > 0) && (
-          <span className="numeric mt-px shrink-0 font-mono text-micro">
+          <span className="numeric mt-px shrink-0 font-id text-micro">
             <span className="text-git-added">+{c.insertions}</span>{" "}
             <span className="text-git-deleted">−{c.deletions}</span>
           </span>

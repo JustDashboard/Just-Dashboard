@@ -257,7 +257,7 @@ function WorkflowItem({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-medium">{name}</span>
           {workflow && (
-            <span className="block truncate font-mono text-hint text-faint">{workflow.path}</span>
+            <span className="block truncate font-id text-hint text-faint">{workflow.path}</span>
           )}
         </span>
         {state && (

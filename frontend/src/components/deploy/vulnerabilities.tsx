@@ -380,7 +380,7 @@ function ActionRow({
           <WorstCounts tone={severityTone(group.worst)}>{countsLine(group.counts)}</WorstCounts>
         </div>
         <p className="truncate text-hint text-muted-foreground" title={group.path ?? group.target}>
-          <span className="font-mono">{group.installed}</span> now
+          <span className="font-id">{group.installed}</span> now
           {from && ` · ${from}`}
         </p>
       </div>
@@ -447,7 +447,7 @@ export function PackageRow({ group, showFix }: { group: FindingGroup; showFix: b
             className="truncate text-hint text-muted-foreground"
             title={group.path ?? group.target}
           >
-            <span className="font-mono">
+            <span className="font-id">
               {showFix && group.fix ? `${group.installed} → ${group.fix}` : group.installed}
             </span>
             {from && ` · ${from}`} · {group.path ?? group.target}
@@ -475,12 +475,12 @@ function FindingLine({ finding }: { finding: VulnerabilityFinding }) {
           href={finding.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="hit-area shrink-0 rounded-sm font-mono focus-ring hover:underline"
+          className="hit-area shrink-0 rounded-sm font-id focus-ring hover:underline"
         >
           {finding.id}
         </a>
       ) : (
-        <span className="shrink-0 font-mono">{finding.id}</span>
+        <span className="shrink-0 font-id">{finding.id}</span>
       )}
       {title && (
         <span className="min-w-0 text-muted-foreground sm:truncate" title={title}>

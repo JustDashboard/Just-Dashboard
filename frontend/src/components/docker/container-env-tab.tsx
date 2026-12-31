@@ -290,7 +290,7 @@ function EnvTable({
           const value = <EnvValue row={row} shown={shown} />
           return (
             <TableRow key={row.line} data-slot="env-row" className="group h-9 pointer-coarse:h-11">
-              <TableCell className="py-2 font-mono">
+              <TableCell className="py-2 font-id">
                 <span
                   title={row.name}
                   className={cn(
@@ -303,7 +303,7 @@ function EnvTable({
                 {!wide && <span className="mt-1 block truncate">{value}</span>}
               </TableCell>
               {wide && (
-                <TableCell className="py-2 font-mono">
+                <TableCell className="py-2 font-id">
                   <span className="block truncate">{value}</span>
                 </TableCell>
               )}

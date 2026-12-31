@@ -692,7 +692,7 @@ function Inspector({
       {step.errorCode && (
         <Notice tone="danger" title={<code className="font-mono">{step.errorCode}</code>}>
           {step.errorMessage && (
-            <p className="font-mono text-xs leading-relaxed wrap-anywhere text-foreground">
+            <p className="font-id text-xs leading-relaxed wrap-anywhere text-foreground">
               {step.errorMessage}
             </p>
           )}

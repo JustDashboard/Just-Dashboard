@@ -521,7 +521,7 @@ function SlowRow({
       title={`${clock(entry.time)} — Show every request to ${entry.path}`}
       className={cn(
         SLOW_COLUMNS,
-        "h-8 w-full rounded-sm px-2 text-left font-mono text-xs focus-ring-inset transition-colors hover:bg-row-hover @max-2xs/slow:h-auto @max-2xs/slow:py-2",
+        "h-8 w-full rounded-sm px-2 text-left font-id text-xs focus-ring-inset transition-colors hover:bg-row-hover @max-2xs/slow:h-auto @max-2xs/slow:py-2",
       )}
     >
       <span className={cn("numeric font-medium", slow ? "text-warning" : "text-foreground")}>

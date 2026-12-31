@@ -68,7 +68,7 @@ export function StreamRoutes({
                   onChange={(e) => update(i, { name: e.target.value })}
                   placeholder="app.example.com"
                   aria-label={`Route ${i + 1} name`}
-                  className="min-w-0 flex-1 font-mono text-xs"
+                  className="min-w-0 flex-1 font-id text-xs"
                 />
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <Input
@@ -76,7 +76,7 @@ export function StreamRoutes({
                     onChange={(e) => update(i, { upstream: e.target.value })}
                     placeholder="10.0.0.5:443"
                     aria-label={`Route ${i + 1} backend`}
-                    className="min-w-0 flex-1 font-mono text-xs"
+                    className="min-w-0 flex-1 font-id text-xs"
                   />
                   <IconAction
                     label={`Remove route ${i + 1}`}

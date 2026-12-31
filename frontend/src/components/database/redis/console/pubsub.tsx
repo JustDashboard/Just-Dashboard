@@ -142,7 +142,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
                         }}
                         className="h-7 w-full min-w-0 rounded-none px-3 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                       >
-                        <span className="min-w-0 flex-1 truncate font-mono">{name}</span>
+                        <span className="min-w-0 flex-1 truncate font-id">{name}</span>
                         <span className="numeric shrink-0 text-hint text-muted-foreground">
                           {entry.subscribers.toLocaleString()}
                         </span>
@@ -175,7 +175,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
                   spellCheck={false}
                   autoComplete="off"
                   placeholder="orders.created"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setChannel(event.target.value)}
                 />
               </Field>
@@ -331,7 +331,7 @@ function LiveFeed({ id, onListen }: { id: number; onListen: () => void }) {
           spellCheck={false}
           autoComplete="off"
           onChange={(event) => setTargets(event.target.value)}
-          className="h-7 w-48 max-w-full px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+          className="h-7 w-48 max-w-full px-2 font-id text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
         />
         {heard.length > 0 && !running && (
           <Button type="button" size="sm" variant="ghost" onClick={() => setHeard([])}>

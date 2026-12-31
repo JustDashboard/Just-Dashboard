@@ -284,7 +284,7 @@ function LoginsIdentity({
               {latest ? (
                 <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
                   <span>last login</span>
-                  <span className="font-mono text-foreground">{latest.user}</span>
+                  <span className="font-id text-foreground">{latest.user}</span>
                   <span className="numeric" title={timestamp(latest.loginTime)}>
                     {relativeTime(latest.loginTime)}
                   </span>

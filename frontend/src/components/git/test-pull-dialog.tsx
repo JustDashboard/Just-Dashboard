@@ -355,7 +355,7 @@ export function TestPullDialog({
               {stack.services.map((service) => (
                 <li key={service.name} className="min-w-0">
                   <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                    <span className="font-mono">{service.name}</span>
+                    <span className="font-id">{service.name}</span>
                     {service.public && <Tag>public</Tag>}
                   </span>
                   <span className="block text-hint text-muted-foreground">

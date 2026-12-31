@@ -77,7 +77,7 @@ export function WorkspaceTools({
     if (edit === undefined || !overlay) return closeFile()
     setConfirm({
       title: "Discard unsaved changes?",
-      description: <span className="font-mono wrap-anywhere">{overlay.path}</span>,
+      description: <span className="font-id wrap-anywhere">{overlay.path}</span>,
       confirmLabel: "Discard changes",
       action: async () => {
         closeFile()
@@ -401,7 +401,7 @@ function InlineFile({
       }}
     >
       <PaneHeader className="gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>
+        <span className="min-w-0 flex-1 truncate font-id text-xs" title={path}>
           {path.split("/").pop()}
         </span>
         {change && (

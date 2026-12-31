@@ -283,7 +283,7 @@ function FieldRow({
         style={{ paddingLeft: `${field.depth * 12}px` }}
       >
         <span
-          className={cn("min-w-0 truncate font-mono text-xs", element && "text-muted-foreground")}
+          className={cn("min-w-0 truncate font-id text-xs", element && "text-muted-foreground")}
           title={field.path}
         >
           {element ? "each element" : field.name}
@@ -391,7 +391,7 @@ function FieldRow({
                           : `${action}, ${share}`
                       }
                       onClick={() => clause && onAsk(clause)}
-                      className="max-w-full min-w-0 gap-1.5 px-1.5 font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                      className="max-w-full min-w-0 gap-1.5 px-1.5 font-id pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     >
                       <span className="min-w-0 truncate text-foreground">{value}</span>
                       <span className="numeric shrink-0 font-sans text-micro text-muted-foreground">

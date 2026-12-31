@@ -89,7 +89,7 @@ export function WatchedProbes({
                   className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
                 >
                   <Connection className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 font-mono text-body break-all">
+                  <span className="min-w-0 font-id text-body break-all">
                     {row.domain}:{row.port}
                     {row.ip && <span className="text-muted-foreground"> via {row.ip}</span>}
                   </span>

@@ -68,7 +68,7 @@ export function ContainerInterfaces({
             const drops = row.rxDropped + row.txDropped
             return (
               <TableRow key={row.name}>
-                <TableCell className="py-2.5 pl-0 font-mono">{row.name}</TableCell>
+                <TableCell className="py-2.5 pl-0 font-id">{row.name}</TableCell>
                 <TableCell className="py-2.5 max-sm:hidden">
                   <TrafficBar
                     iface={{ recvRate: row.rx ?? 0, sendRate: row.tx ?? 0 }}
@@ -76,15 +76,15 @@ export function ContainerInterfaces({
                     colors={{ in: RECEIVED, out: SENT }}
                   />
                 </TableCell>
-                <TableCell className="numeric py-2.5 text-right font-mono">
+                <TableCell className="numeric py-2.5 text-right font-id">
                   {containerRateLabel(row.rx)}
                 </TableCell>
-                <TableCell className="numeric py-2.5 text-right font-mono">
+                <TableCell className="numeric py-2.5 text-right font-id">
                   {containerRateLabel(row.tx)}
                 </TableCell>
                 <TableCell
                   className={cn(
-                    "numeric py-2.5 text-right font-mono text-muted-foreground max-md:hidden",
+                    "numeric py-2.5 text-right font-id text-muted-foreground max-md:hidden",
                     !faults && "pr-0",
                   )}
                 >
@@ -93,7 +93,7 @@ export function ContainerInterfaces({
                 {faults && (
                   <TableCell
                     className={cn(
-                      "numeric py-2.5 text-right font-mono",
+                      "numeric py-2.5 text-right font-id",
                       errors > 0 ? "text-warning" : "text-muted-foreground",
                     )}
                   >
@@ -103,7 +103,7 @@ export function ContainerInterfaces({
                 {faults && (
                   <TableCell
                     className={cn(
-                      "numeric py-2.5 pr-0 text-right font-mono",
+                      "numeric py-2.5 pr-0 text-right font-id",
                       drops > 0 ? "text-warning" : "text-muted-foreground",
                     )}
                   >

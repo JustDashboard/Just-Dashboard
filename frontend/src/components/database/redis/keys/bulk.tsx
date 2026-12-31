@@ -327,7 +327,7 @@ export function BulkDialog({
               value={span}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
               onChange={(event) => setSpan(event.target.value)}
             />
           </Field>

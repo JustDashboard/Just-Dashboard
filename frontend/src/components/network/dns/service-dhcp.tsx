@@ -107,7 +107,7 @@ export function DNSServiceDHCP({
           <p className="text-body text-muted-foreground">{inventory.configuration.summary}</p>
           {inventory.interface && (
             <p className="text-body">
-              Interface <span className="font-mono">{inventory.interface}</span>
+              Interface <span className="font-id">{inventory.interface}</span>
             </p>
           )}
           {inventory.ranges.length === 0 && view.state === "available" && (
@@ -116,7 +116,7 @@ export function DNSServiceDHCP({
           {inventory.ranges.length > 0 && (
             <ul aria-label="DHCP ranges" className="space-y-1 text-body">
               {inventory.ranges.map((range, index) => (
-                <li key={`${range.name ?? ""}:${index}`} className="font-mono break-all">
+                <li key={`${range.name ?? ""}:${index}`} className="font-id break-all">
                   {range.name && <span className="font-sans">{range.name}: </span>}
                   {range.start || "unset"} – {range.end || "unset"}
                   {range.enabled !== undefined && (
@@ -144,12 +144,12 @@ export function DNSServiceDHCP({
                     key={`${lease.address}:${lease.hardware ?? ""}`}
                     className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-body"
                   >
-                    <span className="min-w-0 font-mono break-all">
+                    <span className="min-w-0 font-id break-all">
                       {lease.address}
                       {lease.hostname && <span className="font-sans"> · {lease.hostname}</span>}
                     </span>
                     <span className="flex min-w-0 flex-wrap items-center gap-2 text-hint wrap-anywhere text-muted-foreground">
-                      {lease.hardware && <span className="font-mono">{lease.hardware}</span>}
+                      {lease.hardware && <span className="font-id">{lease.hardware}</span>}
                       {lease.static ? (
                         <Tag>static</Tag>
                       ) : lease.expires ? (

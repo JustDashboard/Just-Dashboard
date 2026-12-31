@@ -80,7 +80,7 @@ export function OneTimeCodeInput({
       pattern="[0-9]*"
       placeholder="000000"
       spellCheck={false}
-      className={cn("text-center indent-[0.4em] font-mono tracking-[0.4em]", SIZE[size], className)}
+      className={cn("text-center indent-[0.4em] font-id tracking-[0.4em]", SIZE[size], className)}
       value={value}
       onChange={(event) => onChange(codeDigits(event.target.value))}
     />

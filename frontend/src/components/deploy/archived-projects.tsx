@@ -330,7 +330,7 @@ function ArchivedSource({ project }: { project: ArchivedDeployment }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
       {product && <ProductGlyph id={product} />}
-      <span className="min-w-0 truncate font-mono">{facts.sourceRepository}</span>
+      <span className="min-w-0 truncate font-id">{facts.sourceRepository}</span>
     </span>
   )
 }

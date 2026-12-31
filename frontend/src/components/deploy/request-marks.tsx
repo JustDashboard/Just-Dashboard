@@ -45,7 +45,7 @@ export function RequestPath({
   className?: string
 }) {
   return (
-    <span className={cn("min-w-0 truncate font-mono", className)}>
+    <span className={cn("min-w-0 truncate font-id", className)}>
       <span className={plain ? undefined : tokenClass("path")}>{path}</span>
       {query &&
         (plain ? <span className="text-faint">?{query}</span> : <QueryText query={query} />)}
@@ -93,11 +93,7 @@ export function MethodWord({
 }) {
   return (
     <span
-      className={cn(
-        "font-mono",
-        plain ? "text-muted-foreground" : methodEmphasis(method),
-        className,
-      )}
+      className={cn("font-id", plain ? "text-muted-foreground" : methodEmphasis(method), className)}
     >
       {method}
     </span>
@@ -126,7 +122,7 @@ export function StatusCode({
     <span className={cn("inline-flex min-w-0 items-baseline gap-1.5", className)}>
       <span
         className={cn(
-          "numeric font-mono font-medium",
+          "numeric font-id font-medium",
           plain
             ? tone === "danger"
               ? "text-destructive"
@@ -198,7 +194,7 @@ export function ClientCell({
       </span>
       {agent && network?.product && <ProductGlyph id={network.product} />}
       {user ? (
-        <span className="truncate font-mono">{user}</span>
+        <span className="truncate font-id">{user}</span>
       ) : ip ? (
         <Address ip={ip} plain={plain} />
       ) : (
@@ -230,7 +226,7 @@ export function Address({
   return (
     <span
       className={cn(
-        "numeric truncate font-mono",
+        "numeric truncate font-id",
         networkOf(ip).kind === "server" || plain ? "text-faint" : tokenClass("ip"),
         className,
       )}

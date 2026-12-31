@@ -113,7 +113,7 @@ export function GitTools({
           className="hit-area flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 focus-ring transition-colors hover:bg-row-hover"
         >
           <ProductGlyph id="git" />
-          <span className="min-w-0 truncate font-mono text-xs text-foreground">
+          <span className="min-w-0 truncate font-id text-xs text-foreground">
             {branch || "detached"}
           </span>
           <ChevronDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -349,7 +349,7 @@ function BranchRow({
       <div className="min-w-0 flex-1">
         <p
           className={cn(
-            "truncate font-mono text-xs",
+            "truncate font-id text-xs",
             muted ? "text-muted-foreground" : "text-foreground",
           )}
           title={branch.name}
@@ -455,7 +455,7 @@ function PullList({
                 title={`${p.head} → ${p.base}`}
               >
                 <span className="numeric">#{p.number}</span> ·{" "}
-                <span className="font-mono">{p.head}</span>
+                <span className="font-id">{p.head}</span>
                 {p.author && ` · ${p.author}`}
                 {p.updatedAt && ` · ${relativeTime(p.updatedAt)}`}
               </p>

@@ -42,7 +42,7 @@ export function ToolResult({
     <div className="space-y-4 border-t border-hairline pt-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Status tone={reading.tone} label={reading.label} />
-        <span className="min-w-0 font-mono text-xs wrap-anywhere">{result.target}</span>
+        <span className="min-w-0 font-id text-xs wrap-anywhere">{result.target}</span>
         <span className="numeric text-hint text-muted-foreground">{result.duration}</span>
       </div>
       {structured && <ProbeEvidence result={result} />}
@@ -53,7 +53,7 @@ export function ToolResult({
             {result.records.map((record, index) => {
               const key = observedSSHKeys({ records: [record] })[0]
               return (
-                <li key={index} className="space-y-0.5 py-2 font-mono text-hint wrap-anywhere">
+                <li key={index} className="space-y-0.5 py-2 font-id text-hint wrap-anywhere">
                   {key ? (
                     <>
                       <span className="block text-muted-foreground">{key.type}</span>

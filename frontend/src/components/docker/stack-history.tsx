@@ -466,7 +466,7 @@ function Detail({
                             className="w-1/3 max-w-36 shrink-0"
                           />
                           <span
-                            className="min-w-0 flex-1 truncate font-mono text-hint"
+                            className="min-w-0 flex-1 truncate font-id text-hint"
                             title={digest}
                           >
                             {short.repo && (

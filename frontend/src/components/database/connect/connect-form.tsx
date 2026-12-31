@@ -318,7 +318,7 @@ export function ConnectExisting({
                   value={fields.database}
                   onChange={(event) => set({ database: event.target.value })}
                   placeholder={databaseFileExample(places.data?.roots)}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -358,7 +358,7 @@ export function ConnectExisting({
                     setRefusal(undefined)
                   }}
                   placeholder={engine.dsnExample}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -368,7 +368,7 @@ export function ConnectExisting({
             )}
 
             {dsn && !fileBased && (
-              <FormNote className="font-mono wrap-anywhere" data-slot="connection-preview">
+              <FormNote className="font-id wrap-anywhere" data-slot="connection-preview">
                 {shape === "url" ? maskPasted(dsn) : maskedDsn(driver, fields)}
               </FormNote>
             )}

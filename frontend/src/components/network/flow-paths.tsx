@@ -85,7 +85,7 @@ export function FlowPaths({
                     ))}
                     <Tag>{TRANSLATION_WORD[edge.translation]}</Tag>
                   </span>
-                  <span className="w-full truncate font-mono text-hint text-muted-foreground">
+                  <span className="w-full truncate font-id text-hint text-muted-foreground">
                     {edge.path.join(" → ")}
                   </span>
                 </li>

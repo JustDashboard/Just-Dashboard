@@ -120,7 +120,7 @@ function SiteRenameBody({
             value={name}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(e) => setName(e.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </form>

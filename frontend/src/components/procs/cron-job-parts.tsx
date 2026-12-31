@@ -217,7 +217,7 @@ export function CronJobOverview({
             {source ? (
               <Link
                 href={`/files?path=${encodeURIComponent(source)}`}
-                className="font-mono hover:underline"
+                className="font-id hover:underline"
               >
                 {source}
               </Link>

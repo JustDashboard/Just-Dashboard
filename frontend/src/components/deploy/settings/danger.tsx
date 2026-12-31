@@ -231,7 +231,7 @@ function Reach({
     <p className="text-hint leading-relaxed text-muted-foreground">
       {/* The gap FormFact puts between its label and value, beside them in one row. */}
       <span className="mr-1">{label}</span>{" "}
-      <span className={cn("text-foreground", mono && "font-mono break-words")}>{children}</span>
+      <span className={cn("text-foreground", mono && "font-id break-words")}>{children}</span>
     </p>
   )
 }
@@ -785,7 +785,7 @@ function RemovalRow() {
                       className="-mx-2 px-2"
                       leading={<TargetMark target={target} />}
                       title={
-                        <span className={cn(literal(target) && "font-mono")}>
+                        <span className={cn(literal(target) && "font-id")}>
                           {target.displayName}
                         </span>
                       }

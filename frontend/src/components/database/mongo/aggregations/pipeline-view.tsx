@@ -201,21 +201,21 @@ export function PipelineView({
       title: "Run a pipeline that writes",
       description: kind.writes ? (
         <>
-          The pipeline ends in <span className="font-mono">{kind.writes}</span>:{" "}
+          The pipeline ends in <span className="font-id">{kind.writes}</span>:{" "}
           {kind.writes === "$out"
             ? "the collection it names is replaced by the result."
             : "the result is written into the collection it names."}
         </>
       ) : (
         <>
-          <span className="font-mono">{kind.unknown.join(", ")}</span>{" "}
+          <span className="font-id">{kind.unknown.join(", ")}</span>{" "}
           {kind.unknown.length === 1 ? "is not a stage" : "are not stages"} the dashboard knows to
           only read, so the server treats this run as one that may write.
         </>
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{collection}</span>,
+        name: <span className="font-id">{collection}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -274,7 +274,7 @@ export function PipelineView({
       <div className={OBJECT_HEAD}>
         <h2 className="flex min-w-0 items-center gap-1.5">
           <CollectionMark kind={markKind} />
-          <span className="min-w-0 font-mono text-sm leading-6 font-medium wrap-anywhere">
+          <span className="min-w-0 font-id text-sm leading-6 font-medium wrap-anywhere">
             {collection}
           </span>
         </h2>

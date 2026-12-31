@@ -319,7 +319,7 @@ function Waiting({
               type="button"
               onClick={() => onOpen(pid)}
               aria-label={`Open session ${pid}, which this one waits on`}
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
+              className="rounded-sm font-id text-foreground focus-ring hover:underline"
             >
               {pid}
             </button>
@@ -407,7 +407,7 @@ function SessionRows({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <ClientTile session={session} known={known} />
-                <span className="font-mono text-muted-foreground">{session.pid}</span>
+                <span className="font-id text-muted-foreground">{session.pid}</span>
                 <Who session={session} />
               </span>
               {session.query ? (
@@ -462,7 +462,7 @@ function SessionRows({
                 <ClientTile session={session} known={known} />
                 <span className="min-w-0">
                   <Who session={session} />
-                  <span className="flex min-w-0 items-center gap-1.5 font-mono text-hint text-muted-foreground">
+                  <span className="flex min-w-0 items-center gap-1.5 font-id text-hint text-muted-foreground">
                     <span>{session.pid}</span>
                     {session.client && <span className="truncate">· {session.client}</span>}
                   </span>
@@ -538,7 +538,7 @@ function RunningQueries() {
       title: "Stop query",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{query.id}</span>,
+        name: <span className="font-id">{query.id}</span>,
         facts: (
           <>
             <FormFact label="As">{query.user}</FormFact>
@@ -585,7 +585,7 @@ function RunningQueries() {
                       <div className="flex min-w-0 items-center justify-between gap-3">
                         <span className="flex min-w-0 items-center gap-2">
                           <Named name={query.user} className="font-medium" />
-                          <span className="truncate font-mono text-hint text-muted-foreground">
+                          <span className="truncate font-id text-hint text-muted-foreground">
                             {[query.kind, query.clientName].filter(Boolean).join(" · ")}
                           </span>
                         </span>
@@ -629,7 +629,7 @@ function RunningQueries() {
                       <TableRow key={query.id}>
                         <TableCell className="w-full max-w-0 py-2">
                           <StatementLine text={query.query} />
-                          <span className="block truncate font-mono text-hint text-muted-foreground">
+                          <span className="block truncate font-id text-hint text-muted-foreground">
                             {[query.kind, query.clientName, query.client]
                               .filter(Boolean)
                               .join(" · ")}

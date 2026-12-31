@@ -536,7 +536,7 @@ function Identity({
         {image && (
           <span
             className={cn(
-              "min-w-0 truncate font-mono",
+              "min-w-0 truncate font-id",
               // Who it belongs to is what the row is scanned for; where
               // there is no room for both, the image is a press away.
               owner.kind !== "standalone" && "@max-xs:hidden",
@@ -807,7 +807,7 @@ function CpuCell({ container, stat }: { container: Container; stat?: ContainerSt
     >
       <span
         className={cn(
-          "numeric h-5 font-mono text-body leading-5 text-foreground",
+          "numeric h-5 font-id text-body leading-5 text-foreground",
           cpuInk(share, used === "idle"),
         )}
       >
@@ -846,7 +846,7 @@ function MemoryCell({ container, stat }: { container: Container; stat?: Containe
           : `No limit${stat.memHostPercent ? ` · ${percent(stat.memHostPercent)} of the host` : ""}`
       }
     >
-      <span className={cn("numeric h-5 font-mono text-body leading-5", near && "text-warning")}>
+      <span className={cn("numeric h-5 font-id text-body leading-5", near && "text-warning")}>
         {bytes(stat.memUsage)}
       </span>
       <span

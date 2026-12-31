@@ -539,7 +539,7 @@ function TaskEditor({
           onChange={(event) => update(index, { workingDirectory: event.target.value })}
           placeholder={workdir}
           readOnly={disabled}
-          className="font-mono sm:text-xs"
+          className="font-id sm:text-xs"
           spellCheck={false}
         />
       </Disclosure>
@@ -573,7 +573,7 @@ function TaskEditor({
                   // In a form an unpressed chip keeps an edge, or a
                   // lone one reads as a caption rather than a control.
                   className={cn(
-                    "h-8 font-mono font-normal disabled:opacity-60 sm:h-7",
+                    "h-8 font-id font-normal disabled:opacity-60 sm:h-7",
                     !on && "border-border",
                   )}
                 >

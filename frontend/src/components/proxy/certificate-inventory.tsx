@@ -338,7 +338,7 @@ export function CertificateRow({
                 {detail && " · "}
               </span>
             )}
-            <span className={cn(!renewal && names && !cert.error && "font-mono")}>{detail}</span>
+            <span className={cn(!renewal && names && !cert.error && "font-id")}>{detail}</span>
           </span>
         ) : undefined
       }

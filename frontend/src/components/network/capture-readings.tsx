@@ -56,7 +56,7 @@ export function CaptureReadings({
           </>
         }
       >
-        <span className="font-mono">{request.interface}</span>
+        <span className="font-id">{request.interface}</span>
       </ReadingLine>
       <ReadingLine
         mark={<ReadingMark glyph={Filter} hue="var(--chart-2)" />}

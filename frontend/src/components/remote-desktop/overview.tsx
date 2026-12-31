@@ -101,7 +101,7 @@ export function RemoteDesktopOverview() {
           Remote Desktop
           {/* A phone has room for the name alone. */}
           {data && data.engine.version && (
-            <span className="font-mono text-body leading-none font-normal text-muted-foreground max-sm:hidden">
+            <span className="font-id text-body leading-none font-normal text-muted-foreground max-sm:hidden">
               {" "}
               guacd {data.engine.version}
             </span>
@@ -412,7 +412,7 @@ function OnTheTailnet({
                     {peerName(peer)}
                   </p>
                   <p className="truncate text-hint text-muted-foreground @max-3xs/peers:wrap-anywhere @max-3xs/peers:whitespace-normal">
-                    <span className="font-mono">{peer.address}</span> ·{" "}
+                    <span className="font-id">{peer.address}</span> ·{" "}
                     {peer.online
                       ? peer.direct
                         ? "online, direct"

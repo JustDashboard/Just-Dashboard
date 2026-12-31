@@ -208,7 +208,7 @@ export function TrashView() {
       subject: {
         mark: <FileIcon entry={asEntry(item)} className="size-6" />,
         name: <span className="wrap-anywhere whitespace-normal">{item.name}</span>,
-        facts: <span className="font-mono break-all">{item.originalPath || item.folder}</span>,
+        facts: <span className="font-id break-all">{item.originalPath || item.folder}</span>,
       },
       description: (
         <p>
@@ -523,7 +523,7 @@ export function TrashView() {
           <DialogSubject
             mark={<FileIcon entry={asEntry(target)} className="size-6 shrink-0" />}
             name={target.name}
-            facts={<span className="font-mono wrap-anywhere">{target.originalPath}</span>}
+            facts={<span className="font-id wrap-anywhere">{target.originalPath}</span>}
           />
         </Modal>
       )}
@@ -577,7 +577,7 @@ function TrashRow({
       <TableCell className={COLUMN.from}>
         <span
           dir="rtl"
-          className="block truncate text-left font-mono text-xs text-muted-foreground"
+          className="block truncate text-left font-id text-xs text-muted-foreground"
           title={cameFrom(item)}
         >
           <bdi dir="ltr">{cameFrom(item)}</bdi>

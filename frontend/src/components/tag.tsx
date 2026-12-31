@@ -91,7 +91,7 @@ export function Tag({
       data-slot="tag"
       className={cn(
         "inline-flex w-fit shrink-0 items-center gap-1 text-micro leading-[1.5] font-medium whitespace-nowrap",
-        mono ? "rounded-sm bg-surface-sunken px-1 py-px font-mono" : "caps",
+        mono ? "rounded-sm bg-surface-sunken px-1 py-px font-id" : "caps",
         TONE[tone],
         className,
       )}

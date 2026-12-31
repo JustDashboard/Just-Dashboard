@@ -195,7 +195,7 @@ function Neighbours({ peers }: { peers: Peer[] }) {
                   <TableCell className="py-0">
                     <Named name={p.address} detail={p.description ?? p.hostname ?? p.family} />
                   </TableCell>
-                  <TableCell className="numeric py-0 font-mono whitespace-nowrap">
+                  <TableCell className="numeric py-0 font-id whitespace-nowrap">
                     {p.remoteAs} <span className="text-muted-foreground">← {p.localAs}</span>
                   </TableCell>
                   <TableCell className="py-0">
@@ -204,10 +204,10 @@ function Neighbours({ peers }: { peers: Peer[] }) {
                   <TableCell className="numeric py-0 text-right whitespace-nowrap">
                     {p.uptimeSeconds ? duration(p.uptimeSeconds) : "—"}
                   </TableCell>
-                  <TableCell className="numeric py-0 text-right font-mono">
+                  <TableCell className="numeric py-0 text-right font-id">
                     {p.prefixesReceived}
                   </TableCell>
-                  <TableCell className="numeric py-0 text-right font-mono">
+                  <TableCell className="numeric py-0 text-right font-id">
                     {p.prefixesSent}
                   </TableCell>
                   <TableCell className="py-0">
@@ -227,7 +227,7 @@ function Neighbours({ peers }: { peers: Peer[] }) {
               >
                 <div className="min-w-0 space-y-1">
                   <Named name={p.address} detail={p.description ?? p.hostname ?? p.family} />
-                  <p className="numeric truncate font-mono text-muted-foreground">
+                  <p className="numeric truncate font-id text-muted-foreground">
                     AS {p.remoteAs} ← {p.localAs} · {p.prefixesReceived} in · {p.prefixesSent} out
                   </p>
                   <PolicyNames policy={p.policy} />
@@ -264,7 +264,7 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
                 tone={n.state === "Full" ? "running" : "warning"}
                 label={n.role ? `${n.state} · ${n.role}` : n.state}
               />
-              <span className="truncate font-mono max-sm:hidden">{n.interface ?? "—"}</span>
+              <span className="truncate font-id max-sm:hidden">{n.interface ?? "—"}</span>
               <span className="numeric text-right whitespace-nowrap max-sm:hidden">
                 {n.uptimeSeconds ? duration(n.uptimeSeconds) : "—"}
               </span>
@@ -280,12 +280,12 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
 function Named({ name, detail, mono }: { name: string; detail?: string; mono?: boolean }) {
   return (
     <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
-      <span className="font-mono">{name}</span>
+      <span className="font-id">{name}</span>
       {detail && (
         <span
           className={
             mono
-              ? "truncate font-mono text-muted-foreground"
+              ? "truncate font-id text-muted-foreground"
               : "truncate text-hint text-muted-foreground"
           }
         >
@@ -376,7 +376,7 @@ function RouteBrowser({ families }: { families: string[] }) {
             value={prefix}
             onChange={(event) => setPrefix(event.target.value)}
             placeholder="One prefix, or the whole table"
-            className="h-10 min-w-0 font-mono placeholder:font-sans max-sm:order-first max-sm:basis-full sm:h-8 sm:max-w-64 sm:flex-1"
+            className="h-10 min-w-0 font-id placeholder:font-sans max-sm:order-first max-sm:basis-full sm:h-8 sm:max-w-64 sm:flex-1"
           />
           <Button type="submit" size="sm" variant="outline" pending={busy} disabled={busy}>
             Read routes
@@ -405,12 +405,12 @@ function RouteBrowser({ families }: { families: string[] }) {
                 className="flex h-14 min-w-0 flex-col justify-center gap-1 px-4 text-xs"
               >
                 <span className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="font-mono">{r.prefix}</span>
+                  <span className="font-id">{r.prefix}</span>
                   {r.best && <Tag tone="success">best</Tag>}
                   {r.multipath && <Tag>multipath</Tag>}
                   {!r.valid && <Tag tone="warning">invalid</Tag>}
                 </span>
-                <span className="truncate font-mono text-muted-foreground">
+                <span className="truncate font-id text-muted-foreground">
                   via {r.nexthops.join(", ") || "—"} · path {r.path || "local"}
                   {r.localPref !== undefined && ` · pref ${r.localPref}`}
                   {r.med !== undefined && ` · MED ${r.med}`}
@@ -434,16 +434,16 @@ function RouteBrowser({ families }: { families: string[] }) {
                 <TableRow key={`${r.prefix}:${r.peer}:${index}`} className="h-11">
                   <TableCell className="py-0">
                     <span className="flex items-center gap-2 whitespace-nowrap">
-                      <span className="font-mono">{r.prefix}</span>
+                      <span className="font-id">{r.prefix}</span>
                       {r.best && <Tag tone="success">best</Tag>}
                       {r.multipath && <Tag>multipath</Tag>}
                       {!r.valid && <Tag tone="warning">invalid</Tag>}
                     </span>
                   </TableCell>
-                  <TableCell className="py-0 font-mono whitespace-nowrap">
+                  <TableCell className="py-0 font-id whitespace-nowrap">
                     {r.nexthops.join(", ") || "—"}
                   </TableCell>
-                  <TableCell className="py-0 font-mono whitespace-nowrap">
+                  <TableCell className="py-0 font-id whitespace-nowrap">
                     {r.path || "local"}
                   </TableCell>
                   <TableCell className="numeric py-0 text-right">{r.localPref ?? "—"}</TableCell>

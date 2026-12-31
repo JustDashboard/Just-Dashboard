@@ -422,7 +422,7 @@ export function SeedPanel({
               <span className="numeric w-5 shrink-0 text-right text-hint text-muted-foreground">
                 {index + 1}
               </span>
-              <span className="min-w-0 truncate font-mono text-xs">{tableLabel(t, several)}</span>
+              <span className="min-w-0 truncate font-id text-xs">{tableLabel(t, several)}</span>
               <span className="numeric ml-auto shrink-0 text-xs text-muted-foreground">
                 {t.rows.toLocaleString("en-US")} {t.rows === 1 ? "row" : "rows"}
               </span>
@@ -595,7 +595,7 @@ function TableFacts({
             {table.after.map((name, index) => (
               <span key={name}>
                 {index > 0 && (index === table.after.length - 1 ? " and " : ", ")}
-                <span className="font-mono text-foreground">{name}</span>
+                <span className="font-id text-foreground">{name}</span>
               </span>
             ))}
             , which it references
@@ -659,11 +659,11 @@ function PreviewGrid({
               <TableHead key={column.name} className="h-auto px-3 pt-2 pb-1 align-top">
                 <div className="flex max-w-64 min-w-32 flex-col">
                   <span className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="min-w-0 truncate font-mono text-xs text-foreground">
+                    <span className="min-w-0 truncate font-id text-xs text-foreground">
                       {column.name}
                     </span>
                     <span
-                      className="min-w-6 shrink-[3] truncate font-mono text-micro font-normal"
+                      className="min-w-6 shrink-[3] truncate font-id text-micro font-normal"
                       title={column.type}
                     >
                       {column.type}
@@ -684,7 +684,7 @@ function PreviewGrid({
                 return (
                   <TableCell key={column.name} className="max-w-64 px-3 py-1.5">
                     {value !== null ? (
-                      <span className="block truncate font-mono" title={value}>
+                      <span className="block truncate font-id" title={value}>
                         {value}
                       </span>
                     ) : column.later ? (
@@ -692,7 +692,7 @@ function PreviewGrid({
                         {column.later}
                       </span>
                     ) : (
-                      <span className="font-mono text-muted-foreground">NULL</span>
+                      <span className="font-id text-muted-foreground">NULL</span>
                     )}
                   </TableCell>
                 )
@@ -794,12 +794,12 @@ function Written({
               {t.inserted > 0 ? (
                 <Link
                   href={href("data", { schema: t.schema, table: t.name })}
-                  className="font-mono text-foreground underline-offset-2 hover:underline"
+                  className="font-id text-foreground underline-offset-2 hover:underline"
                 >
                   {tableLabel(t, several)}
                 </Link>
               ) : (
-                <span className="font-mono text-foreground">{tableLabel(t, several)}</span>
+                <span className="font-id text-foreground">{tableLabel(t, several)}</span>
               )}
               <span className="numeric">{reportLine(t)}</span>
             </span>

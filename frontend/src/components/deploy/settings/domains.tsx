@@ -412,7 +412,7 @@ function TailnetAddress({
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${host}`}
-            className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
+            className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-id text-sm font-medium focus-ring hover:underline"
           >
             <span className="truncate">{host}</span>
             <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -680,7 +680,7 @@ function DomainsForm({
               // this environment's own, named by its id.
               <Link
                 href={siteHref(observed.siteName)}
-                className="hit-area flex min-w-0 items-center gap-1 rounded-sm font-mono focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-9"
+                className="hit-area flex min-w-0 items-center gap-1 rounded-sm font-id focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-9"
               >
                 <span className="truncate">{observed.siteName}</span>
                 <ArrowUpRight aria-hidden className="size-3 shrink-0" />
@@ -761,7 +761,7 @@ function DomainsForm({
                     className="flex min-w-0 animate-rise items-center gap-3 py-3 first:pt-0"
                   >
                     <ProductLogo size="sm" fallback={LockOpen} className="opacity-60" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground line-through">
+                    <span className="min-w-0 flex-1 truncate font-id text-sm text-muted-foreground line-through">
                       {route.hostname}
                     </span>
                     {/* Saving turns "not saved" into when it stops; the word
@@ -778,7 +778,7 @@ function DomainsForm({
                 title={`${zoneWords(appStatus)} address`}
                 hint={
                   <>
-                    <span className="font-mono text-foreground">{appName}</span>, covered by this
+                    <span className="font-id text-foreground">{appName}</span>, covered by this
                     server&apos;s wildcard certificate
                   </>
                 }
@@ -809,7 +809,7 @@ function DomainsForm({
 
 function DomainAddress({ host, scheme }: { host: string; scheme?: "https" | "http" }) {
   const name =
-    "truncate font-mono text-sm font-medium @max-3xs:wrap-anywhere @max-3xs:whitespace-normal"
+    "truncate font-id text-sm font-medium @max-3xs:wrap-anywhere @max-3xs:whitespace-normal"
   // A wildcard names every host under it, so there is no one address to open.
   if (!scheme)
     return (
@@ -1018,7 +1018,7 @@ function DomainRow({
                     value={protection.username}
                     readOnly={!canAdmin}
                     autoComplete="off"
-                    className="font-mono"
+                    className="font-id"
                     onChange={(event) => setProtection({ username: event.target.value })}
                   />
                 </Field>
@@ -1046,7 +1046,7 @@ function DomainRow({
                     autoComplete="new-password"
                     value={password}
                     readOnly={!canAdmin}
-                    className="font-mono"
+                    className="font-id"
                     placeholder={protection.hash ? "Unchanged" : ""}
                     onChange={(event) => onPassword(event.target.value)}
                   />
@@ -1080,7 +1080,7 @@ function DomainRow({
                   )}
                 >
                   <CornerUpRight aria-hidden className="size-3 shrink-0" />
-                  <span className="hidden truncate font-mono @sm:@max-3xl:block">
+                  <span className="hidden truncate font-id @sm:@max-3xl:block">
                     {domain.redirectTo}
                   </span>
                   <span className="numeric shrink-0">· {domain.redirectCode ?? 308}</span>
@@ -1108,12 +1108,12 @@ function DomainRow({
                     onValueChange={(redirectTo) => onChange({ redirectTo })}
                     disabled={!canAdmin}
                     id={`domain-redirect-${index}`}
-                    className="w-full font-mono"
+                    className="w-full font-id"
                   >
                     {/* The saved target stays listed even once it has stopped
                           serving, so the field shows what the server refused. */}
                     {[...new Set([domain.redirectTo, ...targets])].map((name) => (
-                      <SelectItem key={name} value={name} className="font-mono">
+                      <SelectItem key={name} value={name} className="font-id">
                         {name}
                       </SelectItem>
                     ))}
@@ -1694,7 +1694,7 @@ function AddDomainPanel({
               autoComplete="off"
               spellCheck={false}
               aria-invalid={left && Boolean(problem)}
-              className="font-mono"
+              className="font-id"
             />
             <InputGroupAddon align="inline-end" className="gap-0 p-0">
               {!tunnel && <HttpsToggle checked={https} onChange={setHttps} />}
@@ -1798,7 +1798,7 @@ function AddDomainPanel({
                   id="add-domain-user"
                   value={username}
                   autoComplete="off"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setUsername(event.target.value)}
                 />
               </Field>
@@ -1820,7 +1820,7 @@ function AddDomainPanel({
                   type="password"
                   autoComplete="new-password"
                   value={password}
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </Field>
@@ -2151,7 +2151,7 @@ function RouteSignIn({
                 value={gate.verify}
                 onChange={(event) => update({ verify: event.target.value.trim() })}
                 placeholder={preset.verify || "http://127.0.0.1:8080/verify"}
-                className="font-mono text-hint"
+                className="font-id text-hint"
                 disabled={disabled}
               />
             </Field>
@@ -2166,7 +2166,7 @@ function RouteSignIn({
                 value={gate.signIn}
                 onChange={(event) => update({ signIn: event.target.value.trim() })}
                 placeholder={preset.signIn}
-                className="font-mono text-hint"
+                className="font-id text-hint"
                 disabled={disabled}
               />
             </Field>
@@ -2495,7 +2495,7 @@ function RoutePagesForm({
               inputMode="numeric"
               placeholder="0"
               onChange={(event) => set({ retryAfter: event.target.value })}
-              className="w-32 font-mono text-xs"
+              className="w-32 font-id text-xs"
               disabled={!canAdmin}
             />
           </Field>

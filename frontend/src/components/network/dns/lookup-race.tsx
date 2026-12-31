@@ -197,7 +197,7 @@ export function LookupRace({
                     />
                     <span className="min-w-0 break-all">
                       {destination.label}{" "}
-                      <span className="font-mono text-muted-foreground">{destination.server}</span>
+                      <span className="font-id text-muted-foreground">{destination.server}</span>
                       {transport === "tls" && (
                         <span className="block text-hint text-muted-foreground">
                           {destination.tlsName
@@ -252,7 +252,7 @@ function Race({ result }: { result: DNSLookup }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-hairline pb-2">
         <p className="min-w-0 truncate text-body font-medium">
           <span className="text-muted-foreground">{result.type}</span>{" "}
-          <span className="font-mono">{result.name}</span>
+          <span className="font-id">{result.name}</span>
         </p>
         <p className="numeric text-hint text-muted-foreground">
           {answered.length} of {rows.length} answered
@@ -281,7 +281,7 @@ function Race({ result }: { result: DNSLookup }) {
             >
               <div className="min-w-0">
                 <p className="truncate text-body font-medium">{row.label}</p>
-                <p className="truncate font-mono text-hint text-muted-foreground">{row.server}</p>
+                <p className="truncate font-id text-hint text-muted-foreground">{row.server}</p>
                 {row.transport && (
                   <p className="truncate text-hint text-muted-foreground">
                     {row.transport === "tls"

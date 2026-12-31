@@ -39,9 +39,9 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
               </span>
               <span>Docker sources {cycle.dockerStatus}</span>
               <span>Omitted {cycle.omittedSources}</span>
-              <span className="font-mono">{cycle.toolVersion ?? "ss version unknown"}</span>
+              <span className="font-id">{cycle.toolVersion ?? "ss version unknown"}</span>
               <span>
-                Kernel <span className="font-mono">{cycle.kernelRelease ?? "unknown"}</span>
+                Kernel <span className="font-id">{cycle.kernelRelease ?? "unknown"}</span>
               </span>
               <span>
                 Version read <UTCTime value={cycle.toolVersionCheckedAt} form="short" />
@@ -59,7 +59,7 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
                 <li key={source.id} className="space-y-1 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="min-w-0 truncate text-body font-medium">{source.name}</span>
-                    <span className="truncate font-mono text-hint text-muted-foreground">
+                    <span className="truncate font-id text-hint text-muted-foreground">
                       {source.namespace ?? "namespace unknown"}
                     </span>
                     <Status
@@ -105,7 +105,7 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
                         }`}
                       >
                         <span className="font-medium">{source.name}</span>{" "}
-                        <span className="font-mono text-hint text-muted-foreground">
+                        <span className="font-id text-hint text-muted-foreground">
                           {source.namespace ?? "namespace unknown"}
                         </span>
                       </TableCell>
@@ -124,7 +124,7 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
                       <TableCell className="numeric">{source.tcpRxCounters}</TableCell>
                       <TableCell className="numeric">{source.unverifiedOwners}</TableCell>
                       <TableCell className="numeric">{source.identityUnavailable}</TableCell>
-                      <TableCell className="font-mono text-hint text-muted-foreground">
+                      <TableCell className="font-id text-hint text-muted-foreground">
                         <UTCTime value={source.observedAt} form="clock" />
                       </TableCell>
                     </TableRow>

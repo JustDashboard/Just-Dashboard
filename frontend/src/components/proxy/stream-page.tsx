@@ -456,7 +456,7 @@ function StreamIdentity({
     <Fact
       priority
       className={cn(
-        who.mono && "font-mono",
+        who.mono && "font-id",
         who.tone === "danger" && "font-medium text-destructive",
         who.tone === "warning" && "text-warning",
       )}
@@ -490,7 +490,7 @@ function StreamIdentity({
               // Set solid: on the body's 20px line the mono face hung a pixel
               // under the name's 24, and the line the page opens on was that
               // much taller than the one it had waited on.
-              className="numeric shrink-0 font-mono text-body leading-none font-normal text-muted-foreground @max-2xs/identity:max-w-full @max-2xs/identity:wrap-anywhere"
+              className="numeric shrink-0 font-id text-body leading-none font-normal text-muted-foreground @max-2xs/identity:max-w-full @max-2xs/identity:wrap-anywhere"
               title={family ? `Every ${family} address` : undefined}
             >
               {listenLabel(stream)}
@@ -560,7 +560,7 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
           ) : null}
         </p>
         {stream.bindError && (
-          <p className="font-mono text-hint break-all text-muted-foreground">{stream.bindError}</p>
+          <p className="font-id text-hint break-all text-muted-foreground">{stream.bindError}</p>
         )}
       </div>
     </Notice>

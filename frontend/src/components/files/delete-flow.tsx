@@ -114,7 +114,7 @@ export function useDeleteFlow({
             <ul className="mt-2 space-y-0.5">
               {refused.slice(0, 4).map((r) => (
                 <li key={r.entry.path} className="truncate">
-                  <span className="font-mono">{r.entry.name}</span>: {r.reason}
+                  <span className="font-id">{r.entry.name}</span>: {r.reason}
                 </li>
               ))}
               {refused.length > 4 && <li>and {refused.length - 4} more</li>}
@@ -140,7 +140,7 @@ export function useDeleteFlow({
           ? {
               mark: <FileIcon entry={single} className="size-6" />,
               name: single.name,
-              facts: <span className="font-mono break-all">{single.path}</span>,
+              facts: <span className="font-id break-all">{single.path}</span>,
             }
           : undefined,
         description,

@@ -379,7 +379,7 @@ function Verdict({
                   {finding.title}
                 </p>
                 <div id={`${id}-details`} className="space-y-1 text-muted-foreground">
-                  {finding.measured && <p className="font-mono">{finding.measured}</p>}
+                  {finding.measured && <p className="font-id">{finding.measured}</p>}
                   {finding.means && finding.means !== finding.measured && <p>{finding.means}</p>}
                   {remedy && <p className="text-foreground">{remedy}</p>}
                 </div>

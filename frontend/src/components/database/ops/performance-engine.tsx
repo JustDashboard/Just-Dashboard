@@ -101,7 +101,7 @@ export function PartsView() {
                       selected={table === name}
                       onClick={() => setTable(table === name ? "" : name)}
                     >
-                      <span className="font-mono">{name}</span>
+                      <span className="font-id">{name}</span>
                       <ChipCount>{count.toLocaleString()}</ChipCount>
                     </FilterChip>
                   ))}
@@ -110,7 +110,7 @@ export function PartsView() {
               <PanelBody flush className={cn("@container", FIT_COLUMN)}>
                 {shown.length === 0 ? (
                   <EmptyNote>
-                    No table of <span className="font-mono">{data.database}</span> has a part yet:
+                    No table of <span className="font-id">{data.database}</span> has a part yet:
                     parts are written by inserts.
                   </EmptyNote>
                 ) : (
@@ -133,7 +133,7 @@ export function PartsView() {
                         <TableRow key={`${partition.table}:${partition.partition}`}>
                           <TableCell className="py-2">
                             <span className="flex items-center gap-2">
-                              <span className="font-mono">{partition.table}</span>
+                              <span className="font-id">{partition.table}</span>
                               <Tag mono>{partition.partition || "all"}</Tag>
                             </span>
                           </TableCell>
@@ -191,8 +191,8 @@ export function PartsView() {
                         <TableBody>
                           {listed.map((part) => (
                             <TableRow key={`${part.table}:${part.name}`}>
-                              <TableCell className="py-2 font-mono">{part.name}</TableCell>
-                              <TableCell className="px-2 py-2 font-mono text-muted-foreground">
+                              <TableCell className="py-2 font-id">{part.name}</TableCell>
+                              <TableCell className="px-2 py-2 font-id text-muted-foreground">
                                 {part.table}
                               </TableCell>
                               <TableCell className="numeric px-2 py-2 text-right">
@@ -268,10 +268,10 @@ export function MergesView() {
                       <TableRow key={`${merge.table}:${merge.resultPart}`}>
                         <TableCell className="py-2">
                           <span className="flex items-center gap-2">
-                            <span className="font-mono">{merge.table}</span>
+                            <span className="font-id">{merge.table}</span>
                             {merge.isMutation && <Tag>mutation</Tag>}
                           </span>
-                          <span className="block font-mono text-hint text-muted-foreground">
+                          <span className="block font-id text-hint text-muted-foreground">
                             into {merge.resultPart}
                           </span>
                         </TableCell>
@@ -340,7 +340,7 @@ export function MergesView() {
                   <TableBody>
                     {data.mutations.map((mutation) => (
                       <TableRow key={`${mutation.table}:${mutation.id}`}>
-                        <TableCell className="py-2 font-mono">{mutation.table}</TableCell>
+                        <TableCell className="py-2 font-id">{mutation.table}</TableCell>
                         <TableCell className="px-2 py-2">
                           <Status
                             tone={
@@ -419,7 +419,7 @@ export function FileView() {
           {(data) => (
             <PanelBody className="animate-rise space-y-5">
               <DetailList>
-                <Detail label="Path" className="font-mono wrap-anywhere">
+                <Detail label="Path" className="font-id wrap-anywhere">
                   {data.path}
                 </Detail>
                 <Detail label="Size">{bytes(data.fileBytes)}</Detail>
@@ -448,19 +448,19 @@ export function FileView() {
               <section className="space-y-2">
                 <p className="eyebrow">How it is kept</p>
                 <DetailList>
-                  <Detail label="Journal" className="font-mono">
+                  <Detail label="Journal" className="font-id">
                     {data.journalMode}
                   </Detail>
-                  <Detail label="Synchronous" className="font-mono">
+                  <Detail label="Synchronous" className="font-id">
                     {data.synchronous}
                   </Detail>
-                  <Detail label="Auto-vacuum" className="font-mono">
+                  <Detail label="Auto-vacuum" className="font-id">
                     {data.autoVacuum}
                   </Detail>
                   <Detail label="Foreign keys">
                     {data.foreignKeys ? "enforced" : "not enforced"}
                   </Detail>
-                  <Detail label="Text" className="font-mono">
+                  <Detail label="Text" className="font-id">
                     {data.encoding}
                   </Detail>
                   <Detail label="Schema version">{data.schemaVersion.toLocaleString()}</Detail>
@@ -475,8 +475,8 @@ export function FileView() {
                     {data.attached.map((entry) => (
                       <Detail
                         key={entry.name}
-                        label={<span className="font-mono">{entry.name}</span>}
-                        className="font-mono wrap-anywhere"
+                        label={<span className="font-id">{entry.name}</span>}
+                        className="font-id wrap-anywhere"
                       >
                         {entry.file || "in memory"}
                       </Detail>

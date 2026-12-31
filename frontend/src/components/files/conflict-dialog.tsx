@@ -87,7 +87,7 @@ export function useConflicts() {
             inside each folder.
           </p>
         )}
-        <ul className="max-h-40 space-y-0.5 overflow-auto font-mono text-xs">
+        <ul className="max-h-40 space-y-0.5 overflow-auto font-id text-xs">
           {request.names.slice(0, 12).map((name) => (
             <li key={name} className={restoring ? "wrap-anywhere" : "truncate"} title={name}>
               {restoring ? joinPath(request.dir, name) : truncateMiddle(name, 60)}

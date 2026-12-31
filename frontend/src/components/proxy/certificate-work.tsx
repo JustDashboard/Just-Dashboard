@@ -317,7 +317,7 @@ export function CertificateWorkProvider({ children }: { children: React.ReactNod
                 serving it until its next reload, which fails for an enabled site until it names
                 another certificate.
               </p>
-              <ul className="space-y-1 font-mono text-hint break-all">
+              <ul className="space-y-1 font-id text-hint break-all">
                 {usedBy.map((site) => (
                   <li key={site}>{site}</li>
                 ))}

@@ -291,7 +291,7 @@ export function ChannelTests({
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-body font-medium">{channel.name}</span>
-            <span className="block truncate font-mono text-hint text-muted-foreground">
+            <span className="block truncate font-id text-hint text-muted-foreground">
               {channel.target || channel.url}
             </span>
           </span>

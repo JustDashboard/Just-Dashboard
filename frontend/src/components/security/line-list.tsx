@@ -27,7 +27,7 @@ export function AddressLine({ value }: { value: string }) {
     <span className="inline-flex min-w-0 items-center font-medium" title={whole}>
       <Address ip={base} title={whole}>
         {bits ? (
-          <span className="min-w-0 font-mono whitespace-normal">
+          <span className="min-w-0 font-id whitespace-normal">
             {address}
             <span className="inline-block">/{bits}</span>
           </span>

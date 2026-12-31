@@ -136,7 +136,7 @@ export function RoutesTable({
       confirmLabel: "Remove",
       description: (
         <p>
-          Traffic for <span className="font-mono">{route.destination}</span> falls back to the next
+          Traffic for <span className="font-id">{route.destination}</span> falls back to the next
           route that covers it, and the route is not made again at boot.
         </p>
       ),
@@ -284,7 +284,7 @@ export function RoutesTable({
                   <TableCell className="py-0">
                     <Owner route={row.route} />
                   </TableCell>
-                  <TableCell className="numeric py-0 text-right font-mono">
+                  <TableCell className="numeric py-0 text-right font-id">
                     {row.route.metric || "—"}
                   </TableCell>
                   <TableCell className="py-0">{verbs(row)}</TableCell>
@@ -337,7 +337,7 @@ function RouteReading(props: DestinationProps) {
       )}
       label={`Route to ${route.destination}`}
       entry={{
-        title: <span className="font-mono">{route.destination}</span>,
+        title: <span className="font-id">{route.destination}</span>,
         body: (
           <DetailList>
             {route.type !== "unicast" && <Detail label="Type">{route.type}</Detail>}
@@ -374,7 +374,7 @@ function RouteReading(props: DestinationProps) {
     >
       <Destination {...props} />
       {props.compact && (
-        <span className="flex w-full min-w-0 items-center gap-x-2 overflow-hidden font-mono">
+        <span className="flex w-full min-w-0 items-center gap-x-2 overflow-hidden font-id">
           {via && <span className="max-w-[42%] shrink-0 truncate">{via}</span>}
           <Device route={route} compact />
         </span>
@@ -389,7 +389,7 @@ function Destination({ row, selected, lit, compact }: DestinationProps) {
   return (
     <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
       {route.destination === "default" ? (
-        <span className={cn("font-mono font-medium", term)}>default</span>
+        <span className={cn("font-id font-medium", term)}>default</span>
       ) : (
         <Cidr cidr={route.destination} className={term} />
       )}
@@ -421,9 +421,9 @@ function Via({ route }: { route: NetworkRoute }) {
     <span className="flex min-w-0 items-center gap-1.5" title={via}>
       <HopKind route={route} />
       {via ? (
-        <span className="truncate font-mono">{via}</span>
+        <span className="truncate font-id">{via}</span>
       ) : (
-        route.type === "unicast" && <span className="font-mono text-muted-foreground">on-link</span>
+        route.type === "unicast" && <span className="font-id text-muted-foreground">on-link</span>
       )}
     </span>
   )
@@ -434,7 +434,7 @@ function Device({ route, compact }: { route: NetworkRoute; compact?: boolean }) 
   return (
     <span
       className={cn(
-        "flex min-w-0 flex-1 items-baseline gap-x-2 font-mono whitespace-nowrap",
+        "flex min-w-0 flex-1 items-baseline gap-x-2 font-id whitespace-nowrap",
         compact ? "@max-lg/routing:flex-col" : "@max-5xl/routes:flex-col",
       )}
       title={[route.device, route.source && `source ${route.source}`].filter(Boolean).join(" · ")}
@@ -625,9 +625,7 @@ export function RulesTable({
                   data-answers={answer ? "" : undefined}
                   className={cn("h-11", answer && "bg-wash-brand")}
                 >
-                  <TableCell className="numeric py-0 text-right font-mono">
-                    {rule.priority}
-                  </TableCell>
+                  <TableCell className="numeric py-0 text-right font-id">{rule.priority}</TableCell>
                   <TableCell className="py-0">
                     <Matches rule={rule} />
                   </TableCell>
@@ -658,7 +656,7 @@ export function RulesTable({
                   answer && "bg-wash-brand",
                 )}
               >
-                <span className="numeric text-right font-mono">{rule.priority}</span>
+                <span className="numeric text-right font-id">{rule.priority}</span>
                 <div className="min-w-0 space-y-1 @max-3xs/routing:col-span-2">
                   <Matches rule={rule} />
                   <Then rule={rule} table={table} answer={answer} />
@@ -690,7 +688,7 @@ function Matches({ rule }: { rule: NetworkRule }) {
   const selectors = ruleSelectors(rule).join(" ")
   return (
     <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">
-      <span className="min-w-0 truncate font-mono" title={selectors || undefined}>
+      <span className="min-w-0 truncate font-id" title={selectors || undefined}>
         {selectors || <span className="text-muted-foreground">everything</span>}
       </span>
       {rule.family === "inet6" && <Tag>IPv6</Tag>}

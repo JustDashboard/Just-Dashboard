@@ -936,7 +936,7 @@ function ProcessTableRow({
       className={cn("group", arrived && "animate-rise")}
       onActivate={() => onOpen(process)}
     >
-      <TableCell className="numeric py-2 font-mono text-muted-foreground">{process.pid}</TableCell>
+      <TableCell className="numeric py-2 font-id text-muted-foreground">{process.pid}</TableCell>
       <TableCell className="py-2">
         <div className="flex w-full min-w-0 items-center gap-3">
           {full ? (
@@ -951,7 +951,7 @@ function ProcessTableRow({
             <p
               className={cn(
                 "truncate text-hint text-muted-foreground",
-                process.cmdline ? "font-mono" : "italic",
+                process.cmdline ? "font-id" : "italic",
               )}
               title={process.cmdline || undefined}
             >
@@ -979,7 +979,7 @@ function ProcessTableRow({
           </TableCell>
           <TableCell
             className={cn(
-              "numeric py-2 text-right font-mono",
+              "numeric py-2 text-right font-id",
               resource === "disk" ? "text-foreground" : cn("text-muted-foreground", EXTRA_COLUMN),
             )}
           >
@@ -988,7 +988,7 @@ function ProcessTableRow({
           {network && (
             <TableCell
               className={cn(
-                "numeric py-2 text-right font-mono",
+                "numeric py-2 text-right font-id",
                 resource === "network"
                   ? "text-foreground"
                   : cn("text-muted-foreground", EXTRA_COLUMN),
@@ -1072,12 +1072,12 @@ function ProcessNarrowRow({
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
-          <span className="numeric font-mono text-hint text-muted-foreground">{process.pid}</span>
+          <span className="numeric font-id text-hint text-muted-foreground">{process.pid}</span>
         </div>
         <p
           className={cn(
             "truncate text-hint text-muted-foreground",
-            process.cmdline ? "font-mono" : "italic",
+            process.cmdline ? "font-id" : "italic",
           )}
         >
           {processCaption(process)}
@@ -1086,18 +1086,18 @@ function ProcessNarrowRow({
           <ProcessState process={process} busy={busy} />
           <span
             className={cn(
-              "numeric font-mono",
+              "numeric font-id",
               cpuTone(process.cpuPercent) !== "default" && "text-warning",
             )}
           >
             {process.cpuReady === false ? "Sampling CPU" : `${percent(process.cpuPercent)} CPU`}
           </span>
-          <span className="numeric font-mono text-muted-foreground">
+          <span className="numeric font-id text-muted-foreground">
             {bytes(process.rss)}
             {memTotal > 0 && ` · ${((process.rss / memTotal) * 100).toFixed(0)}%`}
           </span>
           {resource === "disk" && (
-            <span className="numeric font-mono">
+            <span className="numeric font-id">
               {rate((process.ioReadRate ?? 0) + (process.ioWriteRate ?? 0))} disk
             </span>
           )}
@@ -1127,7 +1127,7 @@ function ProcessNarrowRow({
 function NarrowNetwork({ process }: { process: ProcessRow }) {
   const net = networkFigure(process)
   return (
-    <span className="numeric font-mono" title={net.title}>
+    <span className="numeric font-id" title={net.title}>
       <span className="whitespace-nowrap">{net.total === null ? "—" : rate(net.total)}</span>{" "}
       network
     </span>
@@ -1161,7 +1161,7 @@ function CpuReading({ process }: { process: ProcessRow }) {
       />
       <span
         className={cn(
-          "numeric w-13 text-right font-mono",
+          "numeric w-13 text-right font-id",
           tone === "danger"
             ? "font-medium text-destructive"
             : tone === "warning"
@@ -1195,7 +1195,7 @@ function MemoryReading({
         value={heaviest > 0 ? (process.rss / heaviest) * 100 : 0}
         color={HUE.mem}
       />
-      <span className="numeric w-16 text-right font-mono">{bytes(process.rss)}</span>
+      <span className="numeric w-16 text-right font-id">{bytes(process.rss)}</span>
     </div>
   )
 }
@@ -1280,7 +1280,7 @@ function UserChips({
           selected={value === option.value}
           onClick={() => onChange(value === option.value ? "" : option.value)}
         >
-          <span className="font-mono">{option.label}</span> <ChipCount>{option.count}</ChipCount>
+          <span className="font-id">{option.label}</span> <ChipCount>{option.count}</ChipCount>
         </FilterChip>
       ))}
       {rest.length > 0 && (
@@ -1296,7 +1296,7 @@ function UserChips({
             >
               {rest.map((option) => (
                 <DropdownMenuRadioItem key={option.value} value={option.value}>
-                  <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate font-id">{option.label}</span>
                   <span className="numeric text-hint text-muted-foreground">{option.count}</span>
                 </DropdownMenuRadioItem>
               ))}

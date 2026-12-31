@@ -348,7 +348,7 @@ function SubnetReading({ network, inline }: { network: DockerNetwork; inline?: b
   return (
     <div className="min-w-0">
       {subnet}
-      <p className="truncate font-mono text-hint text-muted-foreground">
+      <p className="truncate font-id text-hint text-muted-foreground">
         {network.gateway ? `via ${network.gateway}` : (network.bridge ?? " ")}
       </p>
     </div>

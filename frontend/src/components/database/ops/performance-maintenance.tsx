@@ -118,7 +118,7 @@ export function useMaintenance(onDone?: () => void) {
         title: verb.label,
         subject: {
           mark: <EngineMark engine={engine} size="sm" />,
-          name: <span className="font-mono">{on}</span>,
+          name: <span className="font-id">{on}</span>,
           facts: (
             <>
               <FormFact label="Runs">{verb.action.label}</FormFact>
@@ -343,7 +343,7 @@ function MaintenanceRun({
         <div className="flex min-w-0 items-center gap-3">
           <EngineMark engine={engine} size="sm" />
           <div className="min-w-0 space-y-0.5">
-            <p className="truncate font-mono text-body font-medium">{on}</p>
+            <p className="truncate font-id text-body font-medium">{on}</p>
             <FormFacts>
               <FormFact label="Action">{run.verb.action.label}</FormFact>
               {result && <FormFact label="Took">{result.duration}</FormFact>}

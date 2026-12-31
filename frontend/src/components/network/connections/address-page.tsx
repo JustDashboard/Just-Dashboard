@@ -378,7 +378,7 @@ function AddressIdentity({
       }
       // An IPv6 address is longer than a phone's line: it breaks rather than
       // run under the command beside it.
-      title={<span className="min-w-0 font-mono break-all">{address}</span>}
+      title={<span className="min-w-0 font-id break-all">{address}</span>}
       facts={
         <>
           <Fact>{network.label}</Fact>

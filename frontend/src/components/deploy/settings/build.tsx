@@ -824,7 +824,7 @@ function BuildForm({
           lastToolchain && (
             <span key={lastToolchain} className="flex min-w-0 animate-rise items-baseline gap-1.5">
               <span className="shrink-0">last built with</span>
-              <span className="truncate font-mono text-foreground" title={lastToolchain}>
+              <span className="truncate font-id text-foreground" title={lastToolchain}>
                 {lastToolchain}
               </span>
             </span>
@@ -1046,14 +1046,14 @@ function BuildForm({
             >
               <InputGroup>
                 <InputGroupAddon align="inline-start">
-                  <InputGroupText className="font-mono">./</InputGroupText>
+                  <InputGroupText className="font-id">./</InputGroupText>
                 </InputGroupAddon>
                 <InputGroupInput
                   id="build-go-package"
                   value={build.goPackage ?? ""}
                   readOnly={!canEdit}
                   aria-invalid={Boolean(errorFor("build-go-package"))}
-                  className="font-mono"
+                  className="font-id"
                   placeholder="recipe chooses"
                   autoComplete="off"
                   spellCheck={false}
@@ -1080,7 +1080,7 @@ function BuildForm({
                   value={build.goVersion ?? ""}
                   readOnly={!canEdit}
                   aria-invalid={Boolean(errorFor("build-go-version"))}
-                  className="font-mono"
+                  className="font-id"
                   placeholder="go.mod decides"
                   onChange={(event) =>
                     setBuild({ ...build, goVersion: event.target.value || undefined })
@@ -1110,7 +1110,7 @@ function BuildForm({
               value={build.cargoBin ?? ""}
               readOnly={!canEdit}
               aria-invalid={Boolean(errorFor("build-cargo-bin"))}
-              className="font-mono"
+              className="font-id"
               placeholder={proposal?.candidate?.rust?.binary || "recipe chooses"}
               autoComplete="off"
               spellCheck={false}
@@ -1131,7 +1131,7 @@ function BuildForm({
             >
               <InputGroup>
                 <InputGroupAddon align="inline-start">
-                  <InputGroupText className="max-w-32 font-mono">
+                  <InputGroupText className="max-w-32 font-id">
                     <ProductGlyph id="docker" />
                     <span className="truncate">{root ? `${root}/` : "./"}</span>
                   </InputGroupText>
@@ -1141,7 +1141,7 @@ function BuildForm({
                   value={build.dockerfile ?? ""}
                   readOnly={!canEdit}
                   aria-invalid={Boolean(errorFor("build-dockerfile"))}
-                  className="font-mono"
+                  className="font-id"
                   placeholder="Dockerfile"
                   // A stage belongs to the file it was read from; another file
                   // keeping it would fail with "not a stage".
@@ -1163,7 +1163,7 @@ function BuildForm({
                 value={build.target ?? ""}
                 readOnly={!canEdit}
                 aria-invalid={Boolean(errorFor("build-target"))}
-                className="font-mono"
+                className="font-id"
                 placeholder="the last stage"
                 onChange={(event) =>
                   setBuild({ ...build, target: event.target.value.trim() || undefined })
@@ -1222,7 +1222,7 @@ function BuildForm({
               >
                 <InputGroup>
                   <InputGroupAddon align="inline-start">
-                    <InputGroupText className="max-w-32 font-mono">
+                    <InputGroupText className="max-w-32 font-id">
                       <span className="truncate">{root ? `${root}/` : "./"}</span>
                     </InputGroupText>
                   </InputGroupAddon>
@@ -1231,7 +1231,7 @@ function BuildForm({
                     value={build.railpackConfig ?? ""}
                     readOnly={!canEdit}
                     aria-invalid={Boolean(errorFor("build-railpack-config"))}
-                    className="font-mono"
+                    className="font-id"
                     placeholder="railpack.json"
                     onChange={(event) =>
                       setBuild({ ...build, railpackConfig: event.target.value.trim() || undefined })
@@ -1254,7 +1254,7 @@ function BuildForm({
               value={build.primaryService ?? ""}
               readOnly={!canEdit}
               aria-invalid={Boolean(errorFor("build-primary-service"))}
-              className="font-mono"
+              className="font-id"
               placeholder="detection chooses"
               onChange={(event) =>
                 setBuild({ ...build, primaryService: event.target.value.trim() || undefined })
@@ -1289,7 +1289,7 @@ function BuildForm({
           >
             <InputGroup>
               <InputGroupAddon align="inline-start">
-                <InputGroupText className="max-w-32 font-mono">
+                <InputGroupText className="max-w-32 font-id">
                   <span className="truncate">{subdirectory ? `/${subdirectory}/` : "/"}</span>
                 </InputGroupText>
               </InputGroupAddon>
@@ -1298,7 +1298,7 @@ function BuildForm({
                 value={build.rootDirectory ?? ""}
                 readOnly={!canEdit}
                 aria-invalid={Boolean(errorFor("build-root"))}
-                className="font-mono"
+                className="font-id"
                 placeholder="source root"
                 onChange={(event) => setBuild({ ...build, rootDirectory: event.target.value })}
               />
@@ -1373,7 +1373,7 @@ function BuildForm({
               >
                 <InputGroup>
                   <InputGroupAddon align="inline-start">
-                    <InputGroupText className="max-w-32 font-mono">
+                    <InputGroupText className="max-w-32 font-id">
                       <span className="truncate">{root ? `${root}/` : "./"}</span>
                     </InputGroupText>
                   </InputGroupAddon>
@@ -1382,7 +1382,7 @@ function BuildForm({
                     value={build.outputDirectory ?? ""}
                     readOnly={!canEdit}
                     aria-invalid={Boolean(errorFor("build-output"))}
-                    className="font-mono"
+                    className="font-id"
                     placeholder="dist"
                     onChange={(event) =>
                       setBuild({ ...build, outputDirectory: event.target.value })
@@ -1444,7 +1444,7 @@ function BuildForm({
               value={build.targetPlatform ?? ""}
               readOnly={!canEdit}
               aria-invalid={Boolean(errorFor("build-platform"))}
-              className="font-mono"
+              className="font-id"
               placeholder={
                 evidence?.image?.os && evidence.image.architecture
                   ? `${evidence.image.os}/${evidence.image.architecture}`
@@ -1541,7 +1541,7 @@ function BuildForm({
                           )
                         )}
                       </span>
-                      <span className="truncate font-mono text-body">{variable.name}</span>
+                      <span className="truncate font-id text-body">{variable.name}</span>
                       {/* A secret drawn as its service still says it is one,
                           with the lock the Variables page draws a secret by. */}
                       {product && variable.sensitivity === "secret" && (
@@ -1610,14 +1610,14 @@ function CommandField({
     <Field label={label} htmlFor={id} hint={answer(hint)} error={error}>
       <InputGroup>
         <InputGroupAddon align="inline-start">
-          <InputGroupText className="font-mono">$</InputGroupText>
+          <InputGroupText className="font-id">$</InputGroupText>
         </InputGroupAddon>
         <InputGroupInput
           id={id}
           value={value}
           readOnly={readOnly}
           aria-invalid={Boolean(error)}
-          className="font-mono"
+          className="font-id"
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
@@ -1664,7 +1664,7 @@ function PrebuiltFact({
       <div className="min-w-0">
         <p className="text-body font-medium">{title}</p>
         {detail && (
-          <p className="truncate font-mono text-xs text-muted-foreground" title={detail}>
+          <p className="truncate font-id text-xs text-muted-foreground" title={detail}>
             {detail}
           </p>
         )}
@@ -1810,7 +1810,7 @@ function SystemPackagesField({
         installed.length > 0 && (
           <>
             Installed for the dependencies already:{" "}
-            <span className="font-mono">{installed.join(" ")}</span>
+            <span className="font-id">{installed.join(" ")}</span>
           </>
         )
       }
@@ -1823,7 +1823,7 @@ function SystemPackagesField({
         value={text}
         readOnly={!canEdit}
         aria-invalid={Boolean(error)}
-        className="font-mono"
+        className="font-id"
         placeholder="libpq-dev libjpeg-dev"
         autoComplete="off"
         spellCheck={false}

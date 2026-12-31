@@ -120,7 +120,7 @@ export function ReplicationView() {
                             <span className="flex items-center gap-2">
                               {replica.name ? <Named name={replica.name} mono /> : <NoFigure />}
                               {replica.client && (
-                                <span className="font-mono text-hint text-muted-foreground">
+                                <span className="font-id text-hint text-muted-foreground">
                                   {replica.client}
                                 </span>
                               )}
@@ -138,7 +138,7 @@ export function ReplicationView() {
                           <TableCell className="px-2 py-2">
                             <Lag seconds={replica.lagSeconds} size={replica.lagBytes} />
                           </TableCell>
-                          <TableCell className="px-2 py-2 font-mono text-muted-foreground @max-3xl:hidden">
+                          <TableCell className="px-2 py-2 font-id text-muted-foreground @max-3xl:hidden">
                             {replica.replayLsn || <NoFigure />}
                           </TableCell>
                           <TableCell
@@ -170,7 +170,7 @@ export function ReplicationView() {
                     <TableBody>
                       {data.publications.map((publication) => (
                         <TableRow key={publication.name}>
-                          <TableCell className="py-2 font-mono">{publication.name}</TableCell>
+                          <TableCell className="py-2 font-id">{publication.name}</TableCell>
                           <TableCell className="numeric px-2 py-2">
                             {publication.allTables
                               ? "every table"
@@ -209,7 +209,7 @@ export function ReplicationView() {
                     <TableBody>
                       {data.subscriptions.map((subscription) => (
                         <TableRow key={subscription.name}>
-                          <TableCell className="py-2 font-mono">{subscription.name}</TableCell>
+                          <TableCell className="py-2 font-id">{subscription.name}</TableCell>
                           <TableCell className="px-2 py-2">
                             <Status
                               tone={
@@ -228,7 +228,7 @@ export function ReplicationView() {
                               }
                             />
                           </TableCell>
-                          <TableCell className="px-2 py-2 font-mono">
+                          <TableCell className="px-2 py-2 font-id">
                             {subscription.publications.join(", ")}
                           </TableCell>
                           <TableCell
@@ -255,8 +255,8 @@ export function ReplicationView() {
                     {Object.entries(data.facts)
                       .sort(([a], [b]) => a.localeCompare(b))
                       .map(([name, value]) => (
-                        <Detail key={name} label={<span className="font-mono">{name}</span>}>
-                          <span className="font-mono wrap-anywhere">{value || "(empty)"}</span>
+                        <Detail key={name} label={<span className="font-id">{name}</span>}>
+                          <span className="font-id wrap-anywhere">{value || "(empty)"}</span>
                         </Detail>
                       ))}
                   </DetailList>
@@ -333,7 +333,7 @@ function Slots({ slots }: { slots: DbReplicationSlot[] }) {
         <TableBody>
           {slots.map((slot) => (
             <TableRow key={slot.name}>
-              <TableCell className="py-2 font-mono">{slot.name}</TableCell>
+              <TableCell className="py-2 font-id">{slot.name}</TableCell>
               <TableCell className="px-2 py-2">
                 {/* An idle slot keeps the log from being recycled: it is the
                     reading this table exists for. */}
@@ -375,7 +375,7 @@ function Sources({ sources }: { sources: DbReplicaSource[] }) {
         return (
           <div key={`${source.channel}:${index}`} className="space-y-2">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
-              <span className="font-mono font-medium">
+              <span className="font-id font-medium">
                 {source.host ?? "unknown"}
                 {source.port ? `:${source.port}` : ""}
               </span>
@@ -400,7 +400,7 @@ function Sources({ sources }: { sources: DbReplicaSource[] }) {
               {source.user && <Detail label="Signs in as">{source.user}</Detail>}
               {source.state && <Detail label="State">{source.state}</Detail>}
               {source.position && (
-                <Detail label="Position" className="font-mono wrap-anywhere">
+                <Detail label="Position" className="font-id wrap-anywhere">
                   {source.position}
                 </Detail>
               )}

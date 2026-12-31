@@ -67,7 +67,7 @@ export function FileDrop({
         </button>
       ) : (
         <div className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate font-mono text-body">{file.name}</span>
+          <span className="min-w-0 truncate font-id text-body">{file.name}</span>
           <span className="numeric shrink-0 text-hint text-muted-foreground">
             {bytes(file.size)}
           </span>

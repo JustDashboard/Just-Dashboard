@@ -789,10 +789,10 @@ function ValueForm({
             aria-label={creating ? "Value of the new field" : `Value of ${name}`}
             className="max-w-full gap-1.5 px-2 text-xs pointer-coarse:h-11 pointer-fine:h-7"
           >
-            <SelectItem value="true" className="font-mono text-xs">
+            <SelectItem value="true" className="font-id text-xs">
               true
             </SelectItem>
-            <SelectItem value="false" className="font-mono text-xs">
+            <SelectItem value="false" className="font-id text-xs">
               false
             </SelectItem>
           </Select>

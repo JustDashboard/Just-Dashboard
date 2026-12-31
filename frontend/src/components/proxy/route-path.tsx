@@ -21,12 +21,12 @@ export function RoutePath({
     >
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{sourceLabel}</dt>
-        <dd className="font-mono text-body leading-relaxed break-all">{source}</dd>
+        <dd className="font-id text-body leading-relaxed break-all">{source}</dd>
       </div>
       <ArrowRight aria-hidden className="mt-6 hidden size-4 text-muted-foreground sm:block" />
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{destinationLabel}</dt>
-        <dd className="font-mono text-body leading-relaxed break-all">{destination}</dd>
+        <dd className="font-id text-body leading-relaxed break-all">{destination}</dd>
       </div>
     </dl>
   )

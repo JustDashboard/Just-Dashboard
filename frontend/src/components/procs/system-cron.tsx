@@ -137,7 +137,7 @@ function FileRows({
           <div className="flex min-w-0 items-baseline gap-3 @max-2xs/schedules:flex-wrap @max-2xs/schedules:gap-y-1">
             <Link
               href={`/files?path=${encodeURIComponent(file.source)}`}
-              className="truncate font-mono text-xs font-medium hover:underline @max-2xs/schedules:wrap-anywhere @max-2xs/schedules:whitespace-normal"
+              className="truncate font-id text-xs font-medium hover:underline @max-2xs/schedules:wrap-anywhere @max-2xs/schedules:whitespace-normal"
             >
               {file.source}
             </Link>

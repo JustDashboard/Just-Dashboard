@@ -452,7 +452,7 @@ function Names({ member, namesState }: { member: MemberReading; namesState: Name
       </Tag>
       {extra.length > 1 && (
         <More label={`Every name ${member.name} answers to`} count={extra.length - 1}>
-          <ul className="flex flex-col gap-0.5 px-2 py-1.5 font-mono text-hint">
+          <ul className="flex flex-col gap-0.5 px-2 py-1.5 font-id text-hint">
             {names.map((name) => (
               <li key={name} className="wrap-anywhere">
                 {name}
@@ -470,7 +470,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
   const [first, ...rest] = member.others
   if (!first) return null
   const link =
-    "min-w-0 truncate rounded-sm font-mono text-hint focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:leading-11"
+    "min-w-0 truncate rounded-sm font-id text-hint focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:leading-11"
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <Link href={networkHref(first)} className={cn(link, "text-foreground")} title={first}>
@@ -483,7 +483,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
               <li key={name}>
                 <Link
                   href={networkHref(name)}
-                  className="flex items-center rounded-md px-2 py-1.5 font-mono text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
+                  className="flex items-center rounded-md px-2 py-1.5 font-id text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
                 >
                   {name}
                 </Link>
@@ -610,7 +610,7 @@ function RemoteCount({ tasks }: { tasks: RemoteTask[] }) {
 
 function RemoteList({ tasks }: { tasks: RemoteTask[] }) {
   return (
-    <ul className="flex flex-col gap-0.5 font-mono text-hint">
+    <ul className="flex flex-col gap-0.5 font-id text-hint">
       {tasks.map((task) => (
         <li key={task.name} className="truncate">
           {task.name}

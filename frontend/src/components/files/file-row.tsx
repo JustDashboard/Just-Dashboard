@@ -171,7 +171,7 @@ export const FileRow = memo(function FileRow({
               </span>
             </button>
             {!entry.isDir && !away && (
-              <span className="numeric hidden truncate font-mono text-micro text-muted-foreground @max-xs:block">
+              <span className="numeric hidden truncate font-id text-micro text-muted-foreground @max-xs:block">
                 {bytes(entry.size)}
               </span>
             )}
@@ -182,7 +182,7 @@ export const FileRow = memo(function FileRow({
       </TableCell>
       <TableCell
         className={cn(
-          "numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1",
+          "numeric text-right font-id whitespace-nowrap text-muted-foreground @max-xl:px-1",
           COLUMN.size,
         )}
       >
@@ -197,7 +197,7 @@ export const FileRow = memo(function FileRow({
       <TableCell className={cn("whitespace-nowrap text-muted-foreground", COLUMN.owner)}>
         {entry.owner}:{entry.group}
       </TableCell>
-      <TableCell className={cn("font-mono text-muted-foreground", COLUMN.mode)}>
+      <TableCell className={cn("font-id text-muted-foreground", COLUMN.mode)}>
         {entry.modeOctal}
       </TableCell>
       {/* No padding of its own: a file's 32px buttons in the cell's 12px
@@ -262,7 +262,7 @@ function LinkTarget({ entry }: { entry: FileEntry }) {
     <span
       data-link-target
       title={entry.linkTarget}
-      className="flex w-0 min-w-0 grow items-center gap-1.5 overflow-hidden font-mono text-hint leading-none text-muted-foreground"
+      className="flex w-0 min-w-0 grow items-center gap-1.5 overflow-hidden font-id text-hint leading-none text-muted-foreground"
     >
       <span className="truncate">→ {entry.linkTarget}</span>
       {entry.linkBroken && <span className="shrink-0 font-sans text-destructive">broken</span>}

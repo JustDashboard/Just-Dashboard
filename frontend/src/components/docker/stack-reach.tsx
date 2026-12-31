@@ -179,7 +179,7 @@ function StackPortsTable({
                   title={port.route?.reasoning}
                   className="@max-lg/ports:grid @max-lg/ports:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @max-lg/ports:items-center @max-lg/ports:gap-x-3 @max-lg/ports:gap-y-1.5 @max-lg/ports:px-5 @max-lg/ports:py-3 @max-lg/ports:[&>td]:p-0"
                 >
-                  <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap @max-lg/ports:wrap-anywhere @max-lg/ports:whitespace-normal">
+                  <TableCell className="py-2.5 pl-5 font-id whitespace-nowrap @max-lg/ports:wrap-anywhere @max-lg/ports:whitespace-normal">
                     {port.published}
                     {port.protocol !== "tcp" && (
                       <span className="text-muted-foreground">/{port.protocol}</span>
@@ -187,7 +187,7 @@ function StackPortsTable({
                   </TableCell>
                   <TableCell className="max-w-44 py-2.5">
                     <ServiceCell service={port.service} productOf={productOf} onOpen={onOpen} />
-                    <span className="block font-mono text-hint text-muted-foreground">
+                    <span className="block font-id text-hint text-muted-foreground">
                       port {port.containerPort}
                     </span>
                   </TableCell>

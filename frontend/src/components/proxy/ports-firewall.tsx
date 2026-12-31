@@ -236,11 +236,11 @@ export function OrphanRules({
         <ul className="divide-y divide-hairline">
           {rules.map((rule) => (
             <li key={rule.number ?? rule.raw} className="flex min-w-0 items-center gap-3 py-2.5">
-              <span className="numeric w-10 shrink-0 font-mono text-hint text-muted-foreground">
+              <span className="numeric w-10 shrink-0 font-id text-hint text-muted-foreground">
                 {rule.number}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-body wrap-anywhere">
+                <p className="font-id text-body wrap-anywhere">
                   {rule.port}
                   {rule.protocol ? `/${rule.protocol}` : ""}
                   <span className="ml-2 text-hint text-muted-foreground">

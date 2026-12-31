@@ -224,7 +224,7 @@ export function RunDiagnosis({
             </h3>
             <ol
               aria-label="Lines the answer quoted"
-              className="overflow-hidden rounded-md border border-hairline bg-surface-sunken py-1.5 font-mono text-xs leading-6"
+              className="overflow-hidden rounded-md border border-hairline bg-surface-sunken py-1.5 font-id text-xs leading-6"
             >
               {answer.evidence.map((quote) => {
                 const row = rows.find((candidate) => candidate.id.startsWith(`${quote.seq}:`))

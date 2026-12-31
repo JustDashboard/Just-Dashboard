@@ -97,7 +97,7 @@ export function SSHTrustActions({
       </p>
       {target.trim() && (
         <p className="text-hint wrap-anywhere text-muted-foreground">
-          Enter a verified key for <span className="font-mono">{target.trim()}</span> · port {port}
+          Enter a verified key for <span className="font-id">{target.trim()}</span> · port {port}
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">

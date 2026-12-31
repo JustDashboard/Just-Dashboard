@@ -155,7 +155,7 @@ export function HeadersSection({
                     {CORS_METHODS.map((method) => (
                       <label
                         key={method}
-                        className="flex items-center gap-2 font-mono text-hint text-muted-foreground"
+                        className="flex items-center gap-2 font-id text-hint text-muted-foreground"
                       >
                         <Checkbox
                           checked={cors.methods.includes(method)}
@@ -400,7 +400,7 @@ export function HeaderListField({
                 }
               }}
               placeholder="Name"
-              className="font-mono text-xs @max-md/headers:col-span-full"
+              className="font-id text-xs @max-md/headers:col-span-full"
             />
             <Input
               aria-label={`${label}: value${name.trim() ? ` for ${name.trim()}` : ""}`}
@@ -413,7 +413,7 @@ export function HeaderListField({
                 }
               }}
               placeholder="Value"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
             <Button
               type="button"

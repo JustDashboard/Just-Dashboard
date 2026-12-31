@@ -308,7 +308,7 @@ export function ProcessControl({
                 <div className="min-w-0 flex-1">
                   <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="text-body font-medium">{spec.label}</span>
-                    <span className="shrink-0 font-mono text-hint text-muted-foreground">
+                    <span className="shrink-0 font-id text-hint text-muted-foreground">
                       {spec.signal}
                     </span>
                     <span
@@ -596,11 +596,11 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
         <TableBody>
           {shown.map((thread) => (
             <TableRow key={thread.tid}>
-              <TableCell className="numeric py-2 pl-5 font-mono text-muted-foreground @max-3xl/inspection:order-first">
+              <TableCell className="numeric py-2 pl-5 font-id text-muted-foreground @max-3xl/inspection:order-first">
                 <InspectionLabel>Thread</InspectionLabel>
                 {thread.tid}
               </TableCell>
-              <TableCell className="py-2 font-mono select-text">{thread.name || "—"}</TableCell>
+              <TableCell className="py-2 font-id select-text">{thread.name || "—"}</TableCell>
               <TableCell className="py-2 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
                 <Status
                   className="whitespace-normal"
@@ -608,15 +608,15 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
                   label={thread.state}
                 />
               </TableCell>
-              <TableCell className="numeric py-2 text-right font-mono">
+              <TableCell className="numeric py-2 text-right font-id">
                 <InspectionLabel>CPU time</InspectionLabel>
                 {duration(thread.cpuSeconds)}
               </TableCell>
-              <TableCell className="numeric py-2 text-right font-mono text-muted-foreground @max-3xl/inspection:text-left">
+              <TableCell className="numeric py-2 text-right font-id text-muted-foreground @max-3xl/inspection:text-left">
                 <InspectionLabel>Share</InspectionLabel>
                 {total > 0 ? percent((thread.cpuSeconds / total) * 100) : "—"}
               </TableCell>
-              <TableCell className="numeric py-2 pr-5 text-right font-mono text-muted-foreground">
+              <TableCell className="numeric py-2 pr-5 text-right font-id text-muted-foreground">
                 <InspectionLabel>Last CPU</InspectionLabel>
                 {thread.lastCpu ?? "—"}
               </TableCell>
@@ -747,7 +747,7 @@ export function ProcessFiles({
                     : undefined
                 }
               >
-                <TableCell className="numeric py-2 pl-5 font-mono text-muted-foreground">
+                <TableCell className="numeric py-2 pl-5 font-id text-muted-foreground">
                   <InspectionLabel>FD</InspectionLabel>
                   {entry.fd}
                 </TableCell>
@@ -757,7 +757,7 @@ export function ProcessFiles({
                     {entry.kind}
                   </span>
                 </TableCell>
-                <TableCell className="py-2 pr-5 font-mono text-xs select-text @max-3xl/inspection:col-span-full">
+                <TableCell className="py-2 pr-5 font-id text-xs select-text @max-3xl/inspection:col-span-full">
                   {entry.kind === "file" ? (
                     <Link
                       href={`/files?path=${encodeURIComponent(entry.target.replace(/\/[^/]*$/, "") || "/")}`}
@@ -800,7 +800,7 @@ export function ProcessFiles({
             {inspect.libraries.map((library) => (
               <li
                 key={library.path}
-                className="flex h-6 min-w-0 items-center gap-2 font-mono text-xs"
+                className="flex h-6 min-w-0 items-center gap-2 font-id text-xs"
                 title={library.path}
               >
                 <span
@@ -876,10 +876,10 @@ export function ProcessNetwork({
                 const open = reach(port.address) === "every interface"
                 return (
                   <TableRow key={`${port.proto}/${port.address}/${port.port}`}>
-                    <TableCell className="numeric py-2 pl-5 font-mono font-medium">
+                    <TableCell className="numeric py-2 pl-5 font-id font-medium">
                       :{port.port}
                     </TableCell>
-                    <TableCell className="py-2 font-mono text-xs text-muted-foreground uppercase">
+                    <TableCell className="py-2 font-id text-xs text-muted-foreground uppercase">
                       {port.proto}
                     </TableCell>
                     <TableCell className="py-2 @max-3xl/inspection:ml-auto">
@@ -897,7 +897,7 @@ export function ProcessNetwork({
                         {reach(port.address)}
                       </span>
                     </TableCell>
-                    <TableCell className="py-2 pr-5 font-mono text-xs text-muted-foreground select-text @max-3xl/inspection:basis-full">
+                    <TableCell className="py-2 pr-5 font-id text-xs text-muted-foreground select-text @max-3xl/inspection:basis-full">
                       {port.address || "*"}
                     </TableCell>
                   </TableRow>
@@ -940,14 +940,14 @@ export function ProcessNetwork({
             <TableBody>
               {connections.map((conn, index) => (
                 <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
-                  <TableCell className="py-2 pl-5 font-mono text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
+                  <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
                     {conn.proto}
                   </TableCell>
-                  <TableCell className="py-2 font-mono text-xs select-text @max-3xl/inspection:col-span-full">
+                  <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
                     <InspectionLabel>Local</InspectionLabel>
                     {conn.local}
                   </TableCell>
-                  <TableCell className="py-2 font-mono text-xs select-text @max-3xl/inspection:col-span-full">
+                  <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
                     <InspectionLabel>Remote</InspectionLabel>
                     {conn.remote || "—"}
                   </TableCell>
@@ -1009,7 +1009,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
         <Section title="Its control group's limits">
           <DetailList>
             {cgroup.memoryLimit ? (
-              <Detail label="Memory" className="numeric font-mono">
+              <Detail label="Memory" className="numeric font-id">
                 {bytes(cgroup.memoryCurrent ?? 0)} of {bytes(cgroup.memoryLimit)}
                 <span className="font-sans text-muted-foreground">
                   {" "}
@@ -1073,11 +1073,11 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="numeric py-2 text-right font-mono text-xs @max-3xl/inspection:text-left">
+                    <TableCell className="numeric py-2 text-right font-id text-xs @max-3xl/inspection:text-left">
                       <InspectionLabel>Soft</InspectionLabel>
                       {limit.soft || "Unknown"}
                     </TableCell>
-                    <TableCell className="numeric py-2 text-right font-mono text-xs text-muted-foreground">
+                    <TableCell className="numeric py-2 text-right font-id text-xs text-muted-foreground">
                       <InspectionLabel>Hard</InspectionLabel>
                       {limit.hard || "Unknown"}
                     </TableCell>
@@ -1121,7 +1121,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                       : "unrestricted"}
                 </Detail>
                 {sec.label && (
-                  <Detail label="Security profile" className="font-mono break-all">
+                  <Detail label="Security profile" className="font-id break-all">
                     {sec.label}
                   </Detail>
                 )}
@@ -1157,7 +1157,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
             <p className="text-hint text-muted-foreground">Not readable as this account.</p>
           ) : (
             <DetailList>
-              <Detail label="Handles" className="font-mono break-words">
+              <Detail label="Handles" className="font-id break-words">
                 {sig.caught.length ? (
                   sig.caught.join(" ")
                 ) : (
@@ -1166,14 +1166,14 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                   </span>
                 )}
               </Detail>
-              <Detail label="Ignores" className="font-mono break-words">
+              <Detail label="Ignores" className="font-id break-words">
                 {sig.ignored.length ? (
                   sig.ignored.join(" ")
                 ) : (
                   <span className="font-sans text-muted-foreground">none</span>
                 )}
               </Detail>
-              <Detail label="Holds back" className="font-mono break-words">
+              <Detail label="Holds back" className="font-id break-words">
                 {sig.blocked.length ? (
                   sig.blocked.join(" ")
                 ) : (
@@ -1181,7 +1181,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                 )}
               </Detail>
               {sig.pending.length > 0 && (
-                <Detail label="Waiting" className="font-mono text-warning">
+                <Detail label="Waiting" className="font-id text-warning">
                   {sig.pending.join(" ")}
                 </Detail>
               )}

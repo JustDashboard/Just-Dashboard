@@ -198,12 +198,12 @@ export function TunnelIdentity({
         linked ? (
           <Link
             href={tunnelHref(tunnel.name)}
-            className="truncate rounded-sm font-mono focus-ring hover:underline"
+            className="truncate rounded-sm font-id focus-ring hover:underline"
           >
             {tunnel.name}
           </Link>
         ) : (
-          <span className="truncate font-mono">{tunnel.name}</span>
+          <span className="truncate font-id">{tunnel.name}</span>
         )
       }
       state={

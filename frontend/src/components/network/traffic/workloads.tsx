@@ -127,7 +127,7 @@ export function TrafficWorkloads({
           <PanelHeader
             title={
               <span>
-                <span className="font-mono">{peers.name}</span> talks to
+                <span className="font-id">{peers.name}</span> talks to
               </span>
             }
             actions={
@@ -149,7 +149,7 @@ export function TrafficWorkloads({
                 <Row
                   key={`${peer.protocol ?? "tcp"}:${peer.address}:${peer.port}`}
                   title={
-                    <span className="font-mono">
+                    <span className="font-id">
                       {peer.address}
                       <span className="text-muted-foreground">:{peer.port}</span>
                     </span>

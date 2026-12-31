@@ -27,7 +27,7 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
           `StatTile`s, the version over "pinned by digest", the provider over
           where it came from, and a run's step is no page to open on tiles. */}
       <p data-testid="railpack-summary" className="text-body">
-        Railpack <span className="font-mono">{evidence.version}</span>{" "}
+        Railpack <span className="font-id">{evidence.version}</span>{" "}
         <span className="text-muted-foreground">(pinned by digest)</span>{" "}
         {provider ? (
           <>
@@ -71,7 +71,7 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
                   key={pkg.name}
                   className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-body"
                 >
-                  <span className="font-mono">{line.name}</span>
+                  <span className="font-id">{line.name}</span>
                   {line.asked && (
                     <span className="text-hint text-muted-foreground">{line.asked}</span>
                   )}
@@ -88,7 +88,7 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
           <ol className="space-y-2">
             {evidence.steps.map((step) => (
               <li key={step.name} className="min-w-0 space-y-0.5">
-                <p className="font-mono text-xs text-muted-foreground">{step.name}</p>
+                <p className="font-id text-xs text-muted-foreground">{step.name}</p>
                 {step.commands.map((command, index) => (
                   <p key={index} className="pl-3 font-mono text-xs wrap-anywhere">
                     <ShellWords command={command} />
@@ -98,7 +98,7 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
             ))}
             {evidence.startCommand && (
               <li className="min-w-0 space-y-0.5">
-                <p className="font-mono text-xs text-muted-foreground">start</p>
+                <p className="font-id text-xs text-muted-foreground">start</p>
                 <p className="pl-3 font-mono text-xs wrap-anywhere">
                   <ShellWords command={evidence.startCommand} />
                 </p>
@@ -114,7 +114,7 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
           <ul className="space-y-1">
             {railpackImages(evidence).map(({ image, role, mise }) => (
               <li key={image} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-body">
-                <span className="font-mono text-xs wrap-anywhere">{image}</span>
+                <span className="font-id text-xs wrap-anywhere">{image}</span>
                 <span className="text-hint text-muted-foreground">
                   {role
                     ? `Railpack's ${role}, tagged by mise ${mise}`

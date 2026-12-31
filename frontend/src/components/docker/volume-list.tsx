@@ -453,13 +453,13 @@ function Identity({
   if (anonymous) facts.push(<span key="anon">anonymous</span>)
   if (volume.driver !== "local") {
     facts.push(
-      <span key="driver" className="font-mono">
+      <span key="driver" className="font-id">
         {volume.driver}
       </span>,
     )
   } else if (volume.mountType) {
     facts.push(
-      <span key="mount" className="font-mono">
+      <span key="mount" className="font-id">
         {volume.mountType} mount
       </span>,
     )
@@ -483,7 +483,7 @@ function Identity({
             {...ROW_NAME}
             title={volume.name}
             className={cn(
-              "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
+              "max-w-full min-w-0 truncate rounded-sm font-id text-body font-medium focus-ring hover:underline",
               PRESS,
               "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! pointer-coarse:leading-11",
               anonymous && "text-muted-foreground",
@@ -596,7 +596,7 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
             <span className="truncate">{u.name}</span>
           </Link>
           <span
-            className="min-w-0 truncate font-mono text-hint text-muted-foreground"
+            className="min-w-0 truncate font-id text-hint text-muted-foreground"
             title={u.destination}
           >
             {u.destination}
@@ -703,7 +703,7 @@ function Size({ volume }: { volume: VolumeDetail }) {
   if (reading.bytes === undefined) {
     return <span className="text-hint text-muted-foreground">{reading.word}</span>
   }
-  return <span className="font-mono text-body">{bytes(reading.bytes)}</span>
+  return <span className="font-id text-body">{bytes(reading.bytes)}</span>
 }
 
 /**

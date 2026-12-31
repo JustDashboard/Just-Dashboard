@@ -230,7 +230,7 @@ export function FlowsTable({
                 placeholder="Any peer, or an IP address"
                 value={pending.address}
                 onChange={(event) => setPending({ ...pending, address: event.target.value })}
-                className="font-mono placeholder:font-sans"
+                className="font-id placeholder:font-sans"
                 spellCheck={false}
               />
             </Field>
@@ -240,7 +240,7 @@ export function FlowsTable({
                 placeholder="Any owner, or a full Docker ID"
                 value={pending.containerId}
                 onChange={(event) => setPending({ ...pending, containerId: event.target.value })}
-                className="font-mono placeholder:font-sans"
+                className="font-id placeholder:font-sans"
                 spellCheck={false}
               />
             </Field>
@@ -300,7 +300,7 @@ export function FlowsTable({
                     onActivate={() => onSelect(key)}
                     className="h-11"
                   >
-                    <TableCell className="font-mono text-hint text-muted-foreground">
+                    <TableCell className="font-id text-hint text-muted-foreground">
                       <UTCTime value={row.hour} form="hour" />
                     </TableCell>
                     {/* The owner is a 20px body line: on the cell's own 12px
@@ -327,7 +327,7 @@ export function FlowsTable({
                       </span>
                     </TableCell>
                     <TableCell
-                      className="truncate font-mono text-hint @max-4xl/sockets:py-1 @max-4xl/sockets:leading-4"
+                      className="truncate font-id text-hint @max-4xl/sockets:py-1 @max-4xl/sockets:leading-4"
                       title={`${row.socket.protocol.toUpperCase()} ${row.socket.state} · ${channelWord(row, true)}`}
                     >
                       {row.socket.protocol.toUpperCase()}{" "}
@@ -388,7 +388,7 @@ export function FlowsTable({
                     </span>
                     <SocketEndpoints row={row} />
                     <span className="numeric flex w-full min-w-0 items-center justify-between gap-2 text-hint @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
-                      <span className="truncate font-mono text-muted-foreground">
+                      <span className="truncate font-id text-muted-foreground">
                         {row.socket.protocol.toUpperCase()} {row.socket.state}
                       </span>
                       <MobileBytes row={row} />
@@ -477,7 +477,7 @@ function SocketEndpoints({ row }: { row: FlowRow }) {
   const peer = peerOf(row)
   return (
     <span
-      className="flex w-full min-w-0 items-center gap-1.5 font-mono text-hint max-sm:text-muted-foreground"
+      className="flex w-full min-w-0 items-center gap-1.5 font-id text-hint max-sm:text-muted-foreground"
       title={`${local} → ${peer}`}
     >
       <span className="truncate">{local}</span>
@@ -612,7 +612,7 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
         <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
           <div className="col-span-full min-w-0 border-b border-hairline pb-3 text-hint">
             <dt className="sr-only">Socket</dt>
-            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-mono break-all">
+            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-id break-all">
               <span className="text-muted-foreground">
                 {row.socket.protocol.toUpperCase()} {row.socket.state}
               </span>
@@ -637,7 +637,7 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
 }
 
 function Mono({ children }: { children: React.ReactNode }) {
-  return <span className="font-mono text-hint break-all">{children}</span>
+  return <span className="font-id text-hint break-all">{children}</span>
 }
 
 export { rowKey as flowRowKey }

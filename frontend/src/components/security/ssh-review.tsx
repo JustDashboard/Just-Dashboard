@@ -124,7 +124,7 @@ export function ApplyReview({
             return (
               <li key={key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                 <span className="font-medium">{s?.label ?? key}</span>
-                <span className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
+                <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
                   {s?.value || "unset"} → {changes[key] || "unset"}
                 </span>
               </li>
@@ -147,7 +147,7 @@ export function ApplyReview({
               <li key={`${key}-${block.file}-${block.line}`}>
                 <span className="font-mono">Match {block.criteria}</span> keeps its own{" "}
                 {config.settings.find((s) => s.key === key)?.label ?? key} for whom it matches.{" "}
-                <span className="font-mono text-hint text-muted-foreground">
+                <span className="font-id text-hint text-muted-foreground">
                   {block.file}:{block.line}
                 </span>
               </li>
@@ -157,13 +157,13 @@ export function ApplyReview({
         {moved.length > 0 && (
           <ul aria-label="Before sshd moves" className="space-y-1" data-slot="ssh-port-move">
             <li>
-              The firewall must already allow <span className="font-mono">{moved.join(", ")}</span>.{" "}
+              The firewall must already allow <span className="font-id">{moved.join(", ")}</span>.{" "}
               <TextLink href="/network/firewall">Firewall</TextLink>
             </li>
             {jailed && (
               <li>
-                fail2ban&rsquo;s sshd jail bans on port <span className="font-mono">ssh</span>,
-                which is 22. <TextLink href="/security/intrusion/jails/sshd">Jail</TextLink>
+                fail2ban&rsquo;s sshd jail bans on port <span className="font-id">ssh</span>, which
+                is 22. <TextLink href="/security/intrusion/jails/sshd">Jail</TextLink>
               </li>
             )}
           </ul>

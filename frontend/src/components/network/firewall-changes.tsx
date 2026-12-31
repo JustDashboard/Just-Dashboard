@@ -99,7 +99,7 @@ function ChangeLine({ event }: { event: FirewallRuleEvent }) {
       />
       <p className="min-w-0 flex-1 truncate text-body">
         <span className="font-medium">{event.operation}</span>
-        {words && <span className="ml-2 font-mono text-hint text-muted-foreground">{words}</span>}
+        {words && <span className="ml-2 font-id text-hint text-muted-foreground">{words}</span>}
       </p>
       {event.changeId && (
         <Tag mono className="max-sm:hidden">
@@ -360,7 +360,7 @@ export function FirewallPlanTray({
               <Tag tone={change.op === "delete" ? "danger" : "success"}>
                 {change.op === "delete" ? "remove" : "add"}
               </Tag>
-              <span className="min-w-0 flex-1 font-mono text-xs break-all">{change.label}</span>
+              <span className="min-w-0 flex-1 font-id text-xs break-all">{change.label}</span>
               <IconAction
                 size="icon-xs"
                 variant="ghost"

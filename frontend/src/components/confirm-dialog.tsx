@@ -189,7 +189,7 @@ function ConfirmBody({
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && run()}
-                className="font-mono"
+                className="font-id"
                 placeholder="Type the phrase above"
               />
               {matches && (

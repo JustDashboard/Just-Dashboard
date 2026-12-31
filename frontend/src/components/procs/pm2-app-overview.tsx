@@ -201,7 +201,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         id: "hook",
         icon: <ProductGlyph id="systemd" />,
         eyebrow: "Starts PM2 on boot",
-        title: <span className="font-mono">{daemon.startupUnit.replace(/\.service$/, "")}</span>,
+        title: <span className="font-id">{daemon.startupUnit.replace(/\.service$/, "")}</span>,
         hint: !daemon.dumpSavedAt
           ? "list never saved"
           : unsaved
@@ -287,7 +287,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
         eyebrow: `Listens · ${protos.join(" and ")}`,
         title: (
-          <span className="font-mono">
+          <span className="font-id">
             {ports
               .slice(0, 4)
               .map((port) => `:${port}`)
@@ -310,7 +310,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         eyebrow: "Writes",
         title: "Its log",
         hint: (
-          <span className="font-mono">{(lead.outLogPath || lead.errLogPath).split("/").pop()}</span>
+          <span className="font-id">{(lead.outLogPath || lead.errLogPath).split("/").pop()}</span>
         ),
         open: () => onTab("logs"),
         label: "Read its log",
@@ -321,7 +321,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         id: "cwd",
         icon: <FolderOpen aria-hidden />,
         eyebrow: "Runs from",
-        title: <span className="font-mono">{lead.cwd}</span>,
+        title: <span className="font-id">{lead.cwd}</span>,
         href: `/files?path=${encodeURIComponent(lead.cwd)}`,
         label: `Open ${lead.cwd} in Files`,
       })
@@ -484,10 +484,10 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
         <ShellWords command={command} />
       </Well>
       <DetailList stackOnNarrow>
-        <Detail label="Script" className="font-mono break-all">
+        <Detail label="Script" className="font-id break-all">
           {lead.scriptPath || "—"}
         </Detail>
-        <Detail label="Working directory" className="font-mono break-all">
+        <Detail label="Working directory" className="font-id break-all">
           {lead.cwd ? (
             <Link href={`/files?path=${encodeURIComponent(lead.cwd)}`} className="hover:underline">
               {lead.cwd}
@@ -496,13 +496,13 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
             "—"
           )}
         </Detail>
-        <Detail label="Interpreter" className="font-mono">
+        <Detail label="Interpreter" className="font-id">
           {lead.interpreter || "node"}
           {lead.nodeVersion && (lead.interpreter ?? "node") === "node" && (
             <span className="ml-1 text-muted-foreground">v{lead.nodeVersion}</span>
           )}
         </Detail>
-        <Detail label="Output" className="font-mono break-all">
+        <Detail label="Output" className="font-id break-all">
           {lead.outLogPath ? (
             <button
               type="button"
@@ -515,7 +515,7 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
             "—"
           )}
         </Detail>
-        <Detail label="Errors" className="font-mono break-all">
+        <Detail label="Errors" className="font-id break-all">
           {lead.errLogPath || "—"}
         </Detail>
       </DetailList>
@@ -540,11 +540,11 @@ function HowPM2RunsIt({ app, lead }: PM2OverviewProps) {
         <Detail label="On file change">
           {lead.watching ? <span className="text-warning">Restarts it</span> : "Nothing"}
         </Detail>
-        <Detail label="Runs as" className="font-mono">
+        <Detail label="Runs as" className="font-id">
           {lead.user || app.daemonId}
         </Detail>
         {lead.version && (
-          <Detail label="Version" className="numeric font-mono">
+          <Detail label="Version" className="numeric font-id">
             {lead.version}
           </Detail>
         )}
@@ -583,7 +583,7 @@ function AfterAReboot({ daemon, unsaved, onSave }: PM2OverviewProps) {
           {daemon?.startupUnit ? (
             <Link
               href={`/processes/services/${encodeURIComponent(daemon.startupUnit)}`}
-              className="font-mono hover:underline"
+              className="font-id hover:underline"
             >
               {daemon.startupUnit}
             </Link>

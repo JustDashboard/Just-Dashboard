@@ -422,7 +422,7 @@ export function Well({
       data-slot="well"
       className={cn(
         "overflow-auto rounded-lg border border-hairline bg-surface-sunken p-3",
-        plain ? "min-w-0" : "font-mono text-xs leading-relaxed",
+        plain ? "min-w-0" : "font-id text-xs leading-relaxed",
         className,
       )}
       {...props}

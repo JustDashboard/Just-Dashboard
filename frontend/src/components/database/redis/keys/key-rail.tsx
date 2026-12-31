@@ -610,7 +610,7 @@ function FolderRow({
               style={{ backgroundColor: hueFor(name.toLowerCase(), LANES) }}
             />
           )}
-          <span className="min-w-0 truncate font-mono">{name || "(empty)"}</span>
+          <span className="min-w-0 truncate font-id">{name || "(empty)"}</span>
           <span className="numeric ml-auto shrink-0 pl-2 text-hint text-muted-foreground">
             {grouped(folder.count)}
           </span>
@@ -703,7 +703,7 @@ function KeyRow({
       <span id={typeId} className="sr-only">
         {kindOf(entry.type).label}
       </span>
-      <span className="min-w-0 truncate font-mono">{name || "(empty name)"}</span>
+      <span className="min-w-0 truncate font-id">{name || "(empty name)"}</span>
       <span className="numeric ml-auto flex shrink-0 items-baseline gap-1.5 pl-2 text-hint text-muted-foreground">
         {/* How long it has left, in words: a glyph this small read as a dot. */}
         {entry.ttl >= 0 && <span className="text-faint">{ttlShort(entry.ttl)}</span>}

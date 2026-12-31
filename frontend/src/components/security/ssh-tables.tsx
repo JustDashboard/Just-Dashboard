@@ -154,7 +154,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
               <TableCell className="pl-5">
                 {index === 0 && (
                   <span className="flex h-4 min-w-0 items-baseline gap-2 leading-4">
-                    <span className="truncate font-mono">{account.user}</span>
+                    <span className="truncate font-id">{account.user}</span>
                     <span className="numeric shrink-0 text-hint text-muted-foreground">
                       {account.keys} {account.keys === 1 ? "key" : "keys"}
                     </span>
@@ -166,7 +166,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {key ? (
-                  <span className="font-mono">
+                  <span className="font-id">
                     {shortType(key.type)}
                     {key.bits ? (
                       <span className="numeric text-muted-foreground"> {key.bits}</span>
@@ -180,7 +180,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
               <TableCell className="hidden max-w-0 truncate text-muted-foreground lg:table-cell">
                 {key?.comment}
               </TableCell>
-              <TableCell className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground xl:table-cell">
+              <TableCell className="hidden max-w-0 truncate pr-5 font-id text-hint text-muted-foreground xl:table-cell">
                 {key && `${key.file}:${key.line}`}
               </TableCell>
             </TableRow>
@@ -230,7 +230,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
           {keys.map((key) => (
             <TableRow key={key.file}>
               <TableCell className="pl-5 whitespace-nowrap">
-                <span className="font-mono">
+                <span className="font-id">
                   {shortType(key.type)}
                   {key.bits ? (
                     <span className="numeric text-muted-foreground"> {key.bits}</span>
@@ -245,7 +245,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
                 {key.fingerprint}
               </TableCell>
               <TableCell
-                className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell"
+                className="hidden max-w-0 truncate pr-5 font-id text-hint text-muted-foreground lg:table-cell"
                 title={key.file}
               >
                 {key.file}
@@ -290,7 +290,7 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
               key={`${session.tty}-${session.pid ?? session.user}`}
               className="@max-sm/sessions:grid @max-sm/sessions:grid-cols-main-end @max-sm/sessions:items-baseline @max-sm/sessions:gap-1 @max-sm/sessions:px-5 @max-sm/sessions:py-2 @max-3xs/sessions:px-2 @max-sm/sessions:[&>td]:p-0"
             >
-              <TableCell className="pl-5 font-mono @max-sm/sessions:wrap-anywhere @max-sm/sessions:whitespace-normal">
+              <TableCell className="pl-5 font-id @max-sm/sessions:wrap-anywhere @max-sm/sessions:whitespace-normal">
                 {session.user}
               </TableCell>
               {/* The cell's hover is the address's: the mark's own names only
@@ -313,7 +313,7 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
               >
                 {session.loginTime ? relativeTime(session.loginTime) : null}
               </TableCell>
-              <TableCell className="hidden pr-5 font-mono text-muted-foreground md:table-cell @max-sm/sessions:col-span-full">
+              <TableCell className="hidden pr-5 font-id text-muted-foreground md:table-cell @max-sm/sessions:col-span-full">
                 {session.tty}
               </TableCell>
             </TableRow>

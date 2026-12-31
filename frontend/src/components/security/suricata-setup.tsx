@@ -78,8 +78,8 @@ export function SuricataSetup({
       confirmLabel: "Move",
       description: (
         <p>
-          {where} changes from <span className="font-mono">{configured ?? "nothing"}</span> to{" "}
-          <span className="font-mono">{chosen}</span>. The configuration is tested with{" "}
+          {where} changes from <span className="font-id">{configured ?? "nothing"}</span> to{" "}
+          <span className="font-id">{chosen}</span>. The configuration is tested with{" "}
           <span className="font-mono">suricata -T</span>, Suricata restarts onto it, and the
           previous file is put back if it does not come back.
         </p>
@@ -113,7 +113,7 @@ export function SuricataSetup({
       value: (
         <span>
           <Status tone={data.refused.stops ? "danger" : "warning"} label="refused by systemd" />
-          <span className="font-mono"> {data.refused.path}</span>
+          <span className="font-id"> {data.refused.path}</span>
           <span className="text-muted-foreground">
             {" "}
             · a line is not valid UTF-8, so {refusedOutcome(data)}
@@ -138,14 +138,14 @@ export function SuricataSetup({
         >
           {host.map((i) => (
             <SelectItem key={i.name} value={i.name} disabled={!i.up}>
-              <span className="font-mono">{i.name}</span>
+              <span className="font-id">{i.name}</span>
               <span className="text-muted-foreground"> {interfaceWords(i)}</span>
             </SelectItem>
           ))}
         </Select>
       ) : (
         <span>
-          <span className="font-mono">{data.interfaces.configured.join(", ") || "nothing"}</span>
+          <span className="font-id">{data.interfaces.configured.join(", ") || "nothing"}</span>
           {data.interfaces.reason && (
             <span className="text-muted-foreground"> · {data.interfaces.reason}</span>
           )}
@@ -235,7 +235,7 @@ export function SuricataSetup({
     name: "Writes",
     value: (
       <span>
-        <span className="font-mono">{data.logPath}</span>
+        <span className="font-id">{data.logPath}</span>
         {data.log && (
           <span className="text-muted-foreground">
             {" "}
@@ -338,8 +338,8 @@ function InlineQueue({ data }: { data: SuricataView }) {
           <TableBody>
             {inline.queues.map((q) => (
               <TableRow key={`${q.source}-${q.rule}`} title={q.rule}>
-                <TableCell className={cn("py-2.5 pl-5 font-mono", ONE_LINE)}>{q.chain}</TableCell>
-                <TableCell className="py-2.5 font-mono">{q.queue}</TableCell>
+                <TableCell className={cn("py-2.5 pl-5 font-id", ONE_LINE)}>{q.chain}</TableCell>
+                <TableCell className="py-2.5 font-id">{q.queue}</TableCell>
                 <TableCell className="py-2.5 pr-5 whitespace-nowrap">
                   {q.bypass ? "passes" : <Status tone="warning" label="drops" />}
                 </TableCell>

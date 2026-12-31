@@ -202,7 +202,7 @@ export function EditPeer({
                   value={draft.remote}
                   aria-invalid={Boolean(remoteProblem)}
                   onChange={(event) => setDraft({ ...draft, remote: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field
@@ -215,7 +215,7 @@ export function EditPeer({
                   value={draft.endpoint}
                   placeholder="office.example.net:51820"
                   onChange={(event) => setDraft({ ...draft, endpoint: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>
@@ -249,7 +249,7 @@ export function EditPeer({
                   value={draft.share}
                   aria-invalid={Boolean(shareProblem)}
                   onChange={(event) => setDraft({ ...draft, share: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </>
@@ -314,7 +314,7 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
             value={target}
             placeholder={siteNetworks(peer)[0]?.split("/")[0] ?? "192.168.1.10"}
             onChange={(event) => setTarget(event.target.value)}
-            className="w-44 font-mono"
+            className="w-44 font-id"
           />
         </Field>
         <Button size="sm" onClick={() => void run()} pending={busy} disabled={busy}>
@@ -363,7 +363,7 @@ export function SiteVerify({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer
           </RowList>
           <div className="space-y-1">
             <p className="text-hint font-medium">At the site</p>
-            <ul className="space-y-1 font-mono text-micro text-muted-foreground">
+            <ul className="space-y-1 font-id text-micro text-muted-foreground">
               {result.remoteSteps.map((step) => (
                 <li key={step}>{step}</li>
               ))}

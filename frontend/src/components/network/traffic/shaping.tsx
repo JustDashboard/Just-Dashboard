@@ -70,7 +70,7 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
       confirmLabel: "Clear",
       description: (
         <p>
-          <span className="font-mono">{d.name}</span> goes back to the kernel&rsquo;s own queue with
+          <span className="font-id">{d.name}</span> goes back to the kernel&rsquo;s own queue with
           no upload or download limit, and is not shaped again at boot.
         </p>
       ),
@@ -239,9 +239,9 @@ function QueueCard({
           fallback={linkGlyph(d.kind)}
         />
       }
-      title={<span className="font-mono">{d.name}</span>}
+      title={<span className="font-id">{d.name}</span>}
       verb={verb}
-      description={<span className="font-mono">{queueLine(d)}</span>}
+      description={<span className="font-id">{queueLine(d)}</span>}
       onSelect={onOpen}
       trailing={
         <span className="hidden items-center gap-4 sm:flex">

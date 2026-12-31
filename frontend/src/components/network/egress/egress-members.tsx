@@ -241,7 +241,7 @@ function Bindings({ group }: { group: EgressGroup }) {
               className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0"
             >
               <span className="w-32 shrink-0 truncate text-body font-medium">{m.name}</span>
-              <span className="min-w-0 font-mono text-hint break-words text-muted-foreground">
+              <span className="min-w-0 font-id text-hint break-words text-muted-foreground">
                 {egressHop(m)} · tier {m.priority}
                 {m.weight > 1 ? ` · weight ${m.weight}` : ""} · mark {m.mark} · table {m.table}
                 {m.probeSource ? ` · from ${m.probeSource}` : ""}

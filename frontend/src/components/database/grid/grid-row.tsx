@@ -56,7 +56,7 @@ const CHANGED = 16
 const STRUCK = 32
 const CELL_CLASS = Array.from({ length: 64 }, (_, bits) =>
   cn(
-    "relative flex h-full min-w-0 items-center border-r border-b border-hairline px-2 font-mono text-xs focus-ring-inset data-[active]:outline-border-strong group-focus-within/grid:data-[active]:outline-ring",
+    "relative flex h-full min-w-0 items-center border-r border-b border-hairline px-2 font-id text-xs focus-ring-inset data-[active]:outline-border-strong group-focus-within/grid:data-[active]:outline-ring",
     bits & PINNED
       ? "sticky z-raised bg-(--jd-grid-ground) [background-image:linear-gradient(var(--wash),var(--wash))]"
       : "bg-(--wash)",
@@ -377,7 +377,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowProps) {
             <Warning aria-label={error} className="size-3 shrink-0 text-destructive" />
           ) : (
             mark && (
-              <span className={cn("font-mono font-semibold", mark.hue)}>
+              <span className={cn("font-id font-semibold", mark.hue)}>
                 <span aria-hidden>{mark.sign}</span>
                 <span className="sr-only">{mark.long}</span>
               </span>

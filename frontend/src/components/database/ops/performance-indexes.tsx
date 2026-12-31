@@ -171,7 +171,7 @@ export function IndexesView() {
         <ObjectName schema={schemas.length > 1 ? index.schema : undefined} name={index.table} />
       </RowLink>
       {!wide && index.columns.length > 0 && (
-        <span className="min-w-0 truncate font-mono" title={index.columns.join(", ")}>
+        <span className="min-w-0 truncate font-id" title={index.columns.join(", ")}>
           ({index.columns.join(", ")})
         </span>
       )}
@@ -279,7 +279,7 @@ export function IndexesView() {
                           className="space-y-1.5 py-2.5 text-xs"
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate font-mono" title={index.name}>
+                            <span className="min-w-0 flex-1 truncate font-id" title={index.name}>
                               {index.name}
                             </span>
                             <span className="numeric shrink-0">{bytes(index.bytes)}</span>
@@ -338,7 +338,7 @@ export function IndexesView() {
                             data-list-row="index"
                           >
                             <TableCell className="py-2">
-                              <span className="block truncate font-mono" title={index.name}>
+                              <span className="block truncate font-id" title={index.name}>
                                 {index.name}
                               </span>
                               {onTable(index)}
@@ -415,7 +415,7 @@ function IndexTags({ index }: { index: DbIndexStat }) {
           title={`An identical index: ${index.duplicateOf}`}
         >
           duplicate of{" "}
-          <span className="font-mono tracking-normal normal-case">{index.duplicateOf}</span>
+          <span className="font-id tracking-normal normal-case">{index.duplicateOf}</span>
         </Tag>
       )}
       {index.coveredBy && (
@@ -424,8 +424,7 @@ function IndexTags({ index }: { index: DbIndexStat }) {
           className="max-w-full truncate"
           title={`A wider index starts with these columns: ${index.coveredBy}`}
         >
-          covered by{" "}
-          <span className="font-mono tracking-normal normal-case">{index.coveredBy}</span>
+          covered by <span className="font-id tracking-normal normal-case">{index.coveredBy}</span>
         </Tag>
       )}
       {index.unused && <Tag tone="warning">unused</Tag>}

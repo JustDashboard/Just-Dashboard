@@ -109,7 +109,7 @@ export function ExposureIdentity({
   const grade = EXPOSURE_GRADE[exposure.grade]
   const clientAddress = (
     <span
-      className="font-mono text-foreground"
+      className="font-id text-foreground"
       title="The address this browser is reaching the dashboard from"
     >
       {exposure.client}
@@ -152,7 +152,7 @@ export function ExposureIdentity({
             <Fact>
               <span className="inline-flex items-center gap-1 align-top">
                 <span>this host</span>
-                <span className="font-mono text-foreground" title="This host's tailnet address">
+                <span className="font-id text-foreground" title="This host's tailnet address">
                   {exposure.tailscaleIp}
                 </span>
               </span>

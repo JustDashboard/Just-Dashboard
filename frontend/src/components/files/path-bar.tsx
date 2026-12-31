@@ -383,7 +383,7 @@ function PathInput({
         spellCheck={false}
         autoComplete="off"
         placeholder="/var/www"
-        className="h-7 pr-24 pl-1.5 font-mono text-xs sm:h-7 pointer-coarse:h-11 pointer-coarse:pr-1.5 pointer-coarse:text-base"
+        className="h-7 pr-24 pl-1.5 font-id text-xs sm:h-7 pointer-coarse:h-11 pointer-coarse:pr-1.5 pointer-coarse:text-base"
       />
       <span className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1 text-micro text-muted-foreground pointer-coarse:hidden">
         Tab completes
@@ -399,7 +399,7 @@ function PathInput({
               key={entry.path}
               type="button"
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left font-mono text-xs pointer-coarse:min-h-11",
+                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left font-id text-xs pointer-coarse:min-h-11",
                 i === highlight ? "bg-accent text-accent-foreground" : "hover:bg-menu-hover",
               )}
               onMouseEnter={() => setHighlight(i)}

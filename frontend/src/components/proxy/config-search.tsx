@@ -82,7 +82,7 @@ export function EffectiveConfigView({
           placeholder={PLACEHOLDER[mode]}
           aria-label="Search what nginx loads"
           aria-invalid={result?.error ? true : undefined}
-          className="font-mono"
+          className="font-id"
         />
         <Segments label="Search by" value={mode} options={MODES} onChange={setMode} />
         <span className="flex items-center gap-1 sm:ml-auto">
@@ -207,7 +207,7 @@ function LoadOrder({
                   {index + 1}
                 </span>
               }
-              title={<span className="font-mono">{relativePath(open, root)}</span>}
+              title={<span className="font-id">{relativePath(open, root)}</span>}
               description={
                 file.target
                   ? `${plural(lines, "line")} · via ${relativePath(file.path, root)}`
@@ -248,7 +248,7 @@ function MatchRow({
       }
       description={
         <>
-          <span className="font-mono">{where}</span>
+          <span className="font-id">{where}</span>
           {match.within && match.within.length > 0 && ` · ${match.within.join(" › ")}`}
         </>
       }

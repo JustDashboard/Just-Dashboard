@@ -246,7 +246,7 @@ function ImportFlow() {
                           description={
                             <>
                               <span className="wrap-anywhere whitespace-normal">
-                                <span className="font-mono">{destination.place}</span>
+                                <span className="font-id">{destination.place}</span>
                                 {" · "}
                                 {destination.jobs.length === 1
                                   ? destination.jobs[0]
@@ -362,13 +362,13 @@ function Review({
         <h2 className="text-title font-semibold wrap-anywhere">
           {selection.job.name} · {originTitle(selection.origin)}
         </h2>
-        <p className="font-mono text-body wrap-anywhere">{catalogue.destination}</p>
+        <p className="font-id text-body wrap-anywhere">{catalogue.destination}</p>
         <p className="numeric text-body">
           {plural(review.archives.length, "archive")} selected · {bytes(review.bytes)}
           {review.skipped > 0 && ` · ${review.skipped} cannot be imported from this job`}
         </p>
         {selection.archive && (
-          <p className="font-mono text-hint wrap-anywhere">{selection.archive.key}</p>
+          <p className="font-id text-hint wrap-anywhere">{selection.archive.key}</p>
         )}
         {catalogue.hostKeyFingerprint && (
           <FormNote>
@@ -406,7 +406,7 @@ function Review({
               disabled={importing}
               value={copyTo}
               onChange={(e) => onCopyTo(e.target.value)}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -419,7 +419,7 @@ function Review({
 function ImportComplete({ result }: { result: ImportResult }) {
   return (
     <>
-      <p className="font-mono text-body wrap-anywhere">{result.destination}</p>
+      <p className="font-id text-body wrap-anywhere">{result.destination}</p>
       {result.jobs.map((job) => {
         const run = result.runs.findLast((item) => item.jobId === job.id)
         return (

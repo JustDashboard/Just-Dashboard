@@ -198,7 +198,7 @@ export function useChartDevices(links: NetworkLink[] | undefined, span: TrafficS
         onValueChange={select}
         aria-label="Chart device"
         displayValue={
-          <span className="truncate font-mono text-xs" title={chosen.name}>
+          <span className="truncate font-id text-xs" title={chosen.name}>
             {chosen.name}
           </span>
         }
@@ -210,7 +210,7 @@ export function useChartDevices(links: NetworkLink[] | undefined, span: TrafficS
             value={device.name}
             hint={device.dockerNetwork ?? ROLE_LABEL[device.role]}
           >
-            <span className="truncate font-mono">{device.name}</span>
+            <span className="truncate font-id">{device.name}</span>
           </SelectItem>
         ))}
       </Select>
@@ -340,7 +340,7 @@ export function InterfaceCharts({
           title="Nothing is recorded"
           description={
             <>
-              The metrics retention is zero (<span className="font-mono">JD_METRICS_RETENTION</span>
+              The metrics retention is zero (<span className="font-id">JD_METRICS_RETENTION</span>
               ), so the server keeps no history of any device. Live still shows the last fifteen
               minutes.
             </>
@@ -423,7 +423,7 @@ export function InterfaceCharts({
                   <Row
                     key={link.name}
                     className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
-                    title={<span className="align-top font-mono">{link.name}</span>}
+                    title={<span className="align-top font-id">{link.name}</span>}
                     subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
                     trailing={
                       latest ? (

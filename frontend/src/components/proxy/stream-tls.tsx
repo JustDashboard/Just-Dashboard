@@ -128,7 +128,7 @@ export function StreamTLS({
               value={spec.keyPath ?? ""}
               onChange={(e) => onChange({ keyPath: e.target.value })}
               placeholder="/etc/ssl/private/app.key"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
         </FieldRow>
@@ -155,7 +155,7 @@ export function StreamTLS({
               value={spec.upstreamName ?? ""}
               onChange={(e) => onChange({ upstreamName: e.target.value.trim() || undefined })}
               placeholder="db.internal"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
           <OptionRow
@@ -188,7 +188,7 @@ export function StreamTLS({
                 value={spec.upstreamCa ?? ""}
                 onChange={(e) => onChange({ upstreamCa: e.target.value })}
                 placeholder={SYSTEM_CAS}
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
             </Field>
           </OptionRow>

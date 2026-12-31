@@ -112,7 +112,7 @@ function Family({
       <span className="eyebrow w-9 shrink-0">{label}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body font-medium">
-          <span className={cn((!reading || state?.subnet) && "font-mono")}>
+          <span className={cn((!reading || state?.subnet) && "font-id")}>
             {reading?.network ?? fallback.network}
           </span>
           {reading && (

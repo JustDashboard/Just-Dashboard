@@ -114,9 +114,7 @@ export function ConfigHistoryView({
               verb={`History of ${relativePath(file.path, root)}`}
               className="min-h-0 gap-3 px-3 py-2.5"
               wrapTitle
-              title={
-                <span className="font-mono wrap-anywhere">{relativePath(file.path, root)}</span>
-              }
+              title={<span className="font-id wrap-anywhere">{relativePath(file.path, root)}</span>}
               description={`${plural(file.revisions, "revision")} · ${latest}`}
               trailing={state && <Status tone={state.tone} label={state.label} />}
             />
@@ -184,7 +182,7 @@ function HistoryBody({
   if (revisions.length === 0) {
     return (
       <EmptyNote>
-        No revisions of <span className="font-mono">{relativePath(path, root)}</span> are kept.
+        No revisions of <span className="font-id">{relativePath(path, root)}</span> are kept.
       </EmptyNote>
     )
   }
@@ -452,12 +450,12 @@ function RestoreDialog({
         <p className="text-body leading-relaxed">
           {detail.current.exists ? (
             <>
-              What changes in <span className="font-mono wrap-anywhere">{name}</span>, from the file
+              What changes in <span className="font-id wrap-anywhere">{name}</span>, from the file
               now to the revision ({revisionLine(revision)}):
             </>
           ) : (
             <>
-              <span className="font-mono wrap-anywhere">{name}</span> is not on disk, so the whole
+              <span className="font-id wrap-anywhere">{name}</span> is not on disk, so the whole
               revision is written back.
               {revision.path.includes("/sites-available/") &&
                 " Removing a site also removed its link in sites-enabled, so it comes back disabled until it is enabled again."}

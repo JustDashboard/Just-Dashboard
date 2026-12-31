@@ -90,7 +90,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
             <ProductLogo id="systemd" size="sm" />
             <div className="min-w-0">
               <p
-                className="font-mono text-body font-medium break-all sm:truncate @max-3xs/boot:break-normal @max-3xs/boot:wrap-anywhere"
+                className="font-id text-body font-medium break-all sm:truncate @max-3xs/boot:break-normal @max-3xs/boot:wrap-anywhere"
                 title={boot.unit}
               >
                 {boot.unit}
@@ -184,11 +184,11 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
                     <ShortDigest value={activation.invocationId} />
                   </dd>
                   <dt className="text-muted-foreground">Measured start</dt>
-                  <dd className="min-w-0 font-mono wrap-anywhere">
+                  <dd className="min-w-0 font-id wrap-anywhere">
                     {activation.startedAt || "unknown"}
                   </dd>
                   <dt className="text-muted-foreground">Measured finish</dt>
-                  <dd className="min-w-0 font-mono wrap-anywhere">
+                  <dd className="min-w-0 font-id wrap-anywhere">
                     {activation.finishedAt || "unknown"}
                   </dd>
                   {activation.reason && (
@@ -223,7 +223,7 @@ function CommandStep({ command }: { command: Command }) {
         ) : (
           <LogoGlyph small className="h-3.5 shrink-0 text-brand" />
         )}
-        <span className="truncate font-mono">{name}</span>
+        <span className="truncate font-id">{name}</span>
       </span>
       <span aria-hidden className={cn("h-1 rounded-full", COMMAND_RULE[tone])} />
       <span className="sr-only">{outcome}</span>

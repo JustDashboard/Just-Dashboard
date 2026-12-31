@@ -41,7 +41,7 @@ function IndexKeys({ index }: { index: MongoIndex }) {
   return (
     <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
       {index.keys.map((key) => (
-        <span key={`${key.field}:${key.type}`} className="font-mono text-hint whitespace-nowrap">
+        <span key={`${key.field}:${key.type}`} className="font-id text-hint whitespace-nowrap">
           <span className="text-muted-foreground">{key.field}</span>{" "}
           <span className="text-tag-cyan">{KEY_MARK[key.type] ?? key.type}</span>
         </span>
@@ -202,7 +202,7 @@ export function IndexesView({
                   "The index is removed. Queries that used it scan instead, and building it again takes as long as it did the first time.",
                 subject: {
                   mark: <EngineMark engine={engine} size="sm" />,
-                  name: <span className="font-mono">{index.name}</span>,
+                  name: <span className="font-id">{index.name}</span>,
                   facts: (
                     <FormFacts>
                       <FormFact label="Collection" mono>
@@ -318,7 +318,7 @@ export function IndexesView({
                         className={cn("group", index.hidden && "text-muted-foreground")}
                       >
                         <TableCell className="max-w-80">
-                          <p className="truncate font-mono font-medium" title={index.name}>
+                          <p className="truncate font-id font-medium" title={index.name}>
                             {index.name}
                           </p>
                           <IndexKeys index={index} />
@@ -378,7 +378,7 @@ export function IndexesView({
                     >
                       <div className="flex min-w-0 items-start gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-mono text-xs font-medium">{index.name}</p>
+                          <p className="truncate font-id text-xs font-medium">{index.name}</p>
                           <IndexKeys index={index} />
                         </div>
                         <VerbActions
@@ -470,14 +470,14 @@ function ExpiryDialog({
       title: `Change when ${collection} expires`,
       description: (
         <>
-          Every document whose <span className="font-mono">{field}</span> is more than{" "}
+          Every document whose <span className="font-id">{field}</span> is more than{" "}
           {duration(seconds)} old is deleted — what is already that old within a minute, the rest as
           it ages. This cannot be undone.
         </>
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{index.name}</span>,
+        name: <span className="font-id">{index.name}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Collection" mono>

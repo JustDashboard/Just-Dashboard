@@ -230,7 +230,7 @@ function CoverageCard({
           {(path ?? resource.detail) && (
             <>
               {" · "}
-              <span className={path ? "font-mono" : undefined}>{path ?? resource.detail}</span>
+              <span className={path ? "font-id" : undefined}>{path ?? resource.detail}</span>
             </>
           )}
         </>

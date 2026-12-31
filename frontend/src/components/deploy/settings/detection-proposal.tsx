@@ -140,7 +140,7 @@ export function DetectionProposalPanel({
               className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-body"
             >
               <span className="w-36 shrink-0 font-medium">{change.label}</span>
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 font-mono text-xs">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 font-id text-xs">
                 <span className="break-all text-muted-foreground line-through decoration-muted-foreground/50">
                   {proposedValue(change, change.saved)}
                 </span>
@@ -172,7 +172,7 @@ export function DetectionProposalPanel({
           {unset.length > 0 && (
             <>
               The code reads {plural(unset.length, "variable")} this project does not set:{" "}
-              <span className="font-mono text-foreground">
+              <span className="font-id text-foreground">
                 {unset.map((variable) => variable.name).join(", ")}
               </span>
               .{" "}

@@ -175,7 +175,7 @@ export function MountRows({
                   readOnly={readOnly}
                   placeholder="api-data or /srv/uploads"
                   onChange={(event) => change(index, { source: event.target.value })}
-                  className="font-mono @max-3xs:min-h-11 @max-3xs:basis-full"
+                  className="font-id @max-3xs:min-h-11 @max-3xs:basis-full"
                 />
                 {/* Keyed on the kind, so the word rises when "/" turns a
                     volume into a host path and not on every letter typed. */}
@@ -214,7 +214,7 @@ export function MountRows({
                   readOnly={readOnly}
                   placeholder="/data"
                   onChange={(event) => change(index, { target: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                 />
                 <InputGroupAddon align="inline-end" className="gap-0 p-0 [&_button_span]:hidden">
                   <InputGroupToggle

@@ -231,7 +231,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
                   {address && (
                     <>
                       {" "}
-                      at <span className="font-mono text-foreground">{address}</span>
+                      at <span className="font-id text-foreground">{address}</span>
                     </>
                   )}
                   .

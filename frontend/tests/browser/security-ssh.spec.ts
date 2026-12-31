@@ -1057,7 +1057,7 @@ test.describe("A narrow phone", () => {
     await page.goto("/security/ssh")
     await loaded(page)
     const table = page.getByRole("table", { name: "Signed in over SSH" })
-    const sources = table.locator("[data-slot=session-from] .font-mono")
+    const sources = table.locator("[data-slot=session-from] .font-id")
     await expect(sources).toHaveText(withV6.map((session) => session.from))
     for (const [width, size] of [
       [320, "100%"],

@@ -75,7 +75,7 @@ export function InOut({
   const up = <span style={plain ? undefined : { color: TX }}>↑ {said(tx, unit)}</span>
   if (layout === "inline") {
     return (
-      <span className={cn("numeric font-mono text-hint whitespace-nowrap", className)}>
+      <span className={cn("numeric font-id text-hint whitespace-nowrap", className)}>
         {down} {up}
       </span>
     )
@@ -83,7 +83,7 @@ export function InOut({
   return (
     <span
       className={cn(
-        "numeric grid min-w-[5.5rem] text-right font-mono text-micro leading-tight",
+        "numeric grid min-w-[5.5rem] text-right font-id text-micro leading-tight",
         className,
       )}
     >

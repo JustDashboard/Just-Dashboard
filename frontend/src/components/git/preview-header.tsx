@@ -37,7 +37,7 @@ export function PreviewHeader({
           className={cn(
             "text-body font-medium",
             wrap ? "line-clamp-2 leading-snug" : "truncate",
-            mono && "font-mono",
+            mono && "font-id",
           )}
           title={title}
         >

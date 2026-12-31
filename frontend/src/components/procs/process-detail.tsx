@@ -270,7 +270,7 @@ export function Counter({ label, children }: { label: string; children: React.Re
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3 border-b border-hairline py-1">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="numeric truncate font-mono text-xs">{children}</dd>
+      <dd className="numeric truncate font-id text-xs">{children}</dd>
     </div>
   )
 }
@@ -332,7 +332,7 @@ export function PriorityControl({
         </Button>
         <span
           aria-label="Nice value"
-          className="numeric w-10 text-center font-mono text-title font-medium"
+          className="numeric w-10 text-center font-id text-title font-medium"
         >
           {nice}
         </span>
@@ -408,11 +408,11 @@ export function OOMControl({
   return (
     <div className="space-y-3">
       <p className="text-body">
-        Scored <span className="numeric font-mono font-medium">{memory.oomScore}</span>
+        Scored <span className="numeric font-id font-medium">{memory.oomScore}</span>
         {memory.oomScoreAdj !== 0 && (
           <span className="text-muted-foreground">
             {" "}
-            with a bias of <span className="numeric font-mono">{memory.oomScoreAdj}</span>
+            with a bias of <span className="numeric font-id">{memory.oomScoreAdj}</span>
           </span>
         )}
         :{" "}
@@ -439,7 +439,7 @@ export function OOMControl({
               onClick={() => void set(preset.adj)}
             >
               {saving === preset.adj ? "Saving…" : preset.label}
-              <span className="numeric font-mono text-muted-foreground">{preset.adj}</span>
+              <span className="numeric font-id text-muted-foreground">{preset.adj}</span>
             </Button>
           )
         })}
@@ -463,7 +463,7 @@ export function ProcessLinkRow({ link, onClick }: { link: ProcessLink; onClick: 
       title={
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{link.name}</span>
-          <span className="numeric font-mono text-hint font-normal text-muted-foreground">
+          <span className="numeric font-id text-hint font-normal text-muted-foreground">
             {link.pid}
           </span>
         </span>
@@ -473,15 +473,13 @@ export function ProcessLinkRow({ link, onClick }: { link: ProcessLink; onClick: 
         <>
           <span
             className={cn(
-              "numeric font-mono text-hint",
+              "numeric font-id text-hint",
               cpuTone(link.cpuPercent) === "default" ? "text-muted-foreground" : "text-warning",
             )}
           >
             {link.cpuReady === false ? "—" : percent(link.cpuPercent)}
           </span>
-          <span className="numeric font-mono text-hint text-muted-foreground">
-            {bytes(link.rss)}
-          </span>
+          <span className="numeric font-id text-hint text-muted-foreground">{bytes(link.rss)}</span>
           <Status state={processStateTone(link.state)} label={link.state} />
         </>
       }

@@ -101,7 +101,7 @@ export function ToolEmpty({
           disabled={busy}
           onClick={onExample}
         >
-          Try <span className="font-mono">{example}</span>
+          Try <span className="font-id">{example}</span>
         </Button>
       )}
     </div>

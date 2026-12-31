@@ -257,7 +257,7 @@ export function RoutineDialog({
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               value={draft.name}
               onChange={(event) => set({ name: event.target.value })}
             />
@@ -306,7 +306,7 @@ export function RoutineDialog({
                       autoComplete="off"
                       spellCheck={false}
                       placeholder="name"
-                      className="h-10 font-mono text-xs sm:h-8"
+                      className="h-10 font-id text-xs sm:h-8"
                       value={arg.name}
                       onChange={(event) => setArg(arg.key, { name: event.target.value })}
                     />
@@ -315,13 +315,13 @@ export function RoutineDialog({
                         value={arg.mode}
                         onValueChange={(mode) => setArg(arg.key, { mode: mode as ArgMode })}
                         aria-label={`Mode of ${label}`}
-                        className="h-10 w-full font-mono text-xs sm:h-8 pointer-coarse:min-h-11"
+                        className="h-10 w-full font-id text-xs sm:h-8 pointer-coarse:min-h-11"
                       >
                         {modes.map((mode) => (
                           <SelectItem
                             key={mode.value}
                             value={mode.value}
-                            className="font-mono text-xs"
+                            className="font-id text-xs"
                           >
                             {mode.label}
                           </SelectItem>
@@ -408,10 +408,10 @@ export function RoutineDialog({
                   })
                 }}
                 id={`${ids}-language`}
-                className="w-full font-mono text-xs"
+                className="w-full font-id text-xs"
               >
                 {languages.map((language) => (
-                  <SelectItem key={language} value={language} className="font-mono text-xs">
+                  <SelectItem key={language} value={language} className="font-id text-xs">
                     {language}
                   </SelectItem>
                 ))}
@@ -621,7 +621,7 @@ export function TriggerDialog({
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               value={draft.name}
               onChange={(event) => set({ name: event.target.value })}
             />
@@ -629,17 +629,17 @@ export function TriggerDialog({
         )}
         <Field label="Fires on" htmlFor={editing || table ? undefined : `${ids}-table`}>
           {editing || table ? (
-            <p className="py-1.5 font-mono text-xs">{draft.table}</p>
+            <p className="py-1.5 font-id text-xs">{draft.table}</p>
           ) : (
             <Select
               value={draft.table}
               onValueChange={(next) => set({ table: next })}
               id={`${ids}-table`}
-              className="w-full font-mono text-xs"
+              className="w-full font-id text-xs"
               placeholder="Choose a table"
             >
               {tables.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono text-xs">
+                <SelectItem key={name} value={name} className="font-id text-xs">
                   {name}
                 </SelectItem>
               ))}
@@ -714,7 +714,7 @@ export function TriggerDialog({
             id={`${ids}-of`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={updateText}
             onChange={(event) => {
               setUpdateText(event.target.value)
@@ -739,7 +739,7 @@ export function TriggerDialog({
             id={`${ids}-condition`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.condition}
             onChange={(event) => set({ condition: event.target.value })}
           />
@@ -764,11 +764,11 @@ export function TriggerDialog({
                   set({ function: next })
                 }}
                 id={`${ids}-function`}
-                className="w-full font-mono text-xs"
+                className="w-full font-id text-xs"
                 placeholder="Choose a function"
               >
                 {choosable.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id text-xs">
                     {name}
                   </SelectItem>
                 ))}

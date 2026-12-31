@@ -110,7 +110,7 @@ function ProgramHeader({
           label={`About program ${id}`}
           mark="linux"
           fallback={Code}
-          title={<span className="truncate font-mono">{d?.name || `program ${id}`}</span>}
+          title={<span className="truncate font-id">{d?.name || `program ${id}`}</span>}
           state={
             d ? (
               places > 0 ? (
@@ -128,7 +128,7 @@ function ProgramHeader({
             d ? (
               facts([
                 <span key="type">
-                  <span className="font-mono">{d.type}</span>
+                  <span className="font-id">{d.type}</span>
                 </span>,
                 <span key="id" className="numeric">
                   ID {d.id}
@@ -196,7 +196,7 @@ function ProgramBody({
         </Notice>
       )}
       <DetailList aria-label={`Program ${id} in the kernel`} className="max-w-2xl" stackOnNarrow>
-        <Detail label="Code" className="numeric font-mono">
+        <Detail label="Code" className="numeric font-id">
           {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
           {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
         </Detail>
@@ -211,7 +211,7 @@ function ProgramBody({
               </Explain>
             </span>
           }
-          className="numeric font-mono"
+          className="numeric font-id"
         >
           {d.avgRunNs !== undefined &&
           d.avgRunNs > 0 &&
@@ -222,18 +222,18 @@ function ProgramBody({
             <span className="font-sans text-muted-foreground">Timing unavailable</span>
           )}
         </Detail>
-        <Detail label="Locked memory" className="numeric font-mono">
+        <Detail label="Locked memory" className="numeric font-id">
           {bytes(d.memlock)}
         </Detail>
-        <Detail label="Tag" className="font-mono">
+        <Detail label="Tag" className="font-id">
           {d.tag ?? "—"}
           {d.btfId ? ` · BTF ${d.btfId}` : ""}
         </Detail>
-        <Detail label="Loaded by" className="font-mono">
+        <Detail label="Loaded by" className="font-id">
           uid {d.uid} · {d.gplCompatible ? "GPL-compatible" : "not GPL-compatible"}
         </Detail>
         {d.pinned && d.pinned.length > 0 && (
-          <Detail label="Pinned at" className="font-mono break-all">
+          <Detail label="Pinned at" className="font-id break-all">
             {d.pinned.join(", ")}
           </Detail>
         )}
@@ -257,7 +257,7 @@ function ProgramBody({
                 <Row
                   className={NETWORK_ROW}
                   key={`dev-${a.device}-${a.kind}`}
-                  title={<span className="font-mono">{a.device}</span>}
+                  title={<span className="font-id">{a.device}</span>}
                   subtitle={a.mode ? `${a.mode} mode` : "network device"}
                   trailing={<Tag>{a.kind}</Tag>}
                 />
@@ -282,7 +282,7 @@ function ProgramBody({
                 <Row
                   className={NETWORK_ROW}
                   key={`link-${l.id}`}
-                  title={<span className="font-mono">link {l.id}</span>}
+                  title={<span className="font-id">link {l.id}</span>}
                   subtitle={[
                     l.type,
                     l.cgroupId ? `cgroup ${l.cgroupId}` : "",
@@ -326,13 +326,13 @@ function ProgramBody({
                 <TableBody>
                   {d.maps.map((m) => (
                     <TableRow key={m.id}>
-                      <TableCell className="numeric text-right font-mono">{m.id}</TableCell>
+                      <TableCell className="numeric text-right font-id">{m.id}</TableCell>
                       <TableCell className="font-mono">{m.error ? "—" : m.type}</TableCell>
                       <TableCell>
                         {m.error ? (
                           <span className="text-hint text-muted-foreground">{m.error}</span>
                         ) : (
-                          <span className="font-mono">
+                          <span className="font-id">
                             {m.name || "unnamed"}
                             {m.frozen && " · frozen"}
                           </span>

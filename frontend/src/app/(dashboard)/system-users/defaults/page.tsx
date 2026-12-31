@@ -110,7 +110,7 @@ function Defaults() {
                 <Fact>
                   <span className="inline-flex h-4 min-w-0 items-center gap-1.5 align-top">
                     <ShellGlyph shell={data.shell} />
-                    <span className="truncate font-mono leading-4">{data.shell}</span>
+                    <span className="truncate font-id leading-4">{data.shell}</span>
                   </span>
                 </Fact>
                 {data.quality.available && (
@@ -153,7 +153,7 @@ function FileFact({ path }: { path: string }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       <FileText aria-hidden className="size-3.5 shrink-0" />
-      <span className="font-mono wrap-anywhere">{path}</span>
+      <span className="font-id wrap-anywhere">{path}</span>
     </span>
   )
 }
@@ -257,10 +257,10 @@ function DefaultsForm({
               disabled={waiting}
               id="defaults-shell"
               aria-label="Shell"
-              className="w-full font-mono @max-3xs/defaults:h-auto! @max-3xs/defaults:min-h-11"
+              className="w-full font-id @max-3xs/defaults:h-auto! @max-3xs/defaults:min-h-11"
             >
               {shells.map((option) => (
-                <SelectItem key={option} value={option} className="font-mono">
+                <SelectItem key={option} value={option} className="font-id">
                   <span className="inline-flex items-center gap-1.5 @max-3xs/defaults:wrap-anywhere @max-3xs/defaults:whitespace-normal">
                     <ShellGlyph shell={option} />
                     {option}
@@ -294,7 +294,7 @@ function DefaultsForm({
         >
           <div className="min-w-0 space-y-1">
             <p className="text-body font-medium">Every new home starts with</p>
-            <p className="min-h-4 font-mono text-hint break-words text-muted-foreground">
+            <p className="min-h-4 font-id text-hint break-words text-muted-foreground">
               {waiting
                 ? " "
                 : defaults.skel.length > 0
@@ -304,7 +304,7 @@ function DefaultsForm({
           </div>
           <TextLink face="onward" href="/files?path=%2Fetc%2Fskel" className="shrink-0">
             <FolderOpen className="size-3" />
-            <span className="font-mono">/etc/skel</span>
+            <span className="font-id">/etc/skel</span>
           </TextLink>
         </div>
       </SettingSection>
@@ -454,7 +454,7 @@ function Templates() {
               <span className="min-w-0 flex-1 truncate font-medium">{template.name}</span>
               <span className="min-w-0 truncate text-hint text-muted-foreground">
                 {template.groups.join(", ") || "No extra groups"} ·{" "}
-                <span className="font-mono">{template.shell}</span>
+                <span className="font-id">{template.shell}</span>
               </span>
               <IconAction label={`Remove ${template.name}`} onClick={() => remove(template)}>
                 <Trash />

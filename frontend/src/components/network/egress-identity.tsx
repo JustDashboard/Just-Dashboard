@@ -61,17 +61,17 @@ function WayOut({ id }: { id: NetworkEgressIdentity }) {
         <p className="text-body leading-snug font-medium [overflow-wrap:anywhere]">
           {id.device ? (
             <>
-              Leaves <span className="font-mono">{id.device}</span>
+              Leaves <span className="font-id">{id.device}</span>
               {id.gateway && (
                 <>
                   {" "}
-                  via <span className="font-mono">{id.gateway}</span>
+                  via <span className="font-id">{id.gateway}</span>
                 </>
               )}
               {id.source && (
                 <>
                   {" "}
-                  from <span className="font-mono">{id.source}</span>
+                  from <span className="font-id">{id.source}</span>
                   <span className="font-normal text-muted-foreground">
                     , {SCOPE_WORD[id.sourceScope]}
                   </span>

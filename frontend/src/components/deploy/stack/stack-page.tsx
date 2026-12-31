@@ -429,7 +429,7 @@ function NextSteps({
       )}
       {failures.map((step) => (
         <Notice key={step.id} data-slot="stack-failure" tone="danger" title={step.title}>
-          <p className="font-mono text-hint leading-relaxed break-words">{stepDetail(step)}</p>
+          <p className="font-id text-hint leading-relaxed break-words">{stepDetail(step)}</p>
           <p className="text-hint text-muted-foreground">
             {serviceTitle(state, step.service)} · failed after{" "}
             {plural(Math.max(step.attempts, 1), "attempt")}. Repair runs setup again without

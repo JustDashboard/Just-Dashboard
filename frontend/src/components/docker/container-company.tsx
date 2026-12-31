@@ -177,7 +177,7 @@ export function ContainerCompany({
                           {self && <Tag>this one</Tag>}
                         </div>
                         <p
-                          className="truncate font-mono text-hint text-muted-foreground"
+                          className="truncate font-id text-hint text-muted-foreground"
                           title={one.image}
                         >
                           {one.composeService ? one.name : one.image}

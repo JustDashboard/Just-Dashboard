@@ -35,7 +35,7 @@ export function SourceFacts({ source }: { source: Omit<LogSource, "rotated"> }) 
       <Tag>{KIND_TAG[source.kind]}</Tag>
       {source.status && <Status state={source.status} className="shrink-0 text-hint" />}
       {source.path && (
-        <span className="hidden min-w-0 truncate font-mono @4xl:block" title={source.path}>
+        <span className="hidden min-w-0 truncate font-id @4xl:block" title={source.path}>
           {source.path}
         </span>
       )}
@@ -166,7 +166,7 @@ function sourceFacts(source: ServiceLogSource, hasSize: boolean, full: boolean) 
     source.path && (
       <span
         key="path"
-        className={full ? "max-w-full font-mono wrap-anywhere" : "min-w-0 truncate font-mono"}
+        className={full ? "max-w-full font-id wrap-anywhere" : "min-w-0 truncate font-id"}
         title={source.path}
       >
         {source.path}

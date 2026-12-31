@@ -691,7 +691,7 @@ function UnitNarrowRow({
       <div className={cn(PROCESS_FACTS, "items-start")}>
         <UnitState unit={unit} busy={pending[unit.name]} now={now} inline />
         {running && (
-          <span className="numeric font-mono text-muted-foreground">
+          <span className="numeric font-id text-muted-foreground">
             {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
             {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
           </span>
@@ -804,7 +804,7 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
   const value = unit.cpuPercent ?? 0
   const tone = cpuTone(value)
   if (!unit.cpuReady) {
-    return <p className="text-right font-mono text-faint">—</p>
+    return <p className="text-right font-id text-faint">—</p>
   }
   return (
     <div className="flex items-center justify-end gap-2">
@@ -818,7 +818,7 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
       />
       <span
         className={cn(
-          "numeric w-13 text-right font-mono",
+          "numeric w-13 text-right font-id",
           tone === "danger"
             ? "font-medium text-destructive"
             : tone === "warning"
@@ -835,7 +835,7 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
 function MemoryReading({ unit, heaviest }: { unit: SystemdUnit; heaviest: number }) {
   const memory = unit.memoryBytes ?? 0
   if (memory === 0) {
-    return <p className="text-right font-mono text-faint">—</p>
+    return <p className="text-right font-id text-faint">—</p>
   }
   return (
     <div
@@ -848,7 +848,7 @@ function MemoryReading({ unit, heaviest }: { unit: SystemdUnit; heaviest: number
         value={heaviest > 0 ? (memory / heaviest) * 100 : 0}
         color={HUE.mem}
       />
-      <span className="numeric w-16 text-right font-mono">{bytes(memory)}</span>
+      <span className="numeric w-16 text-right font-id">{bytes(memory)}</span>
     </div>
   )
 }

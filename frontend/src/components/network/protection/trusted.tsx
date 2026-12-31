@@ -123,8 +123,8 @@ export function TrustedList({
     <div className="flex min-w-0 flex-col gap-4">
       {!view.clientTrusted && (
         <Notice tone="warning" icon={Warning} title="Your own address is not trusted">
-          <span className="font-mono text-foreground">{view.client}</span> is in no entry below, so
-          a blocklist or a limit that matches it would cut you off.
+          <span className="font-id text-foreground">{view.client}</span> is in no entry below, so a
+          blocklist or a limit that matches it would cut you off.
         </Notice>
       )}
       {stale > 0 && (
@@ -230,7 +230,7 @@ function TrustedNoteModal({
     <Modal
       open
       onOpenChange={(next) => !busy && onOpenChange(next)}
-      title={<span className="min-w-0 font-mono wrap-anywhere">{entry.address}</span>}
+      title={<span className="min-w-0 font-id wrap-anywhere">{entry.address}</span>}
       description="Why this address is trusted, and until when"
       footer={
         <>

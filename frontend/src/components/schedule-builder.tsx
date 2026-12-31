@@ -208,7 +208,7 @@ export function ScheduleBuilder({
                 max={59}
                 value={fields.time.split(":")[1] ?? "0"}
                 onChange={(e) => set({ time: `00:${e.target.value.padStart(2, "0")}` })}
-                className="font-mono"
+                className="font-id"
               />
             ) : (
               <Input
@@ -216,7 +216,7 @@ export function ScheduleBuilder({
                 type="time"
                 value={fields.time}
                 onChange={(e) => set({ time: e.target.value })}
-                className="font-mono"
+                className="font-id"
               />
             )}
           </Field>
@@ -264,7 +264,7 @@ export function ScheduleBuilder({
             value={fields.custom}
             onChange={(e) => set({ custom: e.target.value })}
             placeholder="0 3 * * *"
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       )}

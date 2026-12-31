@@ -125,7 +125,7 @@ function Closed({ volume, root }: { volume: VolumeDetail; root: VolumeFilesRoot 
   }
   return (
     <Quiet>
-      <span className="font-mono">{volume.driver}</span> keeps this volume where this server cannot
+      <span className="font-id">{volume.driver}</span> keeps this volume where this server cannot
       list it.
     </Quiet>
   )
@@ -190,14 +190,14 @@ function VolumePlaces({
             >
               <Database aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-mono text-body font-medium">
+                <span className="block truncate font-id text-body font-medium">
                   {volume ? shortName(volume) : " "}
                 </span>
                 <span className="flex min-w-0 gap-1 text-hint text-faint">
                   {size && <span className="shrink-0">{size}</span>}
                   {size && elsewhere && <span className="shrink-0">·</span>}
                   {elsewhere && (
-                    <span className="truncate font-mono" title={elsewhere}>
+                    <span className="truncate font-id" title={elsewhere}>
                       {elsewhere}
                     </span>
                   )}
@@ -246,7 +246,7 @@ function MountedBy({ user, product }: { user: VolumeUser; product?: string }) {
             {user.name}
           </span>
           <span className="flex min-w-0 gap-1 text-hint text-faint">
-            <span className="truncate font-mono" title={user.destination}>
+            <span className="truncate font-id" title={user.destination}>
               {user.destination}
             </span>
             {user.readOnly && <span className="shrink-0">· read-only</span>}

@@ -69,7 +69,7 @@ export function FeedList<R>({
       aria-label={label}
       tabIndex={0}
       className={cn(
-        "min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs focus-ring-inset",
+        "min-h-0 flex-1 overflow-auto bg-surface-sunken font-id text-xs focus-ring-inset",
         className,
       )}
     >

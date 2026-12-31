@@ -45,11 +45,11 @@ export function SchemaSelect({
   onChange: (schema: string) => void
 }) {
   return (
-    <Select value={value} onValueChange={onChange} id={id} className="w-full font-mono text-xs">
+    <Select value={value} onValueChange={onChange} id={id} className="w-full font-id text-xs">
       {schemas
         .filter((schema) => !schema.system || schema.name === value)
         .map((schema) => (
-          <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
+          <SelectItem key={schema.name} value={schema.name} className="font-id text-xs">
             {schema.name}
           </SelectItem>
         ))}
@@ -152,7 +152,7 @@ export function ViewDialog({
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               value={draft.name}
               onChange={(event) => set({ name: event.target.value })}
             />
@@ -236,7 +236,7 @@ export function SchemaDialog({
           autoFocus
           autoComplete="off"
           spellCheck={false}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
@@ -300,7 +300,7 @@ export function EnumDialog({
             autoFocus
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
           />
@@ -375,7 +375,7 @@ export function EnumValueDialog({
           autoFocus
           autoComplete="off"
           spellCheck={false}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={value}
           aria-invalid={taken || undefined}
           onChange={(event) => setValue(event.target.value)}
@@ -402,10 +402,10 @@ export function EnumValueDialog({
                 value={beside}
                 onValueChange={setBeside}
                 id={`${ids}-beside`}
-                className="w-full font-mono text-xs"
+                className="w-full font-id text-xs"
               >
                 {values.map((label) => (
-                  <SelectItem key={label} value={label} className="font-mono text-xs">
+                  <SelectItem key={label} value={label} className="font-id text-xs">
                     {label}
                   </SelectItem>
                 ))}

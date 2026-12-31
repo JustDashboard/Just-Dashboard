@@ -199,7 +199,7 @@ export function ConnectionSwitcher({
                           <span className="truncate text-body">{row.name}</span>
                           <EnvironmentTag environment={row.environment} />
                         </span>
-                        <span className="truncate font-mono text-micro text-muted-foreground">
+                        <span className="truncate font-id text-micro text-muted-foreground">
                           {row.port ? `${row.host}:${row.port}` : row.database}
                         </span>
                       </span>

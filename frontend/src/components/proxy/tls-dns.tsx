@@ -81,9 +81,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
                     {dns.cnameChain.map((alias) => (
                       <Row
                         key={`cname-${alias.name}`}
-                        title={
-                          <span className="font-mono text-xs wrap-anywhere">{alias.name}</span>
-                        }
+                        title={<span className="font-id text-xs wrap-anywhere">{alias.name}</span>}
                         subtitle={`CNAME to ${alias.value} · TTL ${duration(alias.ttl)}`}
                         mono
                         className="py-2"
@@ -92,7 +90,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
                     {dns.addresses.map((address) => (
                       <Row
                         key={`${address.type}-${address.address}`}
-                        title={<span className="font-mono text-xs">{address.address}</span>}
+                        title={<span className="font-id text-xs">{address.address}</span>}
                         subtitle={`${address.type} · TTL ${duration(address.ttl)}`}
                         trailing={
                           <Tag tone={OWNER[address.owner].tone}>{OWNER[address.owner].label}</Tag>
@@ -144,7 +142,7 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
 
               <Section
                 level={3}
-                title={<span className="font-mono text-body">_acme-challenge.{dns.domain}</span>}
+                title={<span className="font-id text-body">_acme-challenge.{dns.domain}</span>}
                 className="gap-3"
               >
                 {dns.acmeError ? (
@@ -278,7 +276,7 @@ function ResolverSetting({ saved, onSaved }: { saved: string[]; onSaved: () => v
                 aria-invalid={error ? true : undefined}
                 autoComplete="off"
                 spellCheck={false}
-                className="font-mono sm:text-xs"
+                className="font-id sm:text-xs"
               />
             </InputGroup>
             <Button type="submit" size="sm" disabled={saving} pending={saving}>

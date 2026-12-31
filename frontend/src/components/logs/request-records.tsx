@@ -167,7 +167,7 @@ export function RecordIdentity({
       </Fact>
       {record.detail && (
         <Fact
-          className={cn("min-w-0 font-mono", short ? "wrap-anywhere" : "truncate")}
+          className={cn("min-w-0 font-id", short ? "wrap-anywhere" : "truncate")}
           title={record.detail}
         >
           {record.detail}

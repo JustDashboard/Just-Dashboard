@@ -233,7 +233,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
           />
           <Link
             href={jailHref(jail.name)}
-            className="truncate rounded-sm font-mono font-medium focus-ring hover:underline"
+            className="truncate rounded-sm font-id font-medium focus-ring hover:underline"
           >
             {jail.name}
           </Link>
@@ -365,7 +365,7 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
           // they stand one above the other (below `2xl`); an action's name
           // longer than it wraps (iptables-multiport at its hyphen) rather
           // than losing the part that tells actions apart.
-          label={<span className="block font-mono break-words">{action.name}</span>}
+          label={<span className="block font-id break-words">{action.name}</span>}
           after={<span className="text-hint text-muted-foreground">{action.words}</span>}
         >
           <Status
@@ -605,7 +605,7 @@ export function JailTuning({
                 onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}
                 placeholder="203.0.113.9 or 10.0.0.0/8"
                 aria-label="Address or range to never ban"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
               <Button
                 size="sm"

@@ -144,7 +144,7 @@ export function NATList({
               title={
                 <span className={n.enabled ? undefined : "text-muted-foreground"}>
                   <Cidr cidr={n.source} /> <span className="text-muted-foreground">→</span>{" "}
-                  <span className="font-mono">{n.interface}</span>
+                  <span className="font-id">{n.interface}</span>
                 </span>
               }
               // The name holds the row's own words, source → device, as its
@@ -164,7 +164,7 @@ export function NATList({
                 <span className="flex items-center gap-4">
                   {wide && <span className={cn("flex min-w-0", STATE_COLUMN)}>{state}</span>}
                   {wide && (
-                    <span className="numeric grid w-24 text-right font-mono text-micro leading-tight text-muted-foreground">
+                    <span className="numeric grid w-24 text-right font-id text-micro leading-tight text-muted-foreground">
                       <span>{carried.packets} packets</span>
                       <span>{carried.bytes}</span>
                     </span>
@@ -188,7 +188,7 @@ export function NATList({
               {!wide && (
                 <span className="flex min-w-0 items-center justify-between gap-3 pl-11 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-1 @max-3xs/choice:pl-0">
                   {state}
-                  <span className="numeric max-w-full shrink-0 font-mono text-micro text-muted-foreground">
+                  <span className="numeric max-w-full shrink-0 font-id text-micro text-muted-foreground">
                     {carried.packets} packets · {carried.bytes}
                   </span>
                 </span>

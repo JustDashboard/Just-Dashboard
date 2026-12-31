@@ -55,7 +55,7 @@ export function FilterBox({
       autoComplete="off"
       stopEscape
       clearLabel="Clear the filter"
-      className="font-mono"
+      className="font-id"
       containerClassName="min-w-[min(10rem,100%)] flex-1 sm:w-auto sm:max-w-64"
       onApply={(text) => {
         const typed = text.trim()

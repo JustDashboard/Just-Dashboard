@@ -479,7 +479,7 @@ function Identity({
                 {owner.preview ? "Preview" : "Deployment"}
               </span>
               <span aria-hidden>·</span>
-              {matches || <span className="min-w-0 truncate font-mono">{stack.name}</span>}
+              {matches || <span className="min-w-0 truncate font-id">{stack.name}</span>}
             </>
           )}
           {owner.kind === "dashboard" && (
@@ -487,7 +487,7 @@ function Identity({
               <span className="shrink-0 text-foreground">This dashboard</span>
               <span aria-hidden>·</span>
               {matches || (
-                <span className="min-w-0 truncate font-mono" title={where}>
+                <span className="min-w-0 truncate font-id" title={where}>
                   {where}
                 </span>
               )}
@@ -498,7 +498,7 @@ function Identity({
               {!stack.managed && <span className="shrink-0 text-foreground">read-only</span>}
               {!stack.managed && <span aria-hidden>·</span>}
               {matches || (
-                <span className="min-w-0 truncate font-mono" title={where}>
+                <span className="min-w-0 truncate font-id" title={where}>
                   {where}
                 </span>
               )}
@@ -620,7 +620,7 @@ function CpuCell({ line }: { line: StackLine }) {
   return (
     <span
       className={cn(
-        "numeric block text-right font-mono text-body leading-5",
+        "numeric block text-right font-id text-body leading-5",
         used === "idle" ? "text-muted-foreground" : "text-foreground",
       )}
       title={`${percent(line.cpu)} of one core, summed over its containers`}
@@ -640,7 +640,7 @@ function MemoryCell({ line, hostMemory }: { line: StackLine; hostMemory?: number
   const share = hostMemory ? (line.memory / hostMemory) * 100 : undefined
   return (
     <div className="flex flex-col items-end" title="Memory, summed over its containers">
-      <span className="numeric h-5 font-mono text-body leading-5">{bytes(line.memory)}</span>
+      <span className="numeric h-5 font-id text-body leading-5">{bytes(line.memory)}</span>
       <span className="numeric text-hint leading-4 text-muted-foreground">
         {share === undefined ? " " : `${percent(share)} of host`}
       </span>

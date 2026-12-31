@@ -213,7 +213,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       confirmLabel: "Switch",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{copy.container}</span>,
+        name: <span className="font-id">{copy.container}</span>,
         facts: (
           <>
             <FormFact label="Recovered to">{targetWords(copy.target, copy.recoveredTo)}</FormFact>
@@ -251,7 +251,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       confirmLabel: "Delete",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono wrap-anywhere">{locationWords(earlier)}</span>,
+        name: <span className="font-id wrap-anywhere">{locationWords(earlier)}</span>,
         facts: earlier.reading ? (
           <FormFact label="Covers">{windowWords(earlier.reading.window)}</FormFact>
         ) : undefined,
@@ -442,7 +442,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                     className="group flex min-w-0 items-center gap-3 py-2 text-body"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-mono text-xs" title={locationWords(earlier)}>
+                      <p className="truncate font-id text-xs" title={locationWords(earlier)}>
                         {locationWords(earlier)}
                       </p>
                       <p className="text-hint text-muted-foreground">
@@ -608,7 +608,7 @@ function ArchiveReading({
             <Status tone={health.tone} label={health.word} />
             {archiver?.lastArchived && (
               <span className="text-muted-foreground">
-                <span className="font-mono text-xs">{archiver.lastArchived}</span>{" "}
+                <span className="font-id text-xs">{archiver.lastArchived}</span>{" "}
                 <span title={timestamp(archiver.lastArchivedAt)}>
                   {relativeTime(archiver.lastArchivedAt)}
                 </span>
@@ -673,7 +673,7 @@ function ArchiveReading({
                   <TableCell className="py-2" title={timestamp(one.finishedAt)}>
                     {relativeTime(one.finishedAt)}
                   </TableCell>
-                  <TableCell className="truncate px-2 py-2 font-mono text-xs" title={one.name}>
+                  <TableCell className="truncate px-2 py-2 font-id text-xs" title={one.name}>
                     {one.name}
                     {one.permanent && <Tag className="ml-2">permanent</Tag>}
                   </TableCell>
@@ -690,7 +690,7 @@ function ArchiveReading({
         <ul aria-label="Base backups" className="divide-y divide-hairline border-y border-hairline">
           {backups.map((one) => (
             <li key={one.name} className="py-2 text-xs">
-              <p className="truncate font-mono">{one.name}</p>
+              <p className="truncate font-id">{one.name}</p>
               <p className="numeric flex flex-wrap gap-x-2.5 text-hint text-muted-foreground">
                 <span title={timestamp(one.finishedAt)}>{relativeTime(one.finishedAt)}</span>
                 <span>{bytes(one.size)} stored</span>
@@ -715,7 +715,7 @@ function RestorePoints({ points }: { points: PitrRestorePoint[] }) {
         {points.map((point) => (
           <li key={point.id} className="flex items-baseline gap-1.5 text-body">
             <Pin className="size-3 self-center text-muted-foreground" />
-            <span className="font-mono text-xs">{point.name}</span>
+            <span className="font-id text-xs">{point.name}</span>
             <span className="text-hint text-muted-foreground" title={timestamp(point.createdAt)}>
               {momentWords(point.createdAt)}
               {point.createdBy ? ` · ${point.createdBy}` : ""}
@@ -751,7 +751,7 @@ function RestoredCopies({
           <li key={copy.id} className="group flex min-w-0 items-center gap-3 py-2 text-body">
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-mono text-xs" title={copy.container}>
+                <span className="truncate font-id text-xs" title={copy.container}>
                   {copy.container}
                 </span>
                 <Tag className="shrink-0">
@@ -760,7 +760,7 @@ function RestoredCopies({
               </p>
               <p className="text-hint text-muted-foreground">
                 Recovered to {targetWords(copy.target, copy.recoveredTo)} from{" "}
-                <span className="font-mono">{copy.baseBackup}</span>
+                <span className="font-id">{copy.baseBackup}</span>
                 {copy.state === "switched" && copy.replaced
                   ? ` · the server it replaced is kept, stopped, as ${copy.replaced}`
                   : ` · 127.0.0.1:${copy.port}`}
@@ -859,7 +859,7 @@ function MarkRestorePoint({
           placeholder="before-migration"
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
         />
       </Field>
     </TaskDialog>

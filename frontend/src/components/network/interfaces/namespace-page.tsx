@@ -219,7 +219,7 @@ function NamespaceIdentity({
         fallback={kind === "named" ? Layers : Box}
         className="animate-rise border-b-0 pb-0"
         loading={reading}
-        title={<span className="truncate font-mono">{name}</span>}
+        title={<span className="truncate font-id">{name}</span>}
         state={
           reading ? (
             true
@@ -352,7 +352,7 @@ function NamespaceOverview({
             <ul className="flex flex-col gap-1.5" aria-label="Devices inside it">
               {d.devices.map((dev) => (
                 <li key={dev.name} className="flex min-w-0 items-center gap-3 text-body">
-                  <span className="font-mono">{dev.name}</span>
+                  <span className="font-id">{dev.name}</span>
                   <span className="flex min-w-0 gap-2 truncate">
                     {dev.addresses.length ? (
                       dev.addresses.map((a) => <Cidr key={a} cidr={a} />)
@@ -378,14 +378,14 @@ function NamespaceOverview({
           ) : (
             <DetailList stackOnNarrow>
               <Detail label="Name servers">
-                <span className="font-mono">
+                <span className="font-id">
                   {d.dns.nameservers.join(", ") || "none — lookups fail"}
                 </span>
               </Detail>
               {d.dns.search.length > 0 && <Detail label="Search">{d.dns.search.join(", ")}</Detail>}
               {d.dns.options.length > 0 && (
                 <Detail label="Options">
-                  <span className="font-mono">{d.dns.options.join(" ")}</span>
+                  <span className="font-id">{d.dns.options.join(" ")}</span>
                 </Detail>
               )}
             </DetailList>
@@ -448,12 +448,12 @@ function NamespaceRoutes({
           <TableBody>
             {d.routes.map((r, i) => (
               <TableRow key={`${r.family}-${r.destination}-${r.table ?? ""}-${i}`}>
-                <TableCell className="font-mono">
+                <TableCell className="font-id">
                   {r.type && r.type !== "unicast" ? `${r.type} ` : ""}
                   {r.destination}
                 </TableCell>
-                <TableCell className="font-mono">{r.gateway ?? "—"}</TableCell>
-                <TableCell className="font-mono">{r.device ?? "—"}</TableCell>
+                <TableCell className="font-id">{r.gateway ?? "—"}</TableCell>
+                <TableCell className="font-id">{r.device ?? "—"}</TableCell>
                 <TableCell>{r.table ?? "main"}</TableCell>
               </TableRow>
             ))}
@@ -504,7 +504,7 @@ function RouteQuestion({ kind, name }: { kind: Kind; name: string }) {
             value={address}
             placeholder="1.1.1.1 or 2606:4700:4700::1111"
             onChange={(event) => setAddress(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </FieldRow>
@@ -529,16 +529,16 @@ function RouteQuestion({ kind, name }: { kind: Kind; name: string }) {
             "Delivered inside the namespace."
           ) : (
             <>
-              Leaves through <span className="font-mono">{answer.path.device}</span>
+              Leaves through <span className="font-id">{answer.path.device}</span>
               {answer.path.gateway && (
                 <>
                   {" "}
-                  via <span className="font-mono">{answer.path.gateway}</span>
+                  via <span className="font-id">{answer.path.gateway}</span>
                 </>
               )}
               {answer.path.source && (
                 <>
-                  , from <span className="font-mono">{answer.path.source}</span>
+                  , from <span className="font-id">{answer.path.source}</span>
                 </>
               )}
               .

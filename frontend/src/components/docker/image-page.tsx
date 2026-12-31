@@ -235,7 +235,7 @@ function ImageBody({
               !detail ? (
                 <TextShimmer>Reading the image…</TextShimmer>
               ) : tag ? (
-                <span className="min-w-0 truncate font-mono" title={detail.repoTags.join(", ")}>
+                <span className="min-w-0 truncate font-id" title={detail.repoTags.join(", ")}>
                   <ReferenceWords reference={tag} />
                 </span>
               ) : (

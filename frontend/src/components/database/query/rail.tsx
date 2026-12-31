@@ -565,7 +565,7 @@ function SchemaTree({
             onPick={onPick}
           />
         ) : (
-          <RailTitle className="font-mono text-xs font-normal text-muted-foreground">
+          <RailTitle className="font-id text-xs font-normal text-muted-foreground">
             {shown || engine.nouns.objects}
           </RailTitle>
         )}
@@ -705,7 +705,7 @@ function TableNode({
           className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 text-left focus-ring-inset"
         >
           <KindGlyph kind={kind} />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs">{table.name}</span>
+          <span className="min-w-0 flex-1 truncate font-id text-xs">{table.name}</span>
           <span className="numeric shrink-0 text-hint text-muted-foreground">
             {table.columns.length}
           </span>
@@ -737,7 +737,7 @@ function TableNode({
                 >
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate font-mono text-xs",
+                      "min-w-0 flex-1 truncate font-id text-xs",
                       hit ? "text-foreground" : "text-muted-foreground",
                     )}
                   >

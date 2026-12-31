@@ -177,7 +177,7 @@ export function SlowlogView({ redis }: { redis: Redis }) {
                         </span>
                       </TableCell>
                       {roomy && (
-                        <TableCell className="font-mono text-muted-foreground">
+                        <TableCell className="font-id text-muted-foreground">
                           {client || "—"}
                         </TableCell>
                       )}

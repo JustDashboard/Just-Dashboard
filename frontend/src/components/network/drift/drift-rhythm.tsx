@@ -190,7 +190,7 @@ function MoveRow({ move }: { move: DriftMove }) {
       ) : (
         <span aria-hidden className="size-4 shrink-0" />
       )}
-      <span className="min-w-0 flex-1 truncate font-mono text-hint">{move.label}</span>
+      <span className="min-w-0 flex-1 truncate font-id text-hint">{move.label}</span>
       <span className="flex shrink-0 items-center gap-1.5 text-hint">
         <StateWord status={move.from} fallback="new" />
         <ArrowRight aria-hidden className="size-3 text-muted-foreground" />

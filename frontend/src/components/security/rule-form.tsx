@@ -505,7 +505,7 @@ function RuleForm({
                       setPreset("")
                     }}
                     placeholder="443, 8000:8010 or 80,443"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
                 <Field label="Protocol" htmlFor="rule-protocol">
@@ -531,7 +531,7 @@ function RuleForm({
                 value={destination}
                 onChange={(event) => setDestination(event.target.value)}
                 placeholder="Any address of this host"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <TabsContent value="profile" className="pt-3">
@@ -588,7 +588,7 @@ function RuleForm({
                   setFrom(event.target.value)
                 }}
                 placeholder="10.0.0.0/8 or 203.0.113.9"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           )}
@@ -684,7 +684,7 @@ function ProfilePicker({
                   />
                   <span className="flex-1 truncate">{p.name}</span>
                   {p.ports.length > 0 && (
-                    <span className="font-mono text-micro text-muted-foreground">
+                    <span className="font-id text-micro text-muted-foreground">
                       {p.ports.join(" ")}
                     </span>
                   )}

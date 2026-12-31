@@ -302,7 +302,7 @@ export function TakeDump({
                             checked={picked.includes(name)}
                             onCheckedChange={() => toggle(name)}
                           />
-                          <span className="min-w-0 truncate font-mono text-xs">{name}</span>
+                          <span className="min-w-0 truncate font-id text-xs">{name}</span>
                         </label>
                       </li>
                     ))
@@ -360,7 +360,7 @@ export function TakeDump({
                     key={one.name}
                     selected={on}
                     disabled={every}
-                    className={cn("font-mono", every && "opacity-60")}
+                    className={cn("font-id", every && "opacity-60")}
                     onClick={() =>
                       setNumbered((held) =>
                         on ? held.filter((n) => n !== number) : [...held, number],

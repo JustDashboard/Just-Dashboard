@@ -258,12 +258,12 @@ function PlanRow({
               └
             </span>
           )}
-          <span className={cn("shrink-0 font-mono text-xs font-medium", scan && "text-warning")}>
+          <span className={cn("shrink-0 font-id text-xs font-medium", scan && "text-warning")}>
             {node.stage}
           </span>
           {detail.length > 0 && (
             <span
-              className="min-w-0 truncate font-mono text-hint text-muted-foreground"
+              className="min-w-0 truncate font-id text-hint text-muted-foreground"
               title={detail.join(" · ")}
             >
               {detail.join(" · ")}

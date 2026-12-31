@@ -245,7 +245,7 @@ export function RunReady({
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-foreground focus-ring hover:text-foreground hover:underline"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-id text-foreground focus-ring hover:text-foreground hover:underline"
               >
                 {url.startsWith("https:") ? (
                   <LockClosed aria-hidden className="size-3.5 shrink-0 text-success" />
@@ -255,7 +255,7 @@ export function RunReady({
                 <span className="truncate">{url}</span>
               </a>
             ) : (
-              <span className="font-mono">Private service on your server</span>
+              <span className="font-id">Private service on your server</span>
             )}
             {release && <span className="numeric">Release #{release.number}</span>}
             {release?.activatedAt && <span>live since {relativeTime(release.activatedAt)}</span>}

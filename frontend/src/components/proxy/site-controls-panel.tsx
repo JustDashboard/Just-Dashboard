@@ -69,7 +69,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
         title="Controls"
         actions={
           policy.data.engine && (
-            <span className="inline-flex items-center gap-1.5 font-mono text-hint text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-id text-hint text-muted-foreground">
               <ProductGlyph id="nginx-static" className="size-3" />
               {policy.data.engine}
             </span>
@@ -91,7 +91,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                   <span className="text-body font-medium">{control.title}</span>
                   <Status tone={state.tone} label={state.label} />
                 </div>
-                <p className="flex flex-wrap items-center gap-2 font-mono text-hint break-all">
+                <p className="flex flex-wrap items-center gap-2 font-id text-hint break-all">
                   <span
                     className={cn(!control.configured && "text-muted-foreground")}
                     style={control.configured ? { color: controlHue(control.id) } : undefined}
@@ -108,7 +108,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                   )}
                 </p>
                 {control.paths?.map((p) => (
-                  <p key={p} className="font-mono text-hint break-all text-muted-foreground">
+                  <p key={p} className="font-id text-hint break-all text-muted-foreground">
                     {p}
                   </p>
                 ))}
@@ -133,7 +133,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                 aria-label="Path to measure"
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
-                className="font-mono sm:w-48"
+                className="font-id sm:w-48"
                 spellCheck={false}
                 autoCapitalize="off"
               />
@@ -142,7 +142,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
                 placeholder="Asset path (optional)"
                 value={asset}
                 onChange={(e) => setAsset(e.target.value)}
-                className="font-mono sm:flex-1"
+                className="font-id sm:flex-1"
                 spellCheck={false}
                 autoCapitalize="off"
               />

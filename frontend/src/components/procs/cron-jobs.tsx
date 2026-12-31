@@ -576,7 +576,7 @@ export function JobCell({
           <p className="truncate text-body font-medium">{name}</p>
         )}
         <p
-          className="truncate font-mono text-hint text-muted-foreground @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal"
+          className="truncate font-id text-hint text-muted-foreground @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal"
           title={job.command}
         >
           {program.segment}
@@ -591,7 +591,7 @@ export function ScheduleCell({ schedule, dim }: { schedule: string; dim?: boolea
   return (
     <div className={cn("min-w-0", dim && "opacity-55")}>
       <p className="truncate text-xs">{describeCron(schedule)}</p>
-      <p className="truncate font-mono text-hint text-muted-foreground">{schedule}</p>
+      <p className="truncate font-id text-hint text-muted-foreground">{schedule}</p>
     </div>
   )
 }

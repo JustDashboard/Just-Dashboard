@@ -273,7 +273,7 @@ export function PublicAddress({
                 onChange={(event) => update({ hostname: event.target.value })}
                 onBlur={(event) => void recheck(event.target.value)}
                 placeholder="app.example.com"
-                className="font-mono"
+                className="font-id"
               />
               <InputGroupAddon align="inline-end" className="gap-0 p-0">
                 <HttpsToggle
@@ -328,7 +328,7 @@ export function PublicAddress({
                   id="public-protection-user"
                   value={protection?.username ?? ""}
                   autoComplete="off"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) =>
                     update({
                       protection: {
@@ -349,7 +349,7 @@ export function PublicAddress({
                   type="password"
                   autoComplete="new-password"
                   value={protection?.password ?? ""}
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) =>
                     update({
                       protection: {
@@ -391,7 +391,7 @@ export function PublicAddress({
                         spellCheck={false}
                         value={entry.hostname}
                         placeholder="www.example.com"
-                        className="font-mono"
+                        className="font-id"
                         onChange={(event) =>
                           onChange(
                             domains.map((item, position) =>

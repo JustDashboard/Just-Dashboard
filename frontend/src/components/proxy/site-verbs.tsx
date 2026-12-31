@@ -188,7 +188,7 @@ export function leftoverRetirement(leftovers: VHost[]) {
           deleted or archived. {leftovers.length === 1 ? "Its domain stops" : "Their domains stop"}{" "}
           answering once the engine reloads, and the certificates kept only for them are removed.
         </p>
-        <p className="font-mono text-hint break-words">{leftovers.map(siteTitle).join(", ")}</p>
+        <p className="font-id text-hint break-words">{leftovers.map(siteTitle).join(", ")}</p>
       </>
     ),
   }

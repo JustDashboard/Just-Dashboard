@@ -66,8 +66,7 @@ export function DeviceIdentity({
       confirmLabel: "Set down",
       description: (
         <p>
-          Everything on <span className="font-mono">{link.name}</span> stops until it is set up
-          again
+          Everything on <span className="font-id">{link.name}</span> stops until it is set up again
           {link.managed
             ? "."
             : ", and a device the dashboard did not make comes back up at the next boot."}
@@ -87,7 +86,7 @@ export function DeviceIdentity({
       description: (
         <p>
           The device goes now and is not made again at boot. Anything using{" "}
-          <span className="font-mono">{link.name}</span> (a bridge port, a route, a container) loses
+          <span className="font-id">{link.name}</span> (a bridge port, a route, a container) loses
           it.
         </p>
       ),
@@ -143,7 +142,7 @@ export function DeviceIdentity({
         slot="device-identity"
         label={`About ${link.name}`}
         logo={<LinkMark link={link} className={TILE} />}
-        title={<span className="truncate font-mono">{link.name}</span>}
+        title={<span className="truncate font-id">{link.name}</span>}
         state={
           <>
             {busy ? (
@@ -209,7 +208,7 @@ export function DeviceIdentityLoading({ name }: { name: string }) {
     <IdentityHeader
       loading
       slot="device-identity"
-      title={<span className="truncate font-mono">{name}</span>}
+      title={<span className="truncate font-id">{name}</span>}
       // What the line is doing is said, as a state word, until it has one.
       state={<TextShimmer className="text-xs font-medium">Reading…</TextShimmer>}
       // The device's verbs are the line's foot on a phone; their place is kept.

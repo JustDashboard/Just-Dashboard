@@ -142,8 +142,8 @@ export function MongoAccess() {
               ) : list.length === 0 ? (
                 <Notice tone="warning" title="No user exists on this server">
                   A server with no user accepts every connection that reaches it, with every right.
-                  Make one that holds <span className="font-mono">root@admin</span> first, then
-                  start the server with access control on.
+                  Make one that holds <span className="font-id">root@admin</span> first, then start
+                  the server with access control on.
                   {mayEdit && (
                     <span className="mt-2 block">
                       <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
@@ -195,9 +195,7 @@ export function MongoAccess() {
                           title={<AccountName name={user.user} host={user.db} />}
                           description={
                             user.roles.length > 0 ? (
-                              <span className="font-mono">
-                                {user.roles.map(roleWord).join(", ")}
-                              </span>
+                              <span className="font-id">{user.roles.map(roleWord).join(", ")}</span>
                             ) : (
                               "Holds no role"
                             )
@@ -354,7 +352,7 @@ function NewUser({
             onChange={(event) => setName(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field label="Kept in" htmlFor={`${field}-home`} hint="The database it signs in against.">
@@ -362,10 +360,10 @@ function NewUser({
             value={home}
             onValueChange={setHome}
             id={`${field}-home`}
-            className="w-full font-mono"
+            className="w-full font-id"
           >
             {databases.map((one) => (
-              <SelectItem key={one} value={one} className="font-mono">
+              <SelectItem key={one} value={one} className="font-id">
                 {one}
               </SelectItem>
             ))}
@@ -390,7 +388,7 @@ function NewUser({
               <FilterChip
                 key={roleWord(role)}
                 selected
-                className="font-mono"
+                className="font-id"
                 aria-label={`Remove ${roleWord(role)}`}
                 onClick={() => setRoles((held) => held.filter((one) => !sameRole(one, role)))}
               >
@@ -426,7 +424,7 @@ function RolesView() {
           <FilterChip
             key={one}
             selected={one === database}
-            className="font-mono"
+            className="font-id"
             onClick={() => setDatabase(one)}
           >
             {one}
@@ -449,7 +447,7 @@ function RolesView() {
             {custom.length === 0 ? (
               <FormNote>
                 No role has been made in {database}. One is made in the console with{" "}
-                <span className="font-mono">createRole</span>.{" "}
+                <span className="font-id">createRole</span>.{" "}
                 {engine.has("query") && (
                   <TextLink href={href("query")}>
                     Open {engine.section("query")?.title ?? "the console"}
@@ -462,19 +460,19 @@ function RolesView() {
                   <li key={role.role} className="py-2">
                     <Disclosure
                       quiet
-                      summary={<span className="font-mono text-xs">{role.role}</span>}
+                      summary={<span className="font-id text-xs">{role.role}</span>}
                       facts={`${plural(role.privileges.length, "privilege")} · inherits ${role.roles.length}`}
                     >
                       <div className="space-y-2 pl-6">
                         {role.roles.length > 0 && (
                           <FormNote>
                             Inherits{" "}
-                            <span className="font-mono">{role.roles.map(roleWord).join(", ")}</span>
+                            <span className="font-id">{role.roles.map(roleWord).join(", ")}</span>
                           </FormNote>
                         )}
                         {role.privileges.map((privilege, index) => (
                           <div key={index} className="space-y-1">
-                            <p className="font-mono text-hint break-all text-muted-foreground">
+                            <p className="font-id text-hint break-all text-muted-foreground">
                               {privilege.resource}
                             </p>
                             <p className="flex flex-wrap gap-1">

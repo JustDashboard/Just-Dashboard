@@ -88,8 +88,8 @@ export function WorktreesDialog({
       title: `Remove ${tree.branch || "detached worktree"}`,
       description: (
         <p>
-          The checkout at <span className="font-mono break-all">{tree.path}</span> on{" "}
-          <span className="font-mono break-all">{tree.branch || tree.head}</span> is removed. The
+          The checkout at <span className="font-id break-all">{tree.path}</span> on{" "}
+          <span className="font-id break-all">{tree.branch || tree.head}</span> is removed. The
           branch and commits are kept. Git refuses if the checkout contains uncommitted work — use
           Delete for one whose changes you mean to throw away.
         </p>
@@ -177,7 +177,7 @@ export function WorktreesDialog({
                   )
                 }
               >
-                <p className="font-mono">{tree.path}</p>
+                <p className="font-id">{tree.path}</p>
                 <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
                   {tree.current && <Tag>current</Tag>}
                   {tree.main && <Tag>main checkout</Tag>}
@@ -212,7 +212,7 @@ export function WorktreesDialog({
                 value={parent}
                 onChange={(e) => setParent(e.target.value)}
                 required
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <FieldRow>
@@ -223,7 +223,7 @@ export function WorktreesDialog({
                   onChange={(e) => setName(e.target.value)}
                   required
                   placeholder="hotfix"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field label="Branch" htmlFor="worktree-branch">
@@ -233,7 +233,7 @@ export function WorktreesDialog({
                   onChange={(e) => setBranch(e.target.value)}
                   required
                   placeholder="fix/the-thing"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>
@@ -251,7 +251,7 @@ export function WorktreesDialog({
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
                   required
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             )}

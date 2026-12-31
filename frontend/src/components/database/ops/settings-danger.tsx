@@ -141,7 +141,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         <>
           <LinkedNotice linked={linked} what="deleted" />
           <p>
-            Stops and removes the container <span className="font-mono">{container.name}</span> and
+            Stops and removes the container <span className="font-id">{container.name}</span> and
             the volumes it wrote to. Every database on that server goes with it, and so does this
             connection.
           </p>
@@ -194,7 +194,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         facts={
           !readOnly && phrase ? (
             <>
-              Typed to confirm: <span className="font-mono text-foreground">{phrase}</span>
+              Typed to confirm: <span className="font-id text-foreground">{phrase}</span>
             </>
           ) : undefined
         }
@@ -220,7 +220,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         }
         facts={
           <>
-            Container <span className="font-mono text-foreground">{container.name}</span>
+            Container <span className="font-id text-foreground">{container.name}</span>
           </>
         }
         action={

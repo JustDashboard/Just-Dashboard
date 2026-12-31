@@ -198,7 +198,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       title: "Remove from document",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{at}</span>,
+        name: <span className="font-id">{at}</span>,
         facts: (
           <>
             <FormFact label="Of" mono>
@@ -383,7 +383,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
           disabled={!typed || (draft.adding === "object" && draft.key === "")}
           size="lg"
         >
-          <p className="font-mono text-hint text-muted-foreground">
+          <p className="font-id text-hint text-muted-foreground">
             {draft.adding === "array" ? `${draft.path} — a new last item` : draft.path}
           </p>
           {draft.adding === "object" && (
@@ -393,7 +393,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
                 value={draft.key}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => setDraft({ ...draft, key: event.target.value })}
               />
             </Field>

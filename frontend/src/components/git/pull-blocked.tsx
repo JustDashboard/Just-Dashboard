@@ -136,7 +136,7 @@ export function PullBlockedDialog({
             <PathList label={plural(unwritable.length, "folder")}>
               {unwritable.map((dir) => (
                 <li key={dir.path} className="flex min-w-0 items-baseline gap-3 px-3 py-1.5">
-                  <span className="min-w-0 flex-1 truncate font-mono">{dir.path}</span>
+                  <span className="min-w-0 flex-1 truncate font-id">{dir.path}</span>
                   <span className="shrink-0 text-muted-foreground">{dir.owner}</span>
                 </li>
               ))}
@@ -189,5 +189,5 @@ function PathList({ label, children }: { label: string; children: React.ReactNod
 }
 
 function PathRow({ path }: { path: string }) {
-  return <li className="truncate px-3 py-1.5 font-mono">{path}</li>
+  return <li className="truncate px-3 py-1.5 font-id">{path}</li>
 }

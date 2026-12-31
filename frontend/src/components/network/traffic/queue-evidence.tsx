@@ -90,7 +90,7 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
       {device.sqm && (
         <div className="flex flex-col gap-1.5">
           <p>
-            Download SQM · CAKE on <span className="font-mono">{device.sqm.ifb}</span> ·{" "}
+            Download SQM · CAKE on <span className="font-id">{device.sqm.ifb}</span> ·{" "}
             {formatKbit(device.ingressKbit)} · {device.sqm.diffserv} · {device.sqm.flowMode}
           </p>
           {device.sqm.queue && (
@@ -184,7 +184,7 @@ export function QueueParameters({ device }: { device: ShapeDevice }) {
         <div className="flex flex-col gap-3 pt-2">
           {device.tree && device.tree.length > 0 && (
             <ul
-              className="font-mono text-hint text-muted-foreground"
+              className="font-id text-hint text-muted-foreground"
               aria-label={`${device.name} queue tree`}
             >
               {device.tree.map((q) => (
@@ -196,7 +196,7 @@ export function QueueParameters({ device }: { device: ShapeDevice }) {
           )}
           {effective.length > 0 ? (
             <dl
-              className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-hint"
+              className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-id text-hint"
               aria-label={`${device.name} parameters`}
             >
               {effective.map(([key, value]) => (

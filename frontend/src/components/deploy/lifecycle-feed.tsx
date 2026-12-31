@@ -207,7 +207,7 @@ export function LifecycleFeed({
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Filter — exited, unhealthy, a name"
             aria-label="Filter container events"
-            className="font-mono placeholder:font-sans sm:text-xs"
+            className="font-id placeholder:font-sans sm:text-xs"
           />
         </InputGroup>
 
@@ -564,7 +564,7 @@ function EventFacts({
       </Fact>
       {event.name && (
         <Fact
-          className="truncate font-mono @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal"
+          className="truncate font-id @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal"
           style={laneStyle(event.name)}
         >
           {event.name}

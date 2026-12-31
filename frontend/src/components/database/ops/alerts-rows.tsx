@@ -216,7 +216,7 @@ export function AlertRow({
       verb={`Edit ${sentence(rule)}`}
       description={
         <span className="block wrap-anywhere whitespace-normal">
-          <span className="font-mono">{words.describe(rule)}</span>
+          <span className="font-id">{words.describe(rule)}</span>
           {every && " · every database"}
         </span>
       }

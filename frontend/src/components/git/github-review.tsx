@@ -111,7 +111,7 @@ export function CommentCard({
         {at && <span className="ml-auto shrink-0">{relativeTime(at)}</span>}
       </header>
       {location && (
-        <p className="truncate border-b border-hairline bg-surface-sunken px-2.5 py-1 font-mono text-micro text-muted-foreground">
+        <p className="truncate border-b border-hairline bg-surface-sunken px-2.5 py-1 font-id text-micro text-muted-foreground">
           {location}
         </p>
       )}
@@ -372,7 +372,7 @@ export function PullReview({
                         >
                           <span
                             aria-label={f.status}
-                            className="w-3 shrink-0 font-mono text-hint font-semibold"
+                            className="w-3 shrink-0 font-id text-hint font-semibold"
                             style={{ color: status.colour }}
                           >
                             {status.letter}
@@ -385,11 +385,11 @@ export function PullReview({
                             }}
                             className="size-4 shrink-0"
                           />
-                          <span className="min-w-0 flex-1 font-mono text-hint wrap-anywhere">
+                          <span className="min-w-0 flex-1 font-id text-hint wrap-anywhere">
                             {f.previous_filename ? `${f.previous_filename} → ` : ""}
                             {f.filename}
                           </span>
-                          <span className="numeric shrink-0 font-mono text-hint">
+                          <span className="numeric shrink-0 font-id text-hint">
                             <span className="text-git-added">+{f.additions}</span>{" "}
                             <span className="text-git-deleted">−{f.deletions}</span>
                           </span>

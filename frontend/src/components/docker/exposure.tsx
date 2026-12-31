@@ -303,7 +303,7 @@ function TailnetPortTag({
             <a
               href={share.url}
               rel="noopener noreferrer"
-              className="block font-mono break-all text-primary underline-offset-2 hover:underline"
+              className="block font-id break-all text-primary underline-offset-2 hover:underline"
             >
               {share.url}
             </a>
@@ -330,7 +330,7 @@ function TailnetPortTag({
             ) : admin ? (
               <p className="text-muted-foreground">
                 Share it on your tailnet to open it from your other devices at{" "}
-                <span className="font-mono">{status.hostname}</span>. It stays off the internet.
+                <span className="font-id">{status.hostname}</span>. It stays off the internet.
               </p>
             ) : (
               <p className="text-muted-foreground">

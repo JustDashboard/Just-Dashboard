@@ -26,7 +26,7 @@ export function MissingPage() {
     >
       <div className="w-full min-w-0 space-y-2">
         <p className="text-2xl leading-tight font-semibold tracking-tight">Page not found</p>
-        <p className="mx-auto max-w-md font-mono text-sm leading-relaxed break-all text-muted-foreground">
+        <p className="mx-auto max-w-md font-id text-sm leading-relaxed break-all text-muted-foreground">
           {pathname}
         </p>
       </div>

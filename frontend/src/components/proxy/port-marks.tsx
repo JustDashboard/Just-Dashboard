@@ -79,7 +79,7 @@ export function ReachWord({ socket, className }: { socket: Socket; className?: s
         </span>
       )}
       {socket.interface && (
-        <span className="shrink-0 font-mono text-hint text-muted-foreground @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal">
+        <span className="shrink-0 font-id text-hint text-muted-foreground @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal @max-3xs/identity:max-w-full @max-3xs/identity:wrap-anywhere @max-3xs/identity:whitespace-normal">
           {socket.interface}
         </span>
       )}

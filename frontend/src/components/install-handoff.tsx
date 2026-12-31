@@ -142,7 +142,7 @@ export function InstallHandoff({
           </Button>
         ) : (
           <span className="text-hint text-muted-foreground">
-            An administrator can install <span className="font-mono">{pkg}</span>.
+            An administrator can install <span className="font-id">{pkg}</span>.
           </span>
         )
       }

@@ -54,11 +54,11 @@ export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
             </div>
             <div>
               <dt className="inline">ID: </dt>
-              <dd className="inline font-mono">{change.id || "unavailable"}</dd>
+              <dd className="inline font-id">{change.id || "unavailable"}</dd>
             </div>
             <div>
               <dt className="inline">Generation: </dt>
-              <dd className="inline font-mono">{change.generation || "unavailable"}</dd>
+              <dd className="inline font-id">{change.generation || "unavailable"}</dd>
             </div>
           </dl>
         </details>

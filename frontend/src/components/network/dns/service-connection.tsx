@@ -155,7 +155,7 @@ function ConnectionEditor({
         spellCheck={false}
         aria-invalid={Boolean(errors[key])}
         maxLength={key === "name" ? 80 : key === "serverName" ? 253 : 4096}
-        className={key === "endpoint" || key === "serverName" ? "font-mono" : undefined}
+        className={key === "endpoint" || key === "serverName" ? "font-id" : undefined}
       />
     </Field>
   )
@@ -198,7 +198,7 @@ function ConnectionEditor({
           {connection ? (
             <p className="text-body">
               {dnsEngineName(connection.engine)} ·{" "}
-              <span className="font-mono break-all">{connection.endpoint}</span>
+              <span className="font-id break-all">{connection.endpoint}</span>
             </p>
           ) : (
             <ChoiceGrid>

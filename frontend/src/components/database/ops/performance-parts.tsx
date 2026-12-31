@@ -75,7 +75,7 @@ export function Named({
   return (
     <span
       title={name}
-      className={cn("min-w-0 truncate", mono && "font-mono", className)}
+      className={cn("min-w-0 truncate", mono && "font-id", className)}
       style={{ color: nameHue(name) }}
     >
       {name}
@@ -94,7 +94,7 @@ export function ObjectName({
   className?: string
 }) {
   return (
-    <span className={cn("min-w-0 truncate font-mono", className)} title={`${schema ?? ""}.${name}`}>
+    <span className={cn("min-w-0 truncate font-id", className)} title={`${schema ?? ""}.${name}`}>
       {schema && (
         <>
           <span style={{ color: nameHue(schema) }}>{schema}</span>
@@ -114,7 +114,7 @@ export function StatementLine({ text, className }: { text: string; className?: s
   const line = oneLine(text)
   const verb = statementVerb(line)
   return (
-    <span className={cn("block min-w-0 truncate font-mono", className)} title={line}>
+    <span className={cn("block min-w-0 truncate font-id", className)} title={line}>
       {verb ? (
         <>
           <span style={{ color: verb.color }}>{verb.word}</span>
@@ -189,7 +189,7 @@ export function ScopeChips({
           selected={scope === schema.name}
           onClick={() => onScope(scope === schema.name ? "" : schema.name)}
         >
-          <span className="font-mono" style={{ color: nameHue(schema.name) }}>
+          <span className="font-id" style={{ color: nameHue(schema.name) }}>
             {schema.name}
           </span>
           <ChipCount>{schema.count.toLocaleString()}</ChipCount>

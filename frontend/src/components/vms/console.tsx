@@ -174,7 +174,7 @@ function Console({ machine, active }: { machine: VMMachine; active: boolean }) {
         headerContent={
           <>
             <Terminal aria-hidden className="mx-1 size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs" title={label}>
+            <span className="min-w-0 flex-1 truncate font-id text-xs" title={label}>
               {label}
             </span>
             <Button

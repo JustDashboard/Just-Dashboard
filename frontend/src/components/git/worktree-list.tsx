@@ -67,7 +67,7 @@ export function WorktreeSection({
               workspaceItem={{ id: tree.path, name: label }}
               leading={<RepoMark repo={main ?? tree} size="sm" />}
               title={
-                <span className={cn("font-mono text-xs", tree.detached && "text-destructive")}>
+                <span className={cn("font-id text-xs", tree.detached && "text-destructive")}>
                   {label}
                 </span>
               }
@@ -77,7 +77,7 @@ export function WorktreeSection({
                   <span className="shrink-0 font-medium text-foreground">
                     {main?.name ?? "worktree"}
                   </span>
-                  <span className="min-w-0 truncate font-mono text-micro" title={tree.path}>
+                  <span className="min-w-0 truncate font-id text-micro" title={tree.path}>
                     {tree.main ? worktreePlace(tree, tree.main) : tree.path}
                   </span>
                 </span>

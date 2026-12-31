@@ -464,7 +464,7 @@ function ServiceIdentity({
           )}
           <Fact>
             runs as{" "}
-            <span className="font-mono">
+            <span className="font-id">
               {p.User || (p.DynamicUser === "yes" ? "a dynamic user" : "root")}
             </span>
           </Fact>

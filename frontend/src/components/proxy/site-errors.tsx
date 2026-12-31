@@ -155,7 +155,7 @@ export function ErrorLog({
         />
       )}
       <p className="flex min-w-0 flex-wrap gap-x-2 text-hint text-muted-foreground">
-        <span className={cn("truncate", where.mono && "font-mono")} title={where.title}>
+        <span className={cn("truncate", where.mono && "font-id")} title={where.title}>
           {where.text}
         </span>
         {report.groups.length > 0 && notes.length > 0 && <span>{notes.join(" ")}</span>}

@@ -334,7 +334,7 @@ export function PortChanges({
           </ChipStrip>
           {search && (
             <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
-              Matching the search <span className="font-mono">{search}</span>
+              Matching the search <span className="font-id">{search}</span>
             </span>
           )}
         </Toolbar>
@@ -384,7 +384,7 @@ function ChangeRow({ change, intervalSeconds }: { change: PortChange; intervalSe
       <time
         dateTime={change.at}
         title={timestamp(change.at)}
-        className="numeric w-11 shrink-0 pt-px font-mono text-hint text-muted-foreground"
+        className="numeric w-11 shrink-0 pt-px font-id text-hint text-muted-foreground"
       >
         {when.time}
       </time>
@@ -395,9 +395,9 @@ function ChangeRow({ change, intervalSeconds }: { change: PortChange; intervalSe
             tone={verdict ? undefined : closing ? "stopped" : "running"}
             label={KIND_WORD[change.kind]}
           />
-          <span className="numeric font-mono text-body font-semibold">{socket.port}</span>
+          <span className="numeric font-id text-body font-semibold">{socket.port}</span>
           <span className="text-hint text-muted-foreground uppercase">{socket.protocol}</span>
-          <span className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
+          <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
             {changeAddresses(change).join(", ")}
           </span>
           <span className="ml-auto text-hint text-muted-foreground">

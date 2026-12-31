@@ -541,7 +541,7 @@ function ImportPreview({ report }: { report: MongoImportReport }) {
   return (
     // A frame because the preview scrolls both ways inside the dialog.
     <div className="max-h-56 overflow-auto rounded-lg border border-hairline">
-      <table className="w-max min-w-full border-collapse font-mono text-hint">
+      <table className="w-max min-w-full border-collapse font-id text-hint">
         <thead>
           <tr className="sticky top-0 bg-surface-header text-left text-muted-foreground">
             {preview.columns.map((column) => (

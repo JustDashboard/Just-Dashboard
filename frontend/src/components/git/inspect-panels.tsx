@@ -126,10 +126,7 @@ export function BlamePreview({
         {blame.loading && !blame.data && <LoadingRows className="p-3" rows={8} />}
         <ol className="divide-y divide-hairline">
           {blame.data?.lines.map((line) => (
-            <li
-              key={line.line}
-              className="flex min-w-max items-center gap-3 px-3 font-mono text-xs"
-            >
+            <li key={line.line} className="flex min-w-max items-center gap-3 px-3 font-id text-xs">
               <span className="numeric w-8 shrink-0 text-right text-muted-foreground">
                 {line.line}
               </span>

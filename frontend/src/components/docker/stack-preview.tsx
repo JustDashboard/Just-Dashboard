@@ -385,7 +385,7 @@ function FileDiff({
 }) {
   return (
     <section aria-label={label} className="min-w-0">
-      <h3 className="mb-2 min-w-0 truncate font-mono text-hint text-muted-foreground" title={path}>
+      <h3 className="mb-2 min-w-0 truncate font-id text-hint text-muted-foreground" title={path}>
         {label}
       </h3>
       <ComposeDiff lines={lines} productOf={productOf} />
@@ -440,7 +440,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
     if (beforeRepo === afterRepo) {
       return (
         <span
-          className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
+          className="flex min-w-0 items-center gap-1.5 overflow-hidden font-id text-hint"
           title={title}
         >
           <span className="min-w-0 shrink-[2] truncate">{afterRepo}</span>
@@ -454,7 +454,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
     }
     return (
       <span
-        className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
+        className="flex min-w-0 items-center gap-1.5 overflow-hidden font-id text-hint"
         title={title}
       >
         <span className="min-w-0 truncate text-muted-foreground line-through @max-split/tool:hidden">
@@ -467,7 +467,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
   }
   const image = reading?.service.image
   return (
-    <span className="block truncate font-mono text-hint text-muted-foreground" title={image}>
+    <span className="block truncate font-id text-hint text-muted-foreground" title={image}>
       {image || "built here"}
     </span>
   )
@@ -545,7 +545,7 @@ function ChangeItem({
                 <>
                   <p>{change.reason}</p>
                   {(change.imageAfter || reading?.service.image) && (
-                    <p className="mt-1 font-mono">{change.imageAfter || reading?.service.image}</p>
+                    <p className="mt-1 font-id">{change.imageAfter || reading?.service.image}</p>
                   )}
                 </>
               ),
@@ -577,7 +577,7 @@ function Volumes({ preview }: { preview: DeployPreview }) {
     <ul className="divide-y divide-hairline">
       {rows.map((row) => (
         <li key={row.name} className="flex h-9 min-w-0 items-center gap-2.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-hint">{row.name}</span>
+          <span className="min-w-0 flex-1 truncate font-id text-hint">{row.name}</span>
           {row.removed ? (
             <span className="text-hint font-medium text-destructive">destroyed</span>
           ) : (

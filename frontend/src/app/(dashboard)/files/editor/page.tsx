@@ -215,7 +215,7 @@ export default function FileEditorPage() {
               >
                 <span className="min-w-0">
                   <span className="block truncate">{name}</span>
-                  <span className="block truncate font-mono text-micro font-normal text-muted-foreground">
+                  <span className="block truncate font-id text-micro font-normal text-muted-foreground">
                     {parentOf(path)}
                   </span>
                 </span>

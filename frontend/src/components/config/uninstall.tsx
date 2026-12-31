@@ -220,8 +220,8 @@ export function UninstallDialog({
                 title="Delete the backups too"
                 hint={
                   <>
-                    <span className="font-mono">{plan.backups.path}</span> ·{" "}
-                    {usageLine(plan.backups)}. Off keeps them for whatever comes next.
+                    <span className="font-id">{plan.backups.path}</span> · {usageLine(plan.backups)}
+                    . Off keeps them for whatever comes next.
                   </>
                 }
                 checked={deleteBackups}
@@ -249,7 +249,7 @@ export function UninstallDialog({
                   disabled={busy}
                   onChange={(e) => setTyped(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && run()}
-                  className="font-mono"
+                  className="font-id"
                   placeholder="Type the phrase above"
                 />
                 {matches && (
@@ -291,13 +291,13 @@ function Consequences({
     deployments.projects > 0 ? plural(deployments.projects, "deployment") : "Deployments"
   const data = (
     <>
-      <span className="font-mono">{plan.data.path}</span> · {usageLine(plan.data)} — accounts,
+      <span className="font-id">{plan.data.path}</span> · {usageLine(plan.data)} — accounts,
       settings, secrets, deployment history, audit trail
     </>
   )
   const backups = plan.backups && (
     <>
-      <span className="font-mono">{plan.backups.path}</span> · {usageLine(plan.backups)}
+      <span className="font-id">{plan.backups.path}</span> · {usageLine(plan.backups)}
     </>
   )
 
@@ -318,7 +318,7 @@ function Consequences({
             title: "Its key",
             detail: (
               <>
-                <span className="font-mono">{plan.envPath}</span> and its copies — what the data is
+                <span className="font-id">{plan.envPath}</span> and its copies — what the data is
                 sealed with
               </>
             ),
@@ -336,7 +336,7 @@ function Consequences({
             title: "Its key",
             detail: (
               <>
-                <span className="font-mono">{plan.envPath}</span>, with a copy beside the data
+                <span className="font-id">{plan.envPath}</span>, with a copy beside the data
               </>
             ),
           },
@@ -349,7 +349,7 @@ function Consequences({
             title: "The nginx cache",
             detail: (
               <>
-                <span className="font-mono">{plan.keptCache}</span> — a site on this server still
+                <span className="font-id">{plan.keptCache}</span> — a site on this server still
                 caches into it
               </>
             ),
@@ -365,7 +365,7 @@ function Consequences({
       title: "The checkout",
       detail: (
         <>
-          <span className="font-mono">{plan.dir}</span>
+          <span className="font-id">{plan.dir}</span>
           {wipe ? (
             " — delete it yourself afterwards"
           ) : (

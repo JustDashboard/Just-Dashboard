@@ -163,8 +163,8 @@ export function NginxCounters({ admin }: { admin: boolean }) {
       </Card>
       {report?.foreign && (
         <Notice tone="warning" icon={Warning} title="The status file is not the dashboard's">
-          <span className="font-mono">{report.path}</span> was written by somebody else, so it is
-          left alone. Move it aside to switch live metrics on from here.
+          <span className="font-id">{report.path}</span> was written by somebody else, so it is left
+          alone. Move it aside to switch live metrics on from here.
         </Notice>
       )}
     </section>

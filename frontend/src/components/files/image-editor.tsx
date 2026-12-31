@@ -720,7 +720,7 @@ export function ImageEditor({
                 value={resizeDraft?.w ?? String(current.width)}
                 aria-label="Image width"
                 inputMode="numeric"
-                className="h-8 w-24 font-mono text-xs"
+                className="h-8 w-24 font-id text-xs"
                 onChange={(e) => {
                   const w = e.target.value
                   setResizeDraft((prev) => ({
@@ -737,7 +737,7 @@ export function ImageEditor({
                 value={resizeDraft?.h ?? String(current.height)}
                 aria-label="Image height"
                 inputMode="numeric"
-                className="h-8 w-24 font-mono text-xs"
+                className="h-8 w-24 font-id text-xs"
                 onChange={(e) => {
                   const h = e.target.value
                   setResizeDraft((prev) => ({
@@ -949,7 +949,7 @@ function ImageExport({
         aria-label="Save image as"
         onChange={(e) => setSaveAs(e.target.value)}
         placeholder={name}
-        className="h-8 w-44 font-mono text-xs max-lg:pointer-coarse:w-full"
+        className="h-8 w-44 font-id text-xs max-lg:pointer-coarse:w-full"
       />
       {!touch && <span className="flex-1" />}
       <Button

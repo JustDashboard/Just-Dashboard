@@ -55,7 +55,7 @@ export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
             {list.map((copy) => (
               <li key={copy.name} className="min-w-0">
                 <span className="break-all">{copy.domains.join(", ") || "No names reported"}</span>
-                <span className="block font-mono text-hint break-all text-muted-foreground">
+                <span className="block font-id text-hint break-all text-muted-foreground">
                   {copy.path}
                 </span>
               </li>

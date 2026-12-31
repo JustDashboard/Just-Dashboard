@@ -39,7 +39,7 @@ export function TLSResponseHeaders({ http }: { http: HTTPScan }) {
       />
       <PanelBody className="space-y-3">
         <p className="text-hint leading-relaxed wrap-anywhere text-muted-foreground">
-          <span className="font-mono">{asked}</span> answered {http.statusCode}
+          <span className="font-id">{asked}</span> answered {http.statusCode}
           {headers.length > 0 && ` with ${headers.length} header${headers.length === 1 ? "" : "s"}`}
           . Cookie values are replaced with &lt;redacted&gt; before the report leaves the server.
         </p>
@@ -48,7 +48,7 @@ export function TLSResponseHeaders({ http }: { http: HTTPScan }) {
             {headers.map((header, index) => (
               <div
                 key={`${header.name}-${index}`}
-                className="group flex min-w-0 items-start gap-3 py-1.5 font-mono text-hint"
+                className="group flex min-w-0 items-start gap-3 py-1.5 font-id text-hint"
               >
                 <dt className="w-2/5 shrink-0 wrap-anywhere text-muted-foreground sm:w-1/3">
                   {header.name}

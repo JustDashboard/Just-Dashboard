@@ -90,7 +90,7 @@ export function PathReport({ result }: { result: PathResult }) {
         <h2 className="text-title font-medium break-words">
           {scope.source} → {scope.target}
         </h2>
-        <p className="font-mono text-hint break-all text-muted-foreground">
+        <p className="font-id text-hint break-all text-muted-foreground">
           {scope.family === "inet" ? "IPv4" : "IPv6"} · {scope.protocol.toUpperCase()} /{" "}
           {scope.port} ·{" "}
           {scope.sourceAddress ||

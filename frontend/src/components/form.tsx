@@ -738,11 +738,14 @@ export function FormFacts({ className, ...props }: React.ComponentProps<"div">) 
 export function FormFact({
   label,
   mono,
+  code,
   children,
 }: {
   label: React.ReactNode
   /** The value is a literal from the host — a name, an address, a path. */
   mono?: boolean
+  /** The value is code: a command, an expression, a hash. */
+  code?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -752,7 +755,13 @@ export function FormFact({
           runs a hair past its advance, so an edge flush with the text cut
           "ago" to "agc" — too little overflow to earn the ellipsis. The
           padding is that hair. */}
-      <span className={cn("min-w-0 truncate pr-0.5 text-foreground", mono && "font-mono")}>
+      <span
+        className={cn(
+          "min-w-0 truncate pr-0.5 text-foreground",
+          mono && "font-id",
+          code && "font-mono",
+        )}
+      >
         {children}
       </span>
     </span>

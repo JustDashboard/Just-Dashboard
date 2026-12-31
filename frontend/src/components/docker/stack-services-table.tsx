@@ -279,10 +279,7 @@ function ServiceName({ reading, onOpen }: { reading: ServiceReading; onOpen: Row
           </Tag>
         )}
       </span>
-      <p
-        className="truncate font-mono text-hint text-muted-foreground"
-        title={reading.service.image}
-      >
+      <p className="truncate font-id text-hint text-muted-foreground" title={reading.service.image}>
         {reading.service.image || "built here"}
       </p>
     </div>
@@ -384,7 +381,7 @@ function ServiceNarrowRow({
       {/* In the compact row every port is also in the Ports table. At
           large type wrap between readings so the units stay with their numbers. */}
       <p
-        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
+        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-id text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
         title={
           [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") || undefined
         }
@@ -462,7 +459,7 @@ function ServiceState({
 
 /** Nothing to read: a service that is not running, or whose first frame is on its way. */
 function Unread() {
-  return <p className="text-right font-mono text-faint">—</p>
+  return <p className="text-right font-id text-faint">—</p>
 }
 
 /** Docker counts one core as 100%. Only a configured quota can put the figure in warning. */
@@ -473,7 +470,7 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
   const near = limit > 0 && stat.cpuPercent / limit >= NEAR_LIMIT
   return (
     <div
-      className={cn("numeric text-right font-mono", near && "text-warning")}
+      className={cn("numeric text-right font-id", near && "text-warning")}
       title={
         limit > 0
           ? `${percent(stat.cpuPercent)} of one core, limited to ${limit} core${limit === 1 ? "" : "s"}`
@@ -514,9 +511,7 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
         value={share}
         color={near ? "var(--warning)" : limited ? HUE.mem : "var(--muted-foreground)"}
       />
-      <span
-        className={cn("numeric text-right font-mono whitespace-nowrap", near && "text-warning")}
-      >
+      <span className={cn("numeric text-right font-id whitespace-nowrap", near && "text-warning")}>
         {bytes(stat.memUsage)}
         {limited && <span className="text-muted-foreground"> / {bytes(limit, 0)}</span>}
       </span>
@@ -566,7 +561,7 @@ function Ports({ reading }: { reading: ServiceReading }) {
   const ports = published(reading)
   if (ports.length === 0) return <span className="text-hint text-faint">—</span>
   return (
-    <span className="numeric block truncate font-mono text-muted-foreground">
+    <span className="numeric block truncate font-id text-muted-foreground">
       {ports.map((port, index) => (
         <span key={port.key} title={port.title}>
           {index > 0 && ", "}

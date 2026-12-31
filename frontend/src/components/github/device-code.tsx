@@ -68,7 +68,7 @@ export function DeviceCode({ start, onRetry }: { start: GitHubDeviceStart; onRet
         </span>
         <span className="ml-auto">
           Expires in{" "}
-          <span role="timer" className="numeric font-mono">
+          <span role="timer" className="numeric font-id">
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
           </span>
         </span>

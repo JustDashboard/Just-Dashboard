@@ -223,7 +223,7 @@ export function ProjectWiring({
               </WireMark>
             }
             eyebrow="Source"
-            title={<span className={cn("block truncate", git && "font-mono")}>{title}</span>}
+            title={<span className={cn("block truncate", git && "font-id")}>{title}</span>}
             hint={
               git ? (
                 <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -241,7 +241,7 @@ export function ProjectWiring({
                   )}
                 </span>
               ) : (
-                sourceDetail && <span className="block truncate font-mono">{sourceDetail}</span>
+                sourceDetail && <span className="block truncate font-id">{sourceDetail}</span>
               )
             }
           />
@@ -363,7 +363,7 @@ export function ProjectWiring({
                       <span
                         key={service.containerId}
                         title={service.name}
-                        className="inline-flex min-w-0 items-center gap-1 font-mono"
+                        className="inline-flex min-w-0 items-center gap-1 font-id"
                       >
                         {/* A stack's app is drawn as itself where its image
                             names nothing more than Docker. */}
@@ -453,7 +453,7 @@ function AddressLink({ href, name }: { href: string; name: string }) {
       rel="noopener noreferrer"
       className="hit-area inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
     >
-      <span className="truncate font-mono">{name}</span>
+      <span className="truncate font-id">{name}</span>
       <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
     </a>
   )

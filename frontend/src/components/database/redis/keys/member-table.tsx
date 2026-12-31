@@ -170,7 +170,7 @@ export function MemberTable<R>({
                         key={rowId(row)}
                         role="row"
                         style={{ height: rowHeight }}
-                        className="group/row flex flex-col justify-center border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
+                        className="group/row flex flex-col justify-center border-b border-hairline px-3 font-id text-xs transition-colors hover:bg-row-hover"
                       >
                         <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-3">
                           {leads.map((column, at) => (
@@ -220,7 +220,7 @@ export function MemberTable<R>({
                         key={rowId(row)}
                         role="row"
                         style={{ ...template, height: rowHeight }}
-                        className="group/row grid items-center gap-x-3 border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
+                        className="group/row grid items-center gap-x-3 border-b border-hairline px-3 font-id text-xs transition-colors hover:bg-row-hover"
                       >
                         {columns.map((column) => (
                           <div
@@ -401,7 +401,7 @@ export function InlineEdit({
           }
         }}
         className={cn(
-          "flex-1 rounded-sm px-1 py-0 font-mono text-xs sm:text-xs pointer-fine:h-6",
+          "flex-1 rounded-sm px-1 py-0 font-id text-xs sm:text-xs pointer-fine:h-6",
           align === "right" && "text-right",
         )}
       />

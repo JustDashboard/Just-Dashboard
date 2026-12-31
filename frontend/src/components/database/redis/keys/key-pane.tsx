@@ -141,7 +141,7 @@ export function KeyPane({
       title: "Delete key",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{label}</span>,
+        name: <span className="font-id">{label}</span>,
         facts: (
           <>
             <FormFact label="In">
@@ -223,7 +223,7 @@ export function KeyPane({
           title="This key is gone"
           description={
             <>
-              <span className="font-mono">{label}</span> is not in db{db} any more: it expired, or
+              <span className="font-id">{label}</span> is not in db{db} any more: it expired, or
               something removed it.
             </>
           }
@@ -469,7 +469,7 @@ function keyFact({
       <span className="inline-flex items-center gap-1">
         {(lead || (value === undefined && !tail)) && <span>{lead ?? label.toLowerCase()}</span>}
         {value !== undefined ? (
-          <span className={cn("text-foreground", mono ? "font-mono text-xs" : "numeric")}>
+          <span className={cn("text-foreground", mono ? "font-id text-xs" : "numeric")}>
             {value}
           </span>
         ) : (

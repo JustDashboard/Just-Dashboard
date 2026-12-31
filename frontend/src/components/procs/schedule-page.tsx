@@ -423,7 +423,7 @@ function TimerLine({
               runs{" "}
               <Link
                 href={`/processes/services/${encodeURIComponent(timer.activates)}`}
-                className="font-mono hover:underline"
+                className="font-id hover:underline"
               >
                 {timer.activates}
               </Link>

@@ -177,7 +177,7 @@ export function FilterBar({
               }
             >
               {key.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />}
-              <span className="max-w-40 truncate font-mono">{key.column}</span>
+              <span className="max-w-40 truncate font-id">{key.column}</span>
               {sort.length > 1 && <span className="numeric opacity-60">{index + 1}</span>}
             </button>
           </ConditionChip>
@@ -214,7 +214,7 @@ export function FilterBar({
                   onSelect={() => onSortChange([...sort, { column: column.name, desc: false }])}
                 >
                   {/* A column as its header names it: the name, then its type. */}
-                  <span className="min-w-0 truncate font-mono text-xs">{column.name}</span>
+                  <span className="min-w-0 truncate font-id text-xs">{column.name}</span>
                   {column.typeName && (
                     <Tag mono className="min-w-0 shrink-[999]">
                       <span className="truncate">{column.typeName}</span>
@@ -260,7 +260,7 @@ function FilterEntry({
         onRemove={onRemove}
       >
         <button type="button" className={CHIP_FACE}>
-          <span className="max-w-64 truncate font-mono">{label}</span>
+          <span className="max-w-64 truncate font-id">{label}</span>
         </button>
       </FilterPopover>
     </ConditionChip>
@@ -399,10 +399,10 @@ function FilterForm({
           }}
           id={`${ids}-column`}
           size="sm"
-          className="w-full font-mono text-xs"
+          className="w-full font-id text-xs"
         >
           {columns.map((entry) => (
-            <SelectItem key={entry.key} value={entry.name} className="font-mono text-xs">
+            <SelectItem key={entry.key} value={entry.name} className="font-id text-xs">
               {entry.name}
             </SelectItem>
           ))}
@@ -448,11 +448,11 @@ function FilterForm({
               onValueChange={setOne}
               id={`${ids}-value`}
               size="sm"
-              className="w-full font-mono text-xs"
+              className="w-full font-id text-xs"
               placeholder="Pick a label"
             >
               {labels.map((label) => (
-                <SelectItem key={label} value={label} className="font-mono text-xs">
+                <SelectItem key={label} value={label} className="font-id text-xs">
                   {label}
                 </SelectItem>
               ))}
@@ -467,7 +467,7 @@ function FilterForm({
               placeholder={placeholderFor(column)}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono sm:h-8 sm:text-xs"
+              className="font-id sm:h-8 sm:text-xs"
               onChange={(event) => setOne(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -484,7 +484,7 @@ function FilterForm({
               placeholder="From"
               spellCheck={false}
               autoComplete="off"
-              className="font-mono sm:h-8 sm:text-xs"
+              className="font-id sm:h-8 sm:text-xs"
               onChange={(event) => setOne(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -494,7 +494,7 @@ function FilterForm({
               placeholder="To"
               spellCheck={false}
               autoComplete="off"
-              className="font-mono sm:h-8 sm:text-xs"
+              className="font-id sm:h-8 sm:text-xs"
               onChange={(event) => setTwo(event.target.value)}
               onKeyDown={onEnter}
             />

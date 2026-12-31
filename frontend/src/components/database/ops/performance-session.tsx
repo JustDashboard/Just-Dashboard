@@ -268,8 +268,8 @@ function Session({ pid }: { pid: string | null }) {
               <Fact>
                 <Who session={session} />
               </Fact>
-              {session.client && <Fact className="truncate font-mono">{session.client}</Fact>}
-              {session.database && <Fact className="truncate font-mono">{session.database}</Fact>}
+              {session.client && <Fact className="truncate font-id">{session.client}</Fact>}
+              {session.database && <Fact className="truncate font-id">{session.database}</Fact>}
               {session.connectedAt && (
                 <Fact title={timestamp(session.connectedAt)}>
                   connected {timestamp(session.connectedAt)}
@@ -357,14 +357,14 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
               // waits on, or only a client that has not sent its next statement.
               <Detail
                 label={status === "blocked" ? "Waiting on" : "Doing"}
-                className="font-mono wrap-anywhere"
+                className="font-id wrap-anywhere"
               >
                 {session.wait}
               </Detail>
             )}
             {/* The engine's own word for the state, where the shared one does not already say it. */}
             {status === "background" && session.state && (
-              <Detail label="State" className="font-mono">
+              <Detail label="State" className="font-id">
                 {session.state}
               </Detail>
             )}
@@ -453,7 +453,7 @@ function Others({
                   className="flex h-12 min-w-0 items-center gap-3 px-1 focus-ring-inset transition-colors hover:bg-row-hover"
                 >
                   {other ? <ClientTile session={other} known={known} /> : <DbClientMark />}
-                  <span className="shrink-0 font-mono text-xs">{pid}</span>
+                  <span className="shrink-0 font-id text-xs">{pid}</span>
                   <span className="min-w-0 flex-1 truncate text-xs">
                     {other ? (
                       <Who session={other} />

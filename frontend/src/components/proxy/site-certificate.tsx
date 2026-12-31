@@ -327,7 +327,7 @@ export function SiteCertificate({
               disabled={busy}
               value={shownEmail}
               onChange={(e) => setEmail(e.target.value)}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
           <OptionList>

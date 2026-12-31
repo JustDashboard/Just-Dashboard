@@ -104,7 +104,7 @@ export function ResolverChain({
               <Bar className="w-28" />
             ) : resolvConf.search.length > 0 ? (
               <>
-                search <span className="font-mono">{resolvConf.search.join(" ")}</span>
+                search <span className="font-id">{resolvConf.search.join(" ")}</span>
               </>
             ) : (
               "no search domain"
@@ -116,7 +116,7 @@ export function ResolverChain({
           ) : (
             <>
               ask{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {resolvConf.nameservers.slice(0, 2).join(", ") || "nothing"}
               </span>
             </>
@@ -218,14 +218,14 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
       hint={
         grouped ? (
           <span className={LINE}>
-            {tlsName && <span className="font-mono">#{tlsName}</span>}
+            {tlsName && <span className="font-id">#{tlsName}</span>}
             {tlsName && identity.detail && " · "}
             {identity.detail}
           </span>
         ) : (
           <span className={LINE}>
-            {!identity.bare && <span className="font-mono">{address}</span>}
-            {tlsName && <span className="font-mono text-faint">#{tlsName}</span>}
+            {!identity.bare && <span className="font-id">{address}</span>}
+            {tlsName && <span className="font-id text-faint">#{tlsName}</span>}
             {(!identity.bare || tlsName) && " · "}
             {identity.tunnel ? "inside the tailnet" : <EncryptionNote encryption={up.encryption} />}
             {detail}
@@ -233,7 +233,7 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
         )
       }
     >
-      {grouped || identity.bare ? <span className="font-mono">{address}</span> : identity.name}
+      {grouped || identity.bare ? <span className="font-id">{address}</span> : identity.name}
     </ReadingLine>
   )
 }
@@ -307,7 +307,7 @@ export function Port53({ view, shape }: { view?: DNSView; shape: DNSShape }) {
               </WireMark>
             }
             eyebrow={
-              <span className="align-top font-mono wrap-anywhere normal-case">
+              <span className="align-top font-id wrap-anywhere normal-case">
                 {node.address
                   ? `${node.address}:53 · ${node.protocols.join(" ")}`
                   : "not on port 53"}

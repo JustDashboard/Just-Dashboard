@@ -200,7 +200,7 @@ export function SharedVariables({
       workingLabel: "Removing variable…",
       subject: {
         mark: <VariableMark variable={variable} product={variableProduct(variable.name)} />,
-        name: <span className="font-mono wrap-anywhere whitespace-normal">{variable.name}</span>,
+        name: <span className="font-id wrap-anywhere whitespace-normal">{variable.name}</span>,
         facts: (
           <FormFact label="Type">
             {variable.sensitivity === "secret" ? "Secret" : "Config"}
@@ -366,7 +366,7 @@ export function SharedVariables({
             <>
               {existing && <VariableMark variable={existing} product={variableProduct(name)} />}
               <span className="min-w-0 flex-1 wrap-anywhere">
-                Edit <span className="font-mono">{draft.name}</span>
+                Edit <span className="font-id">{draft.name}</span>
               </span>
             </>
           ) : (
@@ -400,7 +400,7 @@ export function SharedVariables({
           >
             {draft.editing ? (
               <div className="space-y-1 border-b border-hairline pb-4">
-                <p className="font-mono text-body wrap-anywhere">
+                <p className="font-id text-body wrap-anywhere">
                   {sharedReference(scope.kind, name)}
                 </p>
                 {existing && (
@@ -432,7 +432,7 @@ export function SharedVariables({
                       This name is in use. Saving replaces its value and type.
                     </span>
                   ) : name && !nameProblem ? (
-                    <span key="read-as" className="block font-mono wrap-anywhere">
+                    <span key="read-as" className="block font-id wrap-anywhere">
                       {sharedReference(scope.kind, name)}
                     </span>
                   ) : undefined
@@ -448,7 +448,7 @@ export function SharedVariables({
                   {...NOT_A_SIGN_IN}
                   spellCheck={false}
                   placeholder="STRIPE_SECRET_KEY"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             )}
@@ -532,7 +532,7 @@ function SharedRow({
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
     ) : wide && (!waiting || full) ? (
-      <span className="block h-4 truncate font-mono leading-4" title={variable.reference}>
+      <span className="block h-4 truncate font-id leading-4" title={variable.reference}>
         {variable.reference}
       </span>
     ) : (
@@ -556,7 +556,7 @@ function SharedRow({
       onSelect={onEdit}
       leading={wide ? mark : <SharedReaders variable={variable} changed={changed} mark={mark} />}
       title={
-        <span className="block font-mono wrap-anywhere whitespace-normal" title={variable.name}>
+        <span className="block font-id wrap-anywhere whitespace-normal" title={variable.name}>
           {variable.name}
         </span>
       }
@@ -628,7 +628,7 @@ function SharedReaders({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="space-y-1">
-          <p className="font-mono text-body">{variable.reference}</p>
+          <p className="font-id text-body">{variable.reference}</p>
           <p className="text-hint text-muted-foreground">
             {variable.sensitivity === "secret" ? "Secret" : "Config"} · {changed}
           </p>
@@ -651,7 +651,7 @@ function SharedReaders({
                 </TextLink>
                 {project.uses.map((use) => (
                   <span key={`${use.environmentId}-${use.variable}`} className="block">
-                    {use.environmentName} as <span className="font-mono">{use.variable}</span>
+                    {use.environmentName} as <span className="font-id">{use.variable}</span>
                     {use.waiting && (
                       <span className="inline-block text-warning"> (not live yet)</span>
                     )}
@@ -716,13 +716,13 @@ export function SharedReferencePicker({
                     key={variable.reference}
                     value={variable.reference}
                     hint={
-                      <span aria-hidden className="font-mono">
+                      <span aria-hidden className="font-id">
                         {variable.reference}
                       </span>
                     }
                   >
                     {product && <ProductGlyph id={product} />}
-                    <span className="font-mono">{variable.name}</span>
+                    <span className="font-id">{variable.name}</span>
                   </SelectItem>
                 )
               })}

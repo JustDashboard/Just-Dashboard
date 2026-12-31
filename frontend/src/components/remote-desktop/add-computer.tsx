@@ -306,7 +306,7 @@ function ChooseComputer({
             >
               <Input
                 id="computer-address"
-                className="font-mono"
+                className="font-id"
                 value={draft.host}
                 onChange={(event) => {
                   const host = event.target.value
@@ -402,7 +402,7 @@ function ChooseComputer({
                     verb={`Add ${peerName(peer)}`}
                     description={
                       <>
-                        {osLabel(os)} · <span className="font-mono">{peer.address}</span> ·{" "}
+                        {osLabel(os)} · <span className="font-id">{peer.address}</span> ·{" "}
                         {peer.online
                           ? peer.direct
                             ? "online, direct"
@@ -507,7 +507,7 @@ function TurnItOn({
               <StatusDot tone="notice" live className="mx-1.5 size-2" />
               <span className="min-w-0 text-muted-foreground">
                 Waiting for {server} on{" "}
-                <span className="font-mono text-foreground">
+                <span className="font-id text-foreground">
                   {draft.host}:{port}
                 </span>
                 {reach?.error ? ` (${reach.error})` : ""}…

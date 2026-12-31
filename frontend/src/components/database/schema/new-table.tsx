@@ -175,7 +175,7 @@ export function NewTablePanel({
         <div className="flex min-w-0 items-center gap-3">
           <EngineMark engine={engine} size="sm" />
           <div className="min-w-0">
-            <p className="truncate font-mono text-body font-medium">
+            <p className="truncate font-id text-body font-medium">
               {target ? `${target}.` : ""}
               {stated.name.trim() || <span className="text-muted-foreground">new_table</span>}
             </p>
@@ -216,7 +216,7 @@ export function NewTablePanel({
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               value={stated.name}
               aria-invalid={(pressed && Boolean(problems.name)) || undefined}
               onChange={(event) => set({ name: event.target.value })}
@@ -271,7 +271,7 @@ export function NewTablePanel({
                       autoComplete="off"
                       spellCheck={false}
                       placeholder="name"
-                      className="h-10 font-mono text-xs sm:h-8"
+                      className="h-10 font-id text-xs sm:h-8"
                       value={column.name}
                       aria-invalid={
                         Boolean(problem) && column.name.trim() === "" ? true : undefined

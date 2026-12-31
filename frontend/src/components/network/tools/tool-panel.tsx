@@ -82,7 +82,7 @@ export function ToolPanel({
                   onChange={(e) => t.setTarget(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && t.canRun && t.run()}
                   placeholder={def.targetPlaceholder ?? "example.com or 203.0.113.9"}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             )}
@@ -130,7 +130,7 @@ export function ToolPanel({
                   onChange={(event) => t.setOption(event.target.value)}
                   onKeyDown={(event) => event.key === "Enter" && t.canRun && t.run()}
                   placeholder={def.optionPlaceholder}
-                  className="w-full font-mono"
+                  className="w-full font-id"
                 />
               </Field>
             )}
@@ -145,7 +145,7 @@ export function ToolPanel({
                   onChange={(e) => t.setPort(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && t.canRun && t.run()}
                   placeholder={def.portOptional ? "optional" : "port"}
-                  className="w-24 font-mono"
+                  className="w-24 font-id"
                 />
               </Field>
             )}
@@ -167,7 +167,7 @@ export function ToolPanel({
                     onKeyDown={(event) => event.key === "Enter" && t.canRun && t.run()}
                     placeholder="192.168.1.50"
                     aria-invalid={Boolean(t.verifyError)}
-                    className="w-full font-mono"
+                    className="w-full font-id"
                   />
                 </Field>
                 <Field label="Verify TCP port" htmlFor={`${base}-verify-port`}>
@@ -178,7 +178,7 @@ export function ToolPanel({
                     onChange={(event) => t.setVerifyPort(event.target.value)}
                     onKeyDown={(event) => event.key === "Enter" && t.canRun && t.run()}
                     placeholder="ICMP"
-                    className="w-24 font-mono"
+                    className="w-24 font-id"
                   />
                 </Field>
               </fieldset>
@@ -186,8 +186,8 @@ export function ToolPanel({
             {def.verify && t.request.target && t.request.option && (
               <p className="min-w-0 basis-full text-hint wrap-anywhere text-muted-foreground">
                 Send one packet to {t.deviceName && <strong>{t.deviceName} </strong>}
-                <span className="font-mono">{t.request.target}</span> on this server’s LAN through{" "}
-                <span className="font-mono">{t.request.option}</span>.
+                <span className="font-id">{t.request.target}</span> on this server’s LAN through{" "}
+                <span className="font-id">{t.request.option}</span>.
               </p>
             )}
             {def.key === "capture" && (
@@ -275,7 +275,7 @@ export function ToolPanel({
                 size="xs"
                 variant="outline"
                 onClick={() => t.restore(p)}
-                className="gap-1 font-mono font-normal text-muted-foreground hover:text-foreground"
+                className="gap-1 font-id font-normal text-muted-foreground hover:text-foreground"
               >
                 <span className={p.ok ? "text-success" : "text-destructive"}>
                   {p.ok ? "✓" : "✗"}

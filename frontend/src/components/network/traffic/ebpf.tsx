@@ -176,7 +176,7 @@ export function EBPFPrograms() {
                       selected={known === t.type}
                       onClick={() => setType(known === t.type ? undefined : t.type)}
                     >
-                      <span className="font-mono">{t.type}</span> <ChipCount>{t.count}</ChipCount>
+                      <span className="font-id">{t.type}</span> <ChipCount>{t.count}</ChipCount>
                     </FilterChip>
                   ))}
                 </ChipStrip>
@@ -203,10 +203,10 @@ export function EBPFPrograms() {
                 )}
                 {programs.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="numeric text-right font-mono text-muted-foreground">
+                    <TableCell className="numeric text-right font-id text-muted-foreground">
                       {p.id}
                     </TableCell>
-                    <TableCell className="font-mono whitespace-nowrap max-sm:hidden">
+                    <TableCell className="font-id whitespace-nowrap max-sm:hidden">
                       {p.type}
                     </TableCell>
                     <TableCell className="w-full max-w-0">
@@ -218,7 +218,7 @@ export function EBPFPrograms() {
                           className="min-w-0 truncate rounded-sm underline-offset-4 focus-ring hover:underline"
                         >
                           {p.name ? (
-                            <span className="font-mono">{p.name}</span>
+                            <span className="font-id">{p.name}</span>
                           ) : (
                             <span className="text-muted-foreground">unnamed</span>
                           )}
@@ -237,7 +237,7 @@ export function EBPFPrograms() {
                       {/* A phone has the name's column and little else: the
                           type and whose it is are the line under the name. */}
                       <span className="block truncate text-hint text-muted-foreground sm:hidden">
-                        <span className="font-mono">{p.type}</span>
+                        <span className="font-id">{p.type}</span>
                         {observer.has(p.id) && " · this dashboard’s observer"}
                         {p.owners && p.owners.length > 0 && ` · ${p.owners.join(", ")}`}
                       </span>
@@ -282,7 +282,7 @@ export function EBPFPrograms() {
                 <Row
                   key={`${a.device}:${a.kind}:${a.programId}`}
                   leading={<LinkGlyph kind="physical" className="size-4 text-muted-foreground" />}
-                  title={<span className="font-mono">{a.device}</span>}
+                  title={<span className="font-id">{a.device}</span>}
                   subtitle={
                     <>
                       <Link
@@ -296,7 +296,7 @@ export function EBPFPrograms() {
                       {a.mode && ` · ${a.mode} mode`}
                     </>
                   }
-                  trailing={<span className="font-mono text-hint">{a.kind}</span>}
+                  trailing={<span className="font-id text-hint">{a.kind}</span>}
                 />
               ))}
             </RowList>

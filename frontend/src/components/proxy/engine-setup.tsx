@@ -138,7 +138,7 @@ export function EngineSetup({
                   hint={
                     <>
                       Free certificates from Let&rsquo;s Encrypt for every site, renewed on a timer.
-                      Adds <span className="font-mono">{certbotPackages.join(" ")}</span>.
+                      Adds <span className="font-id">{certbotPackages.join(" ")}</span>.
                     </>
                   }
                   checked={withCertbot}
@@ -181,10 +181,8 @@ export function EngineSetup({
         {!admin ? (
           <>
             {" "}
-            An administrator can install <span className="font-mono text-foreground">
-              nginx
-            </span>{" "}
-            from here.
+            An administrator can install <span className="font-id text-foreground">nginx</span> from
+            here.
           </>
         ) : report && !manager ? (
           <>

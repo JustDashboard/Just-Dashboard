@@ -256,10 +256,10 @@ function IndexUse({
           return (
             <li key={index.name} className="space-y-1 py-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="font-mono text-xs font-medium break-all">{index.name}</span>
+                <span className="font-id text-xs font-medium break-all">{index.name}</span>
                 {reading(index)}
               </div>
-              <p className="font-mono text-hint break-words text-muted-foreground">
+              <p className="font-id text-hint break-words text-muted-foreground">
                 {index.columns.join(", ")}
               </p>
               {figures.length > 0 && <p className="numeric text-xs">{figures.join(" · ")}</p>}
@@ -285,8 +285,8 @@ function IndexUse({
           {indexes.map((index) => (
             <TableRow key={index.name} className="hover:bg-transparent">
               <TableCell className="py-1.5">
-                <span className="font-mono font-medium">{index.name}</span>
-                <p className="truncate font-mono text-hint text-muted-foreground">
+                <span className="font-id font-medium">{index.name}</span>
+                <p className="truncate font-id text-hint text-muted-foreground">
                   {index.columns.join(", ")}
                 </p>
               </TableCell>
@@ -530,7 +530,7 @@ function Maintenance({ detail, onRan }: { detail: DbTableDetail; onRan: () => vo
       confirmLabel: variant.label,
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{qualified(detail.schema, detail.name)}</span>,
+        name: <span className="font-id">{qualified(detail.schema, detail.name)}</span>,
         facts: (
           <>
             {detail.estimatedRows >= 0 && (

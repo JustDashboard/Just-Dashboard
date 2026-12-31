@@ -219,7 +219,7 @@ export function PreloadExtension({
       description={`${extension.name} needs ${library} loaded when the server starts: the steps that take`}
       subject={{
         mark: <ExtensionMark extension={extension} />,
-        name: <span className="font-mono">{extension.name}</span>,
+        name: <span className="font-id">{extension.name}</span>,
         facts: (
           <>
             {extension.category && <FormFact label="Category">{extension.category}</FormFact>}

@@ -41,7 +41,7 @@ export function ConfigLintView({
           detail: f.detail,
           showLevel: f.level !== "notice",
           meta: (
-            <span className="font-mono wrap-anywhere">
+            <span className="font-id wrap-anywhere">
               {relativePath(f.file, root)}:{f.line}
             </span>
           ),

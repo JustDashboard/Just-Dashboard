@@ -185,7 +185,7 @@ function Source({
               </Definition>
             }
           >
-            <span className="font-mono">{splitReference(tag).tag ?? "latest"}</span>
+            <span className="font-id">{splitReference(tag).tag ?? "latest"}</span>
             <span className="text-muted-foreground"> moves</span>
           </Detail>
         )}
@@ -239,7 +239,7 @@ function Origin({
         {host && hasProductLogo(host) ? <ProductGlyph id={host} /> : <Globe />}
       </span>
       <span>{registryName(tag ?? detail.ref)}</span>
-      <span className="font-mono text-muted-foreground">{repository}</span>
+      <span className="font-id text-muted-foreground">{repository}</span>
     </span>
   )
 }
@@ -302,14 +302,14 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
                   href={`/docker/containers/${encodeURIComponent(user.id)}`}
                   aria-label={`Open ${user.name}`}
                   title={user.name}
-                  className="block truncate rounded-sm font-mono leading-10 font-medium focus-ring hover:underline pointer-coarse:leading-11"
+                  className="block truncate rounded-sm font-id leading-10 font-medium focus-ring hover:underline pointer-coarse:leading-11"
                 >
                   {user.name}
                 </Link>
               </TableCell>
               <TableCell className="px-1 py-0 sm:px-3">
                 {user.stack ? (
-                  <span className="flex min-w-0 items-baseline gap-1.5 font-mono @max-3xs/reading:flex-col @max-3xs/reading:gap-0">
+                  <span className="flex min-w-0 items-baseline gap-1.5 font-id @max-3xs/reading:flex-col @max-3xs/reading:gap-0">
                     <span
                       aria-hidden
                       className="hidden font-sans text-hint text-muted-foreground @max-3xs/reading:block"

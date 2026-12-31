@@ -99,7 +99,7 @@ export function SaveRunSnapshot({
           hint={
             <>
               <span className="mb-2 block text-body wrap-anywhere text-foreground">
-                {label} · <span className="font-mono">{draft.request.target || "this host"}</span>
+                {label} · <span className="font-id">{draft.request.target || "this host"}</span>
                 {scope && ` · ${scope}`}
               </span>
               {draft.kind === "investigation"
@@ -149,7 +149,7 @@ export function SaveHeldResult({ result, label }: { result: DiagnosticResult; la
         hint={
           <>
             <span className="mb-2 block text-body wrap-anywhere text-foreground">
-              {label} · <span className="font-mono">{target || "this host"}</span> · {verdict.label}
+              {label} · <span className="font-id">{target || "this host"}</span> · {verdict.label}
               {duration && ` · ${duration}`}
               {summary && <span className="mt-1 block text-hint">{summary}</span>}
             </span>

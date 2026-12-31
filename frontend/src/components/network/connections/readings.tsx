@@ -180,7 +180,7 @@ function PlaceLine({
         quiet ? (
           `nobody ${PLACE_WORD[place.kind] ?? ""}`.trim()
         ) : (
-          <span className="font-mono" title={place.peers.map((p) => p.address).join(", ")}>
+          <span className="font-id" title={place.peers.map((p) => p.address).join(", ")}>
             {busiest.join(", ")}
             {rest > 0 && <span className="ml-1.5 font-sans">+{rest}</span>}
           </span>
@@ -222,7 +222,7 @@ function ProgramLine({
         </span>
       }
       hint={
-        <span className="font-mono">
+        <span className="font-id">
           {program.ports.slice(0, 4).map((p, i) => (
             <span key={p}>
               {i > 0 && <span className="text-muted-foreground">, </span>}

@@ -521,7 +521,7 @@ function DrainRow({
       description={
         <>
           {drain.hubManaged && "Managed by Hub · "}
-          <span className="font-mono">{host}</span>
+          <span className="font-id">{host}</span>
           {wide && ` · ${reach}`}
         </>
       }
@@ -600,7 +600,7 @@ function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; w
               </div>
             ))}
           </dl>
-          <p className="font-mono wrap-anywhere text-muted-foreground">
+          <p className="font-id wrap-anywhere text-muted-foreground">
             {KIND_TITLE[drain.kind]} · {drain.endpoint}
           </p>
         </div>
@@ -683,7 +683,7 @@ function DrainForm({
               onChange={(event) => patch({ endpoint: event.target.value })}
               placeholder={kind.placeholder}
               spellCheck={false}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -730,7 +730,7 @@ function DrainForm({
                   spellCheck={false}
                   value={draft.traceUrl}
                   placeholder="https://grafana.example.com/explore?traceId={traceId}"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => patch({ traceUrl: event.target.value })}
                 />
               </Field>
@@ -857,7 +857,7 @@ function DrainHeaders({
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field label={`Header ${index + 1} value`}>

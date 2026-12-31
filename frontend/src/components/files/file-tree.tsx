@@ -240,12 +240,12 @@ export function FileTree({
       confirmLabel: forGood ? "Delete permanently" : "Move to Trash",
       description: forGood ? (
         <>
-          <span className="font-mono break-all">{entry.path}</span> cannot go to the Trash:{" "}
+          <span className="font-id break-all">{entry.path}</span> cannot go to the Trash:{" "}
           {plan.reason}. It is deleted permanently{inside}, and this cannot be undone.
         </>
       ) : (
         <>
-          <span className="font-mono break-all">{entry.path}</span> goes to the Trash{inside},{" "}
+          <span className="font-id break-all">{entry.path}</span> goes to the Trash{inside},{" "}
           {keepSentence(plan?.keepDays)}, and can be restored from there.
         </>
       ),
@@ -351,7 +351,7 @@ export function FileTree({
           the leaf is the part that says where you are. */}
       <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-hairline pr-1.5 pl-3 pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:pr-1">
         <span
-          className="min-w-0 flex-1 truncate font-mono text-hint text-muted-foreground"
+          className="min-w-0 flex-1 truncate font-id text-hint text-muted-foreground"
           title={root}
         >
           {truncateMiddle(root, 36)}
@@ -644,7 +644,7 @@ function CreateRow({
         }}
         onBlur={() => (value.trim() ? onSubmit(value) : onCancel())}
         placeholder={kind === "folder" ? "folder name" : "file name"}
-        className="h-6 flex-1 font-mono text-xs"
+        className="h-6 flex-1 font-id text-xs"
       />
     </div>
   )
@@ -665,7 +665,7 @@ function StatusMark({ change }: { change: GitFileChange }) {
       <TooltipTrigger asChild>
         <span
           className={cn(
-            "ml-auto shrink-0 rounded-sm px-1 font-mono text-micro leading-none",
+            "ml-auto shrink-0 rounded-sm px-1 font-id text-micro leading-none",
             "bg-(--git-tint) text-(--git-colour)",
             change.staged && "ring-1 ring-(--git-edge)",
           )}

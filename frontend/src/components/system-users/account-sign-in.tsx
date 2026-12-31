@@ -359,7 +359,7 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
           >
             <span className="min-w-0 shrink-[999] truncate font-mono">{sshKey.fingerprint}</span>
             {sshKey.file && (
-              <span className="min-w-0 shrink-[99] truncate font-mono">{sshKey.file}</span>
+              <span className="min-w-0 shrink-[99] truncate font-id">{sshKey.file}</span>
             )}
             {/* One run of words, so a phone cuts the last of them and not
                 the middle of each. */}
@@ -400,7 +400,7 @@ function KeyDetails({ sshKey }: { sshKey: SSHKey }) {
   return (
     <div className="space-y-2 wrap-anywhere select-text">
       <p className="font-mono">{sshKey.fingerprint}</p>
-      {sshKey.file && <p className="font-mono">{sshKey.file}</p>}
+      {sshKey.file && <p className="font-id">{sshKey.file}</p>}
       {sshKey.weak && <p className="text-warning">{sshKey.weak}</p>}
       {restrictions.length > 0 ? (
         <ul aria-label="Restrictions" className="space-y-1">
@@ -703,7 +703,7 @@ function RestrictionFields({
         <Field label="Only from" htmlFor="key-from" hint="Addresses or networks, comma-separated.">
           <Input
             id="key-from"
-            className="font-mono"
+            className="font-id"
             value={value.from}
             onChange={(e) => set({ from: e.target.value })}
             placeholder="203.0.113.0/24"
@@ -875,7 +875,7 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
             {given.length > 0 && <p>Already given to {given.join(", ")}.</p>}
             {Object.entries(failures).map(([name, reason]) => (
               <p key={name}>
-                <span className="font-mono">{name}</span> · {reason}
+                <span className="font-id">{name}</span> · {reason}
               </p>
             ))}
           </Notice>
@@ -887,7 +887,7 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
           {others.map((other) => (
             <OptionRow
               key={other.username}
-              title={<span className="font-mono">{other.username}</span>}
+              title={<span className="font-id">{other.username}</span>}
               hint={
                 given.includes(other.username)
                   ? "Key given"

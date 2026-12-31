@@ -161,7 +161,7 @@ function CommandRow({
         open && "bg-accent hover:bg-accent",
       )}
     >
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{command.name}</span>
+      <span className="min-w-0 flex-1 truncate font-id text-xs">{command.name}</span>
       <span className="flex shrink-0 items-center gap-1.5">
         {command.deprecated && <Tag>deprecated</Tag>}
         <ClassTag value={command.class} admin={command.admin} />
@@ -186,10 +186,10 @@ function CommandDetail({
       aria-label={command.name}
       className="max-h-[45%] shrink-0 space-y-2 overflow-auto border-t border-hairline px-2.5 pt-2 pb-3"
     >
-      <p className="font-mono text-xs font-medium">{command.name}</p>
+      <p className="font-id text-xs font-medium">{command.name}</p>
       {command.summary && <p className="text-xs leading-relaxed text-pretty">{command.summary}</p>}
       {command.syntax && (
-        <p className="rounded-sm bg-surface-sunken px-2 py-1.5 font-mono text-hint leading-relaxed break-words">
+        <p className="rounded-sm bg-surface-sunken px-2 py-1.5 font-id text-hint leading-relaxed break-words">
           <span className="text-foreground">{command.name}</span>{" "}
           <span className="text-muted-foreground">{command.syntax}</span>
         </p>

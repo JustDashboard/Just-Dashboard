@@ -402,7 +402,7 @@ function Scalar({ node, text }: { node: JsonNode; text: string }) {
 }
 
 const FIELD =
-  "min-w-0 flex-1 rounded-sm px-1 py-0 font-mono sm:pointer-fine:h-6 sm:pointer-fine:text-xs"
+  "min-w-0 flex-1 rounded-sm px-1 py-0 font-id sm:pointer-fine:h-6 sm:pointer-fine:text-xs"
 
 /** One value being typed: Enter or leaving the field settles it, Escape puts it back. */
 function ScalarInput({

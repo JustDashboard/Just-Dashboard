@@ -388,9 +388,9 @@ function Kinds({ detail }: { detail: ImageDetail }) {
       label: "What a moving tag means",
       why: (
         <>
-          <span className="font-mono">{detail.ref}</span> may resolve to another image in the
-          future: two servers running the same tag can be running different software, and there is
-          no version to roll back to.
+          <span className="font-id">{detail.ref}</span> may resolve to another image in the future:
+          two servers running the same tag can be running different software, and there is no
+          version to roll back to.
           {detail.repoDigests.length > 0 &&
             " Pin by digest to make an update something you choose."}
         </>

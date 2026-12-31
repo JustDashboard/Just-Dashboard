@@ -107,13 +107,13 @@ export function ProfilerView({
       onValueChange={(db) => select({ db })}
       size="sm"
       aria-label="Database whose profiler is shown"
-      className="h-8 max-w-56 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
+      className="h-8 max-w-56 gap-1.5 px-2 font-id text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
       placeholder="Choose a database"
       align="end"
       contentClassName="[--menu-limit:--spacing(72)]"
     >
       {listed.map((name) => (
-        <SelectItem key={name} value={name} className="font-mono text-xs">
+        <SelectItem key={name} value={name} className="font-id text-xs">
           <NameMark name={name} />
           {name}
         </SelectItem>
@@ -300,7 +300,7 @@ export function ProfilerView({
                           <button
                             type="button"
                             aria-label={`${entry.op} ${entry.ns}: what was recorded`}
-                            className="block max-w-full min-w-0 truncate rounded-sm text-left font-mono font-medium focus-ring hover:underline"
+                            className="block max-w-full min-w-0 truncate rounded-sm text-left font-id font-medium focus-ring hover:underline"
                           >
                             <span style={{ color: operationColor(entry.op) }}>{entry.op}</span>{" "}
                             {entry.ns}
@@ -323,7 +323,7 @@ export function ProfilerView({
                     <TableCell className="numeric text-right">{grouped(entry.returned)}</TableCell>
                     <TableCell
                       className={cn(
-                        "max-w-56 truncate font-mono max-lg:hidden",
+                        "max-w-56 truncate font-id max-lg:hidden",
                         entry.planSummary.startsWith("COLLSCAN")
                           ? "text-warning"
                           : "text-muted-foreground",
@@ -361,10 +361,10 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
           <Detail label="At">{timestamp(entry.time)}</Detail>
           <Detail label="For">
             {who ? <span style={{ color: nameHue(who) }}>{who}</span> : "—"}
-            {entry.client ? <span className="font-mono"> · {entry.client}</span> : ""}
+            {entry.client ? <span className="font-id"> · {entry.client}</span> : ""}
           </Detail>
           <Detail label="Plan">
-            <span className="font-mono">{entry.planSummary || "—"}</span>
+            <span className="font-id">{entry.planSummary || "—"}</span>
           </Detail>
         </DetailList>
         <DetailList>

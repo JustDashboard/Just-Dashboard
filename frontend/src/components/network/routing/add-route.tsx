@@ -288,7 +288,7 @@ function RouteForm({
               value={destination}
               placeholder="192.168.60.0/24"
               onChange={(event) => setDestination(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Kind" htmlFor="route-type">
@@ -318,7 +318,7 @@ function RouteForm({
                 value={gateway}
                 placeholder="10.8.0.2"
                 onChange={(event) => setGateway(event.target.value)}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field label="Device" htmlFor="route-dev">
@@ -346,7 +346,7 @@ function RouteForm({
                       id={`route-leg-${index}-via`}
                       value={leg.gateway}
                       placeholder="10.8.0.2"
-                      className="font-mono"
+                      className="font-id"
                       onChange={(event) =>
                         setLegs(
                           legs.map((l, i) =>
@@ -430,7 +430,7 @@ function RouteForm({
               onChange={(event) => setSource(event.target.value)}
               aria-invalid={Boolean(sourceError)}
               placeholder={gateway.includes(":") ? "2001:db8::1" : "192.168.60.1"}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}
@@ -482,11 +482,11 @@ function RouteForm({
         {routing.clientPath.device && (
           <Notice title="Checked against your connection">
             Your browser is answered through{" "}
-            <span className="font-mono">{routing.clientPath.device}</span>
+            <span className="font-id">{routing.clientPath.device}</span>
             {routing.clientPath.gateway && (
               <>
                 {" "}
-                via <span className="font-mono">{routing.clientPath.gateway}</span>
+                via <span className="font-id">{routing.clientPath.gateway}</span>
               </>
             )}
             . A route that would move that reply, a tunnel endpoint or this server&rsquo;s way out
@@ -704,7 +704,7 @@ export function AddRule({
               value={from}
               placeholder={family === "inet6" ? "2001:db8::/64" : "10.8.0.0/24"}
               onChange={(event) => setFrom(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="To" htmlFor="rule-to" hint="Traffic to this network">
@@ -713,7 +713,7 @@ export function AddRule({
               value={to}
               placeholder="any"
               onChange={(event) => setTo(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -748,7 +748,7 @@ export function AddRule({
               value={fwmark}
               placeholder="0x10"
               onChange={(event) => setFwmark(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -763,7 +763,7 @@ export function AddRule({
               value={uidRange}
               placeholder="1000-1999"
               onChange={(event) => setUidRange(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field
@@ -780,7 +780,7 @@ export function AddRule({
               value={tos}
               placeholder={family === "inet6" ? "EF" : "0x10"}
               onChange={(event) => setTos(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -880,7 +880,7 @@ export function AddRule({
                   id={`rule-probe-${field}`}
                   value={probe[field]}
                   placeholder={placeholder}
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setProbe({ ...probe, [field]: event.target.value })}
                 />
               </Field>
@@ -931,7 +931,7 @@ function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
     <section aria-label="Rule preview" className="space-y-3">
       <div className="space-y-1 rounded-lg border border-hairline p-3 text-xs">
         <p className="text-body font-medium">
-          Priority <span className="numeric font-mono">{preview.rule.priority}</span>
+          Priority <span className="numeric font-id">{preview.rule.priority}</span>
         </p>
         <p className="text-muted-foreground">
           {preview.after ? `After rule ${preview.after.priority}` : "First"}

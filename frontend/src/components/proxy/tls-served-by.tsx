@@ -68,7 +68,7 @@ export function TLSServedBy({
               {origin.site ? (
                 <Link
                   href={sitePath(origin.site)}
-                  className="font-mono wrap-anywhere underline-offset-4 hover:underline"
+                  className="font-id wrap-anywhere underline-offset-4 hover:underline"
                 >
                   {origin.site}
                 </Link>
@@ -146,7 +146,7 @@ function CertificateFact({ label, cert }: { label: string; cert: Certificate }) 
     <Detail label={label}>
       <Link
         href={certificateFileHref(cert)}
-        className="font-mono break-all underline-offset-4 hover:underline"
+        className="font-id break-all underline-offset-4 hover:underline"
       >
         {cert.path}
       </Link>

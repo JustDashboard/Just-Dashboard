@@ -53,7 +53,7 @@ export function IPAMPreviewField({
             aria-label="Prefix to preview"
             value={value}
             onChange={(event) => onChange(event.target.value)}
-            className="font-mono placeholder:font-sans"
+            className="font-id placeholder:font-sans"
             disabled={busy}
             placeholder="IPv4 or IPv6 prefix"
             title="10.0.0.0/24 or fd00::/64"
@@ -86,7 +86,7 @@ export function IPAMPreviewField({
         >
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:flex">
             <Status tone={TONE[preview.status]} label={reading.label} />
-            <span className="min-w-0 font-mono text-body wrap-anywhere max-sm:order-last max-sm:col-span-full">
+            <span className="min-w-0 font-id text-body wrap-anywhere max-sm:order-last max-sm:col-span-full">
               {preview.prefix}
             </span>
             <IconAction label="Dismiss preview" className="ml-auto" onClick={onDismiss}>
@@ -101,7 +101,7 @@ export function IPAMPreviewField({
                 return (
                   <li
                     key={i}
-                    className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 font-mono text-hint wrap-anywhere"
+                    className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 font-id text-hint wrap-anywhere"
                     title={`${conflict.prefix} · ${conflict.owner} · ${conflict.resource} · ${conflict.basis}`}
                   >
                     <span className="min-w-0 text-foreground">

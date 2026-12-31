@@ -118,7 +118,7 @@ export function ExceptionList({
               }
               trailing={
                 <>
-                  <span className="numeric w-28 text-right font-mono text-micro text-muted-foreground max-sm:hidden">
+                  <span className="numeric w-28 text-right font-id text-micro text-muted-foreground max-sm:hidden">
                     {compactCount(e.packets)} let through
                   </span>
                   <span className="flex sm:w-44">
@@ -240,7 +240,7 @@ export function ExceptionModal({
               value={address}
               placeholder="198.51.100.7"
               onChange={(event) => setAddress(event.target.value)}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
             />
           </Field>
@@ -286,7 +286,7 @@ export function ExceptionModal({
         </FieldRow>
         {ready && (
           <p className="text-hint wrap-anywhere text-muted-foreground">
-            <span className="font-mono text-foreground">{address.trim()}</span> ·{" "}
+            <span className="font-id text-foreground">{address.trim()}</span> ·{" "}
             {scope === ALL
               ? "Every list and limit"
               : (lists.find((list) => scope === `blocklist:${list.id}`)?.name ?? scope)}{" "}

@@ -96,7 +96,7 @@ export function ColumnsTable({
                   })
                 : href("schema", tableParams(reference.schema, reference.table))
             }
-            className="hit-area flex items-center gap-1 rounded-sm font-mono text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:min-h-9"
+            className="hit-area flex items-center gap-1 rounded-sm font-id text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:min-h-9"
           >
             <Linked aria-hidden className="size-3 text-chart-1" />
             {/* A key into another schema says which: the name alone would be
@@ -120,7 +120,7 @@ export function ColumnsTable({
               <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-mono text-xs font-medium break-all">{column.name}</span>
+                    <span className="font-id text-xs font-medium break-all">{column.name}</span>
                     <Tag mono className="block max-w-full truncate" title={column.type}>
                       {column.type}
                     </Tag>
@@ -128,7 +128,7 @@ export function ColumnsTable({
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                     <span>{column.nullable ? "takes NULL" : "not null"}</span>
                     {said && (
-                      <span className="max-w-full min-w-0 truncate font-mono" title={said}>
+                      <span className="max-w-full min-w-0 truncate font-id" title={said}>
                         {column.generated ? "" : "default "}
                         {said}
                       </span>
@@ -185,7 +185,7 @@ export function ColumnsTable({
                     {column.position}
                   </TableCell>
                   <TableCell className={CELL}>
-                    <span className="font-mono font-medium">{column.name}</span>
+                    <span className="font-id font-medium">{column.name}</span>
                     {/* What the column is for reads under its name: as a column
                         of its own it was the one that fell off the right edge
                         at an ordinary width. */}
@@ -209,7 +209,7 @@ export function ColumnsTable({
                   <TableCell
                     className={cn(
                       CELL,
-                      "max-w-64 truncate font-mono text-muted-foreground @4xl:max-w-[26rem]",
+                      "max-w-64 truncate font-id text-muted-foreground @4xl:max-w-[26rem]",
                     )}
                     title={said}
                   >

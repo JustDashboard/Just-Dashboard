@@ -291,7 +291,7 @@ export function WatchedDomains({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="min-w-0 font-mono"
+                  className="min-w-0 font-id"
                 />
               </Field>
               <Button
@@ -361,12 +361,12 @@ export function WatchedDomains({
                     <>
                       {row.domain}
                       {row.port !== 443 && (
-                        <span className="numeric ml-1.5 font-mono text-hint text-muted-foreground">
+                        <span className="numeric ml-1.5 font-id text-hint text-muted-foreground">
                           :{row.port}
                         </span>
                       )}
                       {row.ip && (
-                        <span className="ml-1.5 font-mono text-hint text-muted-foreground">
+                        <span className="ml-1.5 font-id text-hint text-muted-foreground">
                           via {row.ip}
                         </span>
                       )}

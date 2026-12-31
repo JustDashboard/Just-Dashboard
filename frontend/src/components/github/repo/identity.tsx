@@ -68,7 +68,7 @@ export function RepoIdentity({
           </Fact>
           {repo.parent && (
             <Fact className="max-sm:hidden" title={`Forked from ${repo.parent.fullName}`}>
-              fork of <span className="font-mono">{repo.parent.fullName}</span>
+              fork of <span className="font-id">{repo.parent.fullName}</span>
             </Fact>
           )}
           {repo.role !== "admin" && <Fact>{roleWord(repo.role)}</Fact>}

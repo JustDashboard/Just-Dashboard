@@ -82,7 +82,7 @@ export function AccessSection({
                     value={cert.caPath}
                     onChange={(e) => setCert({ caPath: e.target.value.trim() })}
                     placeholder="/etc/nginx/client-ca.pem"
-                    className="font-mono text-hint"
+                    className="font-id text-hint"
                   />
                 </SiteField>
                 <Segments
@@ -178,7 +178,7 @@ function SingleSignOn({
                 value={sso.verify}
                 onChange={(e) => update({ verify: e.target.value.trim() })}
                 placeholder={preset.verify || "http://127.0.0.1:8080/verify"}
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
             </SiteField>
             <SiteField
@@ -191,7 +191,7 @@ function SingleSignOn({
                 value={sso.signIn}
                 onChange={(e) => update({ signIn: e.target.value.trim() })}
                 placeholder={preset.signIn}
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
             </SiteField>
             {spec.kind === "proxy" && (
@@ -260,7 +260,7 @@ function AddressesAndPassword({
                 onChange={(e) => set("accessList", e.target.value.trim())}
                 placeholder="office"
                 list="site-access-lists"
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
               <datalist id="site-access-lists">
                 {lists?.lists.map((l) => (
@@ -309,7 +309,7 @@ function AddressesAndPassword({
               onChange={(e) => set("basicAuthFile", e.target.value)}
               placeholder="/etc/nginx/jd-auth/staging"
               list="site-auth-files"
-              className="font-mono text-hint"
+              className="font-id text-hint"
             />
             <datalist id="site-auth-files">
               {authFiles?.map((f) => (

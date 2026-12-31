@@ -47,12 +47,12 @@ export function DecisionMap({
         <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-hint wrap-anywhere text-muted-foreground">
           {question.source.trim() && (
             <span>
-              Source <span className="font-mono">{question.source.trim()}</span>
+              Source <span className="font-id">{question.source.trim()}</span>
             </span>
           )}
           {question.mark.trim() && (
             <span>
-              Mark <span className="font-mono">{question.mark.trim()}</span>
+              Mark <span className="font-id">{question.mark.trim()}</span>
             </span>
           )}
         </p>

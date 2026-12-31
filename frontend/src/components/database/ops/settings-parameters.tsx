@@ -460,7 +460,7 @@ export function ParametersSection() {
                     className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
                   >
                     <FormNote tone={one.tone} className="min-w-0 flex-1">
-                      <span className="font-mono text-foreground">{one.name}</span>: {one.words}
+                      <span className="font-id text-foreground">{one.name}</span>: {one.words}
                     </FormNote>
                     {mayEdit && !resets && one.previous !== undefined && (
                       <Button
@@ -471,7 +471,7 @@ export function ParametersSection() {
                         disabled={Boolean(undoing)}
                         onClick={() => void putBack(one)}
                       >
-                        Put back <span className="font-mono">{one.previous || "empty"}</span>
+                        Put back <span className="font-id">{one.previous || "empty"}</span>
                       </Button>
                     )}
                   </div>
@@ -677,7 +677,7 @@ function ParameterRow({
         {/* A fixed line: a tag is a pixel taller than the name beside it. */}
         <p className="flex h-5 min-w-0 items-center gap-x-2 @max-3xs/parameter:h-auto @max-3xs/parameter:flex-wrap @max-3xs/parameter:gap-y-1">
           <span
-            className="min-w-0 truncate font-mono text-body font-medium @max-3xs/parameter:wrap-anywhere @max-3xs/parameter:whitespace-normal"
+            className="min-w-0 truncate font-id text-body font-medium @max-3xs/parameter:wrap-anywhere @max-3xs/parameter:whitespace-normal"
             title={parameter.name}
           >
             {parameter.name}
@@ -731,7 +731,7 @@ function ParameterRow({
           {parameter.pending ? (
             <>
               Configured ·{" "}
-              <span className="font-mono">{parameter.configured ?? "Value unavailable"}</span>
+              <span className="font-id">{parameter.configured ?? "Value unavailable"}</span>
             </>
           ) : (
             parameter.description || " "
@@ -773,10 +773,10 @@ function ParameterRow({
                 disabled={busy}
                 size="sm"
                 aria-label={`Change ${parameter.name}`}
-                className="w-full font-mono text-xs sm:w-44"
+                className="w-full font-id text-xs sm:w-44"
               >
                 {parameter.options.map((option) => (
-                  <SelectItem key={option} value={option} className="font-mono text-xs">
+                  <SelectItem key={option} value={option} className="font-id text-xs">
                     {option}
                   </SelectItem>
                 ))}
@@ -796,7 +796,7 @@ function ParameterRow({
                   onChange={(event) => set(event.target.value)}
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-w-0 flex-1 font-mono sm:h-8 sm:text-right sm:text-xs"
+                  className="min-w-0 flex-1 font-id sm:h-8 sm:text-right sm:text-xs"
                 />
               </>
             )}
@@ -866,12 +866,12 @@ function ParameterValue({ parameter }: { parameter: Parameter }) {
       <Status
         tone={isOn(parameter.value) ? "running" : "stopped"}
         label={parameter.value}
-        className="font-mono"
+        className="font-id"
       />
     )
   }
   return (
-    <span className="block truncate font-mono text-xs" title={parameter.value}>
+    <span className="block truncate font-id text-xs" title={parameter.value}>
       {parameter.value}
       {parameter.unit && <span className="text-muted-foreground"> {parameter.unit}</span>}
     </span>

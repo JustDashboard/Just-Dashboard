@@ -263,7 +263,7 @@ export function Backups() {
       confirmLabel: "Delete",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{file.file}</span>,
+        name: <span className="font-id">{file.file}</span>,
         facts: <DumpFacts file={file} />,
       },
       description: (
@@ -736,13 +736,13 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
         <PopoverTrigger
           aria-label={`About ${file.file}`}
           title={file.file}
-          className="hit-area flex min-w-0 rounded-sm font-mono underline-offset-2 focus-ring hover:underline @max-3xs/dumps:block @max-3xs/dumps:min-h-[44px] @max-3xs/dumps:text-left @max-3xs/dumps:wrap-anywhere"
+          className="hit-area flex min-w-0 rounded-sm font-id underline-offset-2 focus-ring hover:underline @max-3xs/dumps:block @max-3xs/dumps:min-h-[44px] @max-3xs/dumps:text-left @max-3xs/dumps:wrap-anywhere"
         >
           <span className="min-w-0 truncate @max-3xs/dumps:whitespace-normal">{head}</span>
           {tail && <span className="shrink-0">{tail}</span>}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 space-y-2 p-3 text-xs">
-          <p className="font-mono break-all">{file.file}</p>
+          <p className="font-id break-all">{file.file}</p>
           <DetailList>
             <Detail label="Taken">
               {timestamp(file.takenAt)}

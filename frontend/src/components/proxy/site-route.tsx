@@ -40,7 +40,7 @@ const SHOWN_MEMBERS = 4
 
 // The port often distinguishes two upstreams on one host. Let it take a new line.
 const ROUTE_ADDRESS =
-  "block truncate font-mono @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal @max-3xs/readings:[&>.numeric]:inline-block"
+  "block truncate font-id @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal @max-3xs/readings:[&>.numeric]:inline-block"
 
 /**
  * The way a request reaches the site, read in order down a run of lines: who
@@ -252,7 +252,7 @@ function Ports({ listen }: { listen: string[] }) {
   const ports = [...new Set(listen.map((l) => l.match(/(\d+)/)?.[1]).filter(Boolean))]
   if (ports.length === 0) return null
   return (
-    <span className="numeric font-mono text-tag-pink">
+    <span className="numeric font-id text-tag-pink">
       {ports.map((port) => `:${port}`).join(" ")}
     </span>
   )

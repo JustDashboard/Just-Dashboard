@@ -89,7 +89,7 @@ function RepositoryLink({
   className?: string
 }) {
   const look = cn(
-    "min-w-0 shrink truncate rounded-sm font-mono text-xs text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
+    "min-w-0 shrink truncate rounded-sm font-id text-xs text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
     className,
   )
   return here ? (
@@ -177,7 +177,7 @@ export function ActivityFeed({
                       rel="noopener noreferrer"
                       className={cn(
                         "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
-                        mono && "font-mono text-xs",
+                        mono && "font-id text-xs",
                       )}
                     >
                       {object}
@@ -186,7 +186,7 @@ export function ActivityFeed({
                     <span
                       className={cn(
                         "min-w-0 truncate font-medium @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
-                        mono && "font-mono text-xs",
+                        mono && "font-id text-xs",
                       )}
                     >
                       {object}

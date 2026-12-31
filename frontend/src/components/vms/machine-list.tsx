@@ -176,7 +176,7 @@ export function MachineList({
                 key={key}
                 workspaceItem={{ id: key, name: vm.name }}
                 title={
-                  <span className="font-mono" title={vm.name}>
+                  <span className="font-id" title={vm.name}>
                     {vm.name}
                   </span>
                 }

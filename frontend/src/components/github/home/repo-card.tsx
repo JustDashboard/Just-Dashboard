@@ -148,7 +148,7 @@ export function RepoCard({
             title={repo.fullName}
           >
             <ForgeFace login={repo.owner.login} provider="github" size="xs" />
-            <span className="min-w-0 truncate font-mono">{repo.owner.login}</span>
+            <span className="min-w-0 truncate font-id">{repo.owner.login}</span>
             {tags.map((tag) => (
               <Tag key={tag} tone={tag === "Archived" ? "warning" : "default"} className="shrink-0">
                 {tag}

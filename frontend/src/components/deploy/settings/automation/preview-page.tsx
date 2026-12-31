@@ -135,7 +135,7 @@ function PreviewDetail({
         <AuthorFace login={author} trigger={trigger} className="size-10" />
         <div className="min-w-0 flex-1 space-y-1 @max-3xl/preview:contents">
           <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-lg/6 font-semibold tracking-tight">
-            <span className={cn("font-mono", preview.state !== "open" && "text-muted-foreground")}>
+            <span className={cn("font-id", preview.state !== "open" && "text-muted-foreground")}>
               {preview.environmentSlug}
             </span>
             <span className="text-body font-normal text-muted-foreground">

@@ -648,7 +648,7 @@ function Canvas({
       confirmLabel: "Forget layout",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{graph.schema || conn.name}</span>,
+        name: <span className="font-id">{graph.schema || conn.name}</span>,
         facts: (
           <>
             <FormFact label="Placed">{Object.keys(doc.positions).length}</FormFact>
@@ -1007,7 +1007,7 @@ function Canvas({
                   <DropdownMenuItem
                     key={table.id}
                     onSelect={() => show([table.id])}
-                    className="font-mono text-xs"
+                    className="font-id text-xs"
                   >
                     {nameOf(table)}
                   </DropdownMenuItem>
@@ -1299,7 +1299,7 @@ function Canvas({
               menuButton(menuFor.current)?.focus()
             }}
           >
-            <DropdownMenuLabel className="truncate font-mono text-xs phone-screen:hidden">
+            <DropdownMenuLabel className="truncate font-id text-xs phone-screen:hidden">
               {nameOf(menu.table)}
             </DropdownMenuLabel>
             <DropdownMenuItem

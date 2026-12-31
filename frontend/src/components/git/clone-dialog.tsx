@@ -241,7 +241,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                           )}
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-mono text-xs">
+                            <span className="block truncate font-id text-xs">
                               {r.nameWithOwner}
                             </span>
                             {r.description && (
@@ -277,7 +277,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
               htmlFor="clone-url"
               hint={
                 <span className="wrap-anywhere">
-                  For example, <span className="font-mono">https://github.com/owner/repo.git</span>.
+                  For example, <span className="font-id">https://github.com/owner/repo.git</span>.
                   SSH and git@host addresses work too. Private HTTPS repositories need GitHub
                   sign-in.
                 </span>
@@ -289,7 +289,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                 spellCheck={false}
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <CloneDestination
@@ -318,7 +318,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                       value={branch}
                       onChange={(e) => setBranch(e.target.value)}
                       placeholder="main"
-                      className="font-mono"
+                      className="font-id"
                     />
                   </Field>
                   <Field
@@ -357,7 +357,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
             {destination && !problem && (
               <FormNote>
                 Lands at{" "}
-                <span className="font-mono wrap-anywhere text-foreground">
+                <span className="font-id wrap-anywhere text-foreground">
                   {destination.replace(/\/+$/, "")}/{folder || "…"}
                 </span>
                 , owned by the account that owns {destination}.
@@ -375,7 +375,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                   {rootList.length > 0 && (
                     <>
                       {" "}
-                      Allowed roots · <span className="font-mono">{rootList.join(", ")}</span>
+                      Allowed roots · <span className="font-id">{rootList.join(", ")}</span>
                     </>
                   )}
                 </span>
@@ -388,14 +388,14 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                 value={dir}
                 onChange={(e) => setDir(e.target.value)}
                 placeholder={rootList[0] ? `${rootList[0]}/my-project` : "/srv/my-project"}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             {dir.trim() && (
               <FormNote>
                 Initialise{" "}
-                <span className="font-mono wrap-anywhere text-foreground">{dir.trim()}</span> on
-                branch <span className="font-mono">main</span>.
+                <span className="font-id wrap-anywhere text-foreground">{dir.trim()}</span> on
+                branch <span className="font-id">main</span>.
               </FormNote>
             )}
           </>

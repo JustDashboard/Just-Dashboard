@@ -119,7 +119,7 @@ export function Row({
           <span
             className={cn(
               "block truncate text-hint text-muted-foreground @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal",
-              mono && "font-mono",
+              mono && "font-id",
             )}
           >
             {subtitle}

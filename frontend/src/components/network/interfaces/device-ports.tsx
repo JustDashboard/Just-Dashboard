@@ -74,7 +74,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
                     leading={<LinkMark link={port} />}
                     title={
                       <span className="inline-flex min-w-0 items-center gap-2">
-                        <span className="truncate font-mono">{port.name}</span>
+                        <span className="truncate font-id">{port.name}</span>
                         <Tag>{kindLabel(port)}</Tag>
                       </span>
                     }
@@ -208,8 +208,8 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
                   <TableBody>
                     {v.fdb.map((e, i) => (
                       <TableRow key={`${e.mac}-${e.port}-${e.vlan ?? 0}-${i}`}>
-                        <TableCell className="font-mono">{e.mac}</TableCell>
-                        <TableCell className="font-mono">{e.port}</TableCell>
+                        <TableCell className="font-id">{e.mac}</TableCell>
+                        <TableCell className="font-id">{e.port}</TableCell>
                         <TableCell className="numeric">{e.vlan ?? "—"}</TableCell>
                         <TableCell>{e.static ? "configured" : e.state || "learned"}</TableCell>
                       </TableRow>

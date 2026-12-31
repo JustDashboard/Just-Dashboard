@@ -293,7 +293,7 @@ export function TransportSecuritySection() {
               <p className="flex items-center gap-1.5 text-body font-medium">
                 {tlsClientTitle(data.client.host, data.exposure)}
                 <Explain label="How to verify the server certificate">
-                  Save the CA certificate as <span className="font-mono">{data.client.caFile}</span>{" "}
+                  Save the CA certificate as <span className="font-id">{data.client.caFile}</span>{" "}
                   to verify the server. Supply your own password.
                 </Explain>
               </p>
@@ -395,12 +395,12 @@ function TlsFacts({
         )}
       </Detail>
       <Detail label="Port">
-        <span className="font-mono">:{port || "?"}</span>
+        <span className="font-id">:{port || "?"}</span>
         {tls && <span className="text-muted-foreground"> {portWords(tls)}</span>}
       </Detail>
       {tls?.enabled && (
         <>
-          <Detail label="Names" className="font-mono wrap-anywhere">
+          <Detail label="Names" className="font-id wrap-anywhere">
             {namesLine(tls.names)}
           </Detail>
           {tls.authority && (

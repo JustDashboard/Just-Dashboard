@@ -53,11 +53,11 @@ export function StackFacts({
         {describeClient(navigator.userAgent)}, {reached}
       </Detail>
       <Detail label={network.eyebrow}>
-        <span className="font-mono">{network.title}</span>
+        <span className="font-id">{network.title}</span>
         {network.hint && (
           <>
             {" · "}
-            <span className={cn(network.address && "font-mono")}>{network.hint}</span>
+            <span className={cn(network.address && "font-id")}>{network.hint}</span>
           </>
         )}
         {" · "}
@@ -66,7 +66,7 @@ export function StackFacts({
       <Detail label="Proxy">
         <span className="inline-flex flex-wrap items-center gap-x-1.5">
           <span>
-            Caddy on <span className="numeric font-mono text-tag-pink">:{s.port}</span>
+            Caddy on <span className="numeric font-id text-tag-pink">:{s.port}</span>
           </span>
           <span aria-hidden>·</span>
           <span className="inline-flex items-center gap-1.5">
@@ -97,7 +97,7 @@ export function StackFacts({
 
 function Loopback({ port }: { port: number }) {
   return (
-    <span className="numeric font-mono">
+    <span className="numeric font-id">
       <span className="text-muted-foreground">127.0.0.1</span>
       <span className="text-tag-pink">:{port}</span>
     </span>
@@ -153,10 +153,10 @@ export function certificateReading(report: DashboardConfigReport): {
 /** The address as a browser would be given it, each part in its own hue. */
 export function EndpointText({ url, className }: { url: string; className?: string }) {
   const match = /^(https?:\/\/)([^:/]+)(:\d+)?(.*)$/.exec(url)
-  if (!match) return <span className={cn("font-mono", className)}>{url}</span>
+  if (!match) return <span className={cn("font-id", className)}>{url}</span>
   const [, scheme, host, port, rest] = match
   return (
-    <span className={cn("min-w-0 truncate font-mono", className)}>
+    <span className={cn("min-w-0 truncate font-id", className)}>
       <span className="text-muted-foreground">{scheme}</span>
       <span className="text-foreground">{host}</span>
       {port && <span className="numeric text-tag-pink">{port}</span>}

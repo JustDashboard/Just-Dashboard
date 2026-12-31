@@ -396,7 +396,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
             facts={
               <>
                 <Fact>
-                  <span className="font-mono">{wireguard.package || "wireguard-tools"}</span>{" "}
+                  <span className="font-id">{wireguard.package || "wireguard-tools"}</span>{" "}
                   installed
                 </Fact>
                 {wireguard.kernel && <Fact>in this kernel</Fact>}

@@ -307,7 +307,7 @@ function SiteCard({
                 <span aria-hidden className="shrink-0">
                   ·
                 </span>
-                <span className="truncate font-mono">{destination}</span>
+                <span className="truncate font-id">{destination}</span>
               </>
             )}
           </span>

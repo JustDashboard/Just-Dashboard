@@ -55,7 +55,7 @@ export const RUN_USAGE =
 /** A first sample can measure memory before it can measure CPU. */
 export function MissingReading({ reason }: { reason?: string }) {
   return (
-    <p className="text-right font-mono text-faint">
+    <p className="text-right font-id text-faint">
       {reason ? (
         <Explain face="term" tip={reason} className="min-w-6 text-right pointer-coarse:min-w-11">
           <span aria-hidden>—</span>

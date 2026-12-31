@@ -528,7 +528,7 @@ function FactValue({ name, value }: { name: string; value: unknown }) {
     )
   if (PATH.test(string) || URL_TEXT.test(string))
     return (
-      <span className={cn("min-w-0 font-mono text-xs wrap-anywhere", tokenClass("path"))}>
+      <span className={cn("min-w-0 font-id text-xs wrap-anywhere", tokenClass("path"))}>
         {string}
       </span>
     )
@@ -624,7 +624,7 @@ function ImageRow({ image }: { image: Json }) {
       <ProductLogo id={imageProduct(reference)} size="sm" />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono text-xs text-foreground">{reference}</span>
+          <span className="truncate font-id text-xs text-foreground">{reference}</span>
           {text(image.kind) && <Tag>{String(image.kind)}</Tag>}
         </p>
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">

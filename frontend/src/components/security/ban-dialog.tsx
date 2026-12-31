@@ -222,7 +222,7 @@ function BanForm({
               setError(undefined)
             }}
             placeholder="203.0.113.77"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             aria-invalid={mine || error?.field || undefined}

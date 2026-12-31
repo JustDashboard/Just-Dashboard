@@ -116,7 +116,7 @@ function trigger({
       )}
     >
       {current || !every ? <NameMark name={current} /> : null}
-      <span className={cn("min-w-0 truncate text-xs", (current || !every) && "font-mono")}>
+      <span className={cn("min-w-0 truncate text-xs", (current || !every) && "font-id")}>
         {shown}
       </span>
       <ChevronDown className={cn("size-3 shrink-0 text-muted-foreground", fill && "ml-auto")} />
@@ -129,7 +129,7 @@ function ItemBody({ entry }: { entry: PickerItem }) {
   return (
     <>
       <NameMark name={entry.name} />
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{entry.name}</span>
+      <span className="min-w-0 flex-1 truncate font-id text-xs">{entry.name}</span>
       {entry.figure && (
         <span className="numeric max-w-[50%] shrink-0 truncate text-hint text-muted-foreground">
           {entry.figure}

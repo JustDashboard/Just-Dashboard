@@ -351,7 +351,7 @@ function ReadItem({
         <span className="flex min-w-0 items-baseline gap-2">
           <span
             className={cn(
-              "min-w-0 flex-1 truncate font-mono text-body",
+              "min-w-0 flex-1 truncate font-id text-body",
               active && "font-medium",
               !pressable && "text-muted-foreground",
             )}
@@ -381,7 +381,7 @@ function ReadItem({
         </span>
         <span className="flex min-w-0 gap-1 truncate text-hint text-faint">
           {row.place === "directory" ? (
-            <span className="truncate font-mono">{row.path}</span>
+            <span className="truncate font-id">{row.path}</span>
           ) : (
             <span className="truncate">
               {line.verb}
@@ -419,7 +419,7 @@ function ReadItem({
           label={`Details for ${row.name}`}
           className={closed ? undefined : rowReveal("row")}
           entry={{
-            title: <span className="font-mono">{row.path ?? row.name}</span>,
+            title: <span className="font-id">{row.path ?? row.name}</span>,
             body: (
               <div className="space-y-1">
                 {closed && <p>{closed.words}</p>}

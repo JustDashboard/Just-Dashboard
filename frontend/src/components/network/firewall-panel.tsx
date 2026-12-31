@@ -436,7 +436,7 @@ function FirewallWorkspace({
             </Fact>
             {status.zone && (
               <Fact>
-                zone <span className="font-mono text-foreground">{status.zone}</span>
+                zone <span className="font-id text-foreground">{status.zone}</span>
               </Fact>
             )}
             <Fact>{caps.editable ? "managed from here" : "read only from here"}</Fact>

@@ -174,7 +174,7 @@ export function NewNetworkDialog({
         list={key === "driver" && catalogue ? "network-driver-choices" : undefined}
         value={String(draft[key])}
         spellCheck={false}
-        className="font-mono text-xs"
+        className="font-id text-xs"
         placeholder={placeholder}
         disabled={busy}
         onChange={(event) => update(key, event.target.value)}
@@ -420,7 +420,7 @@ function DriverReading({
       {reading.ignored.length > 0 && (
         <p role="alert" className="text-xs text-warning">
           Docker ignores options {reading.name} does not document, so these would silently not
-          apply: <span className="font-mono">{reading.ignored.join(", ")}</span>
+          apply: <span className="font-id">{reading.ignored.join(", ")}</span>
         </p>
       )}
     </div>
