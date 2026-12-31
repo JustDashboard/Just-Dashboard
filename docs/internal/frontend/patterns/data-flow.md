@@ -42,10 +42,12 @@ now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask 
 | Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is. One whose request failed says "Not updating" at once, with the reason and the age |
 
 **A failed read is no answer.** `loading` ends when the server has said something of what is on screen.
-A request that failed on the way (a 502, a lost connection) has not: the remembered answer stays drawn
-with the `error` beside it, `loading` stays true, the read is asked again until it is answered, also one
-that is made only once, and nothing is confirmed meanwhile (`hooks/poll-reading.ts`; `sharedPoll` and the
-sockets of `SNAPSHOTS` do the same). A refusal is an answer, and takes the remembered one away. A poll
+A request that failed on the way (a proxy's bare 502, a lost connection, the limiter's 429) has not: the
+remembered answer stays drawn with the `error` beside it, `loading` stays true, the read is asked again
+until it is answered, also one that is made only once, and nothing is confirmed meanwhile
+(`hooks/poll-reading.ts`; `sharedPoll` and the sockets of `SNAPSHOTS` do the same). A refusal is an answer,
+and takes the remembered one away. So is a 5xx with a code (`connect_failed`, `docker_unavailable`,
+`leavesOpen`): the page draws that error, and the command that starts what is down is not held back. A poll
 that has had an answer of its own since the page opened keeps it over a failure, as always
 ([`live-data.md`](live-data.md#when-a-read-stops)).
 

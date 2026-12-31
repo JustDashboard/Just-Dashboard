@@ -21,7 +21,8 @@ import { newRound, nextStep, readerSignal } from "@/lib/shared-reads"
  * anything that must not act on an old reading waits for `!loading`.
  *
  * With an `error` as well, the server failed to answer and is asked again. The old answer may stay
- * on screen, and `loading` stays true: a failure is no answer.
+ * on screen, and `loading` stays true: that is no answer. One that says in the dashboard's own
+ * words why there is nothing to read is, and takes the old one's place (`leavesOpen`).
  */
 export type PollState<T> = {
   data: T | undefined

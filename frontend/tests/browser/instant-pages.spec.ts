@@ -27,6 +27,8 @@ async function mockList(page: Page) {
   const list = {
     volumes: VOLUMES as Volumes,
     status: 200,
+    /** What the dashboard says with a status that is no answer. A proxy in front of it says nothing. */
+    says: undefined as { code: string; message: string } | undefined,
     asked: 0,
     /** Answers nothing until what this returns is called. */
     hold() {
@@ -43,8 +45,8 @@ async function mockList(page: Page) {
     if (route.request().method() !== "GET") return route.fallback()
     list.asked++
     await held
-    if (list.status !== 200)
-      return json(route, { error: { code: "forbidden", message: "Not allowed" } }, list.status)
+    if (list.says) return json(route, { error: list.says }, list.status)
+    if (list.status !== 200) return route.fulfill({ status: list.status })
     await json(route, list.volumes)
   })
   return { list, mocks }
@@ -144,6 +146,7 @@ test("a refusal takes the page's remembered rows away", async ({ page }) => {
   await link(page, "Networks").click()
   await slowly(page).toHaveURL(/\/docker\/networks$/)
   list.status = 403
+  list.says = { code: "forbidden", message: "Not allowed" }
   await link(page, "Volumes").click()
   await expect(page.getByText("Not allowed").first()).toBeVisible()
   await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
@@ -329,6 +332,24 @@ test("a server that does not answer is said to, and nothing is removed until it 
 
   list.status = 200
   await slowly(remove).toBeEnabled()
+  await expect(page.getByText("Not updating", { exact: true })).toHaveCount(0)
+})
+
+test("an outage the dashboard names takes the place of the old rows, and nothing waits for it", async ({
+  page,
+}) => {
+  const { list } = await mockList(page)
+  await openVolumes(page)
+  await link(page, "Networks").click()
+  await slowly(page).toHaveURL(/\/docker\/networks$/)
+
+  await page.clock.setFixedTime(Date.now() + 10 * 60_000)
+  list.status = 503
+  list.says = { code: "docker_unavailable", message: "The daemon is not running" }
+  await link(page, "Volumes").click()
+  await slowly(page.getByText("The daemon is not running").first()).toBeVisible()
+  await expect(page.getByText(VOLUMES[0].name, { exact: true })).toHaveCount(0)
+  // A confirmation waits for as long as this is said.
   await expect(page.getByText("Not updating", { exact: true })).toHaveCount(0)
 })
 

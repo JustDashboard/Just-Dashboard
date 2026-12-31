@@ -10,17 +10,33 @@ import { isTransient } from "@/lib/backoff"
 export type Reading<T> = { data?: T; error?: Error; lastSuccess?: number; answered: boolean }
 
 /**
+ * Whether a failed request leaves its question open: nothing came back, or a proxy's bare 502, or
+ * the limiter's "not now".
+ *
+ * A 5xx in the dashboard's own words, one with a code, is an answer. A database that is down is
+ * said to be for as long as it is down, and what was read of it before must neither stand in the
+ * place of that nor hold back the command that starts it again.
+ */
+export function leavesOpen(err: unknown): boolean {
+  if (!isTransient(err)) return false
+  const { status, code } = err as { status?: unknown; code?: unknown }
+  if (typeof status !== "number" || status === 429) return true
+  return code === undefined || code === "unknown" || code === "bad_response"
+}
+
+/**
  * What is left of a reading when the read after it failed.
  *
  * An answer of this poll's own stays, with the failure beside it. So does a remembered one when
  * the server did not get to answer, but a failure is not the server saying that it still holds: it
- * goes on waiting for its answer. One the server refused is dropped.
+ * goes on waiting for its answer. One the server refused, or says it cannot read any more, is
+ * dropped.
  */
 export function afterFailure<T>(last: Reading<T>, err: unknown): Reading<T> {
   const error = err instanceof Error ? err : new Error(String(err))
   if (last.answered || last.lastSuccess === undefined)
     return { data: last.data, lastSuccess: last.lastSuccess, error, answered: true }
-  if (!isTransient(err)) return { error, answered: true }
+  if (!leavesOpen(err)) return { error, answered: true }
   return { data: last.data, lastSuccess: last.lastSuccess, error, answered: false }
 }
 

@@ -1,5 +1,5 @@
 import { pollLoop, type PollFailure, type PollHandle, type PollPage } from "@/hooks/poll-loop"
-import { afterFailure, type Reading } from "@/hooks/poll-reading"
+import { afterFailure, leavesOpen, type Reading } from "@/hooks/poll-reading"
 import { answers } from "@/lib/answers"
 import { newRound, nextStep, readerSignal, type Reader } from "@/lib/shared-reads"
 
@@ -239,7 +239,7 @@ class SharedPoll {
       const remembered = () => [...this.readers].some((reader) => reader.remembers?.())
       return {
         failed: err,
-        owed: !next.answered || (next.lastSuccess === undefined && remembered()),
+        owed: !next.answered || (next.lastSuccess === undefined && leavesOpen(err) && remembered()),
       }
     }
   }

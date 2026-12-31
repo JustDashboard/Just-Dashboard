@@ -242,6 +242,11 @@ test("a key with no answer is asked again for a reader that remembers one", asyn
   await fail({ status: 502 })
   advance(60_000)
   expect(endpoint.asked).toBe(3)
+  // Told why there is nothing, it has its answer, and a read made once is made once.
+  share.of("/c").join(reader(0, { remembers: () => true }))
+  await fail({ status: 503, code: "docker_unavailable" })
+  advance(60_000)
+  expect(endpoint.asked).toBe(4)
 })
 
 test("a refusal takes the answer of a page opened again with it", async () => {

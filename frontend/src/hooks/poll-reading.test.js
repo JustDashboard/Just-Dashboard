@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { NO_SHARED_ANSWER } from "./poll-share"
-import { afterFailure, inHand } from "./poll-reading"
+import { afterFailure, inHand, leavesOpen } from "./poll-reading"
 import { sharedReading } from "./use-poll"
 
 const down = { status: 502, message: "bad gateway" }
@@ -18,6 +18,28 @@ test("a failure is no answer to a reading that only stands on what was remembere
 test("a refusal is an answer, and takes what was remembered with it", () => {
   const { data, lastSuccess, answered } = afterFailure(remembered, refused)
   expect({ data, lastSuccess, answered }).toEqual({ answered: true })
+})
+
+test("what the dashboard says of an outage in its own words is an answer too", () => {
+  const stopped = Object.assign(new Error("Refused"), { status: 502, code: "connect_failed" })
+  const { data, lastSuccess, answered } = afterFailure(remembered, stopped)
+  // Else the button that starts it would wait for the answer only a running one can give.
+  expect({ data, lastSuccess, answered }).toEqual({ answered: true })
+  expect(sharedReading(afterFailure(NO_SHARED_ANSWER, stopped), { data: ["old"], at: 1 })).toEqual({
+    answered: true,
+    error: expect.any(Error),
+  })
+})
+
+test("a question is left open by silence, a proxy, the limiter and half an answer", () => {
+  expect(leavesOpen(new TypeError("Failed to fetch"))).toBe(true)
+  expect(leavesOpen(new DOMException("too slow", "TimeoutError"))).toBe(true)
+  expect(leavesOpen({ status: 502, code: "unknown" })).toBe(true)
+  expect(leavesOpen({ status: 429, code: "rate_limited" })).toBe(true)
+  expect(leavesOpen({ status: 200, code: "bad_response" })).toBe(true)
+  expect(leavesOpen({ status: 503, code: "docker_unavailable" })).toBe(false)
+  expect(leavesOpen({ status: 500, code: "internal" })).toBe(false)
+  expect(leavesOpen(refused)).toBe(false)
 })
 
 test("an answer of the poll's own stays beside the failure, and one with nothing says why", () => {
