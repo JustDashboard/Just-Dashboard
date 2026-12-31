@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -50,9 +51,18 @@ func (s *Systemd) Timers(ctx context.Context) ([]Timer, error) {
 	if err != nil {
 		return nil, err
 	}
-	states := map[string][2]string{}
-	if units, err := run(ctx, 30*time.Second, "systemctl",
-		"list-units", "--type=timer", "--all", "--no-pager", "--no-legend", "--output=json"); err == nil {
+	// What the timers are at, how their files stand and what they say are three
+	// questions that do not wait for one another.
+	states, schedules := map[string][2]string{}, map[string]timerSchedule{}
+	var files map[string]string
+	var wg sync.WaitGroup
+	wg.Go(func() { files = s.enabledStates(ctx) })
+	wg.Go(func() {
+		units, err := run(ctx, 30*time.Second, "systemctl",
+			"list-units", "--type=timer", "--all", "--no-pager", "--no-legend", "--output=json")
+		if err != nil {
+			return
+		}
 		var raw []struct {
 			Unit   string `json:"unit"`
 			Active string `json:"active"`
@@ -63,21 +73,7 @@ func (s *Systemd) Timers(ctx context.Context) ([]Timer, error) {
 				states[r.Unit] = [2]string{r.Active, r.Sub}
 			}
 		}
-	}
-	files := map[string]string{}
-	if list, err := run(ctx, 30*time.Second, "systemctl",
-		"list-unit-files", "--type=timer", "--no-pager", "--no-legend", "--output=json"); err == nil {
-		var raw []struct {
-			UnitFile string `json:"unit_file"`
-			State    string `json:"state"`
-		}
-		if json.Unmarshal([]byte(list.Stdout), &raw) == nil {
-			for _, r := range raw {
-				files[r.UnitFile] = r.State
-			}
-		}
-	}
-	schedules := map[string]timerSchedule{}
+	})
 	if len(timers) > 0 {
 		args := []string{"show", "--no-pager",
 			"-p", "Id", "-p", "Description", "-p", "TimersCalendar",
@@ -89,6 +85,7 @@ func (s *Systemd) Timers(ctx context.Context) ([]Timer, error) {
 			schedules = parseTimerShow(shown.Stdout)
 		}
 	}
+	wg.Wait()
 	for i := range timers {
 		if sc, ok := schedules[timers[i].Unit]; ok {
 			timers[i].Description = sc.Description

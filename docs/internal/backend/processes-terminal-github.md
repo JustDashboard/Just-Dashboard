@@ -206,13 +206,16 @@ socket-activated service's port.
   is reused for a minute while it stays inactive; a unit that is not loaded is listed but not
   asked about. The manager is `Version` and `SystemState` (`running`, `degraded`…) with the boot
   time from the host's uptime — not `FinishTimestamp`, which a job that never finishes holds open.
-  `list-unit-files`, most of a second on a host with two hundred units, is kept thirty seconds and
-  forgotten after enable, disable and daemon-reload run here; the same commands run in a shell are
-  at most that late on the page. Readings are best-effort: a `show` that fails leaves the list
-  without figures rather than failing it.
+  `list-unit-files` costs systemd itself most of a second on a host with two hundred units, during
+  which it answers nobody else, so its states (`unit_files.go`, services and timers in one reading
+  that both pages share) stand until an entry of a folder in systemd's own `UnitPath` has another
+  inode, size, time or mode, ten minutes at most: a unit enabled or masked in a shell shows at the
+  next read. Where the folders cannot be looked in they stand thirty seconds, and enable, disable
+  and daemon-reload run here always drop them. Readings are best-effort: a `show` that fails leaves
+  the list without figures rather than failing it.
 - systemd grew `reset-failed` (`service.control`) and `POST /systemd/daemon-reload` (`system.admin`),
   and `GET /systemd/timers` joins `list-timers --all` (schedule) with `list-units --type=timer` (state)
-  and `list-unit-files --type=timer` (startup) on the unit name, and reads every timer's
+  and the unit files' states above (startup) on the unit name, and reads every timer's
   `Description`, `TimersCalendar`, `TimersMonotonic` and `RandomizedDelayUSec` with one
   `systemctl show` over all of them, so the Scheduled page can say when each fires without a read
   per timer (`description`, `calendar`, `monotonic` — spelled `OnBootSec=` as the unit file does,

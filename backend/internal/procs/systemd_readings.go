@@ -54,10 +54,6 @@ const (
 	// again within this of its last is answered from that read; a oneshot a
 	// timer fired and finished between two polls is seen by the next re-read.
 	idleReread = time.Minute
-	// The unit files change on enable, disable and daemon-reload, which this
-	// package runs and forgets the cache for, and on the same commands run in
-	// a shell, which a list read is at most this late to show.
-	unitFilesFor = 30 * time.Second
 )
 
 // readings is the state the list keeps between reads: each unit's last
@@ -67,8 +63,14 @@ type readings struct {
 	cpu     map[string]cpuSample
 	history map[string][]UnitPoint
 	idle    map[string]idleRead
-	files   map[string]string
-	filesAt time.Time
+	// files is what enabledStates read last, filesState what systemd's
+	// folders held then, and folders where those are. filesTurn is held while
+	// they are read, and mu is not.
+	files      map[string]string
+	filesAt    time.Time
+	filesState string
+	folders    []string
+	filesTurn  sync.Mutex
 }
 
 type cpuSample struct {
