@@ -188,7 +188,10 @@ type listCache[T any] struct {
 	index       []T
 	indexedAt   time.Time
 	indexedWith string
-	flight      *listRead[T]
+	// indexedState is what the manager's files said before the index was
+	// read (stateful), "" where it has none to ask.
+	indexedState string
+	flight       *listRead[T]
 }
 
 type listRead[T any] struct {
@@ -197,6 +200,7 @@ type listRead[T any] struct {
 	generation uint64
 	manager    string
 	started    time.Time
+	state      string
 	list       []T
 	err        error
 }
@@ -285,29 +289,44 @@ func (s *Service) installed(ctx context.Context, m manager, force bool) ([]Insta
 	if force {
 		s.Invalidate()
 	}
-	list, _, err := s.installedIndex.read(ctx, s, m.Name(), installedTTL, m.ListInstalled)
+	list, _, err := s.installedIndex.read(ctx, s, m, installedTTL, m.ListInstalled)
 	return list, err
 }
 
 // pending serves display reads only. An upgrade plan asks the manager directly.
 func (s *Service) pending(ctx context.Context, m manager) ([]Package, time.Time, error) {
-	return s.upgrades.read(ctx, s, m.Name(), pendingTTL, m.List)
+	return s.upgrades.read(ctx, s, m, pendingTTL, m.List)
 }
 
 // Both indexes use the same mutation generation. A cancelled reader can leave
 // without cancelling a manager command the other panel still needs.
-func (c *listCache[T]) read(ctx context.Context, s *Service, name string, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, time.Time, error) {
+//
+// Where the manager can name what its lists are worked out from, a list stands
+// for as long as that is unchanged and is as fresh as the look that said so;
+// elsewhere it stands for ttl.
+func (c *listCache[T]) read(ctx context.Context, s *Service, m manager, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, time.Time, error) {
+	name := m.Name()
 	for ctx.Err() == nil {
+		state, looked := "", time.Now()
+		if from, ok := m.(stateful); ok {
+			state = from.State()
+		}
 		s.mu.Lock()
-		if c.indexedWith == name && time.Since(c.indexedAt) < ttl && c.index != nil {
-			index, at := c.index, c.indexedAt
-			s.mu.Unlock()
-			return append([]T{}, index...), at, nil
+		if c.indexedWith == name && c.index != nil {
+			index, at, age := c.index, c.indexedAt, time.Since(c.indexedAt)
+			switch {
+			case state == "" && c.indexedState == "" && age < ttl:
+				s.mu.Unlock()
+				return append([]T{}, index...), at, nil
+			case state != "" && state == c.indexedState && age < statedLongest:
+				s.mu.Unlock()
+				return append([]T{}, index...), looked, nil
+			}
 		}
 		f := c.flight
 		if f == nil || f.manager != name {
 			owner, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-			f = &listRead[T]{done: make(chan struct{}), cancel: cancel, generation: s.generation, manager: name, started: time.Now()}
+			f = &listRead[T]{done: make(chan struct{}), cancel: cancel, generation: s.generation, manager: name, started: looked, state: state}
 			c.flight = f
 			go c.fill(owner, s, f, load)
 		}
@@ -341,7 +360,7 @@ func (c *listCache[T]) fill(ctx context.Context, s *Service, f *listRead[T], loa
 		if f.generation == s.generation && s.mutations == 0 && f.err == nil && ctx.Err() == nil {
 			// Never hand out the cache's slice. The inventory decorates its own copy.
 			c.index = append([]T{}, f.list...)
-			c.indexedAt, c.indexedWith = f.started, f.manager
+			c.indexedAt, c.indexedWith, c.indexedState = f.started, f.manager, f.state
 		}
 	}
 	close(f.done)

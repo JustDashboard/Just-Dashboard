@@ -1516,6 +1516,13 @@ removal (and certbot's install) go through `api.runPackageCommand`, which runs t
 backend container and, with it, the dpkg it had started — the host was then stuck on "dpkg was
 interrupted, you must manually run 'dpkg --configure -a'" for every later apt command. When
 `updates.DpkgInterrupted` sees apt's own sign of that state (a numbered entry in
+- **apt's listings stand for as long as what they are worked out from does** (`state_apt.go`). Simulating an
+  upgrade reads the whole package index, a second or more of a core, for Overview, Proxy, Security and
+  Packages alike. `aptManager.State` hashes the package database, the fetched indexes, the sources, the pins
+  and apt's configuration by inode, size and time; while it is the same the listing already had is given,
+  ten minutes at most, and an install, `apt-get update`, a hold or an edited source is seen by the next
+  read. dnf, zypper, pacman and apk have no such state and keep their short time to live. An upgrade plan
+  always asks the manager itself.
 `/var/lib/dpkg/updates`, read through `hostexec.HostPath`) while neither `lock-frontend` nor `lock` is
 held, the command is wrapped by `FinishingDpkgFirst` in a constant script that runs
 `dpkg --force-confold --configure -a` and then execs the command, in one unit so the Docker restart the
