@@ -294,8 +294,9 @@ export function WatchedDomains({
                   className="min-w-0 font-id"
                 />
               </Field>
+              {/* On the fields' centre line, under the height of their labels. */}
               <Button
-                className="justify-self-start @2xl/watch:mt-6"
+                className="justify-self-start @2xl/watch:mt-6.5 @2xl/watch:pointer-fine:mt-7"
                 type="submit"
                 size="sm"
                 variant="outline"
