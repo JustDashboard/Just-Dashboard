@@ -65,7 +65,7 @@ function ListMark({
 }) {
   if (list.kind === "country" && list.countries[0]) {
     return (
-      <Tile aria-hidden size="sm" className="text-base leading-none">
+      <Tile aria-hidden size="sm" className="text-title">
         {flag(list.countries[0])}
       </Tile>
     )

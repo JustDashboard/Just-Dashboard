@@ -176,7 +176,7 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
             <span
               aria-hidden
               data-slot="peer-finding-mark"
-              className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-background text-warning"
+              className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-(--panel-ground) text-warning"
             >
               <WarningFill className="size-3.5" />
             </span>
