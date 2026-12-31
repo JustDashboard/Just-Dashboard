@@ -146,7 +146,7 @@ function PromptBody({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button type="submit" form={form} disabled={disabled} pending={busy}>

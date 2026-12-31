@@ -15,7 +15,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { OVERLAY_BODY, OVERLAY_FOOTER, OVERLAY_FORM } from "@/components/ui/overlay-styles"
+import {
+  OVERLAY_BODY,
+  OVERLAY_FOOTER,
+  OVERLAY_FORM,
+  OVERLAY_HEADER,
+} from "@/components/ui/overlay-styles"
 
 /**
  * The overlay size names (`OverlaySize`, written at `components/modal.tsx`)
@@ -128,7 +133,7 @@ export function SidePanel({
         backLabel={backLabel}
         onEscapeKeyDown={keepSearchOpen}
         className={cn(
-          "top-[var(--overlay-top,0px)] right-[env(safe-area-inset-right,0px)] flex h-[var(--overlay-height,100dvh)] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] flex-col gap-0 p-0",
+          "top-[calc(var(--overlay-top,0px)+var(--shell-inset))] right-[calc(env(safe-area-inset-right,0px)+var(--shell-inset))] bottom-auto h-[calc(var(--overlay-height,100dvh)-2*var(--shell-inset))] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-2*var(--shell-inset))] gap-0 p-0",
           WIDTHS[size ?? "lg"],
           OVERLAY_FORM,
           className,
@@ -150,7 +155,7 @@ export function SidePanel({
               }
         }
       >
-        <SheetHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 @max-2xs/overlay:compact-toolbar">
+        <SheetHeader className={OVERLAY_HEADER}>
           <div className="flex min-w-0 items-start">
             <div className="min-w-0 flex-1">
               <SheetTitle
@@ -182,7 +187,7 @@ export function SidePanel({
           data-overlay-footer=""
           className={cn(
             OVERLAY_FOOTER,
-            // No footer of its own and nothing brought into it: no strip.
+            // No footer of its own and nothing brought into it: no room for one.
             !footer && "has-[>[data-slot=side-panel-footer]:empty]:hidden",
           )}
         >
