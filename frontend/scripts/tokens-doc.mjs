@@ -257,7 +257,7 @@ const FAMILIES = [
     part: "Scales",
     name: "Layout",
     match:
-      /^--(shell-inset|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
+      /^--(shell-inset|panel-inset|panel-corner|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
     page: "layout-phone.md",
     for: "The grids, widths and heights that recur, named so the layout that recurs is a word.",
   },
