@@ -236,8 +236,9 @@ field the server's refusal names after one (`settings/runtime.tsx`,
 record*. Its page reads the dry run of `GET /deploy/{id}/domains/{domain}/dns-record` once as it
 opens — where the record stands, each set as the line to copy beside what the zone holds now, the
 zone and provider whose saved DNS credentials write it, and who created what is managed here and
-when — with one button in the dry run's words, *Create the record*, *Correct the record* or *Replace
-the record* (which sends `replace`), and a refusal as a notice naming what stands in the way, under
+when — with one button in the dry run's words — *Create the record*, *Correct the record* or *Replace
+the record* (which sends `replace`), beside the title and under the records on a phone, where
+they are read first — and a refusal as a notice naming what stands in the way, under
 the records to create by hand, leading to Certificates where a saved token is the answer; a run's
 `dns_record_writable` finding offers *Create the record*, which opens that record's page,
 `/deploy/<id>/settings/domains/record/<hostname>` with a link back to Domains (the old
@@ -395,6 +396,11 @@ delivered 2xx responses. Recent messages and daily counts group retries by run a
 The schedule's **Timezone** field opens **Time zone** on a full screen on a phone.
 Search by city or region and press Enter to set the zone. Closing without choosing keeps
 the previous zone. Both paths return to the field with the schedule draft intact.
+
+A webhook, schedule, preview or waiting pull request in Automation says its state beside its name;
+the end of the row is for its last result, its next run and its strip. A phone keeps one line under
+the facts for these in every state, so the rows of a list are one height, and says a waiting pull
+request's state there.
 
 Notification, schedule and webhook history sheets (`history-sheet.tsx`) open on the heading, leaving
 commands one Tab away. They share loading, retry, stale readings and dated groups. Webhooks and
