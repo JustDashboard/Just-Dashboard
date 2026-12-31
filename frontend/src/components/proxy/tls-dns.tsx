@@ -31,7 +31,8 @@ export function TLSDNSPanel({ domain, openAtFirst }: { domain: string; openAtFir
     (signal) => get<DNSReport>("/certificates/dns", { domain, deep: 1 }, signal),
     0,
     [domain],
-    { enabled: open },
+    // Asked of the resolvers now, and the resolvers' own field starts from it.
+    { enabled: open, remember: false },
   )
   const dns = report.data
 

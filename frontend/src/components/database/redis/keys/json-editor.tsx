@@ -94,7 +94,8 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
     (signal) => redisJson(target, name, path, signal),
     0,
     [target.id, target.db, bytesId(name), path, epoch, revision],
-    { enabled: !writing },
+    // Added to an array, an item is written back with the whole of what was read.
+    { enabled: !writing, remember: false },
   )
   const [draft, setDraft] = useState<Draft | null>(null)
   const [open, setOpen] = useState(false)

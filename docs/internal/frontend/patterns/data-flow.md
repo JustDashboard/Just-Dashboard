@@ -67,6 +67,9 @@ written to Web Storage or IndexedDB, and a reload starts with none.
 1. A form whose fields take their first value from a read passes `remember: false`. The field would
    keep the old value after the new one lands, and Save would write it back. A form that keeps the
    edits apart from the saved values (`patterns/settings-save-and-pending.md`) needs nothing.
+   So does a dialog's own read when its command rests on it (what an account owns before it is
+   deleted, two branches compared before a push), and an editor that writes back the whole of what
+   it read.
 2. A fetcher may be run without its answer being wanted, so it does nothing but read. One that has to
    note or change something looks at `signal.aborted` first: it is set while a fetcher is only being
    asked what it would say.
