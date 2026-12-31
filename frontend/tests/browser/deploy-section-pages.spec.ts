@@ -263,7 +263,9 @@ for (const size of WIDTHS) {
     await opensOnSection(page, "Shared variables")
     const identity = page.getByRole("region", { name: "About server variables" })
     await expect(identity.getByText("Server", { exact: true })).toBeVisible()
-    await expect(head(page, "Shared variables")).toContainText("5 variables · 2 not live yet")
+    await expect(head(page, "Shared variables")).toContainText("Server · 5 variables")
+    // What waits is the head's state, beside the name.
+    await expect(identity.getByText("2 not live yet", { exact: true })).toBeVisible()
     await expect(identity.getByRole("button", { name: "Add variable" })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
