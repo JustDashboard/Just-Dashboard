@@ -264,7 +264,7 @@ export function ServicePage() {
         )
       ) : !service || missing ? (
         <PageViewsWaiting>
-          <LoadingRows />
+          <LoadingRows label={`Reading ${unitShortName(name)}`} />
         </PageViewsWaiting>
       ) : (
         <Tabs pageViews key={name} value={shown} onValueChange={setTab}>

@@ -208,7 +208,7 @@ export function ProcessPage() {
         )
       ) : !row ? (
         <PageViewsWaiting>
-          <LoadingRows />
+          <LoadingRows label={`Reading process ${pid}`} />
         </PageViewsWaiting>
       ) : (
         <Tabs pageViews key={pid} value={shown} onValueChange={setTab}>
