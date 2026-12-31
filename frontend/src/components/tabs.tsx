@@ -124,8 +124,9 @@ const STRIP_TARGET =
 
 // A strip fills the bar it stands in, so its track is painted 2px short of it
 // and never touches the bar's lines. The choices reach back over that gap, and
-// all of the strip's height can still be pressed.
-const STRIP_TRACK = `${trackClasses} bg-clip-content p-0.5`
+// all of the strip's height can still be pressed. Sideways the box stands 2px
+// out of its column, so that the track itself starts and ends on the column's edge.
+const STRIP_TRACK = `${trackClasses} -mx-0.5 bg-clip-content p-0.5`
 
 /** One view in the strip. */
 export type TabView<T extends string> = {

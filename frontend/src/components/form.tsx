@@ -311,7 +311,7 @@ export function FieldRow({
   return (
     <div
       className={cn(
-        "grid gap-3 [&>*]:min-w-0",
+        "grid gap-x-3 gap-y-5 [&>*]:min-w-0",
         columns === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3",
         className,
       )}
