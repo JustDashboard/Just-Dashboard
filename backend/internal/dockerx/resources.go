@@ -539,7 +539,9 @@ func (c *Client) ConnectNetwork(ctx context.Context, networkID, containerID stri
 	if len(aliases) > 0 {
 		settings = &network.EndpointSettings{Aliases: aliases}
 	}
-	return cli.NetworkConnect(ctx, networkID, containerID, settings)
+	err = cli.NetworkConnect(ctx, networkID, containerID, settings)
+	c.inspections.forgetNamed(containerID)
+	return err
 }
 
 func (c *Client) DisconnectNetwork(ctx context.Context, networkID, containerID string, force bool) error {
@@ -547,7 +549,9 @@ func (c *Client) DisconnectNetwork(ctx context.Context, networkID, containerID s
 	if err != nil {
 		return err
 	}
-	return cli.NetworkDisconnect(ctx, networkID, containerID, force)
+	err = cli.NetworkDisconnect(ctx, networkID, containerID, force)
+	c.inspections.forgetNamed(containerID)
+	return err
 }
 
 // PruneNetworks is exported so the networks tab can offer it next to the list

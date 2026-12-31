@@ -48,8 +48,8 @@ type readSnapshot struct {
 
 // WithReadSnapshot scopes duplicate discovery reads to one request. It is for
 // read-only inventory handlers, never mutation preconditions. Each new request
-// starts fresh, or from what is kept since the Engine last reported a change
-// (inspect_cache.go, and listing_cache.go for a request marked ReadToShow).
+// starts fresh, or, marked ReadToShow, from what is kept since the Engine last
+// reported a change (listing_cache.go, inspect_cache.go).
 func (c *Client) WithReadSnapshot(ctx context.Context) context.Context {
 	if c == nil {
 		return ctx
@@ -61,8 +61,9 @@ func (c *Client) WithReadSnapshot(ctx context.Context) context.Context {
 }
 
 // WithInventorySnapshot is for the container and stack listings and backup
-// coverage only. Their complete inventory can join the live feed's read while
-// it is running. Mutation guards and ordinary snapshots never join it.
+// coverage only. Marked ReadToShow, their complete inventory can join the live
+// feed's read while it is running. Mutation guards, ordinary snapshots and
+// whatever is not marked never join it.
 func (c *Client) WithInventorySnapshot(ctx context.Context) context.Context {
 	ctx = c.WithReadSnapshot(ctx)
 	if snapshot := c.snapshot(ctx); snapshot != nil {
@@ -164,17 +165,20 @@ func (c *Client) loadInventory(ctx context.Context) ([]Container, error) {
 	return list, nil
 }
 
+// snapshot is the request's, and none for a context whose ReadToShow mark was
+// taken off after a marked snapshot was made: what that one holds may have been
+// kept from before.
 func (c *Client) snapshot(ctx context.Context) *readSnapshot {
 	snapshot, _ := ctx.Value(snapshotKey{}).(*readSnapshot)
-	if snapshot != nil && snapshot.client == c {
-		return snapshot
+	if snapshot == nil || snapshot.client != c || readsToShow(snapshot.ctx) && !readsToShow(ctx) {
+		return nil
 	}
-	return nil
+	return snapshot
 }
 
 // inspectContainer is one inspection. Outside a snapshot it is the Engine's
-// answer now; inside one it is shared by the request, and may be the one kept
-// since an earlier listing (inspectCache).
+// answer now; inside one it is shared by the request, and in one marked
+// ReadToShow may be the one kept since an earlier listing (inspectCache).
 func (c *Client) inspectContainer(ctx context.Context, id string) (container.InspectResponse, error) {
 	snapshot := c.snapshot(ctx)
 	if snapshot == nil {
@@ -189,7 +193,7 @@ func (c *Client) inspectContainer(ctx context.Context, id string) (container.Ins
 	}
 	snapshot.mu.Unlock()
 	return result.get(ctx, snapshot.ctx, func(ctx context.Context) (container.InspectResponse, error) {
-		if kept, ok := c.inspections.get(id, time.Now()); ok {
+		if kept, ok := c.keptInspection(ctx, id, time.Now()); ok {
 			return kept.response, nil
 		}
 		response, _, err := c.inspectNow(ctx, id)

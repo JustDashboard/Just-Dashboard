@@ -18,10 +18,11 @@ import (
 // looking. The answer is the same bytes, so the code that reads it did not
 // change.
 //
-// The running containers are listed every time and an inspection already kept
-// for one (inspect_cache.go) is used again while it agrees with the listing: a
-// page that asks about twelve domains looked the ingress up twelve times, and
-// every container was inspected for each of them.
+// For a page (ReadToShow) an inspection already kept for one
+// (inspect_cache.go) is used again while it agrees with the listing: one that
+// asks about twelve domains looked the ingress up twelve times, and every
+// container was inspected for each of them. A change that decides on the
+// ingress it finds asks the Engine about each.
 //
 // A container that went away between the listing and its inspect is left
 // out. The CLI failed the whole command for it, and the lookup with it.
@@ -34,7 +35,7 @@ func (c *Client) InspectRunning(ctx context.Context) ([]byte, error) {
 	var out bytes.Buffer
 	out.WriteByte('[')
 	for i := range list {
-		kept, ok := c.keptFor(&list[i], now)
+		kept, ok := c.keptFor(ctx, &list[i], now)
 		raw := kept.raw
 		if !ok {
 			_, raw, err = c.inspectNow(ctx, list[i].ID)

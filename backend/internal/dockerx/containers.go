@@ -107,7 +107,7 @@ func (c *Client) ListContainers(ctx context.Context, all bool) ([]Container, err
 			index = 1
 		}
 		return snapshot.lists[index].get(ctx, snapshot.ctx, func(ctx context.Context) ([]Container, error) {
-			if all && snapshot.shareInventory {
+			if all && snapshot.shareInventory && readsToShow(ctx) {
 				return c.sharedInventory(ctx)
 			}
 			return c.listContainers(ctx, all, nil, false)

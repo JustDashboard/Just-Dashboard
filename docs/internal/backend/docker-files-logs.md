@@ -44,7 +44,7 @@ and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe 
 and drops the snapshot.
 
 The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
-Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
+Overlapping reads of all containers marked `ReadToShow` (below), including a feed cycle, share one running Engine list with at
 most four concurrent inspections. The last reader leaving cancels that work, which also has a
 30-second deadline. A reader joins it only while nothing has overtaken it: one that arrives after an
 event, or after a change made here, starts its own. Ownership and redaction apply to copies. Mutation
@@ -60,13 +60,15 @@ dropped by any event that could change a line of it (`changesListing`: a contain
 not `exec_*`, `top` and the like; an image's, since a listing names the tag that is on it now; a
 network's) and by any change this client makes, once the Engine has answered it. That second rule is
 the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
-and `FollowCompose` and `RunComposeRelease` drop it when the compose process ends. A listing that was out
-when either came answers its own readers and is not kept. Running-only and labelled listings are picked
+and `FollowCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
+that was out when either came answers its own readers and is not kept. Running-only and labelled listings are picked
 from it as the Engine's filters would, and an age still said in seconds (`Up 5 seconds`) is counted on.
-**Only reads marked `ReadToShow` use it.** `MarkGETs` marks every GET of the feature routes and takes
-the mark off every other request, and the feed and the server map mark their own; a deployment's checks, a mutation's
-preconditions and anything else unmarked ask the Engine. A background loop that only shows or records
-what it lists may mark its own context. Never mark a read a change is decided on.
+**Only reads marked `ReadToShow` use it, the kept inspections below, or another reader's inventory.**
+`MarkGETs` marks every GET of the feature routes and takes the mark off every other request, and the feed
+and the server map mark their own; a deployment's checks, a mutation's preconditions and anything else
+unmarked ask the Engine for the listing and for each inspection, `InspectRunning` and `HostPortBindings`
+included. A background loop that only shows or records what it lists may mark its own context. Never
+mark a read a change is decided on.
 
 The same transport gives a plain read (a container, network or volume list or inspection, `info`,
 `version`) one minute to be answered (`plainRead`), after which the page is told `504 timeout`. A daemon
@@ -80,10 +82,11 @@ is now kept until an event names its container (a network's join or leave includ
 own `exec_*` events not). A kept inspection whose state, name, health or start contradicts the
 listing's own `Up 5 minutes (healthy)` is read again, so a restart made here shows even while its
 event is on the way. Nothing is kept while the stream is not connected,
-for the first second after it connects, past one minute, or when an event or a limits or
-restart-policy change made here came while the inspection was out. It serves every listing and the
-reads inside `WithReadSnapshot`; an `Inspect` outside one (a container's page, a check before a
-change) is always the Engine's answer of that moment.
+for the first second after it connects, past one minute, or when an event, or a limits,
+restart-policy or network change made here, came while the inspection was out. It serves the listings and
+the reads inside `WithReadSnapshot` of a context marked `ReadToShow`; whatever is unmarked, and an
+`Inspect` outside a snapshot (a container's page, a check before a change), has the Engine's answer of
+that moment.
 
 `GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
 image, state, Compose stack and service, and the masked OCI title and source labels when present.

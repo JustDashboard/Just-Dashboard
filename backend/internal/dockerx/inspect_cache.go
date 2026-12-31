@@ -34,9 +34,11 @@ import (
 //     made here shows even while its event is still on the way;
 //   - nothing is kept longer than inspectionAge, whatever was or was not heard.
 //
-// It serves listings and the reads scoped by WithReadSnapshot. An Inspect
-// outside one still asks the Engine, so a page about one container, and every
-// check made before a change, has the daemon's answer of that moment.
+// It serves the listings and the reads scoped by WithReadSnapshot of a context
+// marked ReadToShow, as a kept listing does. Everything else asks the Engine:
+// what is not marked, a listing's inspections included, and an Inspect outside
+// a snapshot, so a page about one container, and every check made before a
+// change, has the daemon's answer of that moment.
 type inspectCache struct {
 	mu sync.Mutex
 	// following is set while the event stream is connected; from is when
@@ -99,6 +101,21 @@ func (k *inspectCache) forget(id string) {
 	k.mu.Lock()
 	delete(k.kept, id)
 	k.mu.Unlock()
+}
+
+// forgetNamed is forget for a container the caller may have given by its name,
+// or by the start of its id, as the Engine takes them.
+func (k *inspectCache) forgetNamed(name string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	name = strings.TrimPrefix(name, "/")
+	for id, entry := range k.kept {
+		// One that is still out has no name to go by yet, and may be this one.
+		if strings.HasPrefix(id, name) || entry.response.ContainerJSONBase == nil ||
+			strings.TrimPrefix(entry.response.Name, "/") == name {
+			delete(k.kept, id)
+		}
+	}
 }
 
 // get is the inspection kept for a container.
@@ -168,10 +185,19 @@ func (k *inspectCache) keepListed(list []Container) {
 	}
 }
 
+// keptInspection is the inspection kept for a container, for a read marked
+// ReadToShow and for no other: every use of what is kept comes through here.
+func (c *Client) keptInspection(ctx context.Context, id string, now time.Time) (keptInspection, bool) {
+	if !readsToShow(ctx) {
+		return keptInspection{}, false
+	}
+	return c.inspections.get(id, now)
+}
+
 // keptFor is the inspection kept for a listed container while it says what the
 // listing says; one that does not is dropped.
-func (c *Client) keptFor(ct *Container, now time.Time) (keptInspection, bool) {
-	kept, ok := c.inspections.get(ct.ID, now)
+func (c *Client) keptFor(ctx context.Context, ct *Container, now time.Time) (keptInspection, bool) {
+	kept, ok := c.keptInspection(ctx, ct.ID, now)
 	if ok && !agrees(ct, kept.response, ct.said(now)) {
 		c.inspections.forget(ct.ID)
 		return keptInspection{}, false
@@ -190,7 +216,7 @@ func (ct *Container) said(now time.Time) time.Time {
 // inspectListed is a listed container's inspection: the kept one, else the
 // Engine's.
 func (c *Client) inspectListed(ctx context.Context, ct *Container, now time.Time) (container.InspectResponse, error) {
-	if kept, ok := c.keptFor(ct, now); ok {
+	if kept, ok := c.keptFor(ctx, ct, now); ok {
 		return kept.response, nil
 	}
 	return c.inspectContainer(ctx, ct.ID)

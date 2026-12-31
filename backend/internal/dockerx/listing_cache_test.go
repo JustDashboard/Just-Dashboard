@@ -18,12 +18,40 @@ import (
 )
 
 // listingHost is a daemon that answers its container listing, filters and all,
-// and any change, through the client New makes.
+// an inspection, its event stream and any change, through the client New makes.
 type listingHost struct {
 	mu      sync.Mutex
 	states  map[string]string
+	memory  int64
 	lists   atomic.Int32
 	listing func()
+	// following is told each time the event stream is asked for; the stream
+	// is answered once a test takes it, sends what is put on events, and ends
+	// on hangUp.
+	following chan struct{}
+	events    chan events.Message
+	hangUp    chan struct{}
+}
+
+// stream answers the daemon's event stream.
+func (h *listingHost) stream(w http.ResponseWriter, r *http.Request) {
+	select {
+	case h.following <- struct{}{}:
+	case <-r.Context().Done():
+		return
+	}
+	w.(http.Flusher).Flush()
+	for {
+		select {
+		case msg := <-h.events:
+			_ = json.NewEncoder(w).Encode(msg)
+			w.(http.Flusher).Flush()
+		case <-h.hangUp:
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
 }
 
 func (h *listingHost) set(name, state string) {
@@ -48,7 +76,8 @@ func (h *listingHost) holdFirst() (out, release chan struct{}) {
 
 func newListingHost(t *testing.T) (*Client, *listingHost) {
 	t.Helper()
-	h := &listingHost{states: map[string]string{"api": "running", "db": "running", "job": "exited", "held": "paused"}}
+	h := &listingHost{states: map[string]string{"api": "running", "db": "running", "job": "exited", "held": "paused"},
+		following: make(chan struct{}), events: make(chan events.Message), hangUp: make(chan struct{})}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -79,6 +108,16 @@ func newListingHost(t *testing.T) (*Client, *listingHost) {
 			_ = json.NewEncoder(w).Encode(out)
 		case strings.HasSuffix(r.URL.Path, "/_ping"):
 			w.Header().Set("Api-Version", "1.47")
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			h.stream(w, r)
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/json"):
+			id := strings.Split(strings.TrimSuffix(r.URL.Path, "/json"), "/")
+			h.mu.Lock()
+			memory, state := h.memory, h.states[id[len(id)-1]]
+			h.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"Id": id[len(id)-1], "Name": "/" + id[len(id)-1], "Config": map[string]any{},
+				"State":      map[string]any{"Status": state, "Running": state != "exited", "StartedAt": time.Now().Add(-5 * time.Second).Format(time.RFC3339Nano)},
+				"HostConfig": map[string]any{"Memory": memory, "PortBindings": map[string]any{"80/tcp": []map[string]string{{"HostPort": fmt.Sprint(8000 + memory)}}}}})
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop"):
 			h.set("api", "exited")
 			w.WriteHeader(http.StatusNoContent)
@@ -168,7 +207,7 @@ func TestAListingIsKeptUntilTheEngineReportsAChange(t *testing.T) {
 		{Type: events.ContainerEventType, Action: "health_status: unhealthy"},
 		{Type: events.ContainerEventType, Action: events.ActionRename},
 		{Type: events.ImageEventType, Action: events.ActionTag},
-		{Type: events.NetworkEventType, Action: events.ActionDisconnect},
+		{Type: events.DaemonEventType, Action: events.ActionReload},
 	} {
 		c.heard(msg)
 		shownNames(t, c, show, true, nil)
@@ -267,6 +306,57 @@ func TestReadersThatArriveTogetherShareOneListing(t *testing.T) {
 	close(release)
 	wg.Wait()
 	h.expect(t, 1, "nine readers")
+	for name, read := range map[string]func(context.Context) ([]Container, error){
+		"the summaries": func(ctx context.Context) ([]Container, error) { return c.listContainerSummaries(ctx, true, nil) },
+		"the running":   c.ListRunning,
+	} {
+		for range 2 {
+			list, err := read(show)
+			if err != nil || len(list) == 0 {
+				t.Fatalf("%s: %d containers, %v", name, len(list), err)
+			}
+			for _, ct := range list {
+				if ct.Labels["seen"] != "" {
+					t.Fatalf("%s: %s carries what another reader wrote on it", name, ct.Name)
+				}
+				ct.Labels["seen"] = "yes"
+			}
+		}
+	}
+	h.expect(t, 1, "and four after them")
+}
+
+// Whether a port is taken decides where something is published, so only a page
+// is answered from what is kept.
+func TestHostPortsAreReadAgainToDecide(t *testing.T) {
+	c, h := newListingHost(t)
+	hears(c)
+	ports := func(ctx context.Context) int {
+		t.Helper()
+		bindings, err := c.HostPortBindings(ctx)
+		if err != nil || len(bindings) == 0 {
+			t.Fatalf("%+v, %v", bindings, err)
+		}
+		return bindings[0].HostPort
+	}
+	inspected := func(ctx context.Context, memory int64) int {
+		h.mu.Lock()
+		h.memory = memory
+		h.mu.Unlock()
+		return ports(ctx)
+	}
+	h.mu.Lock()
+	h.states = map[string]string{"held": "paused"}
+	h.mu.Unlock()
+	if got := inspected(showing(t), 1); got != 8001 {
+		t.Fatalf("a page's first read: %d", got)
+	}
+	if got := inspected(showing(t), 2); got != 8001 {
+		t.Fatalf("a page's read of what is kept: %d", got)
+	}
+	if got := inspected(cacheTestContext(t), 3); got != 8003 {
+		t.Fatalf("a read a change is decided on: %d", got)
+	}
 }
 
 func TestAKeptListingSaysItsSecondsAgain(t *testing.T) {
