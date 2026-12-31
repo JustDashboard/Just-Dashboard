@@ -1640,9 +1640,15 @@ test.describe("Settings lists are one line each, and a line opens its small form
         width,
       )
 
-      // The order they run in is changed on the line, and the keyboard
-      // follows the task.
-      await rows.nth(1).getByRole("button", { name: "Move up" }).click()
+      // The order they run in is changed on the line, by the row's menu where
+      // two arrows have no room beside the name.
+      if (width === 390) {
+        await rows.nth(1).getByRole("button", { name: "Order of 2 Warm the cache" }).click()
+        await page.getByRole("menuitem", { name: "Move up" }).click()
+        await expect(page.getByRole("menu")).toHaveCount(0)
+      } else {
+        await rows.nth(1).getByRole("button", { name: "Move up" }).click()
+      }
       await expect(rows.nth(0)).toContainText("Warm the cache")
       await expect(rows.nth(1)).toContainText("Migrate the database")
       await risen(page)

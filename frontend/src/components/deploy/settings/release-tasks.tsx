@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Key, Plus, Terminal, Trash } from "@/components/ico
 import { get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import type {
   DeploymentBuildMethod,
@@ -19,6 +20,7 @@ import { DimActions, IconAction } from "@/components/icon-action"
 import { ProductGlyph, ProductLogo, programProduct } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
+import { VerbMenu } from "@/components/verbs"
 import { FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -132,6 +134,7 @@ export function ReleaseTasks({
   rowError?: (index: number) => string | undefined
 }) {
   const project = useProject()
+  const phone = useIsPhone()
   const id = useId()
   const releaseVariables = variables.filter((variable) => variable.scopes.includes("release_task"))
   const liveRun = project.liveRun
@@ -297,22 +300,46 @@ export function ReleaseTasks({
                   !disabled &&
                   tasks.length > 1 && (
                     <DimActions>
-                      <IconAction
-                        id={`${id}-task-${index}-up`}
-                        label="Move up"
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp />
-                      </IconAction>
-                      <IconAction
-                        id={`${id}-task-${index}-down`}
-                        label="Move down"
-                        disabled={index === tasks.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown />
-                      </IconAction>
+                      {phone ? (
+                        // Beside a name of three words two arrows need a line
+                        // of their own here, and only that task would grow.
+                        <VerbMenu
+                          label={`Order of ${name}`}
+                          verbs={[
+                            {
+                              key: "up",
+                              label: "Move up",
+                              disabled: index === 0,
+                              run: () => move(index, -1),
+                            },
+                            {
+                              key: "down",
+                              label: "Move down",
+                              disabled: index === tasks.length - 1,
+                              run: () => move(index, 1),
+                            },
+                          ]}
+                        />
+                      ) : (
+                        <>
+                          <IconAction
+                            id={`${id}-task-${index}-up`}
+                            label="Move up"
+                            disabled={index === 0}
+                            onClick={() => move(index, -1)}
+                          >
+                            <ArrowUp />
+                          </IconAction>
+                          <IconAction
+                            id={`${id}-task-${index}-down`}
+                            label="Move down"
+                            disabled={index === tasks.length - 1}
+                            onClick={() => move(index, 1)}
+                          >
+                            <ArrowDown />
+                          </IconAction>
+                        </>
+                      )}
                     </DimActions>
                   )
                 }
