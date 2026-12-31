@@ -119,8 +119,8 @@ export function RedisAccess() {
         />
         {/* The space is the box's: the strip's own padding is the room its
             chips' press boxes take under a finger (`ChipStrip`). */}
-        <div className="py-2">
-          <ChipStrip role="group" aria-label="Filter accounts" className="px-1">
+        <div className="pt-1 pb-3 pointer-coarse:pt-2">
+          <ChipStrip role="group" aria-label="Filter accounts">
             {(
               [
                 ["", "All users"],

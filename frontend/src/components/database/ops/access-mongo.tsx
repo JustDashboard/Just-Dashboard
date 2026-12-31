@@ -379,7 +379,7 @@ function NewUser({
         onChange={setPassword}
         error={password ? undefined : "A user needs a password."}
       />
-      <div className="space-y-2">
+      <div className="space-y-3">
         <p className="text-body font-medium">Roles it holds</p>
         {roles.length === 0 ? (
           <FormNote>None yet: it could sign in and do nothing.</FormNote>
@@ -439,8 +439,8 @@ function RolesView() {
           <LoadingRows rows={5} />
         )
       ) : (
-        <div className="animate-rise space-y-4">
-          <div className="space-y-1">
+        <div className="animate-rise space-y-6 pt-2">
+          <div className="space-y-2">
             <p className="text-body font-medium">
               Made on this server{" "}
               <span className="numeric font-normal text-muted-foreground">{custom.length}</span>
@@ -492,7 +492,7 @@ function RolesView() {
               </CompactList>
             )}
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <p className="text-body font-medium">
               Built in{" "}
               <span className="numeric font-normal text-muted-foreground">{builtin.length}</span>
