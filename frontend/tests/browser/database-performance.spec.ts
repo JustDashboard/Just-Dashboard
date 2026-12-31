@@ -1274,7 +1274,7 @@ test("the page opens on recorded activity and offers the views its engine has", 
   await expect(sampled.getByRole("row", { name: /Open/ })).toContainText("12")
   // The charts show saved activity as soon as the page opens.
   await expect(region(page, "Activity")).toContainText(/recorded, kept for 7 days/)
-  await expect(page.getByRole("heading", { name: "Sessions", level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sessions", level: 3 })).toBeVisible()
   // A chart with nothing above zero in the window is named, not drawn flat.
   await expect(page.getByText("Lock waits and deadlocks stayed at zero.")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Lock waits and deadlocks" })).toHaveCount(0)
@@ -2308,7 +2308,7 @@ test("session filters use the live list while charts use recorded statistics", a
   await choosePageView(page, /^Overview$/)
   const sessions = page
     .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Sessions", level: 2 }) })
+    .filter({ has: page.getByRole("heading", { name: "Sessions", level: 3 }) })
   await expect(sessions.getByRole("row", { name: /Waiting on a lock/ })).toContainText("0")
   await expect(sessions.getByRole("row", { name: /Working/ })).toContainText("3")
 })

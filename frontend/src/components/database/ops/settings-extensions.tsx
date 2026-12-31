@@ -20,7 +20,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu } from "@/components/verbs"
 import { read } from "@/components/database/home/read"
 import {
-  CategoryGlyph,
   DisableExtension,
   EnableExtension,
   ExtensionMark,
@@ -387,17 +386,12 @@ function Extensions() {
             </p>
           ) : (
             <>
-              <div className="space-y-4">
+              {/* As far under the chips as one category is under the last. */}
+              <div className="space-y-4 pt-1">
                 {groupExtensions(listed).map((group, _, groups) => (
                   <div key={group.category}>
                     {groups.length > 1 && (
                       <GroupRule
-                        leading={
-                          <CategoryGlyph
-                            category={group.category === OTHER ? undefined : group.category}
-                            className="size-3.5 text-muted-foreground"
-                          />
-                        }
                         label={group.category}
                         count={
                           shown.filter((one) => (one.category ?? OTHER) === group.category).length

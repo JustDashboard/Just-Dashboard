@@ -5,6 +5,7 @@ import type { DbFleetEntry } from "@/lib/types"
 import { GroupRule } from "@/components/choice-row"
 import type { FleetGroup } from "@/components/database/fleet/fleet"
 import { useColumns } from "@/components/database/fleet/use-columns"
+import { cn } from "@/lib/utils"
 
 /** The narrowest a card is drawn, and the gap between two: 19rem and `gap-3`. */
 const CARD_MIN = 304
@@ -35,7 +36,8 @@ export function Shelves({
   return (
     <div
       ref={grid}
-      className="grid min-w-0 gap-x-3 gap-y-5"
+      // A named shelf stands as far from the filters over it as from a shelf.
+      className={cn("grid min-w-0 gap-x-3 gap-y-5", groups.some((group) => group.label) && "pt-2")}
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
     >
       {groups.map((group) => {
