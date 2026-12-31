@@ -17,6 +17,7 @@ import { useColumnRoom } from "@/hooks/use-column-width"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
+import { WholeScreen } from "@/components/shell/whole-screen"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -114,12 +115,16 @@ export function WorkbenchFrame({
           // puts it below the head's usual 28rem breakpoint. Measure only
           // these short workbenches so the strips can keep their touch sizes.
           shortTouch && "sm:@container/short-db",
-          // When the columns fit side by side the pane bar no longer owns the
-          // home indicator. Diagram keeps its own bar inside the canvas.
-          !bar && section !== "diagram" && "pb-(--safe-bottom)",
+          // At twice the text size the panes' words grow and the room around
+          // them does not, so each still shows a finger's width of itself.
+          "[&_[data-slot=pane-bar]]:[--spacing:4px]",
           className,
         )}
       >
+        {/* A phone on its side has a finger's height for each strip and two rows
+            of work under them: the head's arrow is the way out, and the tabs
+            step aside. */}
+        {shortTouch && <WholeScreen />}
         <FrameHead
           onSlot={setSlot}
           compact={shortTouch && (section === "data" || section === "schema")}

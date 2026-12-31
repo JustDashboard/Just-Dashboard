@@ -503,14 +503,7 @@ export function TableView({
                 className="max-w-full min-w-0"
               />
               {data && (
-                <div
-                  className={cn(
-                    "ml-auto flex max-w-full flex-wrap items-center gap-1 pl-2 empty:hidden",
-                    // A rotated phone keeps the room for its rows: the command stands inside the strip.
-                    !shortTouch &&
-                      "py-1 max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11",
-                  )}
-                >
+                <div className="ml-auto flex max-w-full flex-wrap items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
                     <Button size="sm" onClick={() => setForm({ type: "add-column" })}>
                       <Plus />

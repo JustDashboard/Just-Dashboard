@@ -53,10 +53,8 @@ export function Saved({
   )
 }
 
-// Under a finger the buttons fill the glass: a bar over the canvas and one below
-// it both fit the hundred pixels a short phone leaves the diagram.
 const HOLD =
-  "pointer-events-auto glass-bar flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 pointer-coarse:p-0 [&>button]:rounded-full pointer-coarse:[&>button]:h-11"
+  "pointer-events-auto glass-bar flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11"
 
 /**
  * What the canvas is held to, said where it is and undone by pressing it:
