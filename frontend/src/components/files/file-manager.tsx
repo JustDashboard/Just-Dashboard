@@ -294,6 +294,26 @@ export function FileManager({ scope }: { scope?: FileManagerScope }) {
   return scope ? <ScopedManager scope={scope} /> : <FilesManager />
 }
 
+/** Notes, as Back or Forward sets off, whether the keyboard was on the listing or on nothing. */
+function useFocusAfterBack(
+  listing: React.RefObject<HTMLElement | null>,
+  wanted: React.RefObject<boolean>,
+) {
+  useEffect(() => {
+    // A stable listener survives the synchronous traversal render. It uses
+    // only the persistent listing region, never an outgoing render's rows.
+    const onPop = () => {
+      wanted.current =
+        document.activeElement === document.body ||
+        !!listing.current?.contains(document.activeElement)
+    }
+    // Ahead of the listener that draws the folder: one the tab remembers is
+    // there within that very event, and looks for this as it is drawn.
+    window.addEventListener("popstate", onPop, true)
+    return () => window.removeEventListener("popstate", onPop, true)
+  }, [listing, wanted])
+}
+
 /** Saving the starred places, and starring or unstarring one. */
 function useBookmarks(places: PollState<FilePlaces>, bookmarks: FileBookmark[]) {
   // The whole list is sent, so what was added and taken away is done to the list as it is now.
@@ -576,17 +596,7 @@ function ManagerBody({
     })
   }, [path, listing.data, activeEntry, selected, view, setVisits])
 
-  useEffect(() => {
-    // A stable listener survives the synchronous traversal render. It uses
-    // only the persistent listing region, never an outgoing render's rows.
-    const onPop = () => {
-      focusAfterNavigation.current =
-        document.activeElement === document.body ||
-        !!listingElement.current?.contains(document.activeElement)
-    }
-    window.addEventListener("popstate", onPop)
-    return () => window.removeEventListener("popstate", onPop)
-  }, [])
+  useFocusAfterBack(listingElement, focusAfterNavigation)
 
   useEffect(() => {
     // Remember interaction state while it belongs to this folder, before a

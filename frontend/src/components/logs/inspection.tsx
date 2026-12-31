@@ -118,7 +118,8 @@ export function LogInspection<T>({
   useRowAnchor(scrollRef, held?.key, selected)
   const alone = single && !!held
   const active = useRef<string | null>(null)
-  const pending = useRef<{ place: Place; fallback: HTMLElement } | null>(null)
+  const pending = useRef<{ place: Place; fallback: HTMLElement; ready: boolean } | null>(null)
+  const [, arrived] = useState(0)
   const open = (index: number, walked = false) =>
     hold({ key: keys[index], entry: entries[index], walked })
   const select = (index: number) => (index === selected ? hold(undefined) : open(index))
@@ -161,7 +162,18 @@ export function LogInspection<T>({
       if (scroll) scroll.scrollTop = saved?.detail ?? 0
       const fallback = first()
       if (saved || single) fallback?.focus({ preventScroll: true })
-      pending.current = saved && fallback ? { place: saved, fallback } : null
+      pending.current = saved && fallback ? { place: saved, fallback, ready: false } : null
+      const back = pending.current
+      // A tab opens its panel while the mouse is still down on it, and takes the focus once this is
+      // done. A list the tab remembers is there by then, so what is focused here is focused again
+      // when the press is over.
+      if (back)
+        requestAnimationFrame(() => {
+          if (pending.current !== back) return
+          back.ready = true
+          back.fallback.focus({ preventScroll: true })
+          arrived((n) => n + 1)
+        })
       if (held.walked) row(selected)?.scrollIntoView({ block: "nearest" })
       restore.current = null
     } else if (
@@ -175,7 +187,7 @@ export function LogInspection<T>({
     // A deployment must answer which container served the request before
     // Output can appear. Never take focus back from a reader who moved on.
     const waiting = pending.current
-    if (!waiting) return
+    if (!waiting?.ready) return
     if (document.activeElement !== waiting.fallback) {
       pending.current = null
       return
