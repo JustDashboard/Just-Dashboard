@@ -297,7 +297,7 @@ export function RequestInspector({
         {/* What it was and how it went: the answer in its family's colour
             and words, the time it took against the window, then the request
             line whole — the one place a long path is not cut. */}
-        <div className="flex flex-col gap-2.5 border-b border-hairline px-4 py-4">
+        <div className="flex flex-col gap-2.5 px-4 py-4">
           <div className="flex items-baseline justify-between gap-3">
             <StatusCode status={entry.status} className="text-title" />
             {latencyKnown && entry.durationMs !== undefined && (
@@ -488,9 +488,7 @@ export function RequestInspector({
           )}
         </PaneSection>
 
-        {inline && (
-          <div className="border-b border-hairline px-4 pb-4 [&>*:first-child]:mt-3">{inline}</div>
-        )}
+        {inline && <div className="px-4 pb-4 [&>*:first-child]:mt-3">{inline}</div>}
 
         <StandingSection entry={entry} summary={summary} />
         {recordDetails && <RecordSections admin={admin} driver={driver} record={record} />}

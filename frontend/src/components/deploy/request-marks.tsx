@@ -6,7 +6,6 @@ import { crawlerOf, describeClient, networkOf, parseAgent } from "@/lib/clients"
 import { CLASS_TEXT, CLASS_TONE, methodEmphasis, statusClass, statusWord } from "@/lib/requests"
 import type { SocketState } from "@/hooks/use-socket"
 import { NETWORK_GLYPH } from "@/components/client-mark"
-import { tokenClass } from "@/components/logs/log-text"
 import { ProductGlyph } from "@/components/product-logo"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 
@@ -15,13 +14,10 @@ import { StatusDot, type DotTone } from "@/components/status-dot"
  *
  * The request console, the opened row, the Insights lists and the Scanners
  * notice all draw a path, a method, a status and a client, and each had its
- * own spans for them — so a path was ink in the rows and ink in a different
- * size on Insights, and the host's own Logs page drew the same nginx line in
- * colour. These take the log console's token classes (`log-text.tsx`) and the
- * request log's status map (`lib/requests.ts`), so a request reads the same
- * wherever it is drawn: the path in the path hue, a write in the method hue,
- * a code in its family's colour, an address in the address hue and the
- * browser that sent it as itself (§14).
+ * own spans for them. Here a request reads the same wherever it is drawn: the
+ * path in the text's ink, a write a step heavier than a read, the address
+ * muted, and the browser that sent it as itself. Colour is kept for the one
+ * part that is a state: the code, in its family's hue (`lib/requests.ts`).
  *
  * `plain` is the console's Colour switch turned off — the line as it was
  * written, with only a failure and a refusal still coloured, because those
@@ -29,9 +25,9 @@ import { StatusDot, type DotTone } from "@/components/status-dot"
  */
 
 /**
- * The path in the path hue, and its query split into keys and values the way
- * a log line's logfmt pairs are. The path is one span, so `/api/checkout` is
- * one run of text for find-in-page and for a test to read.
+ * The path in the text's ink, and its query quieter after it. The path is one
+ * span, so `/api/checkout` is one run of text for find-in-page and for a test
+ * to read.
  */
 export function RequestPath({
   path,
@@ -46,42 +42,13 @@ export function RequestPath({
 }) {
   return (
     <span className={cn("min-w-0 truncate font-id", className)}>
-      <span className={plain ? undefined : tokenClass("path")}>{path}</span>
-      {query &&
-        (plain ? <span className="text-faint">?{query}</span> : <QueryText query={query} />)}
+      <span>{path}</span>
+      {query && <span className={plain ? "text-faint" : "text-muted-foreground"}>?{query}</span>}
     </span>
   )
 }
 
-function QueryText({ query }: { query: string }) {
-  const punct = tokenClass("punct")
-  return (
-    <>
-      <span className={punct}>?</span>
-      {query.split("&").map((pair, i) => {
-        const at = pair.indexOf("=")
-        const key = at < 0 ? pair : pair.slice(0, at)
-        const value = at < 0 ? undefined : pair.slice(at + 1)
-        return (
-          <span key={i}>
-            {i > 0 && <span className={punct}>&amp;</span>}
-            <span className={tokenClass("key")}>{key}</span>
-            {value !== undefined && (
-              <>
-                <span className={punct}>=</span>
-                <span className={tokenClass(/^-?\d+(\.\d+)?$/.test(value) ? "number" : "string")}>
-                  {value}
-                </span>
-              </>
-            )}
-          </span>
-        )
-      })}
-    </>
-  )
-}
-
-/** A method as a word: reads muted, writes in the method hue. */
+/** A method as a word: reads muted, writes in the text's own ink. */
 export function MethodWord({
   method,
   plain,
@@ -210,9 +177,9 @@ export function clientName(userAgent: string) {
 }
 
 /**
- * An address in the address hue, as a log line draws one — except this
- * server asking itself, the health probe, which recedes: it is the one
- * client nobody is looking for.
+ * An address, muted beside what it asked for — except this server asking
+ * itself, the health probe, which recedes further: it is the one client nobody
+ * is looking for.
  */
 export function Address({
   ip,
@@ -227,7 +194,7 @@ export function Address({
     <span
       className={cn(
         "numeric truncate font-id",
-        networkOf(ip).kind === "server" || plain ? "text-faint" : tokenClass("ip"),
+        networkOf(ip).kind === "server" || plain ? "text-faint" : "text-muted-foreground",
         className,
       )}
     >

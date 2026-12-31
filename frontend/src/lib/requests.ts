@@ -98,13 +98,11 @@ export const CLASS_DOT: Record<StatusClass, string> = {
  * The registry blocks that do this draw a filled chip per verb in seven
  * colours, which turns a column of GETs into a column of coloured rectangles —
  * the loudest thing on a page whose actual signal is the status. Here the
- * method is monospace like the path it introduces, reads stay muted, and the
- * ones that change something take the class a method has inside a log line
- * (`log-text.tsx`'s method token), so a POST reads the same in both consoles.
+ * reads stay muted and the ones that change something take the text's own ink
+ * and a step of weight.
  *
- * DELETE is one of them and nothing more. It used to borrow the danger hue,
- * and a DELETE answered 204 is not a failure: the status says whether it went
- * wrong.
+ * DELETE is one of them and nothing more: a DELETE answered 204 is not a
+ * failure, and the status says whether it went wrong.
  */
 export function methodEmphasis(method: string): string {
   switch (method.toUpperCase()) {
@@ -112,13 +110,8 @@ export function methodEmphasis(method: string): string {
     case "HEAD":
     case "OPTIONS":
       return "text-muted-foreground"
-    case "POST":
-    case "PUT":
-    case "PATCH":
-    case "DELETE":
-      return "font-semibold text-tag-blue"
     default:
-      return "text-foreground font-medium"
+      return "font-medium text-foreground"
   }
 }
 
