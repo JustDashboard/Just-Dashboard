@@ -1,5 +1,6 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { forgetCode } from "./missing-code"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { readTip } from "./read-tip"
@@ -504,6 +505,30 @@ test("the sidebar's update notice leads to the Version page and installs through
   await expect(notice.getByRole("button", { name: "Update now" })).toHaveCount(0)
   await page.getByRole("button", { name: "Update to 0.7.0" }).click()
   await expect(page.getByRole("dialog", { name: "Update to 0.7.0" })).toBeVisible()
+})
+
+test("the rail says so when the update notice's code cannot be had, and Try again brings it", async ({
+  page,
+}) => {
+  await mockApi(page)
+  const code = await forgetCode(page, "This install updates by hand")
+  await page.goto("/dashboard/configuration")
+  const notice = page.getByRole("region", { name: "Dashboard update" })
+  await expect(notice).toContainText("The dashboard’s update notice could not be loaded.")
+  // The page beside it stands.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Configuration")
+
+  await code.givenUp()
+  const before = code.asked()
+  await notice.getByRole("button", { name: "Try again" }).click()
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await code.givenUp()
+  await expect(notice).toContainText("could not be loaded")
+
+  code.back()
+  await notice.getByRole("button", { name: "Try again" }).click()
+  await expect(notice.getByText("New version")).toBeVisible()
+  await expect(notice).not.toContainText("could not be loaded")
 })
 
 test("the phone update review keeps every manual step in view and stays put while starting", async ({

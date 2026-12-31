@@ -521,7 +521,8 @@ Above the account card sits the update notice (`components/update/update-notice.
 there is something to say: a newer version, an update running, or one that finished and has not been
 dismissed. The rail imports only its slot (`update-notice-slot.tsx`), which reads the shell's one update
 poll and fetches the notice's code when `updateHasNews` says there is something to draw, so the notice
-and its progress load on demand. The deployment vocabulary still loads with the shell through the
+and its progress load on demand. When that code cannot be had, the slot says so in the notice's place,
+with *Try again*. The deployment vocabulary still loads with the shell through the
 command palette's inventory (`command-search/inventory.ts`).
 
 The notice uses [RailNotice](components/overlays-confirm.md#rail-notices). An available update shows
