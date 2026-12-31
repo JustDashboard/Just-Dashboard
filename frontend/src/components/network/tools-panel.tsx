@@ -168,9 +168,14 @@ export function ToolsPanel() {
               {groups.map(
                 (group) =>
                   group.tools.length > 0 && (
-                    <div key={group.title} className="space-y-1.5">
+                    <div
+                      key={group.title}
+                      role="group"
+                      aria-label={group.title}
+                      className="space-y-1.5"
+                    >
                       <div className="flex items-center justify-between px-1">
-                        <h2 className="eyebrow">{group.title}</h2>
+                        <p className="eyebrow">{group.title}</p>
                         <span className="numeric text-micro text-muted-foreground">
                           {group.tools.length}
                         </span>
@@ -191,8 +196,8 @@ export function ToolsPanel() {
                   ),
               )}
               {subnetShown && (
-                <div className="space-y-1.5">
-                  <h2 className="eyebrow px-1">Address planning</h2>
+                <div role="group" aria-label="Address planning" className="space-y-1.5">
+                  <p className="eyebrow px-1">Address planning</p>
                   <RailRow
                     tool="subnet"
                     label="Subnet calculator"

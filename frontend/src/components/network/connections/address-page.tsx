@@ -373,7 +373,7 @@ function AddressIdentity({
       logo={
         <AddressMark
           address={address}
-          className="size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
+          className="size-10 rounded-tile-md [&_img]:size-6 [&_svg]:size-5"
         />
       }
       // An IPv6 address is longer than a phone's line: it breaks rather than
