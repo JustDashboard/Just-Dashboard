@@ -253,10 +253,14 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 // the last time: one that is back answers well inside it, and one that is
 // still silent would hold the whole page, every other server's row with it,
 // for the full timeout at each poll, to say again what the row says already.
+// That row is only said again while it is younger than fleetFailureRepeats: a
+// server may be back and slow to answer, and an error from an hour ago, when
+// somebody last had the page open, says nothing of it.
 const (
-	fleetDialTimeout = 12 * time.Second
-	fleetSilence     = 10 * time.Second
-	fleetRetryWait   = time.Second
+	fleetDialTimeout    = 12 * time.Second
+	fleetSilence        = 10 * time.Second
+	fleetRetryWait      = time.Second
+	fleetFailureRepeats = time.Minute
 )
 
 // fleetReadingFor is a connection's dial, shared between the requests that
@@ -301,7 +305,7 @@ func (s *Server) fleetReadingFor(ctx context.Context, conn *dbConnection, dsn, m
 	switch {
 	case fresh:
 		return kept.reading
-	case !same || kept.reading.OK:
+	case !same || kept.reading.OK || time.Since(kept.at) >= fleetFailureRepeats:
 		return dial(ctx)
 	}
 	// It did not answer the last time. The dial goes on past this request, and

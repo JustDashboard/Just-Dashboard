@@ -734,8 +734,9 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   the dial, so several pages polling at once cost one connection rather than one each; a restart or
   replacement of the container drops it. A server that did not answer the last time holds the page for
   one second (`fleetRetryWait`), not the full timeout: its row repeats what the last dial said while a
-  new one goes on past the request, and what that learns is the next poll's. One that did answer is
-  waited for in full, and a server silent for ten seconds of that (`fleetSilence`) has answered by it. For an administrator it also lists what the sync would report
+  new one goes on past the request, and what that learns is the next poll's. A failure a minute old or
+  more (`fleetFailureRepeats`) is not repeated: the server may be back and slow to answer. That one, and
+  one that did answer, is waited for in full, and a server silent for ten seconds of that (`fleetSilence`) has answered by it. For an administrator it also lists what the sync would report
   and could not connect — a container with no reachable port, a native server waiting for a
   password — read from the inventory's kept reading by the sync's rules (`undetectedServers`),
   without dialling or writing anything: a stopped server, one the operator set aside and one
