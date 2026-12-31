@@ -121,12 +121,12 @@ function SiteImportBody({
       size="lg"
       footer={
         source === "npm" ? (
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={npmBusy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={npmBusy}>
             Cancel
           </Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
               Cancel
             </Button>
             <Button

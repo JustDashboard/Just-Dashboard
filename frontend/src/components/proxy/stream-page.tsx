@@ -474,11 +474,7 @@ function StreamIdentity({
       slot="host-identity"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={portProduct(stream.listen)}
-            fallback={Connection}
-            className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-          />
+          <ProductLogo id={portProduct(stream.listen)} fallback={Connection} />
           <StatusDot corner="lg" tone={dotTone(stream)} live={stream.state === "live"} />
         </span>
       }

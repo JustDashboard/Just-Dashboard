@@ -289,11 +289,7 @@ function CertificateIdentity({
     <IdentityHeader
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={certificateProduct(cert)}
-            fallback={ShieldCheck}
-            className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-          />
+          <ProductLogo id={certificateProduct(cert)} fallback={ShieldCheck} />
           <StatusDot corner="lg" tone={VERDICT_TONE[certificateTone(cert)]} />
         </span>
       }
@@ -411,7 +407,7 @@ function CertificateOverview({
                   <TextLink
                     key={user.key}
                     href={user.href}
-                    className="flex items-center break-all text-brand pointer-coarse:min-h-11"
+                    className="flex items-center break-all pointer-coarse:min-h-11"
                   >
                     {user.label}
                   </TextLink>

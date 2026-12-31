@@ -37,7 +37,8 @@ import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody } from "@/components/panel"
+import { GROUP, Panel, PanelBody } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { NoticeLine, NoticeLines } from "@/components/settings/settings-column"
 import {
   DropdownMenu,
@@ -1159,12 +1160,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             onSort={setSort}
             hasTraffic={hasTraffic}
           />
-          <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
+          <PanelBody flush className="flex min-w-0 flex-col gap-3">
             {chosen.length > 0 && (
               <div
                 role="region"
                 aria-label="Selected sites"
-                className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2"
+                className={cn(GROUP, "flex flex-wrap items-center gap-2 px-3 py-2")}
               >
                 <span className="text-body font-medium">{chosen.length} selected</span>
                 {chosen.length < allChosen.length && (
@@ -1534,7 +1535,7 @@ function SiteRow({
       wrapTitle
       className={cn(
         phone && "@container/site gap-2 px-2",
-        cursor && "ring-2 ring-ring",
+        cursor && rowChosen,
         arrived && "animate-rise",
         !vhost.enabled && "opacity-80",
       )}

@@ -65,14 +65,9 @@ export function RecentChanges() {
         {activity.error && !entries ? (
           // A failed read is a failure with the way to ask again, not an
           // empty list in grey with its reason in a tooltip.
-          <ErrorState
-            error={activity.error}
-            what="the audit log"
-            onRetry={activity.refresh}
-            className="mt-3"
-          />
+          <ErrorState error={activity.error} what="the audit log" onRetry={activity.refresh} />
         ) : !entries ? (
-          <RowsSkeleton rows={waiting} className="space-y-1.5 divide-y-0 pt-1" />
+          <RowsSkeleton rows={waiting} className="space-y-1.5" />
         ) : entries.length === 0 ? (
           <div className="pt-1">
             {/* A `Row`'s box, which is what the list waits as next time. */}
@@ -81,11 +76,7 @@ export function RecentChanges() {
             </EmptyNote>
           </div>
         ) : (
-          <RowList
-            reflow
-            aria-label="Recent changes"
-            className="animate-rise space-y-1.5 divide-y-0 pt-1"
-          >
+          <RowList reflow aria-label="Recent changes" className="animate-rise space-y-1.5">
             {entries.map((entry) => (
               <Row
                 key={entry.id}

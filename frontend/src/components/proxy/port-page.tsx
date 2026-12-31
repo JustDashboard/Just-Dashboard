@@ -298,7 +298,7 @@ function PortIdentity({
           <PortTitle port={socket.port} protocol={socket.protocol} />
           <span className="truncate">{ownerTitle(socket)}</span>
           {socket.self && (
-            <Tag className="@max-3xs/identity:max-w-full @max-3xs/identity:tracking-normal @max-3xs/identity:whitespace-normal @max-3xs/identity:normal-case">
+            <Tag className="@max-3xs/identity:max-w-full @max-3xs/identity:whitespace-normal">
               This dashboard
             </Tag>
           )}

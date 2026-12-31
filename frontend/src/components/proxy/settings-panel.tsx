@@ -72,7 +72,7 @@ export function ConfigSettingsView({
 
   return (
     <SaveBarProvider guard="view">
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         {refusal ? (
           <RefusedConfig
             refusal={refusal}
@@ -424,7 +424,7 @@ function EditPreview({ edit, root }: { edit: ProxySettingEdit; root: string }) {
         <span className="font-id text-foreground">{name}</span>
         {edit.created ? "" : `, line ${edit.line}`}
       </p>
-      <Well className="font-mono text-xs break-all whitespace-pre-wrap">
+      <Well className="break-all whitespace-pre-wrap">
         {edit.before &&
           edit.before.split("\n").map((line, i) => (
             <div key={`b${i}`} className="text-destructive">

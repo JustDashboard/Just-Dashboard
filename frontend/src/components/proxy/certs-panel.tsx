@@ -689,7 +689,7 @@ function CaddyRenewals() {
           </span>
         }
       />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!certs.data ? (
           <LoadingRows rows={2} />
         ) : held.length === 0 ? (

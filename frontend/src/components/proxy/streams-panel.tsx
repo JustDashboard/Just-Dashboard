@@ -512,7 +512,7 @@ export function StreamsPage() {
             />
           </PanelToolbar>
         )}
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {listed.length === 0 ? (
             <EmptyState
               mark={<ProductLogos ids={["postgresql", "redis", "minecraft-java"]} size="md" />}

@@ -129,7 +129,7 @@ export function AccessListsPanel() {
             </Button>
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading && !data ? (
             <LoadingRows rows={2} />
           ) : error && !data ? (

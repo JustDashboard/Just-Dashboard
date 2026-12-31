@@ -30,13 +30,12 @@ import { ChartPanel } from "@/components/chart-panel"
 import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { WireMark } from "@/components/wire/wire"
-import { ProductGlyph } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { lengthWords, sessionsWords, streamHref } from "@/components/proxy/stream-facts"
 
 /**
@@ -163,11 +162,7 @@ export function StreamReadings({
   return (
     <ReadingLines aria-label={`What ${name} carried`}>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.cpu}>
-            <ChartActivity aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.cpu} glyph={ChartActivity} />}
         name="Sessions"
         hint={traffic ? words : undefined}
       >
@@ -175,13 +170,11 @@ export function StreamReadings({
       </ReadingLine>
       <ReadingLine
         mark={
-          <WireMark
-            size="md"
+          <ReadingMark
             tone={traffic && traffic.denied > 0 ? "warning" : undefined}
-            hue={traffic && traffic.denied > 0 ? undefined : HUE.load}
-          >
-            <ShieldOff aria-hidden />
-          </WireMark>
+            hue={HUE.load}
+            glyph={ShieldOff}
+          />
         }
         name="Turned away"
         hint={traffic ? `by the access list · ${share(traffic.denied)}` : undefined}
@@ -194,13 +187,11 @@ export function StreamReadings({
       </ReadingLine>
       <ReadingLine
         mark={
-          <WireMark
-            size="md"
+          <ReadingMark
             tone={traffic && traffic.failed > 0 ? "danger" : undefined}
-            hue={traffic && traffic.failed > 0 ? undefined : HUE.load}
-          >
-            <Warning aria-hidden />
-          </WireMark>
+            hue={HUE.load}
+            glyph={Warning}
+          />
         }
         name="Not forwarded"
         hint={traffic ? (traffic.failed > 0 ? "no server accepted, or a limit" : words) : undefined}
@@ -212,11 +203,7 @@ export function StreamReadings({
           : waiting}
       </ReadingLine>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.net}>
-            <ArrowLeftRight aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.net} glyph={ArrowLeftRight} />}
         name="Transferred"
         hint={
           traffic
@@ -227,11 +214,7 @@ export function StreamReadings({
         {traffic ? bytes(traffic.bytesIn + traffic.bytesOut) : waiting}
       </ReadingLine>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.disk}>
-            <Clock aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.disk} glyph={Clock} />}
         name="Session length"
         hint={length?.hint}
       >
@@ -246,11 +229,7 @@ export function StreamReadings({
       <ReadingLine
         href={streamHref(name, "clients")}
         label="Busiest clients"
-        mark={
-          <WireMark size="md" hue={HUE.mem}>
-            <Users aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.mem} glyph={Users} />}
         name="Clients"
         hint={
           traffic?.clients[0]
@@ -266,11 +245,7 @@ export function StreamReadings({
       </ReadingLine>
       {engine && (
         <ReadingLine
-          mark={
-            <WireMark size="md" tone="logo">
-              <ProductGlyph id="nginx" />
-            </WireMark>
-          }
+          mark={<ProductLogo id="nginx" />}
           name="nginx"
           hint={
             <span className="font-id" title={engine.path}>

@@ -341,7 +341,7 @@ function TLSFleetPage() {
               ))}
           </ChipStrip>
         </Toolbar>
-        <PanelBody className="pt-3">
+        <PanelBody>
           {loading ? (
             // The list's own rows, held while the reports are read.
             <ChoiceListSkeleton rows={3} />

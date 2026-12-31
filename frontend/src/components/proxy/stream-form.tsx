@@ -972,7 +972,7 @@ export function StreamSettings({
   }
   return (
     <SaveBarProvider>
-      <div data-slot="stream-settings" className="settings-column space-y-8 pb-(--form-foot)">
+      <div data-slot="stream-settings" className="settings-column space-y-3.5 pb-(--form-foot)">
         <div className="space-y-4 empty:hidden">
           <StreamNotices draft={draft} onRaw={onRaw} />
         </div>

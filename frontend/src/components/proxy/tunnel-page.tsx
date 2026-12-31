@@ -310,7 +310,7 @@ function Connected({
             <span className="numeric text-hint text-muted-foreground">{counts.hostnames}</span>
           }
         />
-        <PanelBody className="pt-4">
+        <PanelBody>
           {status.hostnames.length === 0 ? (
             <OverviewEmpty
               mark={<EmptyMark fallback={Globe} />}
@@ -336,7 +336,7 @@ function Connected({
       {manual && status.routes && status.routes.length > 0 && (
         <Panel aria-label="Routes to add in Cloudflare">
           <PanelHeader title="Routes to add in Cloudflare" />
-          <PanelBody className="space-y-3 pt-4">
+          <PanelBody className="space-y-3">
             <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
               {status.api.reason
                 ? sentence(status.api.reason)
@@ -344,7 +344,7 @@ function Connected({
               Add each as a public hostname of the tunnel, with a proxied CNAME to{" "}
               <span className="font-id text-foreground">{cnameTarget(tunnelId)}</span>.
             </p>
-            <Well className="py-2 font-mono break-all whitespace-pre-wrap">
+            <Well className="py-2 break-all whitespace-pre-wrap">
               {status.routes
                 .map((rule) => `${rule.hostname ?? "(anything else)"}  →  ${rule.service}`)
                 .join("\n")}

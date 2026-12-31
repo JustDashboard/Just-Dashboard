@@ -161,10 +161,9 @@ export function OverviewSites({
             rows={sites ? Math.max(1, Math.min(sites.length, SITES_SHOWN)) : waiting}
             mark="md"
             lines={2}
-            className="pt-3"
           />
         ) : error ? (
-          <ErrorState error={error} onRetry={onRetry} className="mt-3" />
+          <ErrorState error={error} onRetry={onRetry} />
         ) : total === 0 ? (
           <EmptyState
             icon={Globe}
@@ -184,10 +183,9 @@ export function OverviewSites({
                 </Button>
               )
             }
-            className="mt-3"
           />
         ) : (
-          <ChoiceList aria-label="Sites" className="animate-rise pt-3">
+          <ChoiceList aria-label="Sites" className="animate-rise">
             {shown.map(({ key, vhost, backend, standing }) => (
               <SiteCard
                 key={key}

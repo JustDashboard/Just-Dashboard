@@ -13,6 +13,7 @@ import { useCopy } from "@/hooks/use-copy"
 import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
@@ -398,7 +399,7 @@ export function RequestTester() {
                       key={index}
                       verb={`Show ${entry.method} ${entry.url}`}
                       onSelect={() => setSelected(index)}
-                      className={cn(index === selected && "ring-2 ring-ring")}
+                      className={cn(index === selected && rowChosen)}
                       leading={
                         <span className="numeric flex size-8 items-center justify-center text-hint text-muted-foreground">
                           {index + 1}

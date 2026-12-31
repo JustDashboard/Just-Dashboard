@@ -6,6 +6,7 @@ import { ApiError, get, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { ProxyMetrics } from "@/lib/proxy/types-metrics"
 import { usePoll } from "@/hooks/use-poll"
+import { GROUP } from "@/components/panel"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { ErrorState, Notice } from "@/components/state"
@@ -131,8 +132,9 @@ export function NginxCounters({ admin }: { admin: boolean }) {
       <Card
         {...(switchable ? { htmlFor: switchId } : {})}
         className={cn(
-          "flex min-h-14 min-w-0 items-center gap-3 rounded-xl border bg-card px-3 py-2.5",
-          switchable && "cursor-pointer transition-colors hover:bg-row-hover",
+          GROUP,
+          "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2.5",
+          switchable && "cursor-pointer transition-colors hover:bg-muted",
         )}
       >
         {/* Named for what it counts; stub_status is the module, said in the tooltip. */}

@@ -135,12 +135,12 @@ export function CreateSiteFlow({
               }
               secondary={
                 at === 0 ? (
-                  <Button variant="ghost" disabled={busy} onClick={onCancel}>
+                  <Button variant="outline" disabled={busy} onClick={onCancel}>
                     Cancel
                   </Button>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     disabled={busy}
                     onClick={() => go(SITE_STEPS[at - 1].key)}
                   >
@@ -170,7 +170,7 @@ export function CreateSiteFlow({
               )}
             >
               <h2 className="text-title font-semibold">Site plan</h2>
-              <dl className="mt-3 divide-y divide-hairline border-y border-hairline text-body">
+              <dl className="mt-1 divide-y divide-hairline text-body">
                 {[
                   ["Serves", KIND[spec.kind]],
                   ["Target", target(spec) || "Choose a target"],

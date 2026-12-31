@@ -9,7 +9,7 @@ import { plural, timestamp } from "@/lib/format"
 import type { PortIdentification } from "@/lib/types"
 import { Field, FormSection } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import {
   ownerLabel,
   ownerLinks,
@@ -148,9 +148,9 @@ export function PortOwner({ socket }: { socket: Socket }) {
             </p>
           ) : (
             <>
-              <pre className="rounded-lg border bg-card px-4 py-3 font-mono text-xs break-all whitespace-pre-wrap">
+              <Well className="px-4 break-all whitespace-pre-wrap">
                 {socket.cmdline || "No command reported"}
-              </pre>
+              </Well>
               <DetailList>
                 <Detail label="User">{socket.user || "unknown"}</Detail>
                 <Detail label={holders.length === 1 ? "Process" : "Processes"}>
@@ -257,7 +257,7 @@ export function PortClients({ socket }: { socket: Socket }) {
           </Button>
         }
       />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!clients ? (
           <p className="text-body text-muted-foreground">
             {socket.protocol === "udp"
