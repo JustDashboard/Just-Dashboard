@@ -178,33 +178,43 @@ test.describe("the tab's title", () => {
 })
 
 test.describe("the UI face", () => {
-  test("the italic is a face of the page's own family, and only the upright is preloaded", async ({
+  test("only the Latin upright is preloaded, and the italic is a face of its own when it is drawn", async ({
     page,
   }) => {
     await page.route("**/api/v1/**", (route) =>
       json(route, { error: { code: "unauthenticated", message: "Sign in" } }, 401),
     )
     const response = await page.goto("/login")
-    // The italic is 138 KB that most screens never draw: it is fetched when
-    // italic text first appears, not ahead of the page's JavaScript.
+    // Most screens never draw an italic: it is fetched when italic text first
+    // appears, not ahead of the page's JavaScript.
     const preloaded = response?.headers()["link"] ?? ""
-    expect(preloaded).toContain("SourceSans3VF_Upright")
-    expect(preloaded).not.toContain("SourceSans3VF_Italic")
-    // Declared apart from the upright, it must still be the same family, or
-    // the browser slants the upright instead of drawing the italic.
+    expect(preloaded).toContain("Inter_latin")
+    expect(preloaded).not.toMatch(/italic/i)
+    expect(preloaded.match(/\.woff2/g)).toHaveLength(1)
+    // The page's stack must name a family that has the italic before the one
+    // that has only the upright, or the browser slants the upright instead.
     const face = await page.evaluate(async () => {
       const bare = (name: string) => name.trim().replace(/^["']|["']$/g, "")
-      const family = bare(getComputedStyle(document.body).fontFamily.split(",")[0])
       await document.fonts.ready
-      const styles = [...document.fonts]
-        .filter((entry) => bare(entry.family) === family)
-        .map((entry) => entry.style)
-        .sort()
-      const italic = await document.fonts.load(`italic 16px "${family}"`)
-      return { styles, italicLoads: italic.map((entry) => entry.status) }
+      const faces = (family: string) =>
+        [...document.fonts].filter((entry) => bare(entry.family) === family)
+      const named = getComputedStyle(document.body).fontFamily.split(",").map(bare)
+      const italics = faces("Inter Glyphs").filter((entry) => entry.style === "italic")
+      const before = italics.map((entry) => entry.status)
+      const loaded = await document.fonts.load('italic 16px "Inter Glyphs"', "Aa")
+      return {
+        glyphs: named.indexOf("Inter Glyphs"),
+        upright: named.findIndex((name) =>
+          faces(name).some((entry) => entry.style === "normal" && name !== "Inter Glyphs"),
+        ),
+        before: [...new Set(before)],
+        loaded: loaded.map((entry) => [entry.style, entry.status]),
+      }
     })
-    expect(face.styles).toEqual(["italic", "normal"])
-    expect(face.italicLoads).toEqual(["loaded"])
+    expect(face.glyphs).toBeGreaterThanOrEqual(0)
+    expect(face.upright).toBeGreaterThan(face.glyphs)
+    expect(face.before).toEqual(["unloaded"])
+    expect(face.loaded).toEqual([["italic", "loaded"]])
   })
 })
 

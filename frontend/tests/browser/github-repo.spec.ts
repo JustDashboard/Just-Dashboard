@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { frameFoot, tabBar } from "./phone-frame"
 import { expectSettingsColumn, expectToolFrame } from "./detail-frame"
 import { apiError, json, localRepos, repositories, repositoryDetail } from "./github-fixture-data"
 import {
@@ -1182,9 +1183,11 @@ test.describe("the views", () => {
       "aria-current",
       "page",
     )
-    // The bar sits at the foot of the window, the pane above it the whole height.
-    const foot = (await bar.boundingBox())!
-    expect(Math.abs(foot.y + foot.height - 844)).toBeLessThan(2)
+    // The bar is over the pane, which has the rest of the height.
+    const over = (await bar.boundingBox())!
+    const pane = (await page.locator('[aria-label="Branches"]').first().boundingBox())!
+    expect(Math.round(pane.y)).toBe(Math.round(over.y + over.height))
+    expect(Math.round(pane.y + pane.height)).toBe(await frameFoot(page))
     await oneHeight(branchList.getByRole("listitem"))
 
     const shield = branchList.getByRole("button", { name: "Protection of main" })
@@ -1659,7 +1662,7 @@ test.describe("the views", () => {
     await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(4)
   })
 
-  test("Actions: on a phone one pane at a time, the bar at the foot, nothing sideways", async ({
+  test("Actions: on a phone one pane at a time, under its bar, nothing sideways", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
@@ -3442,7 +3445,7 @@ test.describe("settings and the danger zone", () => {
     expect(after.y + after.height).toBeCloseTo(900 - 24, 0)
   })
 
-  test("on a phone with a home indicator a toast stands above the indicator", async ({
+  test("on a phone with a home indicator a toast stands above the tab bar", async ({
     page,
     browserName,
   }) => {
@@ -3465,7 +3468,7 @@ test.describe("settings and the danger zone", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click()
     const toast = page.locator("[data-sonner-toast]")
     await expect(toast).toContainText("GitHub did not save the settings")
-    // With nothing in the stack, sonner's 16px is counted from the indicator's top.
+    // Over the product's tabs it keeps the gap everything in the stack does.
     await page.getByRole("button", { name: "Discard", exact: true }).click()
     await expect(page.getByText("1 unsaved change")).toHaveCount(0)
     await toast.evaluate((el) =>
@@ -3477,7 +3480,9 @@ test.describe("settings and the danger zone", () => {
       ),
     )
     const box = (await toast.boundingBox())!
-    expect(844 - (box.y + box.height)).toBeCloseTo(34 + 16, 0)
+    const tabs = (await tabBar(page).boundingBox())!
+    expect(844 - (tabs.y + tabs.height)).toBeCloseTo(34, 0)
+    expect(tabs.y - (box.y + box.height)).toBeCloseTo(12, 0)
   })
 
   test("an edit left for another view is kept, and the Settings view says it waits", async ({
@@ -3508,7 +3513,7 @@ test.describe("settings and the danger zone", () => {
     const save = page.getByRole("button", { name: "Save", exact: true })
     await expect(save).toBeInViewport()
     const box = (await save.boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(844)
+    expect(box.y + box.height).toBeLessThan((await tabBar(page).boundingBox())!.y)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)

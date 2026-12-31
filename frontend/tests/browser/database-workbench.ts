@@ -4,7 +4,7 @@ import { expectPressBoxes } from "./press-box"
 /**
  * The chrome the four workbenches of a database share (Data, Query, Schema,
  * Diagram): one head in the frame, with one menu, and on a phone one pane
- * with a bar at the foot.
+ * under a bar of them.
  */
 
 /** The frame's head: which database, the page's verbs, the one menu. */
@@ -57,7 +57,7 @@ export async function headMenu(
   }
 }
 
-/** The bar at the foot of the frame on a phone. */
+/** The bar over the panes on a phone. */
 export const paneBar = (page: Page) => page.locator("[data-slot=pane-bar]")
 
 /** Shows one of the frame's panes on a phone. */

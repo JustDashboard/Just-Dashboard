@@ -15,6 +15,7 @@ import { openPageViews } from "./page-views"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { navigationButton } from "./navigation-button"
 
 /**
  * The dashboard's assistant: a deployment's own page, the way a change waits or runs
@@ -1222,7 +1223,7 @@ test.describe("Assistant prompt by touch", () => {
       .getByRole("link", { name: "Computers", exact: true })
       .tap()
     await expect(page.getByRole("heading", { level: 1, name: "Remote Desktop" })).toBeVisible()
-    await page.getByRole("banner").getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await navigationButton(page).tap()
     await page
       .getByRole("navigation", { name: "Sidebar" })
       .getByRole("link", { name: "Assistant", exact: true })

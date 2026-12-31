@@ -1880,8 +1880,8 @@ test.describe("a deployment's traffic", () => {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto("/deploy/7/logs")
-      // A phone picks the view on the bar at the page's foot, a desk on the
-      // tabs in the strip at its head.
+      // A phone picks the view on the bar under the page's head, a desk on the
+      // tabs in it.
       const bar = page.locator("[data-slot=pane-bar]")
       const view = (name: string) =>
         width === 390

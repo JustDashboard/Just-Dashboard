@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
 import { checkCredentialResult } from "./credential-result"
+import { navigationButton } from "./navigation-button"
 
 /**
  * Notification channel editing. The shared fixture only wires up creation,
@@ -424,7 +425,7 @@ test.describe("a signed channel on a phone", () => {
   test("Back asks before discarding a new signing secret", async ({ page }) => {
     await mockProject(page)
     await page.goto("/deploy")
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.getByRole("link", { name: "Notifications", exact: true }).tap()
     await expect(page).toHaveURL(/\/deploy\/notifications$/)
     const { sheet } = await createSignedChannel(page)

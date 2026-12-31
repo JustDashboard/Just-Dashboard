@@ -1,11 +1,13 @@
 import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPane } from "./phone-frame"
 import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { navigationButton } from "./navigation-button"
 
 /**
  * Redis — and Valkey, KeyDB, Dragonfly: the key browser, the console and the
@@ -2663,8 +2665,7 @@ test("on a phone the keys and the open key are two panes, and what the database 
   await page.goto(KEYS)
   await expect(rail(page)).toBeVisible()
   await expect(paneBar(page).getByRole("button")).toHaveText(["Keys", "Keyspace"])
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  await expectPane(paneBar(page), rail(page))
 
   // With no key open the other pane is the keyspace: a phone could not reach it before.
   await showPane(page, "Keyspace")
@@ -3068,7 +3069,7 @@ test.describe("compact Redis readings", () => {
     // The Redis view picker replaces its address. Enter Performance via
     // the sidebar to leave a real same-document entry under the detail.
     await page.goto(KEYS)
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.getByRole("link", { name: /^Performance/ }).tap()
     await expect(page).toHaveURL(/\/databases\/4\/performance/)
     await choosePageView(page, "Commands")

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { expectSaved, json, mockProject, saveBar, saveSettings } from "./deploy-fixture"
 import { risen } from "./risen"
+import { navigationButton } from "./navigation-button"
 
 /**
  * Project settings, part A: General, Build, Runtime, Environment variables,
@@ -834,7 +835,7 @@ test.describe("Environment variables", () => {
     )
     await page.goto("/deploy/7/settings/general")
     await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    await navigationButton(page).click()
     await page.getByRole("link", { name: /^Variables/ }).click()
   }
 

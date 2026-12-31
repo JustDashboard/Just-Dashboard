@@ -6,28 +6,28 @@ import { mockProxy } from "./proxy-fixtures"
 import { home, mockViewing, openFolder, text } from "./files-viewing-fixture"
 import { expectPressBox } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
+import { navigationButton } from "./navigation-button"
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-test("short touch keeps the app strip at one control height with enlarged text", async ({
+test("the tab bar keeps its height with enlarged text, and is lower on a short screen", async ({
   page,
 }) => {
   await mockCommandSearch(page)
   await page.goto("/account")
-  const sidebar = page.getByRole("button", { name: "Toggle the sidebar" })
-  await expect(sidebar).toBeVisible()
+  const more = navigationButton(page)
+  await expect(more).toBeVisible()
   await page.addStyleTag({ content: "html { font-size: 200% !important }" })
-  for (const [width, height] of [
-    [844, 390],
-    [568, 320],
-    [390, 844],
+  const bar = page.locator("[data-slot=tab-bar]")
+  for (const [width, height, tall] of [
+    [844, 390, 52],
+    [568, 320, 52],
+    [390, 844, 62],
   ]) {
     await page.setViewportSize({ width, height })
-    const strip = page.getByRole("banner").filter({ has: sidebar })
-    await expect(strip).toBeVisible()
-    await expect.poll(() => strip.evaluate((el) => el.clientHeight)).toBe(48)
-    await expectPressBox(sidebar)
-    await expectPressBox(strip.getByRole("button", { name: "Search", exact: true }))
+    await expect.poll(() => bar.evaluate((el) => el.clientHeight)).toBe(tall)
+    await expectPressBox(more)
+    await expectPressBox(bar.getByRole("button", { name: "Search", exact: true }))
   }
 })
 
@@ -134,7 +134,7 @@ test("Back dismisses only the top layer, preserving a variable draft without rec
   await mockProject(page)
   await page.goto("/deploy/7/settings/general")
   await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
-  await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+  await navigationButton(page).tap()
   await page.getByRole("link", { name: /^Variables/ }).tap()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/variables$/)
   const add = page.getByRole("button", { name: "Add variable" })
@@ -282,7 +282,7 @@ test.describe("on a landscape phone", () => {
     })
     await mockCommandSearch(page)
     await page.goto("/account")
-    await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await navigationButton(page).tap()
     const drawer = page.getByRole("dialog", { name: "Sidebar" })
     await expect(drawer).toBeVisible()
     await page.evaluate(() => {
@@ -354,7 +354,10 @@ test.describe("on a landscape phone", () => {
     await safePress(cancel)
     await cancel.tap()
     await expect(form).toHaveCount(0)
-    await page.getByRole("banner").getByRole("button", { name: "Search", exact: true }).tap()
+    await page
+      .locator("[data-slot=tab-bar]")
+      .getByRole("button", { name: "Search", exact: true })
+      .tap()
     const palette = page.getByRole("dialog", { name: "Command palette" })
     await expectPhoneScreen(palette, "search", 667, 375)
     expect(await palette.evaluate((el) => el.clientWidth)).toBe(667 - 44)

@@ -86,7 +86,8 @@ for (const [width, height, touch] of [
         action,
       ]) {
         await expect(words).toHaveCSS("font-family", font)
-        await expect(words).toHaveCSS("font-size", "14px")
+        // The product's body size, which is a step larger on a phone.
+        await expect(words).toHaveCSS("font-size", touch ? "15px" : "14px")
         await expect(words).toHaveCSS("line-height", "20px")
       }
       const copy = toast.locator("[data-content]")

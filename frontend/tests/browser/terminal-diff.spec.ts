@@ -452,9 +452,7 @@ test.describe("on a touch screen", () => {
     }
   })
 
-  test("a file draft clears the editor and pane bar and releases its space when hidden", async ({
-    page,
-  }) => {
+  test("a file draft clears the editor and releases its space when hidden", async ({ page }) => {
     await mockWorkbench(page, "files")
     await page.goto("/terminal")
     const panes = page.getByRole("navigation", { name: "Terminal" })
@@ -473,9 +471,8 @@ test.describe("on a touch screen", () => {
     const actions = page.locator("[data-slot=terminal-file-actions]")
     await expect(actions).toBeVisible()
     await page.setViewportSize({ width: 390, height: 375 })
-    const foot = (await panes.boundingBox())!
     const strip = (await actions.boundingBox())!
-    expect(strip.y + strip.height).toBeLessThan(foot.y)
+    expect(strip.y + strip.height).toBeLessThan(375)
     await expect
       .poll(() => editor.evaluate((el) => el.getBoundingClientRect().bottom))
       .toBeLessThanOrEqual(strip.y)
@@ -495,13 +492,13 @@ test.describe("on a touch screen", () => {
     await expect.poll(() => occupied(page)).toBeCloseTo(375 - strip.y, 0)
     await panes.getByRole("button", { name: "Terminal" }).tap()
     await expect(actions).toBeHidden()
-    await expect.poll(() => occupied(page)).toBeCloseTo(foot.height, 0)
+    await expect.poll(() => occupied(page)).toBe(0)
     await files.tap()
     await expect(actions).toBeVisible()
     await expect.poll(() => occupied(page)).toBeCloseTo(375 - strip.y, 0)
     await actions.getByRole("button", { name: "Discard" }).tap()
     await expect(actions).toHaveCount(0)
-    await expect.poll(() => occupied(page)).toBeCloseTo(foot.height, 0)
+    await expect.poll(() => occupied(page)).toBe(0)
   })
 
   test("a draft stays on its file through diff, Git and the working shell", async ({ page }) => {
@@ -652,7 +649,7 @@ test.describe("on a touch screen", () => {
       return [head.x, head.y, head.x + head.width, foot.y + foot.height].map(Math.round)
     }
     await expect(keys).toBeVisible()
-    await expect(panes).toHaveCSS("padding-bottom", "34px")
+    await expect.poll(async () => (await edges())[3]).toBe(844 - 34)
     await page.getByRole("button", { name: "Fullscreen", exact: true }).tap()
     await expect(panes).toBeHidden()
     await expect.poll(edges).toEqual([12, 20, 366, 810])
@@ -676,15 +673,15 @@ test.describe("on a touch screen", () => {
     await expect.poll(edges).toEqual([12, 96, 366, 471])
     await page.getByRole("button", { name: /^Leave fullscreen/ }).tap()
     await expect(panes).toBeVisible()
-    const bottom = () => panes.evaluate((el) => el.getBoundingClientRect().bottom)
-    await expect.poll(bottom).toBeCloseTo(471, 0)
+    const bottom = async () => (await edges())[3]
+    await expect.poll(bottom).toBe(471)
     await page.evaluate(() => {
       const viewport = window.visualViewport!
       Reflect.deleteProperty(viewport, "height")
       Reflect.deleteProperty(viewport, "offsetTop")
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect.poll(bottom).toBeCloseTo(844, 0)
+    await expect.poll(bottom).toBe(844 - 34)
   })
 })
 
