@@ -319,14 +319,16 @@ function SiteMain({
     if (vhosts.error && !vhosts.data)
       return frame(undefined, <ErrorState error={vhosts.error} onRetry={refresh} />)
     // The page's own silhouette, so nothing moves when the site lands: the
-    // line keeps a place for its state and its verbs, as the loaded line
-    // has them, so it is as tall on a phone as the line that replaces it.
+    // line is named as the loaded one is ("Reading" before the name took a
+    // second line on a phone) and keeps a place for its state and its verbs,
+    // so it is as tall as the line that replaces it.
     return frame(
       <IdentityHeader
         loading
         mark={vhost ? siteProduct(vhost) : undefined}
         fallback={Globe}
-        title={<TextShimmer>{`Reading ${title}…`}</TextShimmer>}
+        title={<span className="truncate">{title}</span>}
+        facts={<TextShimmer>{`Reading ${title}…`}</TextShimmer>}
         state
         command
         menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}

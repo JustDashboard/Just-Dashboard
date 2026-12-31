@@ -930,7 +930,8 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
         <IdentityHeader
           loading
           fallback={Globe}
-          title={<TextShimmer>Reading the sites…</TextShimmer>}
+          title={host?.hostname}
+          facts={<TextShimmer>Reading the sites…</TextShimmer>}
           state
           command
           menu={false}

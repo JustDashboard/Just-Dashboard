@@ -33,6 +33,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
+import { Bone } from "@/components/bone"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -228,13 +229,19 @@ function StreamMain({
   if (!stream) {
     if (!status) {
       if (error) return frame(undefined, <ErrorState error={error} onRetry={refresh} />)
-      // The line keeps a place for its verbs and its state, as the loaded
-      // line has them, so it is as tall on a phone as the line it becomes.
+      // The line has the loaded one's name and a place for its port, its
+      // state and its verbs, so it is as tall on a phone as the line it becomes.
       return frame(
         <IdentityHeader
           loading
           fallback={Connection}
-          title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+          title={
+            <span className="inline-flex max-w-full min-w-0 items-baseline gap-2">
+              <span className="truncate">{name}</span>
+              <Bone className="w-10 shrink-0 text-body" />
+            </span>
+          }
+          facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
           state
           command
           menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}

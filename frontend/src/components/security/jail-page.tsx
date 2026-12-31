@@ -202,7 +202,7 @@ function JailBody() {
               slot="jail-identity"
               loading={!jail}
               logo={<JailMark name={name} />}
-              title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+              title={name}
               state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
               facts={
                 jail && watch ? (
@@ -214,7 +214,9 @@ function JailBody() {
                       <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
                     )}
                   </>
-                ) : undefined
+                ) : (
+                  <TextShimmer>{`Reading ${name}…`}</TextShimmer>
+                )
               }
               command={jail ? line.command : admin ? true : undefined}
               menu={

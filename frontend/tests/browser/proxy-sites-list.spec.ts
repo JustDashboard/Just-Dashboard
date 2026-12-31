@@ -1999,6 +1999,9 @@ for (const width of [1280, 390]) {
     const loaded = await identity(page).boundingBox()
     expect(loaded!.y).toBe(loading!.y)
     expect(loaded!.x).toBe(loading!.x)
+    // The waiting line has the server's own name, so on a phone too it takes
+    // as many rows as the line that lands.
+    expect(loaded!.height).toBeCloseTo(loading!.height, 0)
   })
 }
 
