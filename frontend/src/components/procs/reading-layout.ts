@@ -25,7 +25,7 @@ const inspection = cn(
   "table-fixed @max-3xl/inspection:block @max-3xl/inspection:compact-toolbar",
   "@max-3xl/inspection:[&_tbody]:block @max-3xl/inspection:[&_thead]:sr-only",
   "@max-3xl/inspection:[&_tbody_tr]:items-baseline @max-3xl/inspection:[&_tbody_tr]:gap-x-3",
-  "@max-3xl/inspection:[&_tbody_tr]:gap-y-1 @max-3xl/inspection:[&_tbody_tr]:px-4 @max-3xl/inspection:[&_tbody_tr]:py-3",
+  "@max-3xl/inspection:[&_tbody_tr]:gap-y-1 @max-3xl/inspection:[&_tbody_tr]:px-5 @max-3xl/inspection:[&_tbody_tr]:py-3",
   "@max-3xl/inspection:[&_td]:min-w-0 @max-3xl/inspection:[&_td]:p-0",
   "[&_td]:wrap-anywhere [&_td]:whitespace-normal",
 )

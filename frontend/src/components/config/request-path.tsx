@@ -42,13 +42,7 @@ export function StackFacts({
   const dot = <StatusDot tone={restarting ? "warning" : "running"} />
 
   return (
-    <DetailList
-      ruled
-      labelWidth="fixed"
-      data-slot="stack-facts"
-      stackOnNarrow
-      className="wrap-anywhere"
-    >
+    <DetailList labelWidth="fixed" data-slot="stack-facts" stackOnNarrow className="wrap-anywhere">
       <Detail label="You">
         {describeClient(navigator.userAgent)}, {reached}
       </Detail>
@@ -76,16 +70,16 @@ export function StackFacts({
         </span>
       </Detail>
       <Detail label="Frontend">
-        <span className="inline-flex items-center gap-1.5">
-          {dot}
+        <span className="inline-flex items-start gap-1.5">
+          <span className="flex h-[1lh] items-center">{dot}</span>
           <span>
             Next.js on <Loopback port={s.frontendPort} /> · every page
           </span>
         </span>
       </Detail>
       <Detail label="Backend">
-        <span className="inline-flex items-center gap-1.5">
-          {dot}
+        <span className="inline-flex items-start gap-1.5">
+          <span className="flex h-[1lh] items-center">{dot}</span>
           <span>
             Go on <Loopback port={s.backendPort} /> · /api and /healthz
           </span>

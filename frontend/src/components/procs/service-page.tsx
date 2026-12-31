@@ -5,7 +5,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowUpRight, Servers } from "@/components/icons"
+import { Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
@@ -242,13 +242,7 @@ export function ServicePage() {
         ) : (
           // The line's final shape while the unit is read, its verbs' place
           // held, so nothing under it moves when it lands (D11).
-          <IdentityHeader
-            loading
-            title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state
-            command
-            menu={false}
-          />
+          <IdentityHeader loading title={unitShortName(name)} state command menu={false} />
         )
       }
     >
@@ -259,10 +253,7 @@ export function ServicePage() {
             title={`No unit named ${name || "that"} on this host`}
             description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
             action={
-              <Link
-                href="/processes/services"
-                className="text-body font-medium text-brand hover:underline"
-              >
+              <Link href="/processes/services" className={cn("text-body font-medium", INLINE_LINK)}>
                 Back to the services
               </Link>
             }
@@ -425,7 +416,7 @@ function ServiceIdentity({
       className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo {...serviceMark(unit.name)} className="size-10 rounded-lg [&_img]:size-6" />
+          <ProductLogo {...serviceMark(unit.name)} />
           <StatusDot corner="lg" tone={tone} live={up} />
         </span>
       }
@@ -480,10 +471,9 @@ function ServiceIdentity({
             <Fact>
               <Link
                 href={`/processes/${unit.mainPid}`}
-                className="numeric inline-flex items-center gap-1 rounded-sm text-foreground focus-ring hover:underline"
+                className="numeric rounded-sm text-foreground focus-ring hover:underline"
               >
                 main PID {unit.mainPid}
-                <ArrowUpRight aria-hidden className="size-3" />
               </Link>
             </Fact>
           ) : null}

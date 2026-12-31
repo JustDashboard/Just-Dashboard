@@ -23,7 +23,7 @@ import { IconAction } from "@/components/icon-action"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, pm2Product } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -330,11 +330,13 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
   }, [app.instances, lead, rows, reading.listening, reading.connections, onTab])
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{ title: "Above it", nodes: above, empty: "Reading its daemon…" }}
-      right={{ title: "Below and around it", nodes: below, empty: "Nothing under it" }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{ title: "Above it", nodes: above, empty: "Reading its daemon…" }}
+        right={{ title: "Below and around it", nodes: below, empty: "Nothing under it" }}
+      />
+    </Panel>
   )
 }
 
@@ -361,8 +363,7 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
   const stopped = <NoReading>Not running</NoReading>
   return (
     <Section title="What it takes">
-      {/* Each reading needs room for a sentence before two can share a row. */}
-      <ReadingLines data-testid="pm2-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
+      <ReadingLines data-testid="pm2-readings">
         <ReadingLine
           mark={
             <ReadingMark tone={live ? cpu : "default"} hue={HUE.cpu}>

@@ -489,11 +489,9 @@ test.describe("on a phone", () => {
     const under = strip(page).locator("xpath=following-sibling::div[1]")
     const last = under.locator("dd").last()
     await expect(last).toBeVisible()
-    await under.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth
-    })
-    // A single-digit count can land a fraction of a CSS pixel past the scroll edge.
+    // Every part takes its line here: none is left out, cut or behind a scroll.
     await expect(last).toBeInViewport({ ratio: 0.95 })
+    expect(await under.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     const name = "docker.container.restart"
     const row = rows(page).filter({ hasText: name })
     const actionName = row.getByTitle(name)

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowRight, Check, Logout } from "@/components/icons"
+import { ArrowRight, Logout } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -25,7 +25,7 @@ import { Page } from "@/components/page"
 import { Status } from "@/components/status-dot"
 import { displayNameOf } from "@/components/user-avatar"
 import { hideableSections } from "@/components/shell/nav"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid, ChoiceMark } from "@/components/choice-card"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { ErrorState } from "@/components/state"
@@ -61,7 +61,7 @@ export function WelcomeFlow() {
         {!reviewing && (
           <header className="space-y-2 text-center">
             <p className="eyebrow">Welcome{name ? `, ${name}` : ""}</p>
-            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
+            <h1 className="text-page font-bold text-balance">
               What would you like in your dashboard?
             </h1>
           </header>
@@ -139,7 +139,7 @@ function Setup({
   return (
     <>
       <div className="space-y-2 text-center">
-        <p className="font-semibold">
+        <p className="text-title font-semibold">
           {setup === "Custom"
             ? `Custom · ${plural(selected, "optional feature")} selected`
             : setup + " is ready"}
@@ -173,10 +173,7 @@ function Setup({
                   <span className="text-hint text-muted-foreground">{detail}</span>
                 )}
               </span>
-              <Check
-                aria-hidden
-                className={on ? "size-4 shrink-0 text-brand" : "invisible size-4 shrink-0"}
-              />
+              <ChoiceMark className={on ? undefined : "invisible"} />
             </ChoiceCard>
           )
         })}

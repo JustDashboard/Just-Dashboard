@@ -79,7 +79,10 @@ function About() {
               <a
                 href={repo.homepage}
                 rel="noopener noreferrer"
-                className="min-h-6 min-w-0 content-center truncate rounded-sm text-body font-medium text-brand focus-ring hover:underline pointer-coarse:min-h-11"
+                className={cn(
+                  "min-h-6 min-w-0 content-center truncate text-body font-medium pointer-coarse:min-h-11",
+                  INLINE_LINK,
+                )}
               >
                 {repo.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")}
               </a>
@@ -240,10 +243,10 @@ function Languages() {
             <LanguageBar languages={shares} className="h-2" />
             <LanguageList
               languages={shares}
-              max={3}
+              max={2}
               className={cn(
                 "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-3 @max-3xs/languages:gap-y-1",
-                "@max-3xs/languages:[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
+                "[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
               )}
             />
           </>

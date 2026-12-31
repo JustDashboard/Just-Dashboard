@@ -21,7 +21,7 @@ export function RunDetail({
   return (
     <p
       className={cn(
-        "font-mono text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap",
+        "font-id text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap",
         tone === "danger" ? "text-destructive" : "text-warning",
       )}
     >

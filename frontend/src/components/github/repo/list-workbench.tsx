@@ -10,6 +10,7 @@ import { ago, timestamp } from "@/lib/format"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBack, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LabelTag, ShowMore, useOpenParam } from "@/components/github/repo/shared"
@@ -381,8 +382,8 @@ export function RepoListRow({
         aria-current={current || undefined}
         onClick={onOpen}
         className={cn(
-          "flex h-14 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left focus-ring-inset transition-colors",
-          current ? "bg-accent" : "hover:bg-row-hover",
+          "flex h-14 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left focus-ring-inset transition-colors",
+          current ? rowChosen : "hover:bg-row-hover",
         )}
       >
         <span className="sr-only">{kind} </span>
@@ -432,9 +433,9 @@ export function RepoDetailHead({
   children?: React.ReactNode
 }) {
   return (
-    <PaneHeader className="min-h-11 gap-2 px-3 @max-md/detail:flex-wrap @max-md/detail:gap-y-0 @md/detail:h-11">
+    <PaneHeader className="min-h-11 gap-2 px-3 @max-md/detail:flex-wrap @max-md/detail:gap-y-0 @max-md/detail:pl-4 @md/detail:h-11">
       <div className="contents @max-md/detail:flex @max-md/detail:min-h-11 @max-md/detail:w-full @max-md/detail:items-center @max-md/detail:gap-2">
-        <PaneBack until="tool" label={backLabel} onClick={back} />
+        <PaneBack until="tool" label={backLabel} onClick={back} className="@max-md/detail:-ml-2" />
         <h2
           className="min-w-0 flex-1 text-body font-semibold @max-md/detail:line-clamp-2 @max-md/detail:wrap-anywhere @md/detail:order-1 @md/detail:truncate"
           title={title ? `#${number} ${title}` : undefined}

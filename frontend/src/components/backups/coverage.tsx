@@ -17,7 +17,6 @@ import { LoadingRows } from "@/components/loading"
 import { Skeleton } from "@/components/ui/skeleton"
 import { FormNote } from "@/components/form"
 import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import {
   emptyMountpointWhy,
   KEPT_ELSEWHERE,
@@ -29,6 +28,9 @@ import {
 import { ResourceMark, resourceProducts } from "@/components/backups/marks"
 
 export type CoverageFilter = "unprotected" | "all"
+
+/** The kind chips while the kinds are unknown: all of them, as most servers have. */
+const FILTER_GHOSTS = RESOURCE_KIND_ORDER.map((kind) => `${RESOURCE_KIND_GROUP[kind]} 0`)
 
 /**
  * What this server has and whether a backup covers it: every Docker volume,
@@ -92,9 +94,17 @@ export function CoveragePanel({
         }
       />
       {loading && !report && (
+        // The filters at their own widths, so the row takes as many lines
+        // while it waits as it will once the kinds are known, and the list
+        // under it lands where it stood.
         <PanelToolbar aria-hidden>
-          <Skeleton className="h-7 w-36" />
-          <Skeleton className="h-7 w-24" />
+          <ChipStrip>
+            {["Needs attention 0", "Everything 0", "All kinds", ...FILTER_GHOSTS].map((label) => (
+              <Skeleton key={label} className="h-7 shrink-0 rounded-full px-2.5 text-hint">
+                <span className="invisible whitespace-nowrap">{label}</span>
+              </Skeleton>
+            ))}
+          </ChipStrip>
         </PanelToolbar>
       )}
       {resources.length > 0 && (
@@ -130,7 +140,7 @@ export function CoveragePanel({
           </ChipStrip>
         </PanelToolbar>
       )}
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {loading && !report && <LoadingRows rows={4} />}
         {report && visible.length === 0 && (
           <EmptyNote>
@@ -256,10 +266,7 @@ function CoverageCard({
             <span
               aria-hidden
               data-slot="coverage-verb"
-              className={cn(
-                buttonVariants({ size: "xs", variant: "outline" }),
-                "text-foreground group-hover/choice:bg-accent",
-              )}
+              className={buttonVariants({ size: "xs", variant: "outline" })}
             >
               Back up
             </span>

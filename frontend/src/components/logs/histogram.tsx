@@ -238,10 +238,10 @@ export function Histogram({
   }
 
   return (
-    <div className={cn("shrink-0 border-b border-hairline px-3 pt-2.5 pb-2", className)}>
+    <div className={cn("shrink-0 px-3 pt-2.5 pb-2", className)}>
       <div className="mb-2 flex min-h-4 items-baseline justify-between gap-3 text-hint">
         {heading ? (
-          <h3 className="shrink-0 text-body font-semibold text-foreground">{title}</h3>
+          <h3 className="shrink-0 text-title font-semibold text-foreground">{title}</h3>
         ) : (
           <span className="eyebrow shrink-0">{title}</span>
         )}
@@ -341,11 +341,7 @@ export function Histogram({
               "flex h-full min-w-[3px] flex-1 flex-col justify-end rounded-sm",
               "focus-ring-inset transition-colors pointer-coarse:min-w-[44px]",
               "pointer-coarse:snap-start",
-              i >= lo && i <= hi
-                ? "bg-accent"
-                : hover === i
-                  ? "bg-row-hover"
-                  : "hover:bg-row-hover",
+              i >= lo && i <= hi ? "bg-fill" : hover === i ? "bg-row-hover" : "hover:bg-row-hover",
             )}
           >
             {columns[i]}

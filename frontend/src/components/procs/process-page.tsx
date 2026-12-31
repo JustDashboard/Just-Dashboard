@@ -5,7 +5,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowUpRight, Cpu, Logs } from "@/components/icons"
+import { Cpu, Logs } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
@@ -34,7 +34,6 @@ import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useProcessInspect, useProcessReading } from "@/components/procs/process-detail"
 import { processHref } from "@/components/procs/process-facts"
 import { ProcessOverview } from "@/components/procs/process-overview"
@@ -186,13 +185,7 @@ export function ProcessPage() {
         ) : (
           // The line's final shape while the process is read, its verbs'
           // place held, so nothing under it moves when it lands (D11).
-          <IdentityHeader
-            loading
-            title={<TextShimmer>{`Reading PID ${pid}…`}</TextShimmer>}
-            state
-            command
-            menu={false}
-          />
+          <IdentityHeader loading title={`PID ${pid}`} state command menu={false} />
         )
       }
     >
@@ -207,7 +200,7 @@ export function ProcessPage() {
             }
             description="Short-lived processes can exit between being listed and being opened. Pick another from the list."
             action={
-              <Link href="/processes" className="text-body font-medium text-brand hover:underline">
+              <Link href="/processes" className={cn("text-body font-medium", INLINE_LINK)}>
                 Back to the processes
               </Link>
             }
@@ -367,7 +360,6 @@ function ProcessIdentity({
         <span className="truncate">
           {managerName(row.manager)} · {ownerName(row)}
         </span>
-        <ArrowUpRight aria-hidden className="size-3 shrink-0" />
       </Link>
     </Fact>
   ) : (
@@ -381,11 +373,7 @@ function ProcessIdentity({
       className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={product ?? (kind === "kernel" ? "linux" : undefined)}
-            fallback={Cpu}
-            className="size-10 rounded-lg [&_img]:size-6"
-          />
+          <ProductLogo id={product ?? (kind === "kernel" ? "linux" : undefined)} fallback={Cpu} />
           <StatusDot corner="lg" state={state} live={!gone && row.state === "running"} />
         </span>
       }

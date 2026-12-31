@@ -27,7 +27,7 @@ export function AlertChoice({
       <span data-slot="alert-choice" className="flex max-w-full min-w-0 items-center gap-2">
         <Glyph
           aria-hidden
-          className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
+          className={cn("size-4 shrink-0", selected ? "text-foreground" : "text-muted-foreground")}
         />
         <ChoiceCardTitle className="min-w-0 wrap-anywhere">{label}</ChoiceCardTitle>
       </span>

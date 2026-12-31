@@ -3,7 +3,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react"
 import { get } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import type { BackupJob, BackupRun } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceRow } from "@/components/choice-row"
@@ -74,11 +73,6 @@ export function JobCard({
   // Leave room for the outcome, fourteen attempts and the row's controls
   // before putting both the destination and the next run under the name.
   const wide = width >= 896 && !note
-  // One folder can name several products. Reserve two overlapping tiles
-  // (32 + 20px), or three for a wide card with many sources. The job
-  // already tells us that much before coverage or Docker answers.
-  const sources = (job.sources?.length ?? 0) + (job.databaseDumps?.length ?? 0)
-  const room = wide && sources > 2 ? 3 : 2
 
   const contents = contentsLabel(job)
   const timing = jobTiming(job)
@@ -118,8 +112,8 @@ export function JobCard({
       busy={working}
       index={index}
       leading={
-        <span ref={mark} className={cn("flex justify-center", room === 3 ? "w-18" : "w-13")}>
-          <JobMark products={products} project={project} room={room} ring="ring-card" />
+        <span ref={mark} className="flex">
+          <JobMark products={products} project={project} ring="ring-card" />
         </span>
       }
       title={job.name}
@@ -140,7 +134,7 @@ export function JobCard({
       }
     >
       {!wide && (
-        <div className="min-w-0 space-y-2 text-hint text-muted-foreground sm:pl-16">
+        <div className="min-w-0 space-y-2 text-hint text-muted-foreground sm:pl-11">
           {facts}
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {outcome}

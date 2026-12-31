@@ -397,9 +397,9 @@ export function LensBar({
       className={
         inSheet
           ? "flex min-w-0 flex-col items-start gap-2"
-          : // Under a finger a chip's press box is 44px. The bar holds all of
-            // it, or its last pixel lies over the row below.
-            "flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2 pointer-coarse:min-h-[max(45px,calc(2.5rem+1px))]"
+          : // Under a finger a chip's press box is 44px, and the bar holds
+            // all of it.
+            "flex min-h-10 shrink-0 items-center gap-1 pr-2 pointer-coarse:min-h-11"
       }
     >
       {inSheet ? (
@@ -410,7 +410,9 @@ export function LensBar({
         <ChipStrip
           bleed={false}
           oneLine
-          className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
+          // The chips fade out at the ends. The shaded edge of a wide table
+          // showed as a dark block in the padding after the last chip.
+          className="flex-1 scroll-pr-6 [mask-image:linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-1.25rem),transparent)] py-1.5 pr-6 pl-3 [--strip-edge:0.75rem]"
         >
           {chips}
         </ChipStrip>

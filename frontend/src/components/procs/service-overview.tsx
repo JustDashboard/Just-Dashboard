@@ -24,12 +24,12 @@ import type {
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
-import { WireMark } from "@/components/wire/wire"
+import { Tile } from "@/components/tile"
 import { IconAction } from "@/components/icon-action"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -369,12 +369,12 @@ export function UnitMark({
 }) {
   return (
     <span className="relative flex">
-      <WireMark tone="logo" size={size}>
+      <Tile size={size}>
         <UnitGlyph name={name} />
-      </WireMark>
+      </Tile>
       <span
         aria-hidden
-        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background"
+        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]"
       >
         <StatusDot tone={relatedTone(state)} />
       </span>
@@ -605,15 +605,17 @@ function ServiceWhere({
   })
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{
-        title: "Before it",
-        nodes: left,
-        empty: "Started by hand: no timer, socket or target starts it",
-      }}
-      right={{ title: "What it runs", nodes: right, empty: null }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{
+          title: "Before it",
+          nodes: left,
+          empty: "Started by hand: no timer, socket or target starts it",
+        }}
+        right={{ title: "What it runs", nodes: right, empty: null }}
+      />
+    </Panel>
   )
 }
 

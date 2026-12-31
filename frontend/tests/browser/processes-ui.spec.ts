@@ -1505,7 +1505,7 @@ test("the workloads hold their place while the first read is out", async ({ page
   // was held while there was nothing to sum.
   const totals = picture.locator("[data-slot='activity-totals']")
   await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
-  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
+  await expect(totals.getByRole("row", { name: /Total/ })).toBeVisible()
   await risen(page)
   expect(await picture.boundingBox()).toEqual(before)
 })
@@ -2126,8 +2126,9 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   // example is no job, the daily line is the daily scripts, and certbot's
   // line says the timer runs its work.
   const files = page
-    .locator("[data-slot=panel]")
+    .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^System cron files/ }) })
+    .last()
   await expect(files.getByRole("table")).toHaveCount(1)
   await expect(files).not.toContainText("command to be executed")
   await expect(files.getByRole("row", { name: /Daily scripts/ })).toContainText(

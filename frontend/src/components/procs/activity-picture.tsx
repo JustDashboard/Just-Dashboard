@@ -47,7 +47,7 @@ const STACK_SLOTS = [
 /** The stack's total, as the legend under the chart names it. */
 const TOTAL_SERIES: Series = {
   key: "total",
-  label: "Every workload",
+  label: "Total",
   color: "var(--muted-foreground)",
 }
 
@@ -199,7 +199,7 @@ export function ActivityPicture({
             </span>
           )
         )}
-        <span className="ml-auto max-w-full min-w-0">
+        <span className="max-w-full min-w-0 sm:ml-auto">
           {recording ? (
             <RangePicker controls={rangeControls(range, onRange)} ranges={ACTIVITY_RANGES} />
           ) : (
@@ -252,12 +252,7 @@ export function ActivityPicture({
       {/* Its height held while there is nothing to sum, so nothing under
           it moves when the first read lands. */}
       <div data-slot="activity-totals" className="min-h-[2.8125rem]">
-        <SeriesLegend
-          rows={totals}
-          series={[TOTAL_SERIES]}
-          format={spec.format}
-          className="border-t border-hairline pt-2"
-        />
+        <SeriesLegend rows={totals} series={[TOTAL_SERIES]} format={spec.format} />
       </div>
       {/* The Metrics page's moment strip: when, the samples either side, the
           logs around it, and the one press back to now. */}
@@ -321,8 +316,10 @@ function WorkloadKey({
                 title={pressed ? "Show every workload" : `Only ${name}'s processes`}
                 onClick={() => onSelect(pressed ? "" : layer.key)}
                 className={cn(
-                  "hit-area flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-md px-2 text-hint focus-ring transition-colors sm:h-6",
-                  pressed ? "bg-accent text-foreground" : "hover:bg-row-hover",
+                  "hit-area flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-full px-2 text-hint focus-ring transition-colors sm:h-6",
+                  pressed
+                    ? "bg-chosen text-foreground forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                    : "hover:bg-row-hover",
                 )}
               >
                 {body}

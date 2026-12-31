@@ -43,7 +43,7 @@ export function MomentInspector({
   return (
     <div
       data-slot="moment-inspector"
-      className="sticky top-0 z-sticky -my-3 flex min-w-0 flex-wrap items-center gap-2 border-b border-hairline bg-background py-3 pointer-coarse:gap-y-3"
+      className="sticky top-0 z-sticky -my-3 flex min-w-0 flex-wrap items-center gap-2 bg-background py-3 pointer-coarse:gap-y-3"
     >
       <span role="status" className="numeric text-hint">
         Pinned {timestamp(new Date(moment.ts).toISOString())}

@@ -39,7 +39,7 @@ export function ChartReading({
         className="size-2 shrink-0 self-center rounded-full"
         style={{ background: color }}
       />
-      <span aria-hidden className="numeric text-sm font-semibold tracking-tight">
+      <span aria-hidden className="numeric text-sm font-semibold">
         {value}
       </span>
       {note && (

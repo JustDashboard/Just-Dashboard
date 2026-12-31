@@ -107,8 +107,8 @@ function VersionLabel({
       <dd
         className={
           next
-            ? "numeric text-base leading-tight font-semibold"
-            : "numeric text-base leading-tight text-muted-foreground"
+            ? "numeric text-title font-semibold"
+            : "numeric text-title font-normal text-muted-foreground"
         }
       >
         {version}

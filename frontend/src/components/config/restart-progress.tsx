@@ -153,7 +153,7 @@ export function RestartProgress({
       <div className={cn("min-w-0 space-y-4", className)}>
         <div className="flex min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-            <p className="text-sm leading-tight font-semibold tracking-tight">
+            <p className="text-sm font-semibold">
               {running && <Spinner className="message-mark text-primary" />}
               {run.status === "failed" && (
                 <CrossCircle aria-hidden className="message-mark text-destructive" />
@@ -203,8 +203,8 @@ function Outcome({
       <RunNote>
         {moved ? (
           <>
-            It comes back at <code className="font-mono text-foreground">{run.endpoint}</code> —
-            open that when this finishes rather than reloading here.
+            It comes back at <span className="font-id text-foreground">{run.endpoint}</span> — open
+            that when this finishes rather than reloading here.
           </>
         ) : (
           <>
@@ -219,8 +219,8 @@ function Outcome({
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <RunNote>
-          Now answering at <code className="font-mono text-foreground">{run.endpoint}</code>; this
-          tab is still on the old address.
+          Now answering at <span className="font-id text-foreground">{run.endpoint}</span>; this tab
+          is still on the old address.
         </RunNote>
         <Button size="sm" asChild>
           <a href={run.endpoint}>

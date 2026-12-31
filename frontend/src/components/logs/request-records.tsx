@@ -120,7 +120,7 @@ export function RecordColumn({
 }) {
   return (
     <Pane flush className={cn("min-h-0 flex-1", className)}>
-      <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
+      <div className="flex min-h-10 shrink-0 items-stretch pr-1 pl-2">
         <div className="flex shrink-0 items-center pr-1">{leading}</div>
         <ViewTabs
           mode="navigation"
@@ -193,7 +193,7 @@ export function RecordIdentity({
     <IdentityHeader
       className={
         short
-          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          ? "shrink-0 animate-rise gap-y-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
           : "animate-rise pb-4 max-md:pb-0"
       }
       mark={record.product}

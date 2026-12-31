@@ -63,6 +63,7 @@ import {
 } from "@/components/overview/services"
 import { SHORTCUT_GLYPH, Shortcuts, counted, type Shortcut } from "@/components/overview/shortcuts"
 import { RecentWorkPanel, ShellsPanel, newShellHref } from "@/components/overview/workspace"
+import { TILE } from "@/components/tile"
 import { useUpdateDialog } from "@/components/update/update-dialog"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import {
@@ -182,7 +183,7 @@ export default function OverviewPage() {
         />
       ) : (
         <IdentityHeader
-          logo={<Skeleton className="size-10 rounded-lg" />}
+          logo={<Skeleton className={TILE.md} />}
           title={<Bone className="w-56" />}
           state={<Bone className="w-14 text-xs" />}
           // The verbs' place, so on a phone the line holds the row they land on.
@@ -544,7 +545,7 @@ function DeploymentsSection({
         <ul aria-hidden className={PROJECT_GRID}>
           {[0, 1, 2].map((index) => (
             <li key={index}>
-              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
+              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-group")} />
             </li>
           ))}
         </ul>

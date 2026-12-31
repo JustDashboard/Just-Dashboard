@@ -35,13 +35,14 @@ import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { ProductLogo, processProduct, unitProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -124,16 +125,18 @@ export function ServiceProcesses({
         {bytes(rss)} resident, busiest first
         {list?.truncated ? ` · showing ${rows.length}` : ""}
       </p>
-      <RowList aria-label={`Processes of ${unit.name}`}>
-        {rows.map((row) => (
-          <UnitProcessRow
-            key={row.pid}
-            process={row}
-            main={row.pid === unit.mainPid}
-            ratesReady={list?.ratesReady ?? false}
-          />
-        ))}
-      </RowList>
+      <Panel>
+        <RowList aria-label={`Processes of ${unit.name}`}>
+          {rows.map((row) => (
+            <UnitProcessRow
+              key={row.pid}
+              process={row}
+              main={row.pid === unit.mainPid}
+              ratesReady={list?.ratesReady ?? false}
+            />
+          ))}
+        </RowList>
+      </Panel>
     </div>
   )
 }
@@ -160,7 +163,7 @@ function UnitProcessRow({
           </span>
           {main && <Tag>main</Tag>}
           {process.username && (
-            <span className="truncate text-hint font-normal text-muted-foreground">
+            <span className="truncate text-hint font-normal text-muted-foreground max-sm:hidden">
               {process.username}
             </span>
           )}
@@ -180,12 +183,20 @@ function UnitProcessRow({
           <span className="numeric font-id text-hint text-muted-foreground">
             {bytes(process.rss)}
           </span>
-          <Status state={processStateTone(process.state)} label={process.state} />
+          {/* Beside a name on a phone, only a state that is not the usual one. */}
+          <Status
+            state={processStateTone(process.state)}
+            label={process.state}
+            className={cn(QUIET_STATES.has(process.state) && "max-sm:hidden")}
+          />
         </>
       }
     />
   )
 }
+
+/** The states a process is in while nothing is wrong with it. */
+const QUIET_STATES = new Set(["running", "sleeping", "idle"])
 
 // ---------------------------------------------------------------------------
 // Journal
@@ -266,45 +277,47 @@ export function ServiceDependencies({
             {group.relations.map((relation) => (
               <div key={relation.key} className="min-w-0">
                 <p className="mb-1 flex min-w-0 items-baseline gap-2">
-                  <span className="text-body font-medium">{relation.label}</span>
+                  <span className="shrink-0 text-body font-medium">{relation.label}</span>
                   <span className="numeric text-hint text-muted-foreground">
                     {relation.names.length}
                   </span>
                   <span className="truncate text-hint text-muted-foreground">{relation.hint}</span>
                 </p>
-                <RowList aria-label={relation.label}>
-                  {relation.names.map((name) => {
-                    const state = states.get(name)
-                    const down =
-                      (relation.group === "needs" &&
-                        relation.key !== "Wants" &&
-                        state &&
-                        state.activeState !== "active" &&
-                        state.activeState !== "activating") ||
-                      state?.activeState === "failed"
-                    return (
-                      <Row
-                        key={name}
-                        href={relatedHref(name)}
-                        leading={<UnitMark name={name} state={state} size="sm" />}
-                        title={<span className="font-id">{name}</span>}
-                        subtitle={state?.description !== name ? state?.description : undefined}
-                        trailing={
-                          state ? (
-                            <Status
-                              tone={down ? "danger" : relatedTone(state)}
-                              label={relatedState(state, true)}
-                            />
-                          ) : (
-                            <span className="text-hint text-muted-foreground">
-                              {related ? "not read" : "reading…"}
-                            </span>
-                          )
-                        }
-                      />
-                    )
-                  })}
-                </RowList>
+                <Panel>
+                  <RowList aria-label={relation.label}>
+                    {relation.names.map((name) => {
+                      const state = states.get(name)
+                      const down =
+                        (relation.group === "needs" &&
+                          relation.key !== "Wants" &&
+                          state &&
+                          state.activeState !== "active" &&
+                          state.activeState !== "activating") ||
+                        state?.activeState === "failed"
+                      return (
+                        <Row
+                          key={name}
+                          href={relatedHref(name)}
+                          leading={<UnitMark name={name} state={state} size="sm" />}
+                          title={<span className="font-id">{name}</span>}
+                          subtitle={state?.description !== name ? state?.description : undefined}
+                          trailing={
+                            state ? (
+                              <Status
+                                tone={down ? "danger" : relatedTone(state)}
+                                label={relatedState(state, true)}
+                              />
+                            ) : (
+                              <span className="text-hint text-muted-foreground">
+                                {related ? "not read" : "reading…"}
+                              </span>
+                            )
+                          }
+                        />
+                      )
+                    })}
+                  </RowList>
+                </Panel>
               </div>
             ))}
           </div>
@@ -440,7 +453,7 @@ function UnitFileText({ content }: { content: string }) {
         if (/^[#;]/.test(trimmed)) {
           body = <span className="text-muted-foreground">{line}</span>
         } else if (/^\[.+\]$/.test(trimmed)) {
-          body = <span className="font-semibold text-brand">{line}</span>
+          body = <span className="font-semibold text-foreground">{line}</span>
         } else {
           const eq = line.indexOf("=")
           if (eq > 0) {
@@ -839,9 +852,9 @@ function VerbRow({ verb, pending }: { verb: Verb; pending?: string }) {
   return (
     <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover">
       {Icon && (
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <Icon className="size-3.5" />
-        </span>
+        <Tile size="sm">
+          <Icon />
+        </Tile>
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>

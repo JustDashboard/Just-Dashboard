@@ -15,7 +15,7 @@ import {
   unpinCrosshair,
 } from "@/lib/metrics/crosshair"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { RowList, ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, rowChosen, RowList } from "@/components/row-list"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { MagnifyingGlassPlus } from "@/components/icons"
 import { eventColor, type ChartRowLike } from "@/components/metrics/metric-chart"
@@ -296,7 +296,7 @@ function IncidentRow({
         className={cn(
           "group flex min-w-0 items-center gap-3 transition-colors",
           ROW_BLEED,
-          selected ? "bg-accent" : hovered && "bg-row-hover",
+          selected ? rowChosen : hovered && "bg-row-hover",
         )}
       >
         <button
@@ -305,7 +305,7 @@ function IncidentRow({
           onClick={onPress}
           className="flex min-w-0 flex-1 items-start gap-3 rounded-md py-2.5 text-left focus-ring-inset @max-3xs/incidents:flex-col @max-3xs/incidents:gap-1"
         >
-          <span className="numeric flex w-16 shrink-0 flex-col pt-px @max-3xs/incidents:w-auto @max-3xs/incidents:flex-row @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-x-3">
+          <span className="numeric flex w-22 shrink-0 flex-col pt-px @max-3xs/incidents:w-auto @max-3xs/incidents:flex-row @max-3xs/incidents:flex-wrap @max-3xs/incidents:gap-x-3">
             <span className="text-body">{instant(incident.ts, multiDay)}</span>
             <span className="text-hint text-muted-foreground">{relativeTime(iso)}</span>
           </span>

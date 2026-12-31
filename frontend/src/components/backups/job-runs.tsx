@@ -19,13 +19,14 @@ import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Segment } from "@/components/deploy/run-pipeline"
+import { Well } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
+import { ReadingMark } from "@/components/reading-line"
 import { SearchInput } from "@/components/search-input"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TranscriptRow } from "@/components/transcript-line"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { WireMark } from "@/components/wire/wire"
 import { PickSurface } from "@/components/pick-surface"
 import { engineProduct } from "@/components/backups/marks"
 import { backupLines, runPage, runTime } from "@/components/backups/run-model"
@@ -53,7 +54,7 @@ export function RunHistory({
   return (
     <section className="min-w-0 space-y-3">
       <header className="flex min-h-6 items-center justify-between gap-2">
-        <h2 className="text-title font-semibold tracking-tight">Runs</h2>
+        <h2 className="text-title font-semibold">Runs</h2>
         <div className="flex items-center gap-2 text-hint text-muted-foreground">
           <span className="numeric">
             {plural(runs.length, "run")}
@@ -141,7 +142,7 @@ export function RunHistory({
                   aria-current={selected || undefined}
                   aria-label={`Run ${run.id}, ${run.status}, ${when}${encrypted ? ", encrypted" : ""}`}
                   onClick={() => onSelect(run.id)}
-                  className="absolute inset-0 cursor-pointer rounded-xl focus-ring-inset"
+                  className="absolute inset-0 cursor-pointer rounded-choice focus-ring-inset"
                 />
               </PickSurface>
             </li>
@@ -184,9 +185,7 @@ export function RunLog({ log, running }: { log: string; running: boolean }) {
       <div className="min-w-0 space-y-4">
         <Segment state="running" />
         <div className="flex items-center gap-3">
-          <WireMark size="md">
-            <Logs aria-hidden className="text-muted-foreground" />
-          </WireMark>
+          <ReadingMark glyph={Logs} />
           <div className="min-w-0">
             <TextShimmer className="text-body font-medium">Waiting for backup output…</TextShimmer>
             <p className="text-hint text-muted-foreground">
@@ -198,9 +197,9 @@ export function RunLog({ log, running }: { log: string; running: boolean }) {
     )
   }
   return (
-    <figure className="min-w-0 rounded-xl border border-hairline bg-surface-sunken">
-      <figcaption className="flex min-w-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2 text-hint text-muted-foreground sm:px-4">
-        <span className="text-body font-medium text-foreground">Backup log</span>
+    <figure className="min-w-0 space-y-3">
+      <figcaption className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 text-hint text-muted-foreground">
+        <span className="text-title font-semibold text-foreground">Backup log</span>
         <span className="numeric">
           {visible.length !== lines.length ? `${visible.length} of ` : ""}
           {plural(lines.length, "line")}
@@ -230,19 +229,21 @@ export function RunLog({ log, running }: { log: string; running: boolean }) {
         />
       </figcaption>
       {visible.length ? (
-        <ol className="py-2 font-mono text-xs leading-6">
-          {visible.map((line) => (
-            <TranscriptRow
-              key={line.number}
-              line={line}
-              needle={needle}
-              wrap
-              gutter={String(lines.length).length}
-            />
-          ))}
-        </ol>
+        <Well className="px-0 py-2">
+          <ol className="leading-6">
+            {visible.map((line) => (
+              <TranscriptRow
+                key={line.number}
+                line={line}
+                needle={needle}
+                wrap
+                gutter={String(lines.length).length}
+              />
+            ))}
+          </ol>
+        </Well>
       ) : (
-        <p className="p-4 text-hint text-muted-foreground">No matching lines.</p>
+        <p className="text-hint text-muted-foreground">No matching lines.</p>
       )}
     </figure>
   )
@@ -321,7 +322,7 @@ export function RunEncryption({ encryption }: { encryption: BackupArchiveEncrypt
         <Detail label="Public key" className="font-id break-all">
           {encryption.recipient}
         </Detail>
-        <Detail label="Archive inside" className="font-mono break-all">
+        <Detail label="Archive inside" className="font-id break-all">
           {encryption.plaintextDigest} ·{" "}
           <span className="numeric">{bytes(encryption.plaintextBytes)}</span>
         </Detail>

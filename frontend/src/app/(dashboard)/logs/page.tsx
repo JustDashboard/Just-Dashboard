@@ -101,9 +101,9 @@ function useLogLayout(pane: PhonePane) {
       ? undefined
       : "max-md:gap-1.5 max-md:pt-1 md:max-lg:h-auto md:max-lg:overflow-visible",
     frame: cn(
-      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card",
+      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
       !short &&
-        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none lg:flex-row",
+        "max-md:-mx-(--page-inset) max-md:-mb-6 md:rounded-group md:border md:border-transparent md:max-lg:flex-none lg:flex-row",
     ),
     rail: cn(
       "relative flex shrink-0 border-hairline",
@@ -568,7 +568,7 @@ function LogsScreen() {
     <IconAction
       label={showRail ? "Hide the sources" : "Show the sources"}
       aria-pressed={showRail}
-      // A phone has the bar at the foot for this.
+      // A phone has the switcher over the panes for this.
       className={cn("size-7 shrink-0 pointer-coarse:size-11", short ? "hidden" : "max-md:hidden")}
       onClick={() => setShowRail((value) => !value)}
     >
@@ -581,7 +581,7 @@ function LogsScreen() {
 
   return (
     // A tablet stacks the rail above a full-height column. A phone gives
-    // each pane the whole screen and keeps the switch at the foot.
+    // each pane the whole screen and keeps the switch above it.
     <Workspace
       name="Logs"
       rows={false}
@@ -599,10 +599,10 @@ function LogsScreen() {
         <PageContext title="Logs" />
         {identity && <div className={cn("contents", layout.log)}>{identity}</div>}
 
-        {/* One frame around the whole workbench. The rail and the lines are
-          separated by a hairline rather than by a gutter and two borders: two
-          framed panes with a gap between them read as two boxes floating on
-          the page, and the screen is one working surface. */}
+        {/* The whole workbench is one group. The rail and the lines are
+          parted by a hairline: with a gap between them they read as two
+          boxes floating on the page, and the screen is one working surface.
+          On a phone the one pane runs to the window's edges. */}
         <div style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties} className={layout.frame}>
           {layout.measure}
           {(showRail || phonePane === "sources") && (
@@ -799,12 +799,10 @@ function Blank({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
+    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-card", className)}>
       {/* The strip holds the rail's toggle and nothing else, and a phone has
           no toggle to hold. */}
-      <div className="flex min-h-10 shrink-0 items-center border-b border-hairline px-2 max-md:hidden">
-        {leading}
-      </div>
+      <div className="flex min-h-10 shrink-0 items-center px-2 max-md:hidden">{leading}</div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         {children}
       </div>

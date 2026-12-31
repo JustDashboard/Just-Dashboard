@@ -3,7 +3,7 @@
 import { useMemo } from "react"
 import Link from "next/link"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { ArrowCircleUp, ChevronDown, ShieldCheck } from "@/components/icons"
+import { ChevronDown, ShieldCheck } from "@/components/icons"
 import { packageHref } from "@/components/packages/inventory"
 import { OriginFact, PackageMark, PackageVersions } from "@/components/packages/marks"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -52,10 +52,7 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
           </PopoverDescription>
         </PopoverHeader>
         {packages.length > 0 && (
-          <ul
-            aria-label="Packages awaiting reboot"
-            className="divide-y divide-hairline border-y border-hairline"
-          >
+          <ul aria-label="Packages awaiting reboot" className="divide-y divide-hairline">
             {packages.map((name) => (
               <li key={name}>
                 <Link
@@ -124,7 +121,7 @@ export function UpdatesView({
                   disabled={applying}
                   onClick={() => onUpgrade(true)}
                 >
-                  <ShieldCheck className="size-4" /> Install security updates
+                  Install security updates
                 </Button>
               )}
               <Button
@@ -133,7 +130,7 @@ export function UpdatesView({
                 disabled={applying}
                 onClick={() => onUpgrade(false)}
               >
-                <ArrowCircleUp className="size-4" /> Upgrade all {count}
+                Upgrade all {count}
               </Button>
             </>
           )
@@ -161,7 +158,7 @@ export function UpdatesView({
                 leading={<PackageMark name={p.name} section={sections.get(p.name)} />}
                 title={
                   <span className="flex min-w-0 items-center justify-between gap-2">
-                    <span className="truncate font-id">{p.name}</span>
+                    <span className="truncate">{p.name}</span>
                     {p.security && <Status verdict="warning" label="Security" />}
                   </span>
                 }

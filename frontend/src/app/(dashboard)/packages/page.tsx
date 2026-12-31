@@ -274,7 +274,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
         "flex min-w-0 flex-col gap-6",
         showViews && "pb-8",
         log &&
-          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
+          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none",
       )}
     >
       <PackageConsole
@@ -370,17 +370,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
                 loading={!data}
                 mark={product}
                 fallback={Puzzle}
-                title={
-                  data ? (
-                    host?.platform ? (
-                      platformName(host)
-                    ) : (
-                      "Packages"
-                    )
-                  ) : (
-                    <TextShimmer>Reading the package database…</TextShimmer>
-                  )
-                }
+                // The name the line lands on, from the start: a sentence in
+                // the title's size took two lines on a phone and moved the
+                // views when the packages arrived.
+                title={host?.platform ? platformName(host) : "Packages"}
                 state={
                   !data ? (
                     true
@@ -416,7 +409,9 @@ function PackagesPage({ asked }: { asked: string | null }) {
                   </>
                 }
                 facts={
-                  data && (
+                  !data ? (
+                    <TextShimmer>Reading the package database…</TextShimmer>
+                  ) : (
                     <>
                       {indexStale && <Fact className="text-warning">Index out of date</Fact>}
                       {report?.rebootRequired && failed && (

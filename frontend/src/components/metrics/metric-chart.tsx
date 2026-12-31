@@ -706,28 +706,46 @@ function MetricTooltip({
   // Every point is on the same bucket, so a marker within half a bucket of it
   // is the event that bucket contains.
   const near = events.filter((m) => Math.abs(m.ts - label) < 1000)
+  const peakOf = (s: Series, value: number) => {
+    const peak = s.peakKey ? at.get(s.peakKey) : undefined
+    return peak !== undefined && peak > value ? peak : undefined
+  }
+  const peaks = series.some((s) => {
+    const value = at.get(s.key)
+    return value !== undefined && peakOf(s, value) !== undefined
+  })
 
   return (
-    <div className="min-w-[11rem] rounded-lg bg-popover px-2.5 py-2 text-popover-foreground shadow-md">
+    <div className="min-w-[11rem] rounded-lg border border-border-strong bg-popover px-2.5 py-2 text-popover-foreground shadow-md">
       <p className="numeric mb-1.5 text-hint text-muted-foreground">{rowInstant(label)}</p>
-      <div className="space-y-1">
+      {/* One grid for the block, so the figures stand in columns as wide as
+          the longest: a fixed column broke "↑2.4 MB/s" over two lines. */}
+      <div
+        className={cn(
+          "grid items-center gap-x-2 gap-y-1 text-hint whitespace-nowrap",
+          peaks
+            ? "grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+            : "grid-cols-[auto_minmax(0,1fr)_auto]",
+        )}
+      >
         {series.map((s) => {
           const value = at.get(s.key)
           if (value === undefined) return null
-          const peak = s.peakKey ? at.get(s.peakKey) : undefined
+          const peak = peakOf(s, value)
           const render = seriesFormat(s.format, format, unit)
           return (
-            <div key={s.key} className="flex items-center gap-2 text-hint">
+            <div key={s.key} className="contents">
               <span
                 aria-hidden
                 className="size-2 shrink-0 rounded-xs"
                 style={{ background: s.color }}
               />
-              <span className="flex-1 truncate text-muted-foreground">{s.label}</span>
-              <span className="numeric font-medium">{render(value)}</span>
-              {peak !== undefined && peak > value && (
-                <span className="numeric w-14 shrink-0 text-right text-muted-foreground">
-                  ↑{render(peak)}
+              <span className="truncate text-muted-foreground">{s.label}</span>
+              <span className="numeric text-right font-medium">{render(value)}</span>
+              {/* An empty cell keeps the next line's mark in its own column. */}
+              {peaks && (
+                <span className="numeric text-right text-muted-foreground">
+                  {peak !== undefined && `↑${render(peak)}`}
                 </span>
               )}
             </div>
@@ -735,7 +753,7 @@ function MetricTooltip({
         })}
       </div>
       {near.length > 0 && (
-        <div className="mt-1.5 space-y-0.5 border-t border-hairline pt-1.5">
+        <div className="mt-2 space-y-0.5">
           {near.map((m, i) => (
             <p key={i} className="flex items-center gap-1.5 text-hint">
               <span
@@ -813,7 +831,7 @@ function PinnedReading({
   return (
     <div
       data-pinned-reading
-      className="pointer-events-none absolute top-2 right-2 z-raised max-w-[85%] rounded-md border border-hairline bg-popover p-2 text-hint shadow-sm"
+      className="pointer-events-none absolute top-2 right-2 z-raised max-w-[85%] rounded-lg border border-border-strong bg-popover px-2.5 py-2 text-hint shadow-md"
     >
       <p className="numeric text-muted-foreground">{timestamp(new Date(row.ts).toISOString())}</p>
       {series

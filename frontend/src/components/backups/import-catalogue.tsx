@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Archive, LockClosed } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import { FormNote } from "@/components/form"
+import { Panel } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -101,9 +102,7 @@ export function CatalogueView({
           className="space-y-3"
         >
           <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-1.5">
-            <h2 className="text-title font-semibold tracking-tight wrap-anywhere">
-              {originTitle(origin)}
-            </h2>
+            <h2 className="text-title font-semibold wrap-anywhere">{originTitle(origin)}</h2>
             {origin.id && (
               <span
                 className="font-id text-hint text-muted-foreground"
@@ -139,16 +138,18 @@ export function CatalogueView({
                     </Button>
                   )}
                 </div>
-                <RowList>
-                  {job.archives.map((archive) => (
-                    <ArchiveRow
-                      key={archive.key}
-                      archive={archive}
-                      disabled={reading}
-                      onReview={() => onSelect({ origin, job, archive })}
-                    />
-                  ))}
-                </RowList>
+                <Panel>
+                  <RowList>
+                    {job.archives.map((archive) => (
+                      <ArchiveRow
+                        key={archive.key}
+                        archive={archive}
+                        disabled={reading}
+                        onReview={() => onSelect({ origin, job, archive })}
+                      />
+                    ))}
+                  </RowList>
+                </Panel>
               </div>
             )
           })}
@@ -202,20 +203,20 @@ function ArchiveRow({
         </span>
       }
       trailing={
-        <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+        // The way in says that it can be imported; the rest say why they can't.
+        state.state === "importable" ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            aria-label={`Review the archive of ${archive.startedAt ? timestamp(archive.startedAt) : archive.name}`}
+            onClick={onReview}
+          >
+            Review
+          </Button>
+        ) : (
           <Status tone={state.tone} label={state.label} />
-          {state.state === "importable" && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              aria-label={`Review the archive of ${archive.startedAt ? timestamp(archive.startedAt) : archive.name}`}
-              onClick={onReview}
-            >
-              Review
-            </Button>
-          )}
-        </span>
+        )
       }
     />
   )

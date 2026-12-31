@@ -55,7 +55,7 @@ export function EntryDetail({ entry }: { entry: AuditEntry }) {
         </div>
         <EntryResult entry={entry} className="max-w-full shrink-0" />
       </div>
-      <DetailList stackOnNarrow className="border-t border-hairline pt-3">
+      <DetailList stackOnNarrow>
         <Detail label="Who" className="wrap-anywhere">
           {actorName(entry)}
           {entry.role && <span className="text-muted-foreground"> · {entry.role}</span>}

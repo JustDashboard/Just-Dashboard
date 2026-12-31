@@ -21,7 +21,7 @@ export function AlertChannelPanel({
         link={{ href: "/deploy/notifications", label: "Notifications" }}
       />
       <PanelBody className={ALERT_CARDS}>
-        {waiting ? <Skeleton className="h-28 rounded-xl" /> : <ChannelTests {...tests} />}
+        {waiting ? <Skeleton className="h-28 rounded-group" /> : <ChannelTests {...tests} />}
       </PanelBody>
     </Panel>
   )

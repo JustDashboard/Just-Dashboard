@@ -41,11 +41,11 @@ export function AlertHistory<
       />
       <PanelBody>
         {waiting ? (
-          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-group" />
         ) : events.length === 0 ? (
           <NothingTold />
         ) : (
-          <ul aria-label="Alert history" className="animate-rise">
+          <ul aria-label="Alert history" className="animate-rise divide-y divide-hairline">
             {events.map((event) => {
               const kind = isAlertKind(kinds, event.kind) ? event.kind : undefined
               return (

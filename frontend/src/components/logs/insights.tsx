@@ -8,6 +8,7 @@ import {
   Logs,
   MagnifyingGlassMinus,
   Users,
+  CheckCircle,
   Warning,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -217,7 +218,7 @@ export function Insights(props: InsightsProps) {
           {answer.overview.histogram.length > 0 && (
             <Histogram
               heading
-              className="animate-rise"
+              className="animate-rise px-5"
               title={lens ? "Events over time" : "Lines over time"}
               buckets={answer.overview.histogram}
               bucketSeconds={answer.overview.bucketSeconds ?? 60}
@@ -401,7 +402,7 @@ function Readings({
   const warningTone = !warningsOut && warnings > 0 ? "warning" : "default"
 
   return (
-    <div className="shrink-0 border-b border-hairline px-4 py-1">
+    <div className="shrink-0 px-5 py-1">
       <ReadingLines data-testid="insights-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Logs} hue="var(--chart-2)" />}
@@ -421,7 +422,13 @@ function Readings({
           label="Show only the errors"
           pressed={sameLevels(filter.levels, ERROR_LEVELS)}
           onPress={() => press(ERROR_LEVELS)}
-          mark={<ReadingMark glyph={Warning} tone={errorTone} hue="var(--success)" />}
+          mark={
+            <ReadingMark
+              glyph={errorTone === "success" ? CheckCircle : Warning}
+              tone={errorTone}
+              hue="var(--success)"
+            />
+          }
           name="Errors"
           hint={errorsOut ? "left out by the level chips" : errors > 0 ? share(errors) : undefined}
         >

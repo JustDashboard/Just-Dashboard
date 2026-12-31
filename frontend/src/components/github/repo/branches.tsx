@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal"
 import { PaneHeader } from "@/components/panel"
 import { RowActions } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -243,9 +244,9 @@ function BranchRow({
       data-branch={branch.name}
       data-current={here || undefined}
       className={cn(
-        "group flex min-w-0 items-center gap-1.5 rounded-md pr-1 transition-colors",
+        "group flex min-w-0 items-center gap-1.5 rounded-lg pr-1 transition-colors",
         BRANCH_ROW,
-        here ? "bg-accent" : "hover:bg-row-hover",
+        here ? rowChosen : "hover:bg-row-hover",
       )}
     >
       <button
@@ -253,14 +254,14 @@ function BranchRow({
         aria-current={here || undefined}
         onClick={onPick}
         className={cn(
-          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 text-left focus-ring-inset",
+          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-left focus-ring-inset",
           here ? "text-foreground" : "text-muted-foreground hover:text-foreground",
         )}
       >
         <span className="min-w-0 truncate font-id text-body" title={branch.name}>
           {branch.name}
         </span>
-        {branch.default && <Tag className="shrink-0 text-brand">default</Tag>}
+        {branch.default && <Tag>default</Tag>}
         <span className="ml-auto hidden shrink-0 font-mono text-micro text-faint @md:inline">
           {branch.sha.slice(0, 7)}
         </span>

@@ -16,6 +16,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
+import { INLINE_LINK } from "@/components/inline-link"
 import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -23,7 +24,6 @@ import { PageViewsWaiting } from "@/components/page-views"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { Verb } from "@/components/verbs"
 import { CronJobOverview, CronJobRuns } from "@/components/procs/cron-job-parts"
 import {
@@ -42,6 +42,7 @@ import {
 import { TimerOverview, TimerRuns } from "@/components/procs/timer-parts"
 import { TimerState, useTimerVerbs } from "@/components/procs/timers"
 import { useUnitControl } from "@/components/procs/unit-actions"
+import { cn } from "@/lib/utils"
 
 const BACK = { href: "/processes/scheduled", label: "Scheduled" }
 
@@ -98,17 +99,8 @@ function ScheduleFrame({
 }
 
 /** The line a schedule's page opens on before its schedule is read: its final shape (D11). */
-function ReadingLine({ what }: { what: string }) {
-  return (
-    <IdentityHeader
-      loading
-      fallback={Clock}
-      title={<TextShimmer>{`Reading ${what}…`}</TextShimmer>}
-      state
-      command
-      menu={false}
-    />
-  )
+function ReadingLine({ title }: { title: string }) {
+  return <IdentityHeader loading fallback={Clock} title={title} state command menu={false} />
 }
 
 /** Keep the ticking clock inside the fact so the line owns its separator. */
@@ -163,10 +155,7 @@ export function CronJobPage() {
           title="No cron line by that name on this host"
           description="It may have been removed or moved to another line. Pick another from the list."
           action={
-            <Link
-              href="/processes/scheduled"
-              className="text-body font-medium text-brand hover:underline"
-            >
+            <Link href="/processes/scheduled" className={cn("text-body font-medium", INLINE_LINK)}>
               Back to the schedules
             </Link>
           }
@@ -180,7 +169,7 @@ export function CronJobPage() {
         refresh={refresh}
         name="Cron job"
         title="Cron job"
-        identity={read.error ? undefined : <ReadingLine what="the cron line" />}
+        identity={read.error ? undefined : <ReadingLine title="Cron job" />}
       >
         {read.error ? (
           <ErrorState error={read.error} onRetry={read.refresh} />
@@ -215,7 +204,9 @@ export function CronJobPage() {
           onEdit: () => setEditing(job),
           onRemoved: () => router.push("/processes/scheduled"),
         }),
-      })
+        // The page's one command is Edit, or Enable while the line is off:
+        // switching a job off is never what the page asks for.
+      }).map((verb) => (verb.key === "toggle" && !job.disabled ? { ...verb, inline: false } : verb))
   const quiet = job.disabled ? "switched off" : skipped ? "left to systemd" : undefined
 
   return (
@@ -226,13 +217,7 @@ export function CronJobPage() {
       identity={
         <IdentityHeader
           className="animate-rise"
-          logo={
-            <ProductLogo
-              id={programProduct(lane?.product)}
-              fallback={Clock}
-              className="size-10 rounded-lg [&_img]:size-6"
-            />
-          }
+          logo={<ProductLogo id={programProduct(lane?.product)} fallback={Clock} />}
           title={<span className="truncate">{name}</span>}
           state={<Status state={quiet ? "inactive" : "active"} label={quiet ?? "enabled"} />}
           facts={
@@ -314,10 +299,7 @@ export function TimerPage() {
           title={`No timer named ${unit || "that"} on this host`}
           description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
           action={
-            <Link
-              href="/processes/scheduled"
-              className="text-body font-medium text-brand hover:underline"
-            >
+            <Link href="/processes/scheduled" className={cn("text-body font-medium", INLINE_LINK)}>
               Back to the schedules
             </Link>
           }
@@ -331,7 +313,9 @@ export function TimerPage() {
         refresh={refresh}
         name="Timer"
         title={unit}
-        identity={data.timers.error ? undefined : <ReadingLine what={unit} />}
+        identity={
+          data.timers.error ? undefined : <ReadingLine title={unit.replace(/\.timer$/, "")} />
+        }
       >
         {data.timers.error ? (
           <ErrorState error={data.timers.error} onRetry={data.timers.refresh} />
@@ -406,13 +390,7 @@ function TimerLine({
   return (
     <IdentityHeader
       className="animate-rise"
-      logo={
-        <ProductLogo
-          id={unitProduct(timer.unit)}
-          fallback={Stopwatch}
-          className="size-10 rounded-lg [&_img]:size-6"
-        />
-      }
+      logo={<ProductLogo id={unitProduct(timer.unit)} fallback={Stopwatch} />}
       title={<span className="truncate">{name}</span>}
       state={<TimerState timer={timer} busy={busy} />}
       facts={
@@ -422,7 +400,7 @@ function TimerLine({
               runs{" "}
               <Link
                 href={`/processes/services/${encodeURIComponent(timer.activates)}`}
-                className="font-id hover:underline"
+                className="hover:underline"
               >
                 {timer.activates}
               </Link>

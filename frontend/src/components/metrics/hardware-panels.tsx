@@ -84,6 +84,7 @@ export function PerCorePanel({ cores, color }: { cores: number[]; color: string 
     <Panel>
       <PanelHeader
         title="Cores"
+        level={3}
         actions={
           // The utilisation chart's control height, so the two hairlines meet.
           <span className="numeric flex h-8 items-center text-hint text-muted-foreground">
@@ -157,6 +158,7 @@ export function SensorsPanel({ sensors }: { sensors: SensorReading[] }) {
     <Panel>
       <PanelHeader
         title="Temperatures"
+        level={3}
         actions={
           <span className="numeric text-hint text-muted-foreground">
             {sensors.length} sensor{sensors.length === 1 ? "" : "s"}
@@ -339,6 +341,7 @@ export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
     <Panel>
       <PanelHeader
         title="Filesystems"
+        level={3}
         actions={
           <span className="numeric text-hint text-muted-foreground">{snapshot.mounts.length}</span>
         }
@@ -442,6 +445,7 @@ export function InterfacesPanel({
     <Panel>
       <PanelHeader
         title="Interfaces"
+        level={3}
         actions={
           <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <span className="numeric text-hint text-muted-foreground">
@@ -498,8 +502,8 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
         fallback={KIND_GLYPH[iface.kind] ?? NetworkDevice}
       />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex min-w-0 items-baseline justify-between gap-3 @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
-          <span className="flex min-w-0 items-center gap-2 @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
+        <div className="flex min-w-0 items-baseline justify-between gap-3 @max-sm/iface:flex-col @max-sm/iface:gap-1">
+          <span className="flex max-w-full min-w-0 items-center gap-2 @max-3xs/iface:flex-wrap">
             <span
               role="img"
               aria-label={iface.isUp ? "up" : "down"}

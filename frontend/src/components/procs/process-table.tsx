@@ -17,7 +17,8 @@ import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SidePanel } from "@/components/side-panel"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { PanelBody, PanelFooter, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import {
   ProductGlyph,
   ProductLogo,
@@ -25,7 +26,7 @@ import {
   platformProduct,
   processProduct,
 } from "@/components/product-logo"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -34,7 +35,6 @@ import { PendingStatus } from "@/components/pending-status"
 import { Status } from "@/components/status-dot"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -442,7 +442,7 @@ export function LiveProcesses() {
           loading={!known}
           mark={host && platformProduct(host.platform)}
           fallback={ListOrdered}
-          title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
+          title={host?.hostname ?? "Processes"}
           facts={known ? hostFacts(host, snapshot, data) : undefined}
           command={controls}
           oneLine
@@ -474,11 +474,11 @@ export function LiveProcesses() {
             }}
           />
         ) : (
-          /* Framed, because it is a table: the grid owns a scroll region and
-             the edge is what says so (§2). Everything above it stays plain. */
-          <Panel framed>
-            <PanelHeader title="Processes">
-              {phone ? (
+          <Section
+            grouped
+            title="Processes"
+            strip={
+              phone ? (
                 <>
                   <Button
                     size="sm"
@@ -535,20 +535,23 @@ export function LiveProcesses() {
                 </>
               ) : (
                 stateChips
-              )}
-            </PanelHeader>
-            <PanelToolbar>
-              <SearchInput
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label="Search processes"
-                placeholder="Name, command, PID, user, owner"
-                containerClassName="sm:w-64"
-              />
-              {!phone && ownerChips}
-              {!phone && userChips}
-              {workload}
-            </PanelToolbar>
+              )
+            }
+            toolbar={
+              <PanelToolbar className="p-0">
+                <SearchInput
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label="Search processes"
+                  placeholder="Name, command, PID, user, owner"
+                  containerClassName="sm:w-80"
+                />
+                {!phone && ownerChips}
+                {!phone && userChips}
+                {workload}
+              </PanelToolbar>
+            }
+          >
             <PanelBody flush>
               {processList.loading && !data && <LoadingPanel />}
               {processList.error && !data && <ErrorState error={processList.error} />}
@@ -605,7 +608,7 @@ export function LiveProcesses() {
                 )}
               </PanelFooter>
             )}
-          </Panel>
+          </Section>
         )}
 
         {dialog}
@@ -675,7 +678,11 @@ function hostFacts(
     <>
       <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
       <Fact product={cpuProduct(host.cpuModel, host.kernelArch)} className="numeric">
-        <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        {/* One box: beside the processor's mark the fact is a row, whose gap
+            stood between the figure, its sign and its word. */}
+        <span>
+          <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        </span>
       </Fact>
       <Fact className="numeric">
         load <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
@@ -866,7 +873,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
           </TableBody>
         </Table>
       ) : (
-        <ul className="@container/processes divide-y divide-hairline px-4">
+        <RowList className="@container/processes">
           {initial.map((process) => (
             <ProcessNarrowRow
               key={processKey(process)}
@@ -875,7 +882,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
               {...rest}
             />
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )
