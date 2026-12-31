@@ -9,6 +9,8 @@ import (
 
 	dtypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // ContainerStats carries Docker's CPU percentage, cache-adjusted memory and
@@ -203,10 +205,13 @@ type StatsSampler struct {
 	// from Docker (Listing).
 	list func(context.Context) ([]Container, error)
 	// sizesEvery, when set, is how long a reading of the writable sizes
-	// serves this sampler (WithSizesEvery): sizes is it, of sizesAt.
+	// serves this sampler (WithSizesEvery): sizes is the last one, sizesDue
+	// when the next may begin, and sizesOut is closed once the one that is
+	// out has ended.
 	sizesEvery time.Duration
 	sizes      map[string]int64
-	sizesAt    time.Time
+	sizesDue   time.Time
+	sizesOut   chan struct{}
 }
 
 type cpuCounters struct {
@@ -253,38 +258,85 @@ func (s *StatsSampler) Listing(list func(context.Context) ([]Container, error)) 
 // in every d and no more than those. The disk-usage walk it would otherwise
 // share measures every volume and image as well and is asked for again each
 // minute it is in use, which a recorder running all day is.
+//
+// A sample does not wait for that reading, which takes minutes where the
+// layers are large and the disk is slow: the figures it comes with would be
+// stored long after the time they carry, and none stored meanwhile. The
+// context of the sample that begins one has to outlive it, as a recorder's does.
 func (s *StatsSampler) WithSizesEvery(d time.Duration) *StatsSampler {
 	s.sizesEvery = d
 	return s
 }
 
-// ownSizes is the reading WithSizesEvery keeps, taken again when it is due. A
-// container started since has none until the next; one whose layer Docker
-// cannot measure keeps the last figure it had.
+// firstSizesWait is how long a sampler's first sample waits for the sizes, so
+// that a chart does not begin at nothing where Docker is as quick as usual.
+const firstSizesWait = 3 * time.Second
+
+// sizesLimit ends a reading of the sizes an Engine never answers. Nothing
+// waits for one, so a disk that needs many minutes has them.
+const sizesLimit = 30 * time.Minute
+
+// sizesAgain is how soon a reading of the sizes that failed is tried again.
+const sizesAgain = time.Minute
+
+// ownSizes is the last reading WithSizesEvery keeps, and begins the next when
+// it is due. A container started since has none until the next; one whose layer
+// Docker cannot measure keeps the last figure it had.
 func (s *StatsSampler) ownSizes(ctx context.Context) map[string]int64 {
 	s.mu.Lock()
-	sizes, due := s.sizes, s.sizes == nil || time.Since(s.sizesAt) >= s.sizesEvery
+	var first chan struct{}
+	if s.sizesOut == nil && !time.Now().Before(s.sizesDue) {
+		s.sizesOut = make(chan struct{})
+		if s.sizes == nil {
+			first = s.sizesOut
+		}
+		go s.readSizes(ctx, s.sizesOut)
+	}
+	sizes := s.sizes
 	s.mu.Unlock()
-	if !due {
+	if first == nil {
 		return sizes
 	}
-	cli, err := s.client.api(ctx)
-	if err != nil {
-		return sizes
-	}
-	started := time.Now()
-	du, err := cli.DiskUsage(ctx, dtypes.DiskUsageOptions{Types: []dtypes.DiskUsageObject{dtypes.ContainerObject}})
-	if err != nil {
-		return sizes
-	}
-	sizes = make(map[string]int64, len(du.Containers))
-	for _, ct := range du.Containers {
-		sizes[ct.ID] = ct.SizeRw
+	select {
+	case <-first:
+	case <-ctx.Done():
+	case <-time.After(firstSizesWait):
 	}
 	s.mu.Lock()
-	s.sizes, s.sizesAt = sizes, started
-	s.mu.Unlock()
-	return sizes
+	defer s.mu.Unlock()
+	return s.sizes
+}
+
+func (s *StatsSampler) readSizes(ctx context.Context, out chan struct{}) {
+	defer close(out)
+	ctx, cancel := context.WithTimeout(ctx, sizesLimit)
+	defer cancel()
+	sizes := map[string]int64{}
+	err := safego.Try(nil, "writable layer sizes", func() error {
+		cli, err := s.client.api(ctx)
+		if err != nil {
+			return err
+		}
+		du, err := cli.DiskUsage(ctx, dtypes.DiskUsageOptions{Types: []dtypes.DiskUsageObject{dtypes.ContainerObject}})
+		if err != nil {
+			return err
+		}
+		for _, ct := range du.Containers {
+			sizes[ct.ID] = ct.SizeRw
+		}
+		return nil
+	})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sizesOut = nil
+	switch {
+	case err == nil:
+		s.sizes, s.sizesDue = sizes, time.Now().Add(s.sizesEvery)
+	case ctx.Err() != nil:
+		s.sizesDue = time.Now().Add(s.sizesEvery)
+	default:
+		s.sizesDue = time.Now().Add(sizesAgain)
+	}
 }
 
 // applyHostCapacity separates "limited to the whole machine" from "not

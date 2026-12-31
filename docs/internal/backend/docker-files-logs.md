@@ -347,7 +347,9 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   (`s.labelledRows`) use the Engine's own filter and sit behind a gate of their own. A page's request, and
   anything about to change or remove a container, asks Docker itself and never this.
   The recorder also asks for writable-layer sizes (`/system/df?type=container`) every five minutes instead
-  of with every sample, and a sweep that only needs volume names lists them unmeasured
+  of with every sample, and beside its samples rather than in front of them: a sample carries the time it
+  was begun at, a chart takes a step for settled two minutes on, and Docker can need longer than that to
+  measure the layers of a slow disk. A sweep that only needs volume names lists them unmeasured
   (`ListVolumesUnmeasured`): measuring makes dockerd walk every volume on the disk.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and

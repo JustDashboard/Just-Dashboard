@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -53,17 +55,16 @@ func TestChangesMoveOnEveryEventAndEveryConnection(t *testing.T) {
 // A recorder samples all day: it is handed the containers, and measures their
 // writable layers alone, on an interval of its own.
 func TestARecordersSampleListsNothingAndMeasuresNoVolumes(t *testing.T) {
-	var measured, sampled int
+	var measured, sampled atomic.Int64
 	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/system/df"):
 			if got := r.URL.Query()["type"]; len(got) != 1 || got[0] != "container" {
 				t.Errorf("measured %q, want the containers alone", got)
 			}
-			measured++
-			_, _ = fmt.Fprintf(w, `{"Containers":[{"Id":"db","SizeRw":%d}]}`, measured*100)
+			_, _ = fmt.Fprintf(w, `{"Containers":[{"Id":"db","SizeRw":%d}]}`, measured.Add(1)*100)
 		case strings.HasSuffix(r.URL.Path, "/containers/db/stats"):
-			sampled++
+			sampled.Add(1)
 			_, _ = fmt.Fprintf(w, `{"read":%q,"memory_stats":{"usage":50,"limit":1000}}`, time.Now().UTC().Format(time.RFC3339Nano))
 		case strings.HasSuffix(r.URL.Path, "/info"):
 			_, _ = w.Write([]byte(`{"MemTotal":1000,"NCPU":2}`))
@@ -81,11 +82,128 @@ func TestARecordersSampleListsNothingAndMeasuresNoVolumes(t *testing.T) {
 			t.Fatalf("sample %+v, %v", stats, err)
 		}
 	}
-	if measured != 1 || sampled != 3 {
-		t.Fatalf("%d measurements and %d samples, want 1 and 3", measured, sampled)
+	if measured.Load() != 1 || sampled.Load() != 3 {
+		t.Fatalf("%d measurements and %d samples, want 1 and 3", measured.Load(), sampled.Load())
 	}
-	s.sizesAt = time.Now().Add(-5 * time.Minute)
-	if stats, err := s.SampleAll(cacheTestContext(t)); err != nil || len(stats) != 1 || stats[0].SizeRw != 200 {
-		t.Fatalf("five minutes later: %+v, %v", stats, err)
+	s.mu.Lock()
+	s.sizesDue = time.Now()
+	s.mu.Unlock()
+	wantSize(t, s, 200)
+	if measured.Load() != 2 {
+		t.Fatalf("five minutes later %d measurements", measured.Load())
+	}
+}
+
+// wantSize samples until the one container has size, which the reading begun
+// by an earlier sample brings.
+func wantSize(t *testing.T, s *StatsSampler, size int64) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		stats, err := s.SampleAll(cacheTestContext(t))
+		if err != nil || len(stats) != 1 {
+			t.Fatalf("%+v, %v", stats, err)
+		}
+		if stats[0].SizeRw == size {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("its size is still %d, want %d", stats[0].SizeRw, size)
+		}
+	}
+}
+
+// Measuring the writable layers of a large, slow disk takes minutes. A sample
+// carries the time it was begun at and is stored when it is handed over, and a
+// chart takes a step it has worked out for settled two minutes on.
+func TestARecordersSampleDoesNotWaitForTheSizes(t *testing.T) {
+	var measured atomic.Int64
+	begun, slow, broken := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(slow) })
+	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/system/df"):
+			switch measured.Add(1) {
+			case 1:
+				_, _ = w.Write([]byte(`{"Containers":[{"Id":"db","SizeRw":100}]}`))
+			case 2:
+				close(begun)
+				<-slow
+				_, _ = w.Write([]byte(`{"Containers":[{"Id":"db","SizeRw":200}]}`))
+			case 3:
+				w.WriteHeader(http.StatusInternalServerError)
+				close(broken)
+			default:
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		case strings.HasSuffix(r.URL.Path, "/containers/db/stats"):
+			_, _ = fmt.Fprintf(w, `{"read":%q,"memory_stats":{"usage":50,"limit":1000}}`, time.Now().UTC().Format(time.RFC3339Nano))
+		default:
+			_, _ = w.Write([]byte(`{"MemTotal":1000,"NCPU":2}`))
+		}
+	})
+	t.Cleanup(release)
+	s := c.NewStatsSampler().WithSizesEvery(5 * time.Minute).Listing(func(context.Context) ([]Container, error) {
+		return []Container{{ID: "db", State: "running", Inspected: true, MemoryLimit: 100}}, nil
+	})
+	due := func() {
+		s.mu.Lock()
+		s.sizesDue = time.Now()
+		s.mu.Unlock()
+	}
+	wantSize(t, s, 100)
+	due()
+	for range 3 {
+		sampled := make(chan int64, 1)
+		go func() {
+			stats, err := s.SampleAll(cacheTestContext(t))
+			if err != nil || len(stats) != 1 {
+				t.Errorf("%+v, %v", stats, err)
+				sampled <- 0
+				return
+			}
+			sampled <- stats[0].SizeRw
+		}()
+		select {
+		case size := <-sampled:
+			if size != 100 {
+				t.Fatalf("while the sizes are measured the last is %d", size)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a sample waits for the sizes")
+		}
+		awaitCacheSignal(t, begun)
+	}
+	if n := measured.Load(); n != 2 {
+		t.Fatalf("three samples began %d measurements beside the first", n-1)
+	}
+	release()
+	wantSize(t, s, 200)
+
+	// One that fails leaves the last figures, and is not tried at every sample.
+	due()
+	wantSize(t, s, 200)
+	awaitCacheSignal(t, broken)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		s.mu.Lock()
+		out := s.sizesOut
+		s.mu.Unlock()
+		if out == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a measurement that failed does not end")
+		}
+	}
+	for range 3 {
+		wantSize(t, s, 200)
+	}
+	s.mu.Lock()
+	out := s.sizesOut
+	s.mu.Unlock()
+	if out != nil {
+		<-out
+	}
+	if n := measured.Load(); n != 3 {
+		t.Fatalf("a measurement that failed was made %d times", n-2)
 	}
 }
