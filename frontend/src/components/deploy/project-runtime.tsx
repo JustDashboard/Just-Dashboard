@@ -1008,12 +1008,14 @@ function ServiceCard({
           // One baseline across the four, so the words and figures of different
           // sizes sit on the same line instead of the same centre.
           <span className="flex items-baseline gap-2">
-            <span className="w-28 min-w-0">
+            <span className="w-32 min-w-0 @5xl/choice:w-40">
               <ReleaseCell service={service} release={release} />
             </span>
             <span className="flex w-44 min-w-0 items-baseline gap-2">
               {state}
-              <span className="min-w-0 truncate text-hint text-muted-foreground">{detail}</span>
+              <span title={detail} className="min-w-0 truncate text-hint text-muted-foreground">
+                {detail}
+              </span>
               {runLink}
             </span>
             <span className="w-24">{cpu}</span>
@@ -1056,9 +1058,9 @@ function ServiceCard({
 
 /**
  * The release a container belongs to: the word for whether it serves
- * traffic, and beside it the number the shell's facts row uses — with, for a
- * container that does not serve, why it is still here. A release the list has
- * not brought yet has no number to say, rather than its id in place of one.
+ * traffic or, for a container that does not, why it is still here — and beside
+ * it the number the shell's facts row uses. A release the list has not brought
+ * yet has no number to say, rather than its id in place of one.
  */
 function ReleaseCell({
   service,
@@ -1067,21 +1069,20 @@ function ReleaseCell({
   service: DeploymentRuntimeService
   release?: DeploymentRelease
 }) {
-  const why =
-    service.liveRelease || !release
-      ? undefined
-      : release.state === "candidate"
-        ? "candidate"
-        : release.state === "retained"
-          ? "kept for rollback"
-          : undefined
+  const label = service.liveRelease
+    ? "Live"
+    : release?.state === "candidate"
+      ? "Candidate"
+      : release?.state === "retained"
+        ? "Kept for rollback"
+        : "Other release"
   // Being the live release is a state, drawn as a run row and the rollback
   // dialog draw it, not a tag beside one.
   const tag = (
     <Status
       className="items-baseline"
       tone={service.liveRelease ? "running" : "stopped"}
-      label={service.liveRelease ? "Live" : "Other release"}
+      label={label}
     />
   )
   // A replicated release's containers are one release; the card says which.
@@ -1089,9 +1090,11 @@ function ReleaseCell({
     service.replica && service.replicas
       ? `replica ${service.replica} of ${service.replicas}`
       : undefined
-  const facts = [release && `#${release.number}`, replica, why].filter(Boolean).join(" · ")
+  const facts = [release && `#${release.number}`, replica].filter(Boolean).join(" · ")
   const line = facts && (
-    <span className="numeric truncate text-hint text-muted-foreground">{facts}</span>
+    <span title={facts} className="numeric truncate text-hint text-muted-foreground">
+      {facts}
+    </span>
   )
   return (
     <span className="inline-flex max-w-full min-w-0 items-baseline gap-1.5">
@@ -1101,12 +1104,17 @@ function ReleaseCell({
   )
 }
 
-/** What the release engine knows of a container's health, when Docker's listing is not at hand. */
+/**
+ * What the release engine knows of a container's health, when Docker's listing
+ * is not at hand. A running one says how long it has been up before its health,
+ * in the words the rows with a listing use.
+ */
 function serviceHealth(service: DeploymentRuntimeService) {
   const health = service.health === "unavailable" ? "health not observed" : service.health
-  return [health, service.startedAt && `started ${relativeTime(service.startedAt)}`]
-    .filter(Boolean)
-    .join(" · ")
+  if (!service.startedAt) return health
+  if (service.state !== "running") return `${health} · started ${relativeTime(service.startedAt)}`
+  const up = (Date.now() - Date.parse(service.startedAt)) / 1000
+  return [up > 0 && duration(up), health].filter(Boolean).join(" · ")
 }
 
 /**
@@ -1248,12 +1256,11 @@ function DomainCard({
  * folder on this server as the file manager draws it (§14). A mount that is
  * missing is not a place to go, so it keeps its card and loses its edge.
  *
- * One line: where it is mounted, who owns it, and — when it is not where it
- * should be — why, under the name; its state and then its size at the edge,
- * the size in a fixed measure so down a list the sizes are one column and the
- * states end on one edge. The reason was a second line of its own, which made
- * the one card with something to say twice the height of the rest. A phone
- * has no room for the size beside the name, so it joins the line under it.
+ * One line under the name: where it is mounted and who owns it, with a second
+ * for the reason when it is not where it should be; its state and then its
+ * size at the edge, the size in a fixed measure so down a list the sizes are
+ * one column and the states end on one edge. A phone has no room for the size
+ * beside the name, so it joins the line under it.
  */
 function MountCard({
   mount,
@@ -1291,16 +1298,13 @@ function MountCard({
           {" · "}
           <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>
           {!wide && stored && <span className="numeric">{` · ${stored}`}</span>}
-          {/* Last, because it is the longest: the mount point and the owner
-              are what tell two cards apart, and the state at the edge has
-              already said that something is wrong. */}
+          {/* Last and on a line of its own: the mount point and the owner are
+              what tell two cards apart, and a sentence that starts at the end
+              of their line breaks after its first word. */}
           {mount.detail && (
-            <>
-              {" · "}
-              <span className={cn(mount.status === "missing" && "text-destructive")}>
-                {mount.detail}
-              </span>
-            </>
+            <span className={cn("block", mount.status === "missing" && "text-destructive")}>
+              {mount.detail}
+            </span>
           )}
         </span>
       }
