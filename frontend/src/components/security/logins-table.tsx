@@ -146,13 +146,23 @@ export function LoginList({
   children: React.ReactNode
 }) {
   return (
-    <ul aria-label={label} data-slot="login-list" className={cn("min-w-0", className)}>
+    <ul
+      aria-label={label}
+      data-slot="login-list"
+      className={cn("@container/logins min-w-0", className)}
+    >
       {children}
     </ul>
   )
 }
 
 export const LIST_ROW = "flex min-w-0 items-center gap-3 border-b border-hairline last:border-b-0"
+
+/**
+ * Once the words are twice their size a phone's line has no room for four facts,
+ * so they take lines of their own and the row grows with them.
+ */
+export const LARGE_ROW = "@max-3xs/logins:h-auto @max-3xs/logins:py-2.5"
 
 /** The narrow list's rows while the read is out. */
 export function WaitingItems({ rows, height }: { rows: number; height: string }) {

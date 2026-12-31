@@ -386,7 +386,8 @@ export function FlowActions({
           own, under the two ways out. The note shrinks and wraps; the buttons
           stay together unless their own group is wider than the panel. */}
       {note && <p className="min-w-0 flex-1 basis-48 text-hint text-muted-foreground">{note}</p>}
-      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      {/* On a phone they share the whole line, as a dialog's do (OVERLAY_FOOTER). */}
+      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:w-full max-sm:gap-x-2 max-sm:[&>[data-slot=button]:not([data-size^=icon])]:flex-auto">
         {secondary}
         {children}
       </div>

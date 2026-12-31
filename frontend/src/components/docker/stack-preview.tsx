@@ -297,7 +297,9 @@ function Headline({
           ) : (
             <Fact>No volume removed</Fact>
           )}
-          {unsaved && <Fact className="text-warning">The file on disk, not your unsaved draft</Fact>}
+          {unsaved && (
+            <Fact className="text-warning">The file on disk, not your unsaved draft</Fact>
+          )}
         </FactLine>
       </p>
     </section>

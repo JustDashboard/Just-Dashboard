@@ -65,46 +65,46 @@ export function StackRecent({
         {shown.map((change) => {
           const at = new Date(change.at).toISOString()
           return (
-          <li
-            key={change.key}
-            className={cn(
-              "flex min-w-0 items-center gap-3 py-2.5",
-              arrived.has(change.key) && "animate-rise",
-            )}
-          >
-            <EventMark
-              event={change.event}
-              product={productOf(change.service)}
-              loop={change.loop}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="flex min-w-0 items-baseline gap-1 text-body leading-5 font-medium">
-                {readingOf(readings, change.service)?.containerId ? (
-                  <RowLink
-                    title={change.service}
-                    onClick={() => onOpen(change.service)}
-                    className="hit-area max-w-1/2 shrink-0 overflow-visible"
-                  >
-                    <span className="block truncate">{change.service}</span>
-                  </RowLink>
-                ) : (
-                  <span className="max-w-1/2 shrink-0 truncate" title={change.service}>
-                    {change.service}
+            <li
+              key={change.key}
+              className={cn(
+                "flex min-w-0 items-center gap-3 py-2.5",
+                arrived.has(change.key) && "animate-rise",
+              )}
+            >
+              <EventMark
+                event={change.event}
+                product={productOf(change.service)}
+                loop={change.loop}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="flex min-w-0 items-baseline gap-1 text-body leading-5 font-medium">
+                  {readingOf(readings, change.service)?.containerId ? (
+                    <RowLink
+                      title={change.service}
+                      onClick={() => onOpen(change.service)}
+                      className="hit-area max-w-1/2 shrink-0 overflow-visible"
+                    >
+                      <span className="block truncate">{change.service}</span>
+                    </RowLink>
+                  ) : (
+                    <span className="max-w-1/2 shrink-0 truncate" title={change.service}>
+                      {change.service}
+                    </span>
+                  )}
+                  <span className="truncate" title={change.verb}>
+                    {change.verb}
                   </span>
-                )}
-                <span className="truncate" title={change.verb}>
-                  {change.verb}
-                </span>
-              </p>
-              <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-                <span className="numeric" title={timestamp(at)}>
-                  {clock(at)}
-                </span>
-                <span className="text-faint">·</span>
-                <span className="numeric truncate">{ago(change.at / 1000, now)}</span>
-              </p>
-            </div>
-          </li>
+                </p>
+                <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+                  <span className="numeric" title={timestamp(at)}>
+                    {clock(at)}
+                  </span>
+                  <span className="text-faint">·</span>
+                  <span className="numeric truncate">{ago(change.at / 1000, now)}</span>
+                </p>
+              </div>
+            </li>
           )
         })}
       </ul>

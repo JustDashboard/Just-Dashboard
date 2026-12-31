@@ -131,7 +131,11 @@ function LocalCABody({ ca }: { ca: LocalCA }) {
               {rootExpired(ca) ? (
                 <Status verdict="critical" label="root expired" />
               ) : (
-                <Status verdict="ok" label={`root valid until ${calendarDate(ca.notAfter)}`} />
+                <Status
+                  verdict="ok"
+                  label={`root valid until ${calendarDate(ca.notAfter)}`}
+                  className="whitespace-normal"
+                />
               )}
             </div>
             <FormNote>

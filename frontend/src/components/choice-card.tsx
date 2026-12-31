@@ -338,9 +338,9 @@ export function choiceStep(
  * A choice among a form's fields: its name stands over the cards as any
  * field's label does.
  *
- * A group rather than a fieldset. Inside one, Chromium gives the cards no
- * height when something beside them leaves, and floating the legend cured
- * only some of the cases.
+ * A group rather than a fieldset. Inside a form's fieldset, put the parts in
+ * one box of their own: as the fieldset's own children, Chromium gives the
+ * cards no height when a part beside them comes or goes.
  */
 export function ChoiceField({
   label,

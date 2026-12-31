@@ -347,79 +347,81 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
             />
           )}
           {definition && (
-            <fieldset disabled={busy} className="min-w-0 space-y-4">
-              {blocked && (
-                <Notice tone="warning" icon={Warning} title="This preset cannot be deployed here">
-                  {definition.unavailableReason || "Choose the other preset."}
-                </Notice>
-              )}
-              {definition.access?.kind !== "managed" && (
-                <AccessPromise access={definition.access} />
-              )}
-              {basic.map((input) =>
-                input === loginInput ? (
-                  <LoginField
-                    key={input.name}
-                    input={input}
-                    value={login}
-                    error={attempted ? errors[input.name] : undefined}
-                    onChange={setLogin}
-                  />
-                ) : (
-                  <div key={input.name} className="min-w-0 space-y-2">
-                    <BlueprintField
+            <fieldset disabled={busy} className="min-w-0">
+              <div className="min-w-0 space-y-4">
+                {blocked && (
+                  <Notice tone="warning" icon={Warning} title="This preset cannot be deployed here">
+                    {definition.unavailableReason || "Choose the other preset."}
+                  </Notice>
+                )}
+                {definition.access?.kind !== "managed" && (
+                  <AccessPromise access={definition.access} />
+                )}
+                {basic.map((input) =>
+                  input === loginInput ? (
+                    <LoginField
+                      key={input.name}
                       input={input}
-                      value={inputs[input.name] ?? input.default ?? ""}
+                      value={login}
                       error={attempted ? errors[input.name] : undefined}
-                      suggested={input.kind === "domain" ? suggestion : undefined}
-                      onChange={(value) =>
-                        setInputs((current) => ({ ...current, [input.name]: value }))
-                      }
+                      onChange={setLogin}
                     />
-                    {input.kind === "domain" && (
-                      <AddressPreview
-                        key={templateId}
-                        services={services}
-                        domain={inputs[input.name] ?? input.default ?? ""}
+                  ) : (
+                    <div key={input.name} className="min-w-0 space-y-2">
+                      <BlueprintField
+                        input={input}
+                        value={inputs[input.name] ?? input.default ?? ""}
+                        error={attempted ? errors[input.name] : undefined}
+                        suggested={input.kind === "domain" ? suggestion : undefined}
+                        onChange={(value) =>
+                          setInputs((current) => ({ ...current, [input.name]: value }))
+                        }
                       />
-                    )}
-                  </div>
-                ),
-              )}
-              {advanced.length > 0 && (
-                <Disclosure
-                  quiet
-                  summary="Advanced settings"
-                  open={showAdvanced}
-                  onOpenChange={setShowAdvanced}
-                >
-                  {showAdvanced && (
-                    <div className="space-y-4">
-                      {advanced.map((input) =>
-                        input === loginInput ? (
-                          <LoginField
-                            key={input.name}
-                            input={input}
-                            value={login}
-                            error={attempted ? errors[input.name] : undefined}
-                            onChange={setLogin}
-                          />
-                        ) : (
-                          <BlueprintField
-                            key={input.name}
-                            input={input}
-                            value={inputs[input.name] ?? input.default ?? ""}
-                            error={attempted ? errors[input.name] : undefined}
-                            onChange={(value) =>
-                              setInputs((current) => ({ ...current, [input.name]: value }))
-                            }
-                          />
-                        ),
+                      {input.kind === "domain" && (
+                        <AddressPreview
+                          key={templateId}
+                          services={services}
+                          domain={inputs[input.name] ?? input.default ?? ""}
+                        />
                       )}
                     </div>
-                  )}
-                </Disclosure>
-              )}
+                  ),
+                )}
+                {advanced.length > 0 && (
+                  <Disclosure
+                    quiet
+                    summary="Advanced settings"
+                    open={showAdvanced}
+                    onOpenChange={setShowAdvanced}
+                  >
+                    {showAdvanced && (
+                      <div className="space-y-4">
+                        {advanced.map((input) =>
+                          input === loginInput ? (
+                            <LoginField
+                              key={input.name}
+                              input={input}
+                              value={login}
+                              error={attempted ? errors[input.name] : undefined}
+                              onChange={setLogin}
+                            />
+                          ) : (
+                            <BlueprintField
+                              key={input.name}
+                              input={input}
+                              value={inputs[input.name] ?? input.default ?? ""}
+                              error={attempted ? errors[input.name] : undefined}
+                              onChange={(value) =>
+                                setInputs((current) => ({ ...current, [input.name]: value }))
+                              }
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </Disclosure>
+                )}
+              </div>
             </fieldset>
           )}
         </FlowPanelBody>

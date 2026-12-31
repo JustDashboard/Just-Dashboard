@@ -434,7 +434,7 @@ for (const width of [1440, 390]) {
 test("Files and Configuration expand in Focus", async ({ page }) => {
   await open(page, "/docker/volumes/shop_uploads?tab=files")
   await expect(page.locator("[data-file-listing]")).toBeVisible()
-  await expectToolFrame(page, page.getByRole("tabpanel", { name: "Files" }))
+  await expectToolFrame(page, page.getByRole("tabpanel", { name: "Files" }), { group: true })
   await choosePageView(page, "Configuration")
   const panel = page.getByRole("tabpanel", { name: "Configuration" })
   await expectToolFrame(page, panel)

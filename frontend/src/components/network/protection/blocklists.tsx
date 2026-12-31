@@ -528,153 +528,159 @@ export function BlocklistModal({
           )}
 
           {/* One fieldset, so a reader's copy of the form is switched off in
-              one place; it lays its fields out as the form does. */}
-          <fieldset disabled={!writable} className="flex min-w-0 flex-col gap-5">
-            {kind === "country" && (
-              <Field label="Countries" hint="Everything these countries are allocated is refused.">
-                <CountryPicker value={countries} onChange={setCountries} />
-              </Field>
-            )}
-
-            {kind === "feed" && (
-              <>
-                <ChoiceGrid
-                  columns="fill"
-                  className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+              one place. Its box is what lays the fields out: a choice among the
+              fieldset's own children loses its cards (choice-card.md). */}
+          <fieldset disabled={!writable} className="min-w-0">
+            <div className="flex min-w-0 flex-col gap-5">
+              {kind === "country" && (
+                <Field
+                  label="Countries"
+                  hint="Everything these countries are allocated is refused."
                 >
-                  {presets.map((p) => {
-                    const product = blocklistProduct(p.name)
-                    return (
-                      <ChoiceCard
-                        key={p.id}
-                        selected={preset === p.id}
-                        onClick={() => setPreset(p.id)}
-                      >
-                        <ChoiceCardTitle>
-                          {product && (
-                            <ProductGlyph id={product} className="mr-1.5 inline align-[-2px]" />
-                          )}
-                          {p.name}
-                        </ChoiceCardTitle>
-                        <ChoiceCardHint className="line-clamp-3">{p.description}</ChoiceCardHint>
-                      </ChoiceCard>
-                    )
-                  })}
-                  <ChoiceCard selected={preset === ""} onClick={() => setPreset("")}>
-                    <ChoiceCardTitle>Another feed</ChoiceCardTitle>
-                    <ChoiceCardHint>Any address that serves one network per line.</ChoiceCardHint>
-                  </ChoiceCard>
-                </ChoiceGrid>
-                {preset === "" && (
-                  <Field label="Feed address" htmlFor="blocklist-url" hint="An https address.">
+                  <CountryPicker value={countries} onChange={setCountries} />
+                </Field>
+              )}
+
+              {kind === "feed" && (
+                <>
+                  <ChoiceGrid
+                    columns="fill"
+                    className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+                  >
+                    {presets.map((p) => {
+                      const product = blocklistProduct(p.name)
+                      return (
+                        <ChoiceCard
+                          key={p.id}
+                          selected={preset === p.id}
+                          onClick={() => setPreset(p.id)}
+                        >
+                          <ChoiceCardTitle>
+                            {product && (
+                              <ProductGlyph id={product} className="mr-1.5 inline align-[-2px]" />
+                            )}
+                            {p.name}
+                          </ChoiceCardTitle>
+                          <ChoiceCardHint className="line-clamp-3">{p.description}</ChoiceCardHint>
+                        </ChoiceCard>
+                      )
+                    })}
+                    <ChoiceCard selected={preset === ""} onClick={() => setPreset("")}>
+                      <ChoiceCardTitle>Another feed</ChoiceCardTitle>
+                      <ChoiceCardHint>Any address that serves one network per line.</ChoiceCardHint>
+                    </ChoiceCard>
+                  </ChoiceGrid>
+                  {preset === "" && (
+                    <Field label="Feed address" htmlFor="blocklist-url" hint="An https address.">
+                      <Input
+                        id="blocklist-url"
+                        value={url}
+                        placeholder="https://example.net/blocklist.txt"
+                        onChange={(event) => setUrl(event.target.value)}
+                        className="font-id"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
+
+              {kind === "feed" && preset === "" && (
+                <>
+                  <Field
+                    label="Signature address"
+                    htmlFor="blocklist-signature"
+                    hint="Optional: an https file holding a detached Ed25519 signature of the list, base64 or hex."
+                  >
                     <Input
-                      id="blocklist-url"
-                      value={url}
-                      placeholder="https://example.net/blocklist.txt"
-                      onChange={(event) => setUrl(event.target.value)}
+                      id="blocklist-signature"
+                      value={signatureUrl}
+                      placeholder="https://example.net/blocklist.txt.sig"
+                      onChange={(event) => setSignatureUrl(event.target.value)}
                       className="font-id"
                       autoComplete="off"
                     />
                   </Field>
-                )}
-              </>
-            )}
+                  {signatureUrl.trim() && (
+                    <Field
+                      label="Publisher's public key"
+                      htmlFor="blocklist-key"
+                      hint={
+                        list?.integrity === "signed" && signatureUrl.trim() === list.signatureUrl
+                          ? "A key is pinned. Leave this empty to keep it, or give a new one."
+                          : "The 32-byte Ed25519 key in base64. Every fetch must verify against it."
+                      }
+                    >
+                      <Input
+                        id="blocklist-key"
+                        value={publicKey}
+                        placeholder="base64"
+                        onChange={(event) => setPublicKey(event.target.value)}
+                        className="font-mono"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
 
-            {kind === "feed" && preset === "" && (
-              <>
+              {kind !== "manual" && (
                 <Field
-                  label="Signature address"
-                  htmlFor="blocklist-signature"
-                  hint="Optional: an https file holding a detached Ed25519 signature of the list, base64 or hex."
+                  label="Fetched again"
+                  htmlFor="blocklist-refresh"
+                  hint="After a failure it retries sooner, backing off."
                 >
-                  <Input
-                    id="blocklist-signature"
-                    value={signatureUrl}
-                    placeholder="https://example.net/blocklist.txt.sig"
-                    onChange={(event) => setSignatureUrl(event.target.value)}
+                  <Select
+                    value={refresh}
+                    onValueChange={setRefresh}
+                    id="blocklist-refresh"
+                    className="w-full"
+                  >
+                    {REFRESH_CHOICES.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+
+              {kind === "manual" && (
+                <Field
+                  label="Addresses and networks"
+                  htmlFor="blocklist-entries"
+                  hint={`One per line or comma-separated: 198.51.100.7, 203.0.113.0/24. ${typed.length.toLocaleString()} so far.`}
+                >
+                  <Textarea
+                    id="blocklist-entries"
+                    value={entries}
+                    rows={6}
+                    placeholder={"198.51.100.7\n203.0.113.0/24"}
+                    onChange={(event) => setEntries(event.target.value)}
                     className="font-id"
-                    autoComplete="off"
+                    spellCheck={false}
                   />
                 </Field>
-                {signatureUrl.trim() && (
-                  <Field
-                    label="Publisher's public key"
-                    htmlFor="blocklist-key"
-                    hint={
-                      list?.integrity === "signed" && signatureUrl.trim() === list.signatureUrl
-                        ? "A key is pinned. Leave this empty to keep it, or give a new one."
-                        : "The 32-byte Ed25519 key in base64. Every fetch must verify against it."
-                    }
-                  >
-                    <Input
-                      id="blocklist-key"
-                      value={publicKey}
-                      placeholder="base64"
-                      onChange={(event) => setPublicKey(event.target.value)}
-                      className="font-mono"
-                      autoComplete="off"
-                    />
-                  </Field>
-                )}
-              </>
-            )}
+              )}
 
-            {kind !== "manual" && (
               <Field
-                label="Fetched again"
-                htmlFor="blocklist-refresh"
-                hint="After a failure it retries sooner, backing off."
+                label="Name"
+                htmlFor="blocklist-name"
+                hint={
+                  suggestion && !name.trim()
+                    ? `Called “${suggestion}” if you leave it empty.`
+                    : "What it is called in the list."
+                }
               >
-                <Select
-                  value={refresh}
-                  onValueChange={setRefresh}
-                  id="blocklist-refresh"
-                  className="w-full"
-                >
-                  {REFRESH_CHOICES.map((c) => (
-                    <SelectItem key={c.value} value={c.value}>
-                      {c.label}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </Field>
-            )}
-
-            {kind === "manual" && (
-              <Field
-                label="Addresses and networks"
-                htmlFor="blocklist-entries"
-                hint={`One per line or comma-separated: 198.51.100.7, 203.0.113.0/24. ${typed.length.toLocaleString()} so far.`}
-              >
-                <Textarea
-                  id="blocklist-entries"
-                  value={entries}
-                  rows={6}
-                  placeholder={"198.51.100.7\n203.0.113.0/24"}
-                  onChange={(event) => setEntries(event.target.value)}
-                  className="font-id"
-                  spellCheck={false}
+                <Input
+                  id="blocklist-name"
+                  value={name}
+                  placeholder={suggestion || "Blocked networks"}
+                  onChange={(event) => setName(event.target.value)}
+                  autoComplete="off"
                 />
               </Field>
-            )}
-
-            <Field
-              label="Name"
-              htmlFor="blocklist-name"
-              hint={
-                suggestion && !name.trim()
-                  ? `Called “${suggestion}” if you leave it empty.`
-                  : "What it is called in the list."
-              }
-            >
-              <Input
-                id="blocklist-name"
-                value={name}
-                placeholder={suggestion || "Blocked networks"}
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="off"
-              />
-            </Field>
+            </div>
           </fieldset>
 
           {writable && ready && (
