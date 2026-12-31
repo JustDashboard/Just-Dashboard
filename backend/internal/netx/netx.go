@@ -299,6 +299,11 @@ func runOnHost(ctx context.Context, name string, args ...string) (string, error)
 }
 
 func runOnHostStdin(ctx context.Context, stdin []byte, name string, args ...string) (string, error) {
+	if !hostexec.SharesReads(ctx) {
+		// What is given to a tool this way are changes, and a timed rollback
+		// makes its own with no request around it.
+		defer hostexec.ForgetReads()
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := hostexec.CommandOnHost(ctx, name, args...)

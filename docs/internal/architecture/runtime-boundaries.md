@@ -306,7 +306,10 @@ answer (`httpx.WriteError`); requests that succeed are logged at debug.
   loop and a job never get a shared answer. What is shared is decided by `sharedRead`, a list of commands
   known to be plain questions; a command that measures (`ss -i`, `ip -s`, `iptables -v`) is never on it,
   because asking twice is the point. Every request that is not a GET drops what was kept before its
-  handler, before its answer and after it, and so does any other command run outside a read. A read asked
+  handler, before its answer and after it, and so does any other command run outside a read. Work that no
+  request is around says so itself with `ForgetReads`: a job before it is said to have ended (`jobs`,
+  `hublink`), a command of the account or the hub link, and a firewall change or network rollback
+  (`netsec.firewallChanged`, `netx.runOnHostStdin`). A read asked
   for anew (`?fresh=1`) calls `ForgetReads` first, and so does a test's server, whose tools stand in through
   `PATH`. Each request still passes its own capability check and is answered by its own handler: what is
   shared is a tool's output, never an answer. **A reader that keeps something it worked out from a command for

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // Jobs (hub-link-protocol.md 7.7): work a long kind starts that outlives its
@@ -228,6 +229,8 @@ func (j *Job) KeepAfterEnd(ctx context.Context, v any) error {
 
 // finish writes the job's end once: a job already finished keeps its end.
 func (j *Job) finish(ctx context.Context, state, errText string, data []byte) error {
+	// No request is around it, and the page reads its end from the record.
+	hostexec.ForgetReads()
 	s := j.svc
 	now := s.now()
 	ctx = context.WithoutCancel(ctx)

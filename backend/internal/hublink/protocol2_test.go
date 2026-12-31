@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 )
 
 // Protocol 2's machinery, proved with kinds only tests register: a kind set
@@ -402,6 +403,31 @@ func TestALongKindReportsItsJobInTheHeartbeat(t *testing.T) {
 	jobs, err := e.svc.jobsFor(t.Context(), vectorServerID)
 	if err != nil || len(jobs) != 0 {
 		t.Fatalf("a day later: %+v %v", jobs, err)
+	}
+}
+
+// Its command was answered when it began: what it did since shows at once.
+func TestWhatAFinishedJobChangedIsNotHiddenByAnEarlierRead(t *testing.T) {
+	ask := hostexectest.SharedAnswer(t)
+	e := newProtocol2Env(t)
+	e.link(accountlink.ScopeMaintain)
+	e.svc.Start(t.Context())
+	if _, err := e.svc.SetCapability(t.Context(), "reboot", true, "ion"); err != nil {
+		t.Fatal(err)
+	}
+	if res := send(t, e, ulid(1), "test.long", `{}`); res.Status != "succeeded" {
+		t.Fatalf("result = %+v (%s)", res, res.Data)
+	}
+	job, ok, err := e.svc.RunningJob(t.Context(), "test.long")
+	if err != nil || !ok {
+		t.Fatalf("running job = %+v %v %v", job, ok, err)
+	}
+	before := ask()
+	if err := job.Succeed(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if after := ask(); after == before {
+		t.Fatalf("asked after it: still the answer of run %s", after)
 	}
 }
 
