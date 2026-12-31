@@ -237,9 +237,11 @@ export function PlanStep({
       </FlowPanelBody>
       <FlowActions
         note={
-          replication
-            ? "Makes the database here, copies the structure, then the rows, and keeps following the source."
-            : "Makes the database here and loads it from the source as it reads."
+          <span className="block text-balance">
+            {replication
+              ? "Makes the database here, copies the structure, then the rows, and keeps following the source."
+              : "Makes the database here and loads it from the source as it reads."}
+          </span>
         }
         secondary={
           <>
