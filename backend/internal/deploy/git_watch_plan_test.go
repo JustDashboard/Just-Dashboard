@@ -74,3 +74,17 @@ func TestTheGitWatcherReadsAnEnvironmentsRunsFromAnIndex(t *testing.T) {
 		t.Errorf("an environment's runs in flight: %v", inFlight)
 	}
 }
+
+// Every open project page asks this every five seconds, of a table that keeps
+// every run's log and is never pruned.
+func TestNewestReleaseRunsReadTheIndexAlone(t *testing.T) {
+	st, err := storetest.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	plan := queryPlan(t, st.DB, newestReleaseRunsQuery("(?,?)"), 1, 2)
+	if len(plan) != 1 || !strings.Contains(plan[0], "USING COVERING INDEX idx_deploy_runs_release (release_id=?)") {
+		t.Fatalf("plan: %q", plan)
+	}
+}
