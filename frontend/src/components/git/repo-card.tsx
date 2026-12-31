@@ -276,7 +276,10 @@ export function RepoCard({
                 onClick={(event) => event.stopPropagation()}
                 className="flex min-h-[2.875rem] min-w-0 items-center gap-1 @max-sm/pulls:min-h-24"
               >
-                <ChoiceList aria-label={`Pull requests in ${repo.name}`} className="min-w-0 flex-1">
+                <ChoiceList
+                  aria-label={`Pull requests in ${repo.name}`}
+                  className="min-w-0 flex-1 concentric-2 [&_[data-slot=pick-surface]]:rounded-concentric"
+                >
                   <PullRequestRow
                     compact
                     pull={first}
