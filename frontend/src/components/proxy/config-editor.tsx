@@ -72,6 +72,9 @@ export function ConfigEditor(props: ConfigEditorProps) {
   return <ConfigEditorBody key={props.open ? `${props.kind}:${props.path}` : ""} {...props} />
 }
 
+/** On a phone the four commands stand two by two, each half the foot wide. */
+const COMMANDS = "contents phone-screen:[&>button]:grow phone-screen:[&>button]:basis-2/5"
+
 /** A test's result as the editor shows it: Test config's, or the one that refused a save. */
 type Shown = { from: "test" | "save"; validation: ProxyValidation }
 
@@ -506,7 +509,7 @@ function ConfigEditorBody({
               </Button>
             </>
           ) : (
-            <>
+            <div className={COMMANDS}>
               <Button
                 size="sm"
                 variant="outline"
@@ -516,7 +519,7 @@ function ConfigEditorBody({
               >
                 {busy === "test" ? "Testing…" : "Test config"}
               </Button>
-              <span className="flex-1" />
+              <span className="flex-1 phone-screen:hidden" />
               <Button
                 size="sm"
                 variant="outline"
@@ -540,7 +543,7 @@ function ConfigEditorBody({
               >
                 Save and reload
               </Button>
-            </>
+            </div>
           )
         }
       >
