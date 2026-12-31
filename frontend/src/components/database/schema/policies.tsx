@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { Fragment, useId, useState } from "react"
 import { Pencil, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -194,8 +194,13 @@ export function Policies({
         {security.exempt.length > 0 && (
           <p className="basis-full text-hint wrap-anywhere text-muted-foreground">
             No policy filters{" "}
-            <span className="font-id text-foreground">{security.exempt.join(", ")}</span>: an
-            administrator or a role that bypasses row-level security.
+            {security.exempt.map((name, index) => (
+              <Fragment key={name}>
+                {index > 0 && ", "}
+                <span className="font-id text-foreground">{name}</span>
+              </Fragment>
+            ))}
+            : an administrator or a role that bypasses row-level security.
           </p>
         )}
       </section>
