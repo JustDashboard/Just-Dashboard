@@ -315,6 +315,7 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
         </Pane>
       </div>
       <PaneBar
+        className="px-0"
         until="tool"
         label="Edit"
         stops={[

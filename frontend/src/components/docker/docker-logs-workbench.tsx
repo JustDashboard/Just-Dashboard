@@ -240,7 +240,14 @@ export function DockerLogsWorkbench({
         />
       </TabsContent>
 
-      <PaneBar label="Log view" until="md" stops={stops} active={shown} onPick={choose} />
+      <PaneBar
+        label="Log view"
+        until="md"
+        stops={stops}
+        active={shown}
+        onPick={choose}
+        className="px-0"
+      />
     </Tabs>
   )
 }

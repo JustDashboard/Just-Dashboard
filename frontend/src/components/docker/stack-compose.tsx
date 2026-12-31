@@ -420,6 +420,7 @@ export function ComposeFileView({
         </Pane>
       </div>
       <PaneBar
+        className="px-0"
         until="tool"
         label="Compose file"
         stops={[
