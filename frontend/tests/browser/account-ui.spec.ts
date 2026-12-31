@@ -402,7 +402,7 @@ test("sessions are the browser, the system and the network each came from", asyn
   await expect(page.getByRole("button", { name: "Sign out other sessions" })).toBeEnabled()
   await expect(
     page
-      .locator("[data-slot=panel]", { hasText: "Other sessions" })
+      .locator("section", { hasText: "Other sessions" })
       .getByRole("button", { name: "Sign out other sessions" }),
   ).toBeEnabled()
 
@@ -502,7 +502,7 @@ for (const width of [1280, 390]) {
       return json(route, { revoked: 1 })
     })
     await page.goto("/account/sessions")
-    const other = page.locator("[data-slot=panel]", { hasText: "Other sessions" })
+    const other = page.locator("section", { hasText: "Other sessions" })
     await expect(other.locator("[data-slot=panel-count]")).toHaveText("2 sessions")
     await expect(
       page.locator("[data-slot=host-identity]").getByRole("button", { name: /Sign out/ }),

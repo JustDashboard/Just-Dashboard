@@ -17,8 +17,10 @@ import {
 } from "@/lib/watched-probes"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, FormSection, FormSections } from "@/components/form"
+import { Field } from "@/components/form"
+import { Panel } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
+import { Section } from "@/components/section"
 import { ErrorState } from "@/components/state"
 import { Hold, LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -207,50 +209,49 @@ export function WatchedDomains({
   }
 
   return (
-    <FormSections>
-      <FormSection
-        aside
-        title="Watched domains"
-        // How many are watched, and how often, is the section's state: a
-        // reading at the head's end, not a line under its title.
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="numeric text-hint text-muted-foreground">
-              {interval === undefined
-                ? `${rows?.length ?? 0} watched`
-                : `${rows?.length ?? 0} watched, checked by the server ${intervalLabel(interval)}`}
-            </span>
-            {admin && (
-              // The two go to a line of their own together.
-              <div className="flex flex-wrap items-center gap-2">
+    <Section
+      title="Watched domains"
+      // How many are watched, and how often, is the section's state: a
+      // reading at the head's end, not a line under its title.
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="numeric text-hint text-muted-foreground">
+            {interval === undefined
+              ? `${rows?.length ?? 0} watched`
+              : `${rows?.length ?? 0} watched, checked by the server ${intervalLabel(interval)}`}
+          </span>
+          {admin && (
+            // The two go to a line of their own together.
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void watchSites()}
+                pending={watchingSites}
+                disabled={watchingSites || !rows}
+              >
+                <Globe className="size-3.5" />
+                Watch every site domain
+              </Button>
+              {rows && rows.length > 0 && (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void watchSites()}
-                  pending={watchingSites}
-                  disabled={watchingSites || !rows}
+                  onClick={() => void checkNow()}
+                  pending={checking}
+                  disabled={checking}
                 >
-                  <Globe className="size-3.5" />
-                  Watch every site domain
+                  <RefreshClockwise className="size-3.5" />
+                  {checking ? "Re-checking…" : "Re-check now"}
                 </Button>
-                {rows && rows.length > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void checkNow()}
-                    pending={checking}
-                    disabled={checking}
-                  >
-                    <RefreshClockwise className="size-3.5" />
-                    {checking ? "Re-checking…" : "Re-check now"}
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        }
-      >
-        {admin && (
+              )}
+            </div>
+          )}
+        </div>
+      }
+    >
+      {admin && (
+        <Panel framed className="p-5">
           <form
             onSubmit={(event) => {
               event.preventDefault()
@@ -327,142 +328,138 @@ export function WatchedDomains({
               </Field>
             )}
           </form>
-        )}
-        <div>
-          {watched.loading ? (
-            <LoadingRows rows={2} />
-          ) : watched.error ? (
-            <ErrorState error={watched.error} onRetry={watched.refresh} />
-          ) : !rows?.length ? (
-            <p className="py-2 text-body text-muted-foreground">
-              Nothing watched yet. The server checks a watched domain with a real handshake on its
-              own schedule, which is what catches a certificate renewed on disk and never reloaded.
-            </p>
-          ) : (
-            <ChoiceList aria-label="Watched domains" className="animate-rise">
-              {rows.map((row) => (
-                <ChoiceRow
-                  key={row.id}
-                  verb={
-                    admin && !isProbe(row) ? `Inspect ${endpointLabel(row)}` : endpointLabel(row)
-                  }
-                  disabled={!admin || isProbe(row)}
-                  busy={removing === row.id}
-                  href={
-                    admin && !isProbe(row)
-                      ? tlsReportHref({ host: row.domain, port: row.port })
-                      : undefined
-                  }
-                  leading={
-                    <ProductLogo
-                      id={isProbe(row) ? undefined : certificateProduct(row.certificate)}
-                      size="sm"
-                      fallback={isProbe(row) ? Connection : Globe}
+        </Panel>
+      )}
+      <div>
+        {watched.loading ? (
+          <LoadingRows rows={2} />
+        ) : watched.error ? (
+          <ErrorState error={watched.error} onRetry={watched.refresh} />
+        ) : !rows?.length ? (
+          <p className="py-2 text-body text-muted-foreground">
+            Nothing watched yet. The server checks a watched domain with a real handshake on its own
+            schedule, which is what catches a certificate renewed on disk and never reloaded.
+          </p>
+        ) : (
+          <ChoiceList aria-label="Watched domains" className="animate-rise">
+            {rows.map((row) => (
+              <ChoiceRow
+                key={row.id}
+                verb={admin && !isProbe(row) ? `Inspect ${endpointLabel(row)}` : endpointLabel(row)}
+                disabled={!admin || isProbe(row)}
+                busy={removing === row.id}
+                href={
+                  admin && !isProbe(row)
+                    ? tlsReportHref({ host: row.domain, port: row.port })
+                    : undefined
+                }
+                leading={
+                  <ProductLogo
+                    id={isProbe(row) ? undefined : certificateProduct(row.certificate)}
+                    size="sm"
+                    fallback={isProbe(row) ? Connection : Globe}
+                  />
+                }
+                title={
+                  <>
+                    {row.domain}
+                    {row.port !== 443 && (
+                      <span className="numeric ml-1.5 font-id text-hint text-muted-foreground">
+                        :{row.port}
+                      </span>
+                    )}
+                    {row.ip && (
+                      <span className="ml-1.5 font-id text-hint text-muted-foreground">
+                        via {row.ip}
+                      </span>
+                    )}
+                  </>
+                }
+                description={
+                  isProbe(row)
+                    ? `Network probe: connects over TCP${row.probe?.address ? ` to ${row.probe.address}` : ""}`
+                    : row.certificate &&
+                      [
+                        row.certificate.issuer,
+                        // A handshake that failed has no date.
+                        row.certificate.notAfter &&
+                          `until ${calendarDate(row.certificate.notAfter)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                }
+                trailing={
+                  isProbe(row) ? (
+                    <Status
+                      tone={probeStatus(row.probe).tone}
+                      label={probeStatus(row.probe).label}
                     />
-                  }
-                  title={
-                    <>
-                      {row.domain}
-                      {row.port !== 443 && (
-                        <span className="numeric ml-1.5 font-id text-hint text-muted-foreground">
-                          :{row.port}
-                        </span>
-                      )}
-                      {row.ip && (
-                        <span className="ml-1.5 font-id text-hint text-muted-foreground">
-                          via {row.ip}
-                        </span>
-                      )}
-                    </>
-                  }
-                  description={
-                    isProbe(row)
-                      ? `Network probe: connects over TCP${row.probe?.address ? ` to ${row.probe.address}` : ""}`
-                      : row.certificate &&
-                        [
-                          row.certificate.issuer,
-                          // A handshake that failed has no date.
-                          row.certificate.notAfter &&
-                            `until ${calendarDate(row.certificate.notAfter)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                  }
-                  trailing={
-                    isProbe(row) ? (
-                      <Status
-                        tone={probeStatus(row.probe).tone}
-                        label={probeStatus(row.probe).label}
-                      />
-                    ) : (
-                      <ExpiryStatus cert={row.certificate} />
-                    )
-                  }
-                  className="gap-3 p-4"
-                >
-                  {row.probe?.error && (
-                    <p className="text-hint break-all text-destructive">{row.probe.error}</p>
-                  )}
-                  {row.certificate?.error && (
-                    <p className="text-hint break-all text-destructive">{row.certificate.error}</p>
-                  )}
-                  {row.certificate && !row.certificate.error && (
-                    <CertLife cert={row.certificate} className="w-full" />
-                  )}
-                  {/* How old the answer is gets a line of its own: at the end of
+                  ) : (
+                    <ExpiryStatus cert={row.certificate} />
+                  )
+                }
+                className="gap-3 p-4"
+              >
+                {row.probe?.error && (
+                  <p className="text-hint break-all text-destructive">{row.probe.error}</p>
+                )}
+                {row.certificate?.error && (
+                  <p className="text-hint break-all text-destructive">{row.certificate.error}</p>
+                )}
+                {row.certificate && !row.certificate.error && (
+                  <CertLife cert={row.certificate} className="w-full" />
+                )}
+                {/* How old the answer is gets a line of its own: at the end of
                       the description it was the part a phone cut off, and for
                       a read-only account it is the one new fact. */}
-                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                      <p className="text-hint text-muted-foreground">
-                        {removing === row.id
-                          ? "Removing…"
-                          : row.checkedAt
-                            ? `checked ${relativeTime(row.checkedAt)}`
-                            : "waiting for its first check"}
-                      </p>
-                      <CheckTrend id={row.id} checkedAt={row.checkedAt} probe={isProbe(row)} />
-                    </div>
-                    {admin && (
-                      <VerbBar
-                        menuLabel={`More actions for ${endpointLabel(row)}`}
-                        verbs={[
-                          ...(isProbe(row)
-                            ? []
-                            : [
-                                {
-                                  key: "scan",
-                                  label: "TLS report",
-                                  icon: Inspect,
-                                  inline: true,
-                                  run: () =>
-                                    router.push(
-                                      tlsReportHref({ host: row.domain, port: row.port }),
-                                    ),
-                                },
-                              ]),
-                          {
-                            key: "remove",
-                            label: "Stop watching",
-                            icon: Trash,
-                            danger: true,
-                            disabled: removing !== undefined,
-                            run: () => void stopWatching(row),
-                          },
-                        ]}
-                      />
-                    )}
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="text-hint text-muted-foreground">
+                      {removing === row.id
+                        ? "Removing…"
+                        : row.checkedAt
+                          ? `checked ${relativeTime(row.checkedAt)}`
+                          : "waiting for its first check"}
+                    </p>
+                    <CheckTrend id={row.id} checkedAt={row.checkedAt} probe={isProbe(row)} />
                   </div>
-                </ChoiceRow>
-              ))}
-            </ChoiceList>
-          )}
-        </div>
-      </FormSection>
+                  {admin && (
+                    <VerbBar
+                      menuLabel={`More actions for ${endpointLabel(row)}`}
+                      verbs={[
+                        ...(isProbe(row)
+                          ? []
+                          : [
+                              {
+                                key: "scan",
+                                label: "TLS report",
+                                icon: Inspect,
+                                inline: true,
+                                run: () =>
+                                  router.push(tlsReportHref({ host: row.domain, port: row.port })),
+                              },
+                            ]),
+                        {
+                          key: "remove",
+                          label: "Stop watching",
+                          icon: Trash,
+                          danger: true,
+                          disabled: removing !== undefined,
+                          run: () => void stopWatching(row),
+                        },
+                      ]}
+                    />
+                  )}
+                </div>
+              </ChoiceRow>
+            ))}
+          </ChoiceList>
+        )}
+      </div>
       {/* A row for each watched name: the page's blocks under this one wait
           to know how many. */}
       <Hold until={!watched.loading} />
-    </FormSections>
+    </Section>
   )
 }
 

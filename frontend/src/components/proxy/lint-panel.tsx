@@ -7,6 +7,7 @@ import type { ProxyLint } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { FindingList, type Finding } from "@/components/finding-list"
 import { Panel, PanelHeader, PanelBody } from "@/components/panel"
+import { RefreshClockwise } from "@/components/icons"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
@@ -68,7 +69,8 @@ export function ConfigLintView({
       <PanelHeader
         title={lint.data ? plural(findings.length, "finding") : "Findings"}
         actions={
-          <Button size="sm" variant="outline" onClick={lint.refresh} pending={lint.loading}>
+          <Button size="xs" variant="outline" onClick={lint.refresh} pending={lint.loading}>
+            <RefreshClockwise />
             Read again
           </Button>
         }

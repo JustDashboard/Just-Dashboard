@@ -164,7 +164,7 @@ function PortsLoading() {
       <Panel>
         <PanelHeader title="Listening sockets" />
         <ListToolbar
-          className="mb-3"
+          className="mb-3 max-sm:*:w-full"
           search={
             <SearchInput
               disabled
@@ -177,7 +177,7 @@ function PortsLoading() {
               disabled
               value={sortParam(DEFAULT_SORT)}
               size="sm"
-              className="w-48 max-w-full"
+              className="w-48 max-w-full max-sm:grow"
               aria-label="Sort"
             >
               {SORT_CHOICES.map((choice) => (
@@ -574,7 +574,7 @@ function PortsView() {
         {/* With nothing listening there is nothing to search or narrow. */}
         {all.length > 0 && (
           <ListToolbar
-            className="mb-3"
+            className="mb-3 max-sm:*:w-full"
             search={
               <SearchInput
                 value={query}
@@ -599,7 +599,7 @@ function PortsView() {
                 value={sortParam(sort)}
                 onValueChange={setSort}
                 size="sm"
-                className="w-48 max-w-full"
+                className="w-48 max-w-full max-sm:grow"
                 aria-label="Sort"
               >
                 {SORT_CHOICES.map((choice) => (

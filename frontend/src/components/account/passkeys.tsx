@@ -70,61 +70,65 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
   ]
 
   return (
-    <SettingSection
-      title="Passkeys"
-      state={
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {/* "none" is an answer, so it waits for one: an unread list may hold
+    // The dialogs stand beside the section: as its children, unseen, they gave
+    // an empty section the gap of a body.
+    <>
+      <SettingSection
+        title="Passkeys"
+        state={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            {/* "none" is an answer, so it waits for one: an unread list may hold
               the only way this account signs in without a password. */}
-          {keys.data ? (
-            <Status
-              verdict={list.length > 0 ? "ok" : "notice"}
-              label={list.length > 0 ? plural(list.length, "passkey") : "none"}
-            />
-          ) : (
-            <Status tone="unknown" label={keys.error ? "could not read" : "reading"} />
-          )}
-          <span className="text-pretty">
-            {totp
-              ? "in place of the password · the code is still asked for"
-              : "in place of the password"}
+            {keys.data ? (
+              <Status
+                verdict={list.length > 0 ? "ok" : "notice"}
+                label={list.length > 0 ? plural(list.length, "passkey") : "none"}
+              />
+            ) : (
+              <Status tone="unknown" label={keys.error ? "could not read" : "reading"} />
+            )}
+            <span className="text-pretty">
+              {totp
+                ? "in place of the password · the code is still asked for"
+                : "in place of the password"}
+            </span>
           </span>
-        </span>
-      }
-      // At an address where a passkey cannot be made, keep the reason
-      // where its action would be, even for an account with a long list.
-      actions={
-        place && !place.usable ? (
-          <span className="max-w-xs text-hint text-muted-foreground">{place.reason}</span>
-        ) : (
-          <Button size="sm" variant="outline" disabled={!place} onClick={() => setAdding(true)}>
-            <Plus className="size-3.5" />
-            Add a passkey
-          </Button>
-        )
-      }
-    >
-      {keys.error && !keys.data && (
-        <ErrorState error={keys.error} onRetry={keys.refresh} retryable />
-      )}
-      {keys.loading && !keys.data && <LoadingRows rows={1} />}
-      {list.length > 0 && (
-        <RowList aria-label="Passkeys">
-          {list.map((key) => (
-            <Row
-              key={key.id}
-              // On the column's own edge, as the sessions under it are.
-              className="flex-wrap gap-y-1 px-0 [&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal"
-              leading={<Fingerprint aria-hidden className="size-4 text-muted-foreground" />}
-              title={key.name}
-              subtitle={passkeyLine(key, hostname)}
-              trailing={
-                <VerbActions dim verbs={verbs(key)} menuLabel={`Actions for ${key.name}`} />
-              }
-            />
-          ))}
-        </RowList>
-      )}
+        }
+        // At an address where a passkey cannot be made, keep the reason
+        // where its action would be, even for an account with a long list.
+        actions={
+          place && !place.usable ? (
+            <span className="max-w-xs text-hint text-muted-foreground">{place.reason}</span>
+          ) : (
+            <Button size="sm" variant="outline" disabled={!place} onClick={() => setAdding(true)}>
+              <Plus className="size-3.5" />
+              Add a passkey
+            </Button>
+          )
+        }
+      >
+        {keys.error && !keys.data && (
+          <ErrorState error={keys.error} onRetry={keys.refresh} retryable />
+        )}
+        {keys.loading && !keys.data && <LoadingRows rows={1} />}
+        {list.length > 0 && (
+          <RowList aria-label="Passkeys">
+            {list.map((key) => (
+              <Row
+                key={key.id}
+                // On the column's own edge, as the sessions under it are.
+                className="flex-wrap gap-y-1 px-0 [&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal"
+                leading={<Fingerprint aria-hidden className="size-4 text-muted-foreground" />}
+                title={key.name}
+                subtitle={passkeyLine(key, hostname)}
+                trailing={
+                  <VerbActions dim verbs={verbs(key)} menuLabel={`Actions for ${key.name}`} />
+                }
+              />
+            ))}
+          </RowList>
+        )}
+      </SettingSection>
       {/* Mounted only while open, so each opening starts from a clean form. */}
       {adding && (
         <AddPasskey
@@ -155,7 +159,7 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
         />
       )}
       {dialog}
-    </SettingSection>
+    </>
   )
 }
 

@@ -58,7 +58,7 @@ export function useAccount() {
 // squeeze the password, key or root explanation out of reach.
 export const ACCESS_ROW = cn(
   "[&_.truncate:has([data-slot=explain])]:overflow-visible",
-  "@max-3xs/access:mx-0! @max-3xs/access:grid @max-3xs/access:grid-cols-start-main @max-3xs/access:gap-y-2 @max-3xs/access:px-0!",
+  "@max-3xs/access:mx-0! @max-3xs/access:grid @max-3xs/access:grid-cols-start-main @max-3xs/access:gap-y-2 @max-3xs/access:px-4!",
   "@max-3xs/access:*:nth-3:col-span-full @max-3xs/access:*:nth-3:compact-toolbar @max-3xs/access:*:nth-3:justify-end",
 )
 

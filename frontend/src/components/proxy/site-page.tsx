@@ -735,7 +735,11 @@ function Verdict({
   const body = (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2">
       <Status tone={verdict.tone} label={verdict.label} />
-      {verdict.hint && <span className="text-hint text-muted-foreground">{verdict.hint}</span>}
+      {/* On a phone the share would make a second line beside a one-line state;
+          the failing reading on the Overview says it there. */}
+      {verdict.hint && (
+        <span className="text-hint text-muted-foreground max-sm:hidden">{verdict.hint}</span>
+      )}
     </span>
   )
   if (!verdict.narrows) return body

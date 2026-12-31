@@ -217,13 +217,18 @@ function ImportDialogBody({
       </Button>
     </>
   ) : (
-    <Button
-      onClick={() => inspect()}
-      disabled={busy || !ready || (needsPassword && !password)}
-      pending={busy}
-    >
-      Inspect
-    </Button>
+    <>
+      <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+        Cancel
+      </Button>
+      <Button
+        onClick={() => inspect()}
+        disabled={busy || !ready || (needsPassword && !password)}
+        pending={busy}
+      >
+        Inspect
+      </Button>
+    </>
   )
 
   return (

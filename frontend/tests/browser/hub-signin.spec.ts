@@ -277,8 +277,9 @@ test.describe("/hub/enter", () => {
       await recover.scrollIntoViewIfNeeded()
       await expectPressBox(recover)
       await expectTextFits(recover)
+      // The app's own body size on a phone.
       expect(await recover.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBe(
-        (14 * size) / 100,
+        (15 * size) / 100,
       )
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         320,
