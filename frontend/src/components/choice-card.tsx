@@ -135,7 +135,7 @@ export function ChoiceCard({
           data-selected={selected || undefined}
           disabled={disabled}
           onClick={onClick}
-          className={cn(shape, "w-full focus-ring")}
+          className={cn(shape, "h-full w-full focus-ring")}
           {...props}
         >
           {children}
@@ -553,7 +553,7 @@ export function ProductCard({
           </span>
         )}
       </span>
-      {selected && <ChoiceMark className="@max-3xs/choice-grid:hidden" />}
+      {selected && <ChoiceMark className="-ml-2 @max-3xs/choice-grid:hidden" />}
       {working && (
         <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={60} duration={4} />
