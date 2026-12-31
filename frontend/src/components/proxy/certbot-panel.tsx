@@ -47,10 +47,11 @@ import { IconAction } from "@/components/icon-action"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { FindingList } from "@/components/finding-list"
 import { Field, OptionList, OptionRow } from "@/components/form"
-import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
 import { Meter } from "@/components/meter"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
 import { dnsProviderProduct } from "@/components/proxy/marks"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -533,10 +534,9 @@ export function DnsProvidersPanel({
     p.hasCredentials || certs.some((c) => c.dnsProvider === p.name)
   const ranked = [...providers].sort((a, b) => Number(inUseOf(b)) - Number(inUseOf(a)))
   return (
-    <Panel>
-      <PanelHeader title="DNS challenge providers" />
-      <PanelBody flush>
-        <ul className="divide-y divide-hairline">
+    <Section title="DNS challenge providers">
+      <Panel framed>
+        <RowList>
           {ranked.map((p) => {
             const users = certs.filter((c) => c.dnsProvider === p.name).map((c) => c.name)
             const route = installs?.[p.plugin]
@@ -690,8 +690,8 @@ export function DnsProvidersPanel({
               </li>
             )
           })}
-        </ul>
-      </PanelBody>
+        </RowList>
+      </Panel>
       {editing && (
         <DnsCredentialsModal
           provider={editing}
@@ -708,7 +708,7 @@ export function DnsProvidersPanel({
         />
       )}
       {dialog}
-    </Panel>
+    </Section>
   )
 }
 
@@ -737,19 +737,18 @@ export function AcmeAccountsPanel({
   // The panel and, beside it, the marker that keeps what follows it in the
   // column off the page until the accounts are counted: a line for each.
   return [
-    <Panel key="accounts">
-      <PanelHeader title="ACME accounts" />
-      <PanelBody flush>
-        {accounts.error ? (
-          <ErrorState error={accounts.error} onRetry={accounts.refresh} />
-        ) : accounts.data && list.length === 0 ? (
-          <EmptyState
-            icon={Key}
-            title="No account yet"
-            description="certbot registers one with the authority on the first issuance, with the contact email typed then."
-          />
-        ) : (
-          <ul className="divide-y divide-hairline">
+    <Section key="accounts" title="ACME accounts">
+      {accounts.error ? (
+        <ErrorState error={accounts.error} onRetry={accounts.refresh} />
+      ) : accounts.data && list.length === 0 ? (
+        <EmptyState
+          icon={Key}
+          title="No account yet"
+          description="certbot registers one with the authority on the first issuance, with the contact email typed then."
+        />
+      ) : (
+        <Panel framed>
+          <RowList>
             {list.map((a) => (
               <li key={`${a.server} ${a.id}`}>
                 <div
@@ -798,9 +797,9 @@ export function AcmeAccountsPanel({
                 </div>
               </li>
             ))}
-          </ul>
-        )}
-      </PanelBody>
+          </RowList>
+        </Panel>
+      )}
       {editing && (
         <AccountEmailModal
           account={editing}
@@ -809,7 +808,7 @@ export function AcmeAccountsPanel({
           onStarted={onJob}
         />
       )}
-    </Panel>,
+    </Section>,
     <Hold key="hold" until={!accounts.loading} />,
   ]
 }

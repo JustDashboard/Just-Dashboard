@@ -18,6 +18,7 @@ import { RecentJobs } from "@/components/job-console"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -282,12 +283,9 @@ export function CertificatesPage() {
               {work.providers.loading && !work.providers.data ? (
                 <LoadingRows rows={4} />
               ) : work.providers.error ? (
-                <Panel>
-                  <PanelHeader title="DNS challenge providers" />
-                  <PanelBody flush>
-                    <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
-                  </PanelBody>
-                </Panel>
+                <Section title="DNS challenge providers">
+                  <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
+                </Section>
               ) : work.providers.data ? (
                 <DnsProvidersPanel
                   providers={work.providers.data}
@@ -508,11 +506,15 @@ function InventoryLoading() {
   return (
     <div className="min-w-0 space-y-4" aria-busy="true" data-slot="cert-list-loading">
       <ListToolbar
+        className="max-sm:*:w-full"
         search={<SearchInputSkeleton />}
         sort={
           // Marked as the select it stands for, so the toolbar gives it the
           // select's phone height and the list lands where this stands.
-          <Skeleton data-slot="select-trigger" className="h-8 w-44 max-w-full max-sm:h-10" />
+          <Skeleton
+            data-slot="select-trigger"
+            className="h-8 w-44 max-w-full max-sm:h-11 max-sm:grow"
+          />
         }
         chips={<Skeleton className="h-7 w-24" />}
       />
