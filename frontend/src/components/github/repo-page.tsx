@@ -32,11 +32,10 @@ import {
   useReadAgain,
 } from "@/components/github/repo/shared"
 import { LoadingRows } from "@/components/loading"
-import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
 import { DetailHead, READING, READING_SCROLL, WORKBENCH_PANE } from "@/components/detail-frame"
 import { PageViewsWaiting } from "@/components/page-views"
-import { ErrorState } from "@/components/state"
+import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -497,58 +496,55 @@ function RepoUnavailable({
   onRetry: () => void
 }) {
   const failure = error ? repoFailure(error) : undefined
-  const toList = (
-    <Button asChild>
-      <Link href={back}>Back to GitHub</Link>
-    </Button>
-  )
+  const mark = <GitHubMark aria-hidden className="size-5 text-muted-foreground" />
   if (none || failure?.kind === "missing") {
     return (
-      <MissingThing
-        thing="github"
-        icon={GitHubMark}
+      <EmptyState
+        mark={mark}
         title={`${fullName} is not reachable`}
-        step={toList}
-      >
-        {none
-          ? "None of your connected GitHub accounts lists it. Connect the account that can see it, or install the App where it lives."
-          : "GitHub has no such repository, or the account this page reads through cannot see it."}
-      </MissingThing>
+        description={
+          none
+            ? "None of your connected GitHub accounts lists it. Connect the account that can see it, or install the App where it lives."
+            : "GitHub has no such repository, or the account this page reads through cannot see it."
+        }
+        action={
+          <Button size="sm" variant="outline" asChild>
+            <Link href={back}>Back to GitHub</Link>
+          </Button>
+        }
+      />
     )
   }
   if (failure?.kind === "reconnect") {
     return (
-      <MissingThing
-        thing="github"
-        icon={GitHubMark}
+      <EmptyState
+        mark={mark}
         title="GitHub needs you to sign in again"
-        step={
-          <Button asChild>
+        description={failure.message}
+        action={
+          <Button size="sm" asChild>
             <Link href={back}>Reconnect</Link>
           </Button>
         }
-      >
-        {failure.message}
-      </MissingThing>
+      />
     )
   }
   if (failure?.kind === "rate") {
     return (
-      <MissingThing
+      <EmptyState
         icon={Clock}
         title={
           failure.until
             ? `GitHub's rate limit lifts at ${clockMinute(new Date(failure.until).toISOString())}`
             : "GitHub's rate limit is spent"
         }
-        step={
-          <Button variant="outline" onClick={onRetry}>
+        description={failure.message}
+        action={
+          <Button size="sm" variant="outline" onClick={onRetry}>
             Try again
           </Button>
         }
-      >
-        {failure.message}
-      </MissingThing>
+      />
     )
   }
   return (
