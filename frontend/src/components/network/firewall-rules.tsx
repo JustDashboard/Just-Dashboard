@@ -207,191 +207,194 @@ export function FirewallRules({
           />
         )}
       </PanelToolbar>
-      <Panel framed>
-        <PanelBody flush>
-          {rules.length === 0 ? (
-            <EmptyState
-              icon={Shield}
-              title="No rules configured"
-              description={
-                status.enabled
-                  ? `Everything is answered by the inbound default of ${inbound}.`
-                  : undefined
-              }
-              className="mt-4"
-            />
-          ) : shown.length === 0 ? (
-            <EmptyNote>No rules match these filters.</EmptyNote>
-          ) : phone ? (
-            <RowList reflow aria-label="Firewall rules">
-              {shown.map((rule, index) => (
-                <PhoneRule
-                  key={rule.id ?? `${rule.number}-${index}-${rule.raw}`}
-                  rule={rule}
-                  finding={rule.id ? findings.get(rule.id) : undefined}
-                  verbs={verbs(rule)}
-                  history={admin && Boolean(rule.id)}
-                  screen={screen}
-                  hold={
-                    !admin
-                      ? "Only administrators can change rules."
-                      : !writable
-                        ? status.capabilities?.readOnlyReason || "This firewall is read-only."
-                        : ruleEditHold(rule)
-                  }
-                  limited={writable && !mayDestroy}
-                />
-              ))}
-              {!filtered && (
-                <Row
-                  title="Everything else"
-                  subtitle={
-                    <span className={inbound === "allow" ? "text-warning" : undefined}>
-                      Inbound · Default policy{inbound === "allow" ? " · Open unless denied" : ""}
-                    </span>
-                  }
-                  trailing={
-                    <Tag hue={actionHue(inbound)} className="mr-1 max-w-24 truncate">
-                      {actionWord(inbound)}
-                    </Tag>
-                  }
-                  className="h-16 @max-3xs/rows:h-auto @max-3xs/rows:min-h-16"
-                />
-              )}
-            </RowList>
-          ) : (
-            <Table containerClassName="max-h-[36rem]">
-              <TableHeader className={stickyTableHeader}>
-                <TableRow>
-                  <TableHead>Rule</TableHead>
-                  <TableHead className="w-full">Destination</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead className="w-px">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.map((rule, i) => (
-                  <TableRow
-                    key={`${rule.number}-${i}`}
-                    data-workspace-item={String(rule.number)}
-                    data-workspace-name={`${rule.to} ${rule.comment}`}
-                    tabIndex={0}
-                    className="group focus-ring-inset"
-                  >
-                    <TableCell className="relative py-4">
-                      <div className="space-y-1.5">
-                        <Tag hue={actionHue(rule.action)}>{actionWord(rule.action)}</Tag>
-                        <span className="block font-id text-hint text-muted-foreground">
-                          {rule.number !== undefined ? `#${rule.number}` : "configured"} ·{" "}
-                          {rule.direction || "IN"}
-                          {rule.interface ? ` · on ${rule.interface}` : ""}
-                        </span>
-                        {rule.id && findings.get(rule.id) && (
-                          <Tag
-                            tone="warning"
-                            title={findings.get(rule.id)!.reason}
-                            data-testid="rule-finding"
-                          >
-                            {findings.get(rule.id)!.kind} by #{findings.get(rule.id)!.byNumber}
-                          </Tag>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="min-w-40 whitespace-normal">
-                      <div className="flex items-center gap-3">
-                        <ProductLogo
-                          id={portProduct(Number(rule.port))}
-                          fallback={rule.port === "22" ? SecureConnection : NetworkDevice}
-                          size="sm"
-                          className="hidden sm:flex"
-                        />
-                        <div className="min-w-0 space-y-1">
-                          <span className="block text-body font-medium">
-                            {rule.service || <Destination to={rule.to} />}
+      {/* With no rules there is no list to stand in a group. */}
+      {rules.length === 0 ? (
+        <EmptyState
+          icon={Shield}
+          title="No rules configured"
+          description={
+            status.enabled
+              ? `Everything is answered by the inbound default of ${inbound}.`
+              : undefined
+          }
+          className="mt-4"
+        />
+      ) : (
+        <Panel framed>
+          <PanelBody flush>
+            {shown.length === 0 ? (
+              <EmptyNote>No rules match these filters.</EmptyNote>
+            ) : phone ? (
+              <RowList reflow aria-label="Firewall rules">
+                {shown.map((rule, index) => (
+                  <PhoneRule
+                    key={rule.id ?? `${rule.number}-${index}-${rule.raw}`}
+                    rule={rule}
+                    finding={rule.id ? findings.get(rule.id) : undefined}
+                    verbs={verbs(rule)}
+                    history={admin && Boolean(rule.id)}
+                    screen={screen}
+                    hold={
+                      !admin
+                        ? "Only administrators can change rules."
+                        : !writable
+                          ? status.capabilities?.readOnlyReason || "This firewall is read-only."
+                          : ruleEditHold(rule)
+                    }
+                    limited={writable && !mayDestroy}
+                  />
+                ))}
+                {!filtered && (
+                  <Row
+                    title="Everything else"
+                    subtitle={
+                      <span className={inbound === "allow" ? "text-warning" : undefined}>
+                        Inbound · Default policy{inbound === "allow" ? " · Open unless denied" : ""}
+                      </span>
+                    }
+                    trailing={
+                      <Tag hue={actionHue(inbound)} className="mr-1 max-w-24 truncate">
+                        {actionWord(inbound)}
+                      </Tag>
+                    }
+                    className="h-16 @max-3xs/rows:h-auto @max-3xs/rows:min-h-16"
+                  />
+                )}
+              </RowList>
+            ) : (
+              <Table containerClassName="max-h-[36rem]">
+                <TableHeader className={stickyTableHeader}>
+                  <TableRow>
+                    <TableHead>Rule</TableHead>
+                    <TableHead className="w-full">Destination</TableHead>
+                    <TableHead>Source</TableHead>
+                    <TableHead className="w-px">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((rule, i) => (
+                    <TableRow
+                      key={`${rule.number}-${i}`}
+                      data-workspace-item={String(rule.number)}
+                      data-workspace-name={`${rule.to} ${rule.comment}`}
+                      tabIndex={0}
+                      className="group focus-ring-inset"
+                    >
+                      <TableCell className="relative py-4">
+                        <div className="space-y-1.5">
+                          <Tag hue={actionHue(rule.action)}>{actionWord(rule.action)}</Tag>
+                          <span className="block font-id text-hint text-muted-foreground">
+                            {rule.number !== undefined ? `#${rule.number}` : "configured"} ·{" "}
+                            {rule.direction || "IN"}
+                            {rule.interface ? ` · on ${rule.interface}` : ""}
                           </span>
-                          {(rule.service || rule.comment) && (
-                            <span className="block font-id text-hint break-words text-muted-foreground">
-                              {rule.service ? <Destination to={rule.to} /> : rule.comment}
-                            </span>
-                          )}
-                          {rule.service && rule.comment && (
-                            <span className="block text-hint text-muted-foreground">
-                              {rule.comment}
-                            </span>
-                          )}
-                          {rule.danger && (
-                            <span className="block text-hint wrap-anywhere text-destructive">
-                              <Warning aria-hidden className="message-mark" />
-                              {rule.danger}
-                            </span>
+                          {rule.id && findings.get(rule.id) && (
+                            <Tag
+                              tone="warning"
+                              title={findings.get(rule.id)!.reason}
+                              data-testid="rule-finding"
+                            >
+                              {findings.get(rule.id)!.kind} by #{findings.get(rule.id)!.byNumber}
+                            </Tag>
                           )}
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Address ip={rule.from || "Anywhere"} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <DimActions className="justify-end">
-                        {admin && rule.id && <RuleHistoryPopover rule={rule} />}
-                        {verbs(rule).map((verb) => (
-                          <IconAction
-                            key={verb.key}
-                            label={verb.label}
-                            onClick={verb.run}
-                            className={verb.danger ? "text-destructive" : undefined}
-                          >
-                            <verb.icon />
-                          </IconAction>
-                        ))}
-                      </DimActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {/* Where a connection goes that no rule above matched:
+                      </TableCell>
+                      <TableCell className="min-w-40 whitespace-normal">
+                        <div className="flex items-center gap-3">
+                          <ProductLogo
+                            id={portProduct(Number(rule.port))}
+                            fallback={rule.port === "22" ? SecureConnection : NetworkDevice}
+                            size="sm"
+                            className="hidden sm:flex"
+                          />
+                          <div className="min-w-0 space-y-1">
+                            <span className="block text-body font-medium">
+                              {rule.service || <Destination to={rule.to} />}
+                            </span>
+                            {(rule.service || rule.comment) && (
+                              <span className="block font-id text-hint break-words text-muted-foreground">
+                                {rule.service ? <Destination to={rule.to} /> : rule.comment}
+                              </span>
+                            )}
+                            {rule.service && rule.comment && (
+                              <span className="block text-hint text-muted-foreground">
+                                {rule.comment}
+                              </span>
+                            )}
+                            {rule.danger && (
+                              <span className="block text-hint wrap-anywhere text-destructive">
+                                <Warning aria-hidden className="message-mark" />
+                                {rule.danger}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Address ip={rule.from || "Anywhere"} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <DimActions className="justify-end">
+                          {admin && rule.id && <RuleHistoryPopover rule={rule} />}
+                          {verbs(rule).map((verb) => (
+                            <IconAction
+                              key={verb.key}
+                              label={verb.label}
+                              onClick={verb.run}
+                              className={verb.danger ? "text-destructive" : undefined}
+                            >
+                              <verb.icon />
+                            </IconAction>
+                          ))}
+                        </DimActions>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {/* Where a connection goes that no rule above matched:
                         the end of the list the firewall reads, so it is the
                         list's last row rather than a tile a screen away. */}
-                {!filtered && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell className="relative py-4">
-                      <div className="space-y-1.5">
-                        <Tag hue={actionHue(inbound)}>{actionWord(inbound)}</Tag>
-                        <span className="block font-id text-hint text-muted-foreground">
-                          default · IN
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      <div className="flex items-center gap-3">
-                        <ProductLogo fallback={Shield} size="sm" className="hidden sm:flex" />
-                        <div className="min-w-0 space-y-1">
-                          <span className="block text-body font-medium">Everything else</span>
-                          <span
-                            className={cn(
-                              "block text-hint",
-                              inbound === "allow" ? "text-warning" : "text-muted-foreground",
-                            )}
-                          >
-                            {inbound === "allow"
-                              ? "let in: the deny rules above are a blocklist, not a fence"
-                              : "a connection no rule above matched"}
+                  {!filtered && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell className="relative py-4">
+                        <div className="space-y-1.5">
+                          <Tag hue={actionHue(inbound)}>{actionWord(inbound)}</Tag>
+                          <span className="block font-id text-hint text-muted-foreground">
+                            default · IN
                           </span>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-muted-foreground">Anyone</span>
-                    </TableCell>
-                    <TableCell />
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          )}
-        </PanelBody>
-      </Panel>
+                      </TableCell>
+                      <TableCell className="whitespace-normal">
+                        <div className="flex items-center gap-3">
+                          <ProductLogo fallback={Shield} size="sm" className="hidden sm:flex" />
+                          <div className="min-w-0 space-y-1">
+                            <span className="block text-body font-medium">Everything else</span>
+                            <span
+                              className={cn(
+                                "block text-hint",
+                                inbound === "allow" ? "text-warning" : "text-muted-foreground",
+                              )}
+                            >
+                              {inbound === "allow"
+                                ? "let in: the deny rules above are a blocklist, not a fence"
+                                : "a connection no rule above matched"}
+                            </span>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-muted-foreground">Anyone</span>
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            )}
+          </PanelBody>
+        </Panel>
+      )}
     </section>
   )
 }

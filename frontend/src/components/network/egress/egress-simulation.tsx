@@ -57,16 +57,12 @@ export function EgressSimulationPanel({
       </div>
       <div className="space-y-4">
         {!sim ? (
-          <Panel framed>
-            <PanelBody>
-              <p className="max-w-prose text-hint text-muted-foreground">
-                No simulation of this group yet. A run builds disposable network namespaces standing
-                for this host, each member and the internet, injects latency, failure, flapping and
-                an outage with netem, and records what these rules decide. Automation stays off
-                until a run passes.
-              </p>
-            </PanelBody>
-          </Panel>
+          <p className="max-w-prose text-body text-pretty text-muted-foreground">
+            No simulation of this group yet. A run builds disposable network namespaces standing for
+            this host, each member and the internet, injects latency, failure, flapping and an
+            outage with netem, and records what these rules decide. Automation stays off until a run
+            passes.
+          </p>
         ) : (
           <>
             <p className="text-hint text-muted-foreground">

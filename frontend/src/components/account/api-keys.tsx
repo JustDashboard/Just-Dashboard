@@ -999,9 +999,10 @@ function KeyDialog({
             {deploying && <CliDownload />}
           </div>
         ) : (
-          // The fieldset only disables: Chromium gives the cards of a joined choice
-          // no height when a part beside them inside its box comes or goes.
-          <fieldset disabled={busy} className="contents">
+          // The parts stand in a box of their own. As the fieldset's own children,
+          // Chromium gives the cards of a choice no height when a part beside them
+          // comes or goes.
+          <fieldset disabled={busy} className="min-w-0">
             <div className="min-w-0 space-y-5">
               {replacement && (
                 <Notice title={`Replacing ${replacement.name}`}>

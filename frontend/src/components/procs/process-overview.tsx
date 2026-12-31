@@ -725,22 +725,24 @@ function HowItIsScheduled({
         )}
       </DetailList>
       {s?.ready && (
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-1 sm:grid-cols-2">
-          <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
-          <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
-          <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
-          <Counter label="Of them from disk">{count(s.majorFaults)}</Counter>
-          <Counter label="Read from disk">{bytes(io?.readBytes ?? row.ioReadBytes ?? 0)}</Counter>
-          <Counter label="Written to disk">
-            {bytes(io?.writeBytes ?? row.ioWriteBytes ?? 0)}
-          </Counter>
-          {io?.ready && (
-            <>
-              <Counter label="Read in all">{bytes(io.charsRead)}</Counter>
-              <Counter label="Written in all">{bytes(io.charsWritten)}</Counter>
-            </>
-          )}
-        </dl>
+        <div className="@container/run">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-1 @sm/run:grid-cols-2">
+            <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
+            <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
+            <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
+            <Counter label="Of them from disk">{count(s.majorFaults)}</Counter>
+            <Counter label="Read from disk">{bytes(io?.readBytes ?? row.ioReadBytes ?? 0)}</Counter>
+            <Counter label="Written to disk">
+              {bytes(io?.writeBytes ?? row.ioWriteBytes ?? 0)}
+            </Counter>
+            {io?.ready && (
+              <>
+                <Counter label="Read in all">{bytes(io.charsRead)}</Counter>
+                <Counter label="Written in all">{bytes(io.charsWritten)}</Counter>
+              </>
+            )}
+          </dl>
+        </div>
       )}
     </Section>
   )

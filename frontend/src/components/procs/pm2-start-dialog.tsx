@@ -13,6 +13,7 @@ import {
   ChoiceCardHint,
   ChoiceCardTitle,
   ChoiceGrid,
+  ChoiceMark,
   ProductCard,
 } from "@/components/choice-card"
 import { ShellWords } from "@/components/code"
@@ -28,6 +29,12 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 
 type Mode = "fork" | "cluster" | "max"
+
+const MODES: { value: Mode; label: string; hint: string }[] = [
+  { value: "fork", label: "One process", hint: "Fork mode. Any interpreter." },
+  { value: "cluster", label: "A cluster", hint: "Workers sharing one port. Node only." },
+  { value: "max", label: "One per core", hint: "As many workers as cores." },
+]
 
 /**
  * What PM2 may run the file with, each as the product it is. "Decide from the
@@ -308,22 +315,24 @@ export function PM2StartDialog({
 
             <FormSection title="How many">
               <ChoiceGrid columns={3} role="group" aria-label="Mode">
-                <ChoiceCard selected={mode === "fork"} onClick={() => setMode("fork")}>
-                  <ChoiceCardTitle>One process</ChoiceCardTitle>
-                  <ChoiceCardHint>Fork mode. Any interpreter.</ChoiceCardHint>
-                </ChoiceCard>
-                <ChoiceCard selected={mode === "cluster"} onClick={() => setMode("cluster")}>
-                  <ChoiceCardTitle>A cluster</ChoiceCardTitle>
-                  <ChoiceCardHint>Workers sharing one port. Node only.</ChoiceCardHint>
-                </ChoiceCard>
-                <ChoiceCard selected={mode === "max"} onClick={() => setMode("max")}>
-                  <ChoiceCardTitle>One per core</ChoiceCardTitle>
-                  <ChoiceCardHint>
-                    {coreCount > 0
-                      ? `${plural(coreCount, "worker")} on this host.`
-                      : "As many workers as cores."}
-                  </ChoiceCardHint>
-                </ChoiceCard>
+                {MODES.map((option) => (
+                  <ChoiceCard
+                    key={option.value}
+                    selected={mode === option.value}
+                    onClick={() => setMode(option.value)}
+                    className="min-h-0"
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-2">
+                      <ChoiceCardTitle className="min-w-0 flex-1">{option.label}</ChoiceCardTitle>
+                      {mode === option.value && <ChoiceMark />}
+                    </span>
+                    <ChoiceCardHint>
+                      {option.value === "max" && coreCount > 0
+                        ? `${plural(coreCount, "worker")} on this host.`
+                        : option.hint}
+                    </ChoiceCardHint>
+                  </ChoiceCard>
+                ))}
               </ChoiceGrid>
               <FieldRow>
                 {mode === "cluster" && (

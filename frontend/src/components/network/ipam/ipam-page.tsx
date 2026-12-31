@@ -165,9 +165,16 @@ export function AddressPlanningPage() {
           </IdentityFacts>
         }
         command={
-          // With no pools at all, creation belongs to the empty state.
-          admin && data && pools.length > 0 ? (
-            <Button size="sm" disabled={Boolean(view.error)} onClick={() => open("reserve")}>
+          // With no pools at all, creation belongs to the empty state. While
+          // the plan is read the verbs are already in their place: on a narrow
+          // phone the name takes the lines they leave it, so verbs that came
+          // with the plan broke it onto a second one and moved the page.
+          admin && (loading || pools.length > 0) ? (
+            <Button
+              size="sm"
+              disabled={loading || Boolean(view.error)}
+              onClick={() => open("reserve")}
+            >
               <Plus className="size-3.5" />
               Reserve
             </Button>
@@ -179,12 +186,8 @@ export function AddressPlanningPage() {
           ) : undefined
         }
         menu={
-          admin && data ? (
+          admin && (loading || data) ? (
             <VerbMenu verbs={menu} label="More planning actions" />
-          ) : admin && loading ? (
-            // The verbs' place while the plan is read, so on a phone the
-            // line holds the row they land on.
-            false
           ) : undefined
         }
       />

@@ -705,6 +705,25 @@ function AllowedAddresses({
   )
 }
 
+/** A list as long as most are: a network and an address. */
+const LIKELY_LIST = ["203.0.113.0/24", "203.0.113.10"]
+
+/**
+ * The place of words that are still being read: the ones they most often turn
+ * out to be, laid out and not shown, so a row breaks where they will at every
+ * width and text size. They are generated, not text of the page, since nothing
+ * has said them yet.
+ */
+function Unread({ words }: { words: string }) {
+  return (
+    <Skeleton
+      aria-hidden
+      data-words={words}
+      className="inline box-decoration-clone before:invisible before:content-[attr(data-words)]"
+    />
+  )
+}
+
 /**
  * Who can reach the server's port, as facts read down the way in: this
  * machine's own programs, the outside (the answer to the page's question:
@@ -714,8 +733,8 @@ function AllowedAddresses({
  * the dashboard dialling it, since where it listens is that machine's to say.
  *
  * Its rows stand from the first paint: the container the summary names is
- * said while the binding is read, and the firewall's row is kept grey, so the
- * read landing fills in words and moves nothing.
+ * said while the binding is read, and what only the read can say is kept grey
+ * at the size of its usual words, so the read landing moves nothing.
  */
 function ReachFacts({
   access,
@@ -724,7 +743,7 @@ function ReachFacts({
 }: {
   access?: DbAccess
   exposure: string
-  /** The binding is being read: the row the firewall's word will take is kept for it. */
+  /** The binding is being read: what it will say has its place kept. */
   loading: boolean
 }) {
   const { conn, engine, summary } = useDatabase()
@@ -766,33 +785,52 @@ function ReachFacts({
             </>,
           )}
         {loading && kept && (
-          // The address can take a line of its own on a phone.
-          <Skeleton className="ml-1.5 inline-block h-3 w-20 max-w-full align-middle" />
+          <>
+            {" "}
+            <Unread words={"·\u00a0203.0.113.10"} />
+          </>
         )}
       </Detail>
       {!remote &&
         (listed ? (
           <Detail label="Allowed addresses" className="wrap-anywhere">
-            <span className="font-id">
-              {allow.slice(0, 2).join(", ")}
-              {allow.length > 2 ? ` +${allow.length - 2}` : ""}
-            </span>
-            {quiet(` · ${allow.length} on the list`)}
+            {loading ? (
+              <Unread words={`${LIKELY_LIST.join(", ")} · 2 on the list`} />
+            ) : (
+              <>
+                <span className="font-id">
+                  {allow.slice(0, 2).join(", ")}
+                  {allow.length > 2 ? ` +${allow.length - 2}` : ""}
+                </span>
+                {quiet(` · ${allow.length} on the list`)}
+              </>
+            )}
           </Detail>
         ) : one ? (
           <Detail label={network ? addressWords(network).label : "One network"}>
-            <span className="font-id wrap-anywhere">{access?.address}</span>
-            {quiet(
-              ` · ${network?.interface ? `published on ${network.interface}` : "one address of this machine"}`,
+            {loading ? (
+              // A tailnet's, the usual one and the longest name an interface has.
+              <Unread words="100.100.10.10 · published on tailscale0" />
+            ) : (
+              <>
+                <span className="font-id wrap-anywhere">{access?.address}</span>
+                {quiet(
+                  ` · ${network?.interface ? `published on ${network.interface}` : "one address of this machine"}`,
+                )}
+              </>
             )}
           </Detail>
         ) : (
           <Detail label="Anywhere" className="wrap-anywhere">
             {anywhere && (
               <span className="font-id">
-                {access?.publicAddresses.length
-                  ? access.publicAddresses.join(", ")
-                  : "every interface"}{" "}
+                {loading ? (
+                  <Unread words="203.0.113.10" />
+                ) : access?.publicAddresses.length ? (
+                  access.publicAddresses.join(", ")
+                ) : (
+                  "every interface"
+                )}{" "}
                 ·{" "}
               </span>
             )}
@@ -818,6 +856,12 @@ function ReachFacts({
           ) : (
             <>
               refused by the gateway
+              {loading && (
+                <>
+                  {" "}
+                  <Unread words={"·\u00a01,000 attempts so far"} />
+                </>
+              )}
               {access &&
                 access.gateway.refused > 0 &&
                 quiet(
@@ -831,12 +875,23 @@ function ReachFacts({
         </Detail>
       )}
       {(wall || (loading && !remote)) && (
-        <Detail
-          label="Firewall"
-          // Its word takes two lines beside its label on a phone.
-          className={cn(!wall && "@max-xs/details:min-h-[2lh] @max-3xs/details:min-h-0")}
-        >
-          {wall ?? <Skeleton className="inline-block h-3 w-48 max-w-full align-middle" />}
+        <Detail label="Firewall">
+          {wall ?? (
+            <Unread
+              words={wallWords({
+                port,
+                container: name,
+                exposure: one ? "private" : undefined,
+                firewall: {
+                  backend: "ufw",
+                  active: true,
+                  open: anywhere,
+                  allowed: listed ? LIKELY_LIST : [],
+                  editable: true,
+                },
+              })}
+            />
+          )}
         </Detail>
       )}
       {boxed && (

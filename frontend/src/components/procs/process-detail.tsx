@@ -145,6 +145,7 @@ export function ProcessReadings({
       {/* On a phone the words reach the section's edge: memory on the GPU beside
           the swap needs all of it. */}
       <ReadingLines
+        reflow
         data-testid="process-readings"
         className="max-sm:[&_[data-slot=reading-line]]:pr-0"
       >
@@ -358,7 +359,9 @@ export function PriorityControl({
         >
           <Plus className="size-3.5" />
         </Button>
-        <span className="min-w-0 flex-1 truncate text-body text-muted-foreground">
+        {/* A phone has no room for both the words and the command: the
+            command goes to the next line rather than cutting the words. */}
+        <span className="min-w-0 flex-[1_1_9rem] truncate text-body text-muted-foreground">
           {niceMeaning(nice)}
         </span>
         {allowed && (

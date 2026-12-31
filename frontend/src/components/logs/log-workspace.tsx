@@ -64,7 +64,7 @@ import {
   tailBuffer,
   unitJournalLens,
 } from "@/components/logs/logs-model"
-import { paneHeadInset, stripInset } from "@/components/logs/pane-head"
+import { paneHeadInset, STRIP_END, stripInset } from "@/components/logs/pane-head"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
@@ -865,7 +865,11 @@ function LogModes({
     <div
       className={cn(
         "scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11",
-        joined ? "flex-nowrap pr-1" : named ? paneHeadInset(Boolean(props.name)) : "pr-1 pl-2.5",
+        joined
+          ? cn("flex-nowrap", STRIP_END)
+          : named
+            ? paneHeadInset(Boolean(props.name))
+            : "pr-1 pl-2.5",
       )}
     >
       {back}
@@ -904,12 +908,10 @@ function LogModes({
           views={views}
         />
         {props.actions && (
-          // The last glyph ends on the search field's right edge. Its box is
-          // wider than the glyph, so the box ends nearer to the pane's side:
-          // 13px under a finger, 9px under a mouse. Where the inset is less
-          // than that, the glyph moves out inside its box, which stays whole
-          // on the screen.
-          <div className="mr-[calc(var(--tool-inset,0.8125rem)-0.8125rem)] flex shrink-0 items-center gap-1 pl-1 pointer-coarse:mr-[max(-0.125rem,var(--tool-inset,0.75rem)-1.0625rem)] pointer-coarse:[&>[data-size=icon-sm]:last-child>svg]:translate-x-[max(0px,0.9375rem-var(--tool-inset,0.75rem))]">
+          // Under a finger the last glyph's box is wider than the glyph. The
+          // glyph moves out to the search field's right edge inside it, and
+          // the box stays whole on the screen.
+          <div className="flex shrink-0 items-center gap-1 pl-1 pointer-coarse:-mr-0.5 pointer-coarse:[&>[data-size=icon-sm]:last-child>svg]:translate-x-[3px]">
             {props.actions}
           </div>
         )}

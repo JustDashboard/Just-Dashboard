@@ -98,6 +98,9 @@ There is no border and no ground.
 **Props.**
 
 - `state`: a state word, read by `toneFor`.
+- The word is drawn with a capital first, whatever spelling Docker or systemd gave it. The text itself
+  does not change, so a spec asks for `running`. A label that is a name or a value stands in
+  `<span className="font-id">` and keeps its own spelling.
 - `verdict`: an assessment's verdict, read by `VERDICT_TONE`.
 - `tone`: the `DotTone` directly, for a caller that already holds one. Of the three, `tone` wins,
   then `verdict`, then `state`.

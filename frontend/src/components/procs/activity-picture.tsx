@@ -195,7 +195,7 @@ export function ActivityPicture({
             // than lose its second half, which is the part that warns.
             <span
               data-slot="network-covers"
-              className="min-w-0 text-hint text-muted-foreground max-sm:order-last sm:truncate"
+              className="min-w-0 text-hint text-pretty text-muted-foreground max-sm:order-last sm:flex-[1_1_16rem] sm:leading-tight"
               title={coverage?.reason ?? NETWORK_COVERS}
             >
               {NETWORK_COVERS}
@@ -327,7 +327,7 @@ function WorkloadKey({
                 className={cn(
                   "hit-area flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-full px-2 text-hint focus-ring transition-colors sm:h-6",
                   pressed
-                    ? "bg-chosen text-foreground forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                    ? "bg-chosen text-foreground [--muted-foreground:var(--chosen-note)] forced-colors:outline-2 forced-colors:outline-[Highlight]"
                     : "hover:bg-row-hover",
                 )}
               >

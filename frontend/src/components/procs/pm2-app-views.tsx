@@ -426,12 +426,12 @@ export function PM2AppControl({
         </Section>
         <Section title="On boot">
           <ul aria-label="Startup" className="-mx-2 flex min-w-0 flex-col">
-            <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2">
+            <li className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body font-medium">Startup list</p>
                 <p
                   className={cn(
-                    "truncate text-hint",
+                    "text-hint text-pretty sm:truncate",
                     boot.ok ? "text-muted-foreground" : "text-warning",
                   )}
                 >
@@ -465,13 +465,13 @@ function VerbRow({ verb, cluster, pending }: { verb: Verb; cluster: boolean; pen
   const Icon = verb.icon
   const words = pm2VerbWords(verb.key, cluster)
   return (
-    <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover">
+    <li className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-row-hover">
       <Tile size="sm">
         <Icon />
       </Tile>
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>
-        <p className="truncate text-hint text-muted-foreground" title={words}>
+        <p className="text-hint text-pretty text-muted-foreground" title={words}>
           {words}
         </p>
       </div>

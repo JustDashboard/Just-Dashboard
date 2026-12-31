@@ -111,8 +111,9 @@ export function FilterBar({
     // On a phone, where three lines of chips would be half the table, it
     // is one line that scrolls sideways and fades at the edge it runs past.
     // Give the scroller the header's vertical padding on touch. Otherwise
-    // overflow-x clips the part of each press box outside the 32px control.
-    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 sm:pointer-coarse:gap-y-4 [&::-webkit-scrollbar]:hidden">
+    // overflow-x clips the part of each press box outside the chip. Where the
+    // run wraps, its own padding keeps the last line's press off the grid.
+    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 sm:pointer-coarse:gap-y-4 sm:pointer-coarse:py-0.5 [&::-webkit-scrollbar]:hidden">
       {filters.map((filter, index) => (
         <FilterEntry
           key={`${index}:${filter.column}:${filter.op}`}
@@ -202,7 +203,8 @@ export function FilterBar({
                   size="icon-xs"
                   variant="ghost"
                   aria-label="Then sort by another column"
-                  className="shrink-0 text-muted-foreground pointer-coarse:size-7 [&_svg:not([class*='size-'])]:size-3"
+                  // The margin keeps its press off the last chip's remove button.
+                  className="shrink-0 text-muted-foreground pointer-coarse:ml-0.5 pointer-coarse:size-7 [&_svg:not([class*='size-'])]:size-3"
                 >
                   <Plus />
                 </Button>

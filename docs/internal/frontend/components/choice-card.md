@@ -40,8 +40,9 @@ compact grid has less than 16rem in total, each product logo sits above its labe
 the name and detail can wrap.
 
 Among a form's fields the grid goes in a `ChoiceField label="Kind"`: the name stands over the cards as
-any field's label does, and is the group's name. Do not use a `<fieldset>` round a grid. Chromium can
-give its cards no height when something beside them leaves.
+any field's label does, and is the group's name. Do not use a `<fieldset>` round a grid. Inside a
+fieldset that switches a whole form off, put the form's parts in one `<div>` of their own: as the
+fieldset's own children, Chromium gives the cards no height when a part beside them comes or goes.
 
 A grid of single-choice cards without `mode="single"` is a row of toggle buttons with no name (PRM-10).
 
