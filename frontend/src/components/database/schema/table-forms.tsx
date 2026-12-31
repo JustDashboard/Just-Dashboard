@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react"
 import { ArrowRight, Plus, Trash } from "@/components/icons"
+import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { Segments } from "@/components/segments"
 import { Field, FieldRow, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -685,7 +686,7 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
           <Button
             size="xs"
             variant="ghost"
-            className="text-muted-foreground"
+            className="-ml-1.5 text-muted-foreground"
             onClick={() =>
               set({ columns: [...draft.columns, ""], refColumns: [...draft.refColumns, ""] })
             }
@@ -696,7 +697,15 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
         </div>
       </Field>
 
-      <FieldRow columns={notes.onDelete.length > 1 && notes.onUpdate.length > 1 ? 3 : 2}>
+      <FieldRow
+        // The two actions' names need half the form each, or one takes a second
+        // line and its field stands lower than the other's.
+        className={cn(
+          notes.onDelete.length > 1 &&
+            notes.onUpdate.length > 1 &&
+            "[&>*:last-child]:col-span-full",
+        )}
+      >
         {notes.onDelete.length > 1 && (
           <Field label="When the row it points at is deleted" htmlFor={`${ids}-delete`}>
             <ActionSelect
