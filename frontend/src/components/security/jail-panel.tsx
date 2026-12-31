@@ -386,7 +386,9 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
           label={<span className="block font-id break-words">{action.name}</span>}
           after={<span className="text-hint text-muted-foreground">{action.words}</span>}
         >
+          {/* A block of its own: on the text's baseline it sat under the row's centre. */}
           <Status
+            className="flex"
             verdict={action.enforces ? "ok" : "warning"}
             label={action.enforces ? action.kind : "blocks nothing"}
           />

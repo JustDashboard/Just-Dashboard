@@ -460,7 +460,7 @@ export default function ProxyOverviewPage() {
             <Status verdict={verdict.tone} label={verdict.label} />
           ) : (
             <Link
-              className="rounded-sm focus-ring hover:underline"
+              className="flex rounded-sm focus-ring hover:underline"
               href="/proxy/sites?chip=down"
               aria-label={`${verdict.label}, show sites with an upstream down`}
             >

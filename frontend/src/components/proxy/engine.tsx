@@ -219,7 +219,7 @@ export function EngineIdentity({
           {version && (
             <>
               {" "}
-              <span className="font-id text-body leading-none font-normal text-muted-foreground">
+              <span className="font-id text-body leading-none font-normal tracking-normal text-muted-foreground">
                 {version}
               </span>
             </>
@@ -868,7 +868,7 @@ export function ModulesFact({
       {" "}
       <Popover phoneTitle="nginx modules" open={open} onOpenChange={setOpen}>
         {/* When it wraps below the version, keep its press area clear of the routes link. */}
-        <PopoverTrigger className="hit-area rounded-sm align-middle text-xs font-medium whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline max-sm:min-h-8 sm:ml-1 @max-3xs/identity:max-w-full @max-3xs/identity:text-left @max-3xs/identity:whitespace-normal">
+        <PopoverTrigger className="hit-area rounded-sm text-xs font-medium tracking-normal whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline max-sm:min-h-8 max-sm:align-middle sm:ml-1 @max-3xs/identity:max-w-full @max-3xs/identity:text-left @max-3xs/identity:whitespace-normal">
           {plural(missing, "module")} missing
           {/* It opens a list rather than a page, and in warning it read as a
               status word rather than something to press. */}
