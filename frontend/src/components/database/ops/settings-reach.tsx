@@ -394,6 +394,8 @@ export function ReachabilitySection() {
           <Field label="Reachable from" info={what}>
             <Segments
               scrollable
+              // Four answers fit a phone's group once their sides are drawn in.
+              className="max-sm:[&>[role=radio]]:px-1"
               label="Where it is reachable from"
               value={draft.choice}
               disabled={busy}
@@ -433,7 +435,7 @@ export function ReachabilitySection() {
       {admin && can("destructive") && !data && !access.error && (
         <div data-slot="reach-loading">
           <Field label="Reachable from" info={what}>
-            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full pointer-coarse:h-11" />
           </Field>
         </div>
       )}
@@ -739,7 +741,8 @@ function ReachFacts({
   const network = access?.addresses.find((a) => a.address === access.address)
   const allow = access?.allow ?? []
   const unguarded = listed && access !== undefined && !access.gateway.enforced
-  const machine = access && !remote && !anywhere ? access.publicAddresses : []
+  const kept = !remote && !anywhere
+  const machine = access && kept ? access.publicAddresses : []
   const quiet = (words: React.ReactNode) => <span className="text-muted-foreground">{words}</span>
 
   return (
@@ -762,6 +765,10 @@ function ReachFacts({
               <span className="font-id">{machine.join(", ")}</span>
             </>,
           )}
+        {loading && kept && (
+          // The address can take a line of its own on a phone.
+          <Skeleton className="ml-1.5 inline-block h-3 w-20 max-w-full align-middle" />
+        )}
       </Detail>
       {!remote &&
         (listed ? (
