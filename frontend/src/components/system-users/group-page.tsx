@@ -224,6 +224,7 @@ function GroupViews({
   const renumbered = gid !== String(group.gid)
   const dirty = toggled > 0 || renamed || renumbered
   const invalid = (renamed && name.trim() === "") || (renumbered && !validGid(gid))
+  const [form, setForm] = useState<HTMLFormElement | null>(null)
   const reach = groupReach(group)
   const people = groupPeople(group)
 
@@ -271,6 +272,7 @@ function GroupViews({
       saving: busy,
       invalid,
       applies: "immediately",
+      form,
     },
     { save, discard },
   )
@@ -366,6 +368,7 @@ function GroupViews({
         <TabsContent value="settings">
           {tab === "settings" && (
             <form
+              ref={setForm}
               aria-label="Name and number"
               onSubmit={(event) => {
                 event.preventDefault()

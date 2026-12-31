@@ -15,6 +15,9 @@ import { DiscardDialog } from "@/components/discard-guard"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { Button } from "@/components/ui/button"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
+import { showFault, useFaultName } from "@/components/settings/save-bar-fault"
 import { appliesLine, pendingLine, type SettingApplies } from "@/components/settings/save-bar-words"
 
 /**
@@ -47,8 +50,9 @@ import { appliesLine, pendingLine, type SettingApplies } from "@/components/sett
  * dashboard") and may name the command (`verb`: "Apply and restart"); those
  * stand for the whole bar, so a page has one such form, and the note is
  * where that form says why it cannot be saved (the password form's "The new
- * passwords do not match yet"). A form without one gets the bar's own words
- * for a value that cannot be saved.
+ * passwords do not match yet"). A form without one is told which field is in
+ * the way, by its label, and pressing that goes to the field
+ * (`save-bar-fault.ts`).
  *
  * A proxy site's form keeps a bar of its own (`proxy/site-settings.tsx`): it
  * is one draft with two saves whose difference matters (reload or not), where
@@ -77,6 +81,11 @@ type EntryState = {
    * kind of `applies` says it: "Restarts the dashboard".
    */
   note?: string
+  /**
+   * The form's element, where the bar finds the field that holds the save.
+   * Left out by a form that is never `invalid`, or says why in its `note`.
+   */
+  form?: HTMLElement | null
 }
 
 type EntryActions = {
@@ -107,7 +116,8 @@ function sameEntry(a: EntryState | undefined, b: EntryState) {
     a.invalid === b.invalid &&
     a.applies === b.applies &&
     a.verb === b.verb &&
-    a.note === b.note
+    a.note === b.note &&
+    a.form === b.form
   )
 }
 
@@ -277,11 +287,11 @@ export function useSaveBarEntry(
   useEffect(() => {
     ref.current = entryActions
   })
-  const { name, dirty, changes, saving, invalid, applies, verb, note } = state
+  const { name, dirty, changes, saving, invalid, applies, verb, note, form } = state
   useEffect(() => {
     if (!bar || !enabled) return
-    bar.register(id, { name, dirty, changes, saving, invalid, applies, verb, note }, ref)
-  }, [bar, enabled, id, name, dirty, changes, saving, invalid, applies, verb, note])
+    bar.register(id, { name, dirty, changes, saving, invalid, applies, verb, note, form }, ref)
+  }, [bar, enabled, id, name, dirty, changes, saving, invalid, applies, verb, note, form])
   useEffect(() => {
     if (!bar || !enabled) return
     return () => bar.unregister(id)
@@ -306,7 +316,8 @@ function SaveBar({
 }) {
   const all = Object.values(entries)
   const dirty = all.filter((entry) => entry.dirty)
-  const invalid = dirty.some((entry) => entry.invalid)
+  const wrong = dirty.find((entry) => entry.invalid)
+  const field = useFaultName(wrong?.form)
   const saving = phase === "saving" || all.some((entry) => entry.saving)
   const visible = dirty.length > 0 || phase !== "idle"
   // A review can open after Save has become disabled and lost focus. Keep
@@ -335,6 +346,9 @@ function SaveBar({
   // A form that says these itself is the only one on its page that does.
   const verb = shown.find((entry) => entry.verb)?.verb ?? "Save"
   const note = shown.find((entry) => entry.note)?.note
+  const line = done
+    ? (note ?? appliesLine(shown.map((entry) => entry.applies)))
+    : pendingLine(shown, wrong && (field || wrong.name))
 
   return (
     <FloatingBar
@@ -352,10 +366,26 @@ function SaveBar({
               : `${changes} unsaved changes`
       }
       note={
-        done
-          ? (note ?? appliesLine(shown.map((entry) => entry.applies)))
-          : pendingLine(shown, invalid)
+        !done && !note && wrong?.form ? (
+          <button
+            type="button"
+            onClick={() => wrong.form && showFault(wrong.form)}
+            // Its press box grows up over the headline, which is only words:
+            // centred on a line this small it would lie over Discard and Save
+            // where the bar wraps.
+            className={cn(
+              INLINE_LINK,
+              "relative text-left wrap-anywhere text-foreground after:absolute after:inset-x-0 after:-bottom-1 after:h-6 pointer-coarse:after:h-[44px]",
+            )}
+          >
+            {line}
+          </button>
+        ) : (
+          line
+        )
       }
+      // The name of a field cut at the bar's edge would not say which it is.
+      noteWraps={Boolean(wrong?.form)}
       actions={
         !done && (
           <>
@@ -366,7 +396,7 @@ function SaveBar({
               type="button"
               size="sm"
               pending={saving}
-              disabled={invalid}
+              disabled={wrong !== undefined}
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true })
                 onSave()

@@ -311,7 +311,7 @@ function TailnetForm({
       dirty={draft.dirty}
       changes={draft.changes}
       saving={saving}
-      invalid={blockers.length > 0}
+      held={blockers.length > 0 ? `it cannot be tailnet-only while ${blockers[0]}` : undefined}
       canEdit={canAdmin}
       onDiscard={() => {
         setRefusal(undefined)
@@ -989,6 +989,9 @@ function DomainRow({
               <PopoverTrigger asChild>
                 <button
                   type="button"
+                  // The fields are in the layer it opens, so the mark is what
+                  // the save bar can name and go to.
+                  data-fault={signInIncomplete ? `Password for ${host}` : undefined}
                   title={`Password · ${protection.username || "no user name"}`}
                   className={cn(
                     "inline-flex size-6 shrink-0 animate-rise items-center justify-center rounded-sm focus-ring hover:bg-row-hover pointer-coarse:size-11",

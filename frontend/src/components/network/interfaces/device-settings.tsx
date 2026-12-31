@@ -359,7 +359,7 @@ function BridgeForm({
       dirty={dirty}
       changes={dirty ? 1 : 0}
       saving={saving}
-      invalid={refused}
+      held={refused ? "the server refuses this move" : undefined}
       applies="immediately"
       onSave={save}
       onDiscard={() => setDraft(undefined)}

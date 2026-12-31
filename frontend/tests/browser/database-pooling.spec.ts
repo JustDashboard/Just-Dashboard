@@ -456,7 +456,7 @@ test("changed settings are saved through the page's bar, and only what changed",
   await expect(saveBar(page)).toContainText("2 unsaved changes")
 
   await pooler.getByLabel("Pool size").fill("0")
-  await expect(saveBar(page)).toContainText("A value is out of range")
+  await expect(saveBar(page)).toContainText("Fix “Pool size” before saving")
   await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled()
   await pooler.getByLabel("Pool size").fill("35")
 

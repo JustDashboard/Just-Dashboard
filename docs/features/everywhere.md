@@ -22,6 +22,9 @@ Use **View** above a page to switch views. In workspaces such as Logs and Git, s
 panes with the bottom bar. Save and Discard stay above the home indicator. Short questions
 and choices for a single field stay small so you can see what you're changing.
 
+If a value keeps a settings page from saving, the bar names the field. Press the name to go to
+it.
+
 When a settings page asks about unsaved changes, **Keep editing** leaves the draft open.
 Back and Forward can pause for that question where your browser supports it. Save your
 work before refreshing or closing the tab. The browser may leave without a warning.

@@ -41,20 +41,24 @@ says how many edits the page holds, where they are and when they take effect.
 3. **A save that needs an answer waits for it.** Where saving replaces a container or turns
    something off, the bar asks first; Save waits on the confirmation, and a cancelled or refused
    change leaves the draft as it was chosen ([`confirmations.md`](confirmations.md)).
-4. **A refusal stays with the form.** The server's words stand over the form that was refused, the
+4. **A save that is held names the field.** *Fix “Cache size” before saving*, by the field's label, and
+   pressing it goes to the field. Give the `Field` its `error`, or mark the control or the section's
+   note with `data-fault` (`components/settings/save-bar-fault.ts`). Where nothing typed is wrong,
+   `held` says the reason in words.
+5. **A refusal stays with the form.** The server's words stand over the form that was refused, the
    field it names is marked, and the draft is kept.
-5. **The strip arrives for what is stored, never for what is typed.** A strip that came with the
+6. **The strip arrives for what is stored, never for what is typed.** A strip that came with the
    first keystroke would push the field being typed in down a line. Unsaved edits are the bar's and
    the heads'.
-6. **A switch is one line.** `SwitchRow`: what it switches at the left, the switch at the far end,
+7. **A switch is one line.** `SwitchRow`: what it switches at the left, the switch at the far end,
    the reasoning behind the ⓘ beside its name. A small closed choice is `Segments`. A setting with
    a shape gets one line under its section's title saying what the fields decide, never a picture.
-7. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
+8. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
    hold unsaved edits.
-8. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
+9. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
    one `SettingSection`. A column beside a rail passes `inline`, so the bar holds to the foot of
    the column it saves instead of floating over the area.
-9. **An account that cannot change a setting reads its value** in the control's place, and the bar
+10. **An account that cannot change a setting reads its value** in the control's place, and the bar
    never appears.
 
 ## The phone
