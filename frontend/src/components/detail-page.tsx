@@ -126,7 +126,7 @@ export function DetailPage({
         <div
           data-detail-scroll
           data-workspace-scroll={rememberScroll || undefined}
-          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:-mr-2.5 xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto xl:pb-(--detail-foot)"
+          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:-mr-2.5 xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto xl:pb-(--detail-foot) xl:*:shrink-0"
         >
           {children}
         </div>

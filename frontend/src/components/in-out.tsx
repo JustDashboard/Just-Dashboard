@@ -1,6 +1,6 @@
 "use client"
 
-import { bytes, rate } from "@/lib/format"
+import { byteParts, bytes, rate } from "@/lib/format"
 import { flowBytes } from "@/lib/network/flows"
 import { cn } from "@/lib/utils"
 
@@ -18,9 +18,13 @@ export function formatRate(value: number): string {
   return rate(value)
 }
 
-/** A rate as a chart's axis reads it, whole units: "12 MB/s". */
+/**
+ * A rate as a chart's axis reads it: "12 MB/s", and "2.4 MB/s" below ten, where
+ * two lines of one scale can round to the same whole number.
+ */
 export function axisRate(value: number): string {
-  return `${bytes(value, 0)}/s`
+  const { value: amount, unit } = byteParts(value)
+  return `${Number(amount.toFixed(amount < 10 ? 1 : 0))} ${unit}/s`
 }
 
 /**
