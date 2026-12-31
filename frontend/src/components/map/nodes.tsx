@@ -19,12 +19,11 @@ import {
   Terminal,
 } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
-import { Status } from "@/components/status-dot"
 import { kindLabel, type SectionTint } from "@/lib/server-map"
 import { ROLE_LABEL, type Role, type StackFrame, type SystemNode } from "@/lib/server-systems"
 import type { MapItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { ItemMark, ItemState } from "@/components/map/marks"
 import { Tile } from "@/components/tile"
 import { SystemFrameNode } from "@/components/map/frame"
 
@@ -147,9 +146,8 @@ function Name({ children, className }: { children: ReactNode; className?: string
 /** A box's state: its dot and its word, cut short rather than run out of the box. */
 function State({ item, className }: { item: MapItem; className?: string }) {
   return (
-    <Status
-      tone={TONE_DOT[item.tone]}
-      label={item.state}
+    <ItemState
+      item={item}
       className={cn("max-w-full min-w-0 text-hint [&>span:last-child]:truncate", className)}
     />
   )
@@ -734,9 +732,8 @@ export const StackFrameNode = memo(function StackFrameNode({ data }: NodeProps<N
         <span className="min-w-0 truncate font-id text-hint font-medium text-foreground">
           {item.name}
         </span>
-        <Status
-          tone={TONE_DOT[item.tone]}
-          label={item.state}
+        <ItemState
+          item={item}
           className="ml-auto max-w-[45%] min-w-0 text-micro [&>span:last-child]:truncate"
         />
       </div>
