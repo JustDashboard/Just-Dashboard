@@ -610,17 +610,7 @@ export function TableWorkbench({
   // again, the row panel — is a word in the head's menu.
   const commands = missing ? null : view.view === "data" ? (
     <>
-      {editable && (
-        <Button
-          size="sm"
-          variant={dirty ? "outline" : "default"}
-          disabled={!page}
-          onClick={insertRow}
-        >
-          <Plus />
-          Insert row
-        </Button>
-      )}
+      {editable && <InsertRow staged={dirty} disabled={!page} onClick={insertRow} />}
       {canImport && info && (
         <Button
           type="button"
@@ -1066,6 +1056,16 @@ export function TableWorkbench({
         <Statement label="Statements" sql={copied ?? ""} placeholder="" />
       </Modal>
     </>
+  )
+}
+
+/** The view's one command, until edits are staged: then it is Apply, and this turns grey. */
+function InsertRow({ staged, ...props }: React.ComponentProps<"button"> & { staged: boolean }) {
+  return (
+    <Button size="sm" variant={staged ? "outline" : "default"} {...props}>
+      <Plus />
+      Insert row
+    </Button>
   )
 }
 

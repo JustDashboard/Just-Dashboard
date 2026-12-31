@@ -26,7 +26,7 @@ import {
   sideVerbs,
   useSideColumn,
 } from "@/components/database/workbench/chrome"
-import { QUERY_RAIL_SIZE, clamp } from "@/components/database/workbench/side-model"
+import { QUERY_RAIL, clamp } from "@/components/database/workbench/side-model"
 import { AssistantSettingsSheet } from "@/components/assistant/settings-sheet"
 import { useAssistantSettings } from "@/components/assistant/settings"
 import { askAgent, useAgentSession } from "@/components/assistant/agent/sessions"
@@ -254,10 +254,7 @@ export function SqlQuery() {
 
   const [mainRef, mainWidth, main] = useColumnWidth()
   // A rotated phone can fit the rail yet leave no rows below the statement.
-  const { frame, frameWidth, scale, column } = useSideColumn(
-    "databases.query.rail",
-    QUERY_RAIL_SIZE,
-  )
+  const { frame, frameWidth, scale, column } = useSideColumn("databases.query.rail", QUERY_RAIL)
   const shortTouch = useShortTouch()
   const railBeside = column.beside && !shortTouch
   const rail = { ...column, beside: railBeside }

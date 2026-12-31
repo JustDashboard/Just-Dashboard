@@ -16,7 +16,7 @@
 export const RAIL_SIZE = { base: 264, min: 200, max: 520 } as const
 
 /** Query's rail opens a step wider, so its four lists are named in one row. */
-export const QUERY_RAIL_SIZE = { ...RAIL_SIZE, base: 288 } as const
+export const QUERY_RAIL = { ...RAIL_SIZE, base: 288 } as const
 
 /** The least the work keeps beside a side column: under it, the column lies over the work. */
 export const WORK_BESIDE_SIDE = 480
