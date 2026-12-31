@@ -137,9 +137,9 @@ export function QueryRail({
         value={view}
         onValueChange={onView}
         rootClassName="min-h-0 flex-1"
-        // Across the column, as a navigator's switcher is; one dragged narrower
-        // than the four words scrolls.
-        className="border-b border-hairline px-1.5 [&_[role=tab]]:h-[39px] [&_[role=tab]]:flex-auto [&_[role=tab]]:justify-center [&_[role=tab]]:px-1.5 pointer-coarse:[&_[role=tab]]:h-11 [&_[role=tablist]]:flex-1"
+        // Across the column, as a navigator's switcher is, in the small type that
+        // names all four in the width the rail opens at; dragged narrower, they scroll.
+        className="border-b border-hairline px-1 [&_[role=tab]]:h-[39px] [&_[role=tab]]:flex-auto [&_[role=tab]]:justify-center [&_[role=tab]]:px-1.5 sm:[&_[role=tab]]:text-xs pointer-coarse:[&_[role=tab]]:h-11 [&_[role=tablist]]:flex-1"
       >
         <TabsContent value={view} className="flex min-h-0 flex-col">
           {view === "saved" && (

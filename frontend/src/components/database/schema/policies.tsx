@@ -121,6 +121,9 @@ export function testableRoles(roles: DbRole[] | undefined): string[] {
 const NARROW = 640
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 align-top first:pl-4 last:pr-4"
+// The two expressions share the width the names leave and are cut there, so the
+// row's own commands never stand past the pane's edge.
+const EXPRESSION = "w-1/2 max-w-40 font-mono"
 
 /** What a policy applies to, in the words of the form: "Reading, permissive". */
 function appliesTo(policy: DbPolicy): string {
@@ -266,7 +269,7 @@ export function Policies({
                   </span>
                 </TableCell>
                 <TableCell className={cn(CELL, "font-id")}>{who(policy)}</TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
+                <TableCell className={cn(CELL, EXPRESSION)}>
                   {policy.using ? (
                     <span className="block truncate" title={policy.using}>
                       {policy.using}
@@ -275,7 +278,7 @@ export function Policies({
                     <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
+                <TableCell className={cn(CELL, EXPRESSION)}>
                   {policy.withCheck ? (
                     <span className="block truncate" title={policy.withCheck}>
                       {policy.withCheck}

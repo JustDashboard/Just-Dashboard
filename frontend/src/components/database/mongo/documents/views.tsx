@@ -150,7 +150,7 @@ export function ListView({
   const keys = useMemo(() => listed.map(keyOf), [listed])
   const run = useTreeRun(keys)
   return (
-    <div className="@container">
+    <div className="@container overflow-x-clip">
       <ol
         aria-label="Documents"
         // The cells' own right and bottom edges are the rules between them;
@@ -259,7 +259,7 @@ const DocumentBlock = memo(function DocumentBlock({
     <li
       data-slot="mongo-document"
       data-id={doc.id}
-      className="group @container min-w-0 border-r border-b border-hairline px-3 py-2 [contain-intrinsic-size:auto_12rem] [content-visibility:auto]"
+      className="group @container min-w-0 border-b border-hairline px-3 py-2 [contain-intrinsic-size:auto_12rem] [content-visibility:auto] @max-5xl:last:border-b-0 @5xl:border-r"
       onFocusCapture={active ? undefined : onEnter}
     >
       {/* Beside the fields where there is room; over them on a narrow pane,
@@ -393,13 +393,13 @@ export function JsonView({
   verbsFor: (doc: MongoDoc) => Verb[]
 }) {
   return (
-    <div className="@container">
+    <div className="@container overflow-x-clip">
       <ol aria-label="Documents" className="-mr-px grid @5xl:grid-cols-2 @7xl:grid-cols-3">
         {listed.map(({ doc, root }, index) => (
           <li
             key={doc.id || `at:${index}`}
             data-slot="mongo-document"
-            className="group @container min-w-0 border-r border-b border-hairline px-3 py-2 [contain-intrinsic-size:auto_14rem] [content-visibility:auto]"
+            className="group @container min-w-0 border-b border-hairline px-3 py-2 [contain-intrinsic-size:auto_14rem] [content-visibility:auto] @max-5xl:last:border-b-0 @5xl:border-r"
           >
             <div className="flex max-w-3xl min-w-0 flex-col-reverse gap-1 @lg:flex-row @lg:items-start @lg:gap-2">
               <pre className="min-w-0 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap @lg:flex-1">
