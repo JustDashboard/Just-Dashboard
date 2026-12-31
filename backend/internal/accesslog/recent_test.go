@@ -196,3 +196,90 @@ func TestACutKeepsTheTailAndTheWidestFigures(t *testing.T) {
 		}
 	}
 }
+
+// A cut record that has to let go of more than its cut did, because the route
+// got busy or a merged answer needs the room, is the record a store that read
+// the same log now would hold. It used to go on saying it reached back to
+// where the whole one began: a window past what was dropped was answered from
+// the rest, called complete, and the history was not asked.
+func TestACutRecordThatDropsMoreSaysSo(t *testing.T) {
+	const old, recent, polls, each = 1_000, 2_000, 4, 40_000
+	first, clock := newFake()
+	now := clock.Now()
+	history := &fakeArchive{recording: true}
+	add := func(at time.Time, path string, status int) {
+		text := line(at, path, status)
+		first.append(text)
+		e, ok := Parse(text)
+		if !ok {
+			t.Fatalf("the log line does not parse: %s", text)
+		}
+		history.entries = append(history.entries, e)
+	}
+	storeOver := func(archive Archive) *Store {
+		s := newTestStore(first, clock)
+		if archive != nil {
+			s = s.WithArchive(archive)
+		}
+		return s
+	}
+	figures := func(s *Store) Window {
+		t.Helper()
+		got, err := s.Window(t.Context(), "r", Filter{Since: clock.Now().Add(-time.Hour), Until: clock.Now(), FiguresOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for i := range old {
+		add(now.Add(-3*time.Hour).Add(time.Duration(i)*time.Second), "/old", 200)
+	}
+	for i := range recent {
+		add(now.Add(-time.Hour).Add(time.Duration(i)*time.Second), "/recent", 200)
+	}
+	stores := map[string]*Store{"with a history": storeOver(history), "without one": storeOver(nil)}
+	shrunk := storeOver(history)
+	for name, s := range map[string]*Store{"with a history": stores["with a history"], "without one": stores["without one"], "shrunk": shrunk} {
+		figures(s)
+		if dropped := s.routes["r"].keepRecent(clock.Now()); dropped != old || !figures(s).Coverage.Complete {
+			t.Fatalf("%s: the cut let go of %d requests, want %d", name, dropped, old)
+		}
+	}
+
+	// A merged answer takes the room of half the hour.
+	shrunk.routes["r"].shrink(recent / 2)
+	if got, want := figures(shrunk), figures(storeOver(history)); !reflect.DeepEqual(got.Result, want.Result) || got.Result.Summary.Total != recent {
+		t.Errorf("shrunk, the hour has %d requests, want %d", got.Result.Summary.Total, recent)
+	}
+
+	// 160,000 requests in fifty minutes, the first tenth of them failing.
+	for poll := range polls {
+		for i := range each {
+			status := 200
+			if n := poll*each + i; n < polls*each/10 {
+				status = 502
+			}
+			add(clock.Now().Add(time.Duration(i)*12*time.Minute/each), "/busy", status)
+		}
+		clock.Advance(12*time.Minute + time.Second)
+		if poll < polls-1 {
+			for _, s := range stores {
+				figures(s)
+			}
+		}
+	}
+	for name, s := range stores {
+		got, archive := figures(s), Archive(nil)
+		if name == "with a history" {
+			archive = history
+		}
+		if want := figures(storeOver(archive)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %d requests, %.2f%% failed, %+v\nwant %d, %.2f%%, %+v", name,
+				got.Result.Summary.Total, got.Result.Summary.ErrorRate*100, got.Coverage,
+				want.Result.Summary.Total, want.Result.Summary.ErrorRate*100, want.Coverage)
+		}
+		if whole := got.Result.Summary.Classes["5xx"] == polls*each/10; whole != got.Coverage.Complete || whole != (archive != nil) {
+			t.Errorf("%s: %v, complete=%v", name, got.Result.Summary.Classes, got.Coverage.Complete)
+		}
+	}
+}

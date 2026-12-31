@@ -212,6 +212,7 @@ type record struct {
 	// since then, unix nanoseconds. cutHeld is how many older ones were let go
 	// and cutFrom the first of them, so its coverage reads as if they were
 	// here: they are in the files, and a read that wants them begins again.
+	// Dropping more of it (dropOldest) ends that.
 	cut     int64
 	cutHeld int
 	cutFrom time.Time
@@ -818,7 +819,7 @@ func (r *record) rollover(ctx context.Context, live FileStat) error {
 // rather than a replay.
 func (r *record) vanish() {
 	r.entries, r.ceil = nil, nil
-	r.cut, r.cutHeld = 0, 0
+	r.cut, r.cutHeld, r.cutFrom = 0, 0, time.Time{}
 	r.seqBase = r.nextSeq
 	r.cursor = fileCursor{}
 	r.seeded, r.complete, r.exists = false, false, false
@@ -826,21 +827,31 @@ func (r *record) vanish() {
 }
 
 // shrink drops the oldest requests past limit, for a merged answer's share of
-// the store (settleMerged). Like trim, it copies, and the record no longer
-// reaches the start of what is retained.
+// the store (settleMerged). The record no longer reaches the start of what is
+// retained.
 func (r *record) shrink(limit int) {
-	drop := len(r.entries) - limit
-	if drop <= 0 {
-		return
+	if drop := len(r.entries) - limit; drop > 0 {
+		r.dropOldest(drop)
+		r.complete = false
 	}
+}
+
+// dropOldest lets go of the first drop requests for good. A record cut to its
+// recent part (keepRecent) is an ordinary one from here on: it began where its
+// cut says only as long as it held every request since then, and a window that
+// reaches into what is dropped now has to be told that it does.
+func (r *record) dropOldest(drop int) {
 	if drop >= len(r.entries) {
 		r.entries, r.ceil = nil, nil
 	} else {
+		// Copied rather than resliced: a reslice keeps the dropped prefix
+		// alive underneath. It also keeps published windows immutable: never
+		// compact the old backing array while an aggregator or export reads it.
 		r.entries = append([]Entry(nil), r.entries[drop:]...)
 		r.ceil = append([]int64(nil), r.ceil[drop:]...)
 	}
+	r.cut, r.cutHeld, r.cutFrom = 0, 0, time.Time{}
 	r.seqBase += uint64(drop)
-	r.complete = false
 	r.held.Store(int64(len(r.entries)))
 }
 
@@ -892,20 +903,9 @@ func (r *record) trim(now time.Time) {
 		drop = len(r.entries) - routeCap + routeCap/10
 		r.complete = false
 	}
-	if drop == 0 {
-		return
+	if drop > 0 {
+		r.dropOldest(drop)
 	}
-	if drop >= len(r.entries) {
-		r.entries, r.ceil = nil, nil
-	} else {
-		// Copied rather than resliced: a reslice keeps the dropped prefix
-		// alive underneath. It also keeps published windows immutable: never
-		// compact the old backing array while an aggregator or export reads it.
-		r.entries = append([]Entry(nil), r.entries[drop:]...)
-		r.ceil = append([]int64(nil), r.ceil[drop:]...)
-	}
-	r.seqBase += uint64(drop)
-	r.held.Store(int64(len(r.entries)))
 }
 
 // ConsumeLines hands every whole line in data to fn and reports how many

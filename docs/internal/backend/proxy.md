@@ -1364,7 +1364,9 @@
   (`keepRecent`; further where an alert asks for more), and dropped only where that is not enough. A cut
   record answers `FiguresOnly` over the part it holds, with the coverage of the whole, so the overview,
   the cards and the alerts, which ask about every route in turn, read each log from its start once; a
-  page, a download or a wider window begins the record again (`recordFor`). In
+  page, a download or a wider window begins the record again (`recordFor`). One that later drops more,
+  at `routeCap` or for a merged answer, is an ordinary trimmed record from then on (`dropOldest`): it
+  begins at the first request it holds, and the history answers what is older. In
   the `Collector` every reading is a fold that ignores feed order, so the summary (totals, classes,
   facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
   The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded
