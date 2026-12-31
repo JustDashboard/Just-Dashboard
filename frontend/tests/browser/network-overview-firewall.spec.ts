@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { tabBar } from "./phone-frame"
 import {
   admin,
   firewall,
@@ -676,10 +677,12 @@ test.describe("phone firewall", () => {
     await page.setViewportSize({ width: 844, height: 390 })
     await expect(panes).toBeHidden()
     await expect(body).toHaveCSS("display", "contents")
-    await expect(bar).toHaveCSS("bottom", "24px")
+    // The product's tabs stay at the foot of a phone on its side, under the bar.
+    const tabs = 390 - (await tabBar(page).boundingBox())!.y
+    await expect(bar).toHaveCSS("bottom", `${tabs + 16}px`)
     await expect
       .poll(() => frame.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)))
-      .toBeCloseTo((await bar.boundingBox())!.height + 24 + 8, 0)
+      .toBeCloseTo((await bar.boundingBox())!.height + tabs + 16 + 8, 0)
   })
 })
 

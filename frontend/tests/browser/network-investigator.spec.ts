@@ -129,13 +129,14 @@ test.describe("Connection path on a phone", () => {
     { width: 360, height: 780 },
     { width: 390, height: 844 },
   ]) {
-    test(`the example clears the pane bar at ${viewport.width}px without sending a probe`, async ({
+    test(`the example scrolls clear of the tab bar at ${viewport.width}px and sends no probe`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
       const calls = await setup(page)
       await page.goto("/network/investigate")
       const example = pane(page).getByRole("button", { name: "Try example.com" })
+      await example.evaluate((el) => el.scrollIntoView({ block: "center" }))
       await expectPressBox(example)
       await example.tap()
       await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("example.com")

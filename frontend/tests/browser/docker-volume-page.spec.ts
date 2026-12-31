@@ -1045,9 +1045,7 @@ test("the view fills the box the page gives it and draws no frame of its own", a
   expect(fit.frame).toEqual(["0px", "0px", "0px"])
 })
 
-test("on a phone the files and the volume are one pane each, the bar at the foot", async ({
-  page,
-}) => {
+test("on a phone the files and the volume are one pane each, under a bar", async ({ page }) => {
   await openFiles(page, "shop_uploads", 390, 844)
   await row(page, `${UPLOADS}/config.json`).waitFor()
   const bar = page.getByRole("navigation", { name: "Files" })

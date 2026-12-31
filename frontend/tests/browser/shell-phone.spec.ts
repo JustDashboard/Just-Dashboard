@@ -378,7 +378,7 @@ test.describe("on a phone", () => {
         )
         expect(controls.map((control) => control.name)).toEqual(
           phone
-            ? ["Overview", "Projects", "Files", "More", "Search"]
+            ? ["Overview", "Projects", "Files", "More pages", "Search"]
             : ["Toggle the sidebar", "Search"],
         )
         for (const control of controls)

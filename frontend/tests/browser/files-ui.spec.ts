@@ -1,4 +1,5 @@
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
+import { frameFoot, tabBar } from "./phone-frame"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import {
   expect,
@@ -12,6 +13,7 @@ import { createHash } from "node:crypto"
 import { snapshot as hostSnapshot, storageBox } from "./host-fixture"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { risen } from "./risen"
+import { navigationButton } from "./navigation-button"
 
 test.use({
   video:
@@ -2857,8 +2859,8 @@ test("a folder on a share says the share's room, under a bind of a folder in it 
  * Files wrapped its strip to three rows of glyphs on a phone and had nowhere
  * to show the places or the details at all; the editor wrapped its commands
  * to three more and kept its tree in a drawer. Each is one full-height pane
- * now with a bar at the foot, as the Git workspace is, under a strip of one
- * row. What the strip no longer draws is a word in a menu, so nothing a desk
+ * now, as the Git workspace is, under a strip of one row and a bar of the
+ * panes. What the strip no longer draws is a word in a menu, so nothing a desk
  * can do is out of a finger's reach.
  */
 const PHONE = { width: 390, height: 844 }
@@ -2885,22 +2887,23 @@ async function expectHeldToTheWindow(page: Page) {
   expect(overflow.page).toBeLessThanOrEqual(1)
 }
 
-/** The bar is at the foot of the screen, edge to edge, 56px of stops. */
-async function expectBarAtTheFoot(bar: Locator) {
+/** The bar is over the panes, edge to edge, and 56px of finger. */
+async function expectBarOver(bar: Locator) {
   const at = await boxOf(bar)
   expect(Math.round(at.x)).toBe(0)
   expect(Math.round(at.width)).toBe(PHONE.width)
-  expect(Math.round(at.y + at.height)).toBe(PHONE.height)
-  expect(Math.round(at.height)).toBeGreaterThanOrEqual(56)
-  expect(Math.round(at.height)).toBeLessThanOrEqual(58)
+  expect(Math.round(at.height)).toBe(56)
+  expect(at.y).toBeLessThan(PHONE.height / 4)
 }
 
-/** A pane is the whole width, and runs from under the strip down to the bar. */
+/** A pane is the whole width, and runs from under the bar down to the foot of the frame. */
 async function expectFullPane(pane: Locator, bar: Locator) {
   const at = await boxOf(pane)
+  const over = await boxOf(bar)
   expect(Math.round(at.x)).toBe(0)
   expect(Math.round(at.width)).toBe(PHONE.width)
-  expect(Math.round(at.y + at.height)).toBeLessThanOrEqual(Math.round((await boxOf(bar)).y))
+  expect(Math.round(at.y)).toBeGreaterThanOrEqual(Math.round(over.y + over.height))
+  expect(Math.round(at.y + at.height)).toBeLessThanOrEqual(await frameFoot(pane.page()))
   expect(at.height).toBeGreaterThan(PHONE.height / 2)
 }
 
@@ -3420,7 +3423,7 @@ test.describe("Files on a phone", () => {
       strip(page).getByRole("button", { name: "operator", exact: true }),
     ).toBeInViewport()
 
-    await expectBarAtTheFoot(bar(page))
+    await expectBarOver(bar(page))
     await expect(stop(page, "Folder")).toHaveAttribute("aria-current", "page")
     await expectFullPane(listing(page), bar(page))
     await expect(places(page)).toBeHidden()
@@ -3720,7 +3723,7 @@ test.describe("Files on a phone", () => {
     await expect.poll(() => new URL(page.url()).searchParams.get("path")).toBe("/home")
   })
 
-  test("the copy notice clears both action bars above the pane switcher", async ({ page }) => {
+  test("the copy notice clears both action bars above the tab bar", async ({ page }) => {
     await mockFiles(page)
     await openFiles(page)
     const actions = page.locator("[data-file-actions]")
@@ -3747,7 +3750,7 @@ test.describe("Files on a phone", () => {
             getComputedStyle(document.documentElement).getPropertyValue("--bottom-occupied"),
           ),
         )
-        return occupied - (await boxOf(bar(page))).height
+        return occupied - (PHONE.height - (await boxOf(tabBar(page))).y)
       })
       .toBe(0)
   })
@@ -3956,15 +3959,14 @@ test.describe("the file editor on a phone", () => {
 
     const leave = page.getByRole("dialog", { name: "Leave without saving?" })
     const chooseFiles = async () => {
-      await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
-      const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
-      await drawer.getByRole("button", { name: "Search", exact: true }).tap()
+      // The editor has the whole screen, so search is opened from a keyboard.
+      await expect(navigationButton(page)).toHaveCount(0)
+      await page.keyboard.press("Control+k")
       const search = page.getByRole("dialog", { name: "Command palette" })
       await search.getByRole("combobox", { name: "Search dashboard" }).fill("page: files")
       await search.getByRole("option", { selected: true }).filter({ hasText: "Files" }).tap()
       await expect(leave).toBeVisible()
       await expect(search).toHaveCount(0)
-      await expect(drawer).toHaveCount(0)
     }
     await chooseFiles()
     await leave.getByRole("button", { name: "Cancel", exact: true }).tap()
@@ -3976,7 +3978,7 @@ test.describe("the file editor on a phone", () => {
     await expect(page).toHaveURL(/\/files(\?|$)/)
   })
 
-  test("Back closes search, the drawer and the leave question before a draft can be discarded", async ({
+  test("Back closes search and the leave question before a draft can be discarded", async ({
     page,
   }) => {
     await mockFiles(page)
@@ -3997,18 +3999,12 @@ test.describe("the file editor on a phone", () => {
 
     // The router only sees the traversal after Discard.
     const back = () => page.evaluate(() => history.back())
-    const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
     const search = page.getByRole("dialog", { name: "Command palette" })
     const leave = page.getByRole("dialog", { name: "Leave without saving?" })
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
-    await drawer.getByRole("button", { name: "Search", exact: true }).tap()
+    await page.keyboard.press("Control+k")
     await expect(search).toBeVisible()
     await back()
     await expect(search).toHaveCount(0)
-    await expect(drawer).toBeVisible()
-    await expect(leave).toHaveCount(0)
-    await back()
-    await expect(drawer).toHaveCount(0)
     await expect(leave).toHaveCount(0)
     await expect(page).toHaveURL(file)
 
@@ -4118,7 +4114,7 @@ test.describe("the file editor on a phone", () => {
   }, testInfo) => {
     await openEditor(page)
     await risen(page)
-    await expectBarAtTheFoot(bar(page))
+    await expectBarOver(bar(page))
     await expect(stop(page, "Editor")).toHaveAttribute("aria-current", "page")
     await expect(tree(page)).toBeHidden()
     await expect(page.getByRole("button", { name: /file tree/ })).toBeHidden()
@@ -4275,7 +4271,7 @@ test.describe("the file editor on a phone", () => {
     await mockPicture(page, 320, 180)
     await page.goto(editorAddress("logo.png"))
     await expect(page.getByLabel("Image editing canvas")).toBeVisible()
-    await expectBarAtTheFoot(bar(page))
+    await expectBarOver(bar(page))
     await expect(
       page.getByRole("button", { name: "Save over original", exact: true }),
     ).toBeInViewport()
@@ -4516,14 +4512,15 @@ test.describe("Files at a desk", () => {
     expect((await boxOf(strip)).height).toBeLessThanOrEqual(46)
     const bar = page.getByRole("navigation", { name: "Files", exact: true })
     await expect(bar).toBeVisible()
-    // The bar is held to the same edges as the working surface.
-    const foot = await boxOf(bar)
+    // The bar is held to the same edges as the working surface, under its strip.
+    const at = await boxOf(bar)
     const frame = await boxOf(page.locator("[data-slot=page]"))
-    const sheet = await boxOf(page.locator("[data-workspace-shell-scroll]"))
-    expect(Math.round(foot.x)).toBe(Math.round(frame.x))
-    expect(Math.round(foot.x + foot.width)).toBe(Math.round(sheet.x + sheet.width))
-    expect(Math.round(foot.y + foot.height)).toBe(Math.round(sheet.y + sheet.height))
-    expect(Math.round((await boxOf(strip)).y)).toBe(Math.round(frame.y))
+    const area = await boxOf(page.locator("[data-workspace-shell-scroll]"))
+    const head = await boxOf(strip)
+    expect(Math.round(at.x)).toBe(Math.round(frame.x))
+    expect(Math.round(at.x + at.width)).toBe(Math.round(area.x + area.width))
+    expect(Math.round(head.y)).toBe(Math.round(frame.y))
+    expect(Math.round(at.y)).toBe(Math.round(head.y + head.height))
     await page
       .getByRole("navigation", { name: "Files", exact: true })
       .getByRole("button", { name: "Details" })

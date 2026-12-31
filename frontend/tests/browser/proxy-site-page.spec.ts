@@ -5,6 +5,7 @@ import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
+import { tabBar } from "./phone-frame"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 
@@ -1013,8 +1014,11 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
   await page.goto("/proxy/sites/app.example.com?tab=settings")
   const frame = page.locator("[data-slot=page]")
   const column = frame.locator("[data-slot=site-settings]")
-  await expect(frame).toHaveCSS("padding-bottom", "24px")
-  await expect(column).toHaveCSS("padding-bottom", "96px")
+  // The page clears the product's tabs, and the form adds what is left of its own foot.
+  const foot = 844 - (await tabBar(page).boundingBox())!.y + 8
+  const formFoot = 96 - (foot - 24)
+  await expect(frame).toHaveCSS("padding-bottom", `${foot}px`)
+  await expect(column).toHaveCSS("padding-bottom", `${formFoot}px`)
   await page.getByLabel("Send it to").fill("http://127.0.0.1:4000")
   await expect(bar(page).getByRole("button", { name: "Save and reload" })).toBeInViewport({
     ratio: 1,
@@ -1056,8 +1060,8 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
   }
   await bar(page).getByRole("button", { name: "Discard" }).click()
   await expect(bar(page)).toBeHidden()
-  await expect(frame).toHaveCSS("padding-bottom", "24px")
-  await expect(column).toHaveCSS("padding-bottom", "96px")
+  await expect(frame).toHaveCSS("padding-bottom", `${foot}px`)
+  await expect(column).toHaveCSS("padding-bottom", `${formFoot}px`)
 })
 
 /** A route on the Docker Caddy ingress, which has no file on the host. */

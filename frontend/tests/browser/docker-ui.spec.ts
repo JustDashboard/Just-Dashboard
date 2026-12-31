@@ -1388,7 +1388,7 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     await page.goto(`/docker/containers/${DB}?tab=logs`)
     await expect(page.getByLabel("Log lines").getByText("deadlock", { exact: true })).toBeVisible()
     expect(await overflow(), `the container's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
-    // A phone has the views on the bar at the pane's foot, a desk in the strip.
+    // A phone has the views on the bar over the pane, a desk in the strip.
     await page
       .getByRole(width < 768 ? "button" : "tab", { name: /^Events/ })
       .first()
