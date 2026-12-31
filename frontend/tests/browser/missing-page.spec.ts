@@ -69,7 +69,6 @@ for (const width of [1280, 390]) {
     await risen(page)
     expect(
       await address.evaluate(
-        // The address stands in a line of its own words, which has no `clientHeight`.
         (node) =>
           node.getBoundingClientRect().height > parseFloat(getComputedStyle(node).lineHeight),
       ),

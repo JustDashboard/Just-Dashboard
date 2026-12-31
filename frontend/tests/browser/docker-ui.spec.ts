@@ -2300,9 +2300,10 @@ test("a phone trace identifies a loopback binding even when the path starts outs
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(
-      await target.evaluate(
-        (node) => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1,
-      ),
+      // The address is drawn inline; its value cell is what has a width to stay inside.
+      await target
+        .locator("..")
+        .evaluate((node) => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1),
     ).toBe(true)
   }
   expect(family).toBe("inet6")
