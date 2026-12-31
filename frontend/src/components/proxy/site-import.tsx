@@ -485,7 +485,7 @@ function NpmImportRow({
         />
         <label htmlFor={id} className="min-w-0 flex-1 space-y-0.5">
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-id wrap-anywhere">{item.name}</span>
+            <span className="font-id text-body wrap-anywhere">{item.name}</span>
             <span className="text-hint text-muted-foreground">
               {KIND_WORD[item.kind]} · {item.source}
               {item.kind !== "access" && !item.enabled && " · off in NPM"}

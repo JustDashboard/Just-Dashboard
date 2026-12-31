@@ -396,7 +396,7 @@ function ChangeRow({ change, intervalSeconds }: { change: PortChange; intervalSe
               tone={verdict ? undefined : closing ? "stopped" : "running"}
               label={KIND_WORD[change.kind]}
             />
-            <span className="numeric font-id text-body font-semibold">{socket.port}</span>
+            <span className="numeric font-id text-body font-medium">{socket.port}</span>
             <span className="text-hint text-muted-foreground">{socket.protocol.toUpperCase()}</span>
             <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
               {changeAddresses(change).join(", ")}

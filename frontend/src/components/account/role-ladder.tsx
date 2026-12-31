@@ -37,7 +37,7 @@ export function RoleLadder({ role, can }: { role: Role; can: (key: Capability) =
               <Explained tip={ROLE_SUMMARY[rung]}>
                 <span
                   className={cn(
-                    "min-w-0 truncate text-body font-semibold",
+                    "min-w-0 truncate text-body font-medium",
                     !lit && "text-muted-foreground",
                   )}
                 >

@@ -360,7 +360,10 @@ function identityFacts({
       )}
       <Fact>last hour</Fact>
       <Fact>
-        <Link href="/proxy/sites" className="rounded-sm hover:text-foreground hover:underline">
+        <Link
+          href="/proxy/sites"
+          className="rounded-sm focus-ring hover:text-foreground hover:underline"
+        >
           {plural(hour.sites, "site")}
         </Link>
       </Fact>

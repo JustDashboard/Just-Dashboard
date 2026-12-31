@@ -787,7 +787,7 @@ function SocketRow({
           data-slot="port-row"
           className="flex min-w-0 items-baseline gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0"
         >
-          <span className="numeric shrink-0 font-id font-semibold">{socket.port}</span>
+          <span className="numeric shrink-0 font-id">{socket.port}</span>
           <span className="shrink-0 text-hint font-normal text-muted-foreground">
             {socket.protocol.toUpperCase()}
           </span>

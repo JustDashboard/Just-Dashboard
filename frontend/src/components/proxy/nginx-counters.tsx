@@ -196,13 +196,11 @@ function Readings({
       title={`nginx's stub_status on ${statusAddress(report)}, read every ${report.interval} seconds; the dashboard's own reads are left out.`}
     >
       <span>
-        <span className="font-semibold text-foreground">
-          {rate != null ? perSecond(rate) : "—"}
-        </span>{" "}
+        <span className="font-medium text-foreground">{rate != null ? perSecond(rate) : "—"}</span>{" "}
         requests a second
       </span>
       <span>
-        <span className="font-semibold text-foreground">
+        <span className="font-medium text-foreground">
           {current ? current.active.toLocaleString() : "—"}
         </span>{" "}
         connections open{current && ` (${connectionStates(current)})`}

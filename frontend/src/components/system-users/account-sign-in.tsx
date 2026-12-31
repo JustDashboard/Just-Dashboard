@@ -760,7 +760,7 @@ function KeySubject({ sshKey }: { sshKey: SSHKey }) {
   const { user } = useAccount()
   return (
     <div className="min-w-0 wrap-anywhere">
-      <p className="font-medium">
+      <p className="text-body font-medium">
         {sshKey.comment || "No label"} · {user.username}
       </p>
       <p className="font-mono text-hint text-muted-foreground select-text">{sshKey.fingerprint}</p>
