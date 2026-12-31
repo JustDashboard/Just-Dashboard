@@ -123,7 +123,7 @@ type Form =
   | { type: "replace-view" }
   | { type: "add-trigger" }
 
-const TOUCH = "max-sm:h-8 pointer-coarse:min-h-11"
+const TOUCH = "pointer-coarse:min-h-11"
 
 /**
  * Keep one tabs root when the rail is resized or the phone rotates. Switching
@@ -467,7 +467,6 @@ export function TableView({
       {missing ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-6">
           <EmptyState
-            className="border-0"
             title={`No table or view called ${name}`}
             description={`${schema || `This ${engine.nouns.container}`} has nothing of that name. It may have been renamed or dropped since the link was made.`}
             action={
@@ -503,13 +502,13 @@ export function TableView({
                 label={`Readings of ${name}`}
                 value={open}
                 views={views}
-                className="max-w-full min-w-0 border-b-0"
+                className="max-w-full min-w-0"
               />
               {data && (
                 <div className="ml-auto flex max-w-full flex-wrap items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
                     <Button
-                      size="xs"
+                      size="sm"
                       className={TOUCH}
                       onClick={() => setForm({ type: "add-column" })}
                     >
@@ -519,7 +518,7 @@ export function TableView({
                   )}
                   {open === "indexes" && isTable && mayWrite && has("createIndex") && (
                     <Button
-                      size="xs"
+                      size="sm"
                       className={TOUCH}
                       onClick={() => setForm({ type: "add-index" })}
                     >
@@ -537,7 +536,7 @@ export function TableView({
                   )}
                   {open === "policies" && mayPolicy && security.data && (
                     <Button
-                      size="xs"
+                      size="sm"
                       className={TOUCH}
                       onClick={() => setForm({ type: "add-policy" })}
                     >
@@ -547,7 +546,7 @@ export function TableView({
                   )}
                   {open === "definition" && kind === "view" && mayWrite && has("views") && (
                     <Button
-                      size="xs"
+                      size="sm"
                       className={TOUCH}
                       disabled={replace?.supported === false}
                       onClick={() => setForm({ type: "replace-view" })}
@@ -1035,7 +1034,7 @@ function Indexes({
                   <span className="font-id text-xs font-medium break-all">{index.name}</span>
                   {kind(index)}
                 </div>
-                <p className="font-id text-xs break-words" title={index.definition}>
+                <p className="font-mono text-xs break-words" title={index.definition}>
                   {over(index)}
                 </p>
                 {(index.method || index.size !== undefined) && (
@@ -1117,7 +1116,7 @@ function KeyCommands({
   if (!foreign && !constraint) return null
   return (
     <>
-      <Button size="xs" className={TOUCH} onClick={foreign ? onForeign : onConstraint}>
+      <Button size="sm" className={TOUCH} onClick={foreign ? onForeign : onConstraint}>
         <Plus />
         {foreign ? "Add foreign key" : "Add constraint"}
       </Button>

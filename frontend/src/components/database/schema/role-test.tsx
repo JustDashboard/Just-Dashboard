@@ -261,7 +261,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
         </FormNote>
       ))}
       {result.columns.length > 0 && result.rowCount > 0 ? (
-        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-md border border-hairline">
+        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-lg bg-surface-sunken">
           <ResultGrid
             label={`Rows ${answer.role} can see`}
             result={result}
@@ -269,9 +269,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
           />
         </div>
       ) : (
-        <EmptyNote className="rounded-md border border-hairline">
-          No row is visible to {answer.role}.
-        </EmptyNote>
+        <EmptyNote>No row is visible to {answer.role}.</EmptyNote>
       )}
       <Statement
         label="Sent before the query"

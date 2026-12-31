@@ -222,14 +222,14 @@ export function Policies({
                   {appliesTo(policy)} · for {who(policy)}
                 </p>
                 {policy.using && (
-                  <p className="font-id text-xs break-words">
-                    <span className="text-muted-foreground">using </span>
+                  <p className="font-mono text-xs break-words">
+                    <span className="font-sans text-muted-foreground">using </span>
                     {policy.using}
                   </p>
                 )}
                 {policy.withCheck && (
-                  <p className="font-id text-xs break-words">
-                    <span className="text-muted-foreground">with check </span>
+                  <p className="font-mono text-xs break-words">
+                    <span className="font-sans text-muted-foreground">with check </span>
                     {policy.withCheck}
                   </p>
                 )}
@@ -265,22 +265,22 @@ export function Policies({
                   </span>
                 </TableCell>
                 <TableCell className={cn(CELL, "font-id")}>{who(policy)}</TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-id")}>
+                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
                   {policy.using ? (
                     <span className="block truncate" title={policy.using}>
                       {policy.using}
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">none</span>
+                    <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-id")}>
+                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
                   {policy.withCheck ? (
                     <span className="block truncate" title={policy.withCheck}>
                       {policy.withCheck}
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">none</span>
+                    <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
                 {acts && <TableCell className={cn(CELL, "pl-0")}>{row(policy)}</TableCell>}
@@ -570,7 +570,7 @@ export function PolicyDialog({
         </Field>
       )}
       {chosen && template && (
-        <div className="space-y-3 rounded-md border border-hairline p-3">
+        <div className="space-y-3">
           <p className="text-hint text-muted-foreground">{chosen.says}</p>
           <div className="flex flex-wrap items-end gap-3">
             {chosen.needs.includes("column") && (
@@ -596,7 +596,7 @@ export function PolicyDialog({
                   id={`${ids}-setting`}
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-8 font-mono text-xs"
+                  className="font-id text-xs"
                   value={template.inputs.setting}
                   onChange={(event) =>
                     fill(chosen.id, { ...template.inputs, setting: event.target.value })
