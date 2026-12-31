@@ -122,7 +122,7 @@ export function GitHubAccountControl({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              size="sm"
+              size={compact === "avatar" ? "icon-sm" : "sm"}
               variant="outline"
               ref={trigger}
               disabled={!canAdmin || !status.data}
@@ -171,13 +171,12 @@ export function GitHubAccountControl({
                 outlined groups, and with the lift gone it read as a stray
                 label floating between buttons rather than as one of them. */}
             <Button
-              size="sm"
+              size={compact === "avatar" ? "icon-sm" : "sm"}
               variant="outline"
               ref={trigger}
               aria-label={compact === "avatar" ? `GitHub account ${account.login}` : undefined}
               className={cn(
-                "gap-1.5 pr-2 pl-1.5",
-                compact === "avatar" && "px-1.5",
+                compact !== "avatar" && "gap-1.5 pr-2 pl-1.5",
                 compact === "fit" && "@max-xl:px-1.5",
               )}
             >

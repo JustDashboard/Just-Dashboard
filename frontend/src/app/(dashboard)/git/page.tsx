@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useSessionState } from "@/lib/view-state"
-import { CloudDownload, GitHubMark, RefreshClockwise } from "@/components/icons"
+import { CloudDownload, GitHubMark, Plus, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
 import {
   assignPulls,
@@ -17,12 +17,13 @@ import {
 import type { GitPullRequest, GitPullRequestSummary, GitRepo } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { closeRepo, openRepoPull, useQuerySelection } from "@/hooks/use-query-selection"
 import { Page, PageContext, WORKBENCH_WAITING } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { Toolbar } from "@/components/toolbar"
-import { ChipCount, FilterChip } from "@/components/chips"
+import { ListToolbar } from "@/components/toolbar"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { GroupRule } from "@/components/choice-row"
 import { CloneDialog } from "@/components/git/clone-dialog"
 import { GitHubAccountControl } from "@/components/git/github-account"
@@ -30,13 +31,13 @@ import { ForgeFace } from "@/components/git/marks"
 import { REPO_GRID, RepoCard } from "@/components/git/repo-card"
 import { RepoWorkspace } from "@/components/git/repo-workspace"
 import { useCheckoutRemoval } from "@/components/git/remove-checkout"
+import { IconAction } from "@/components/icon-action"
 import { InstallHandoff } from "@/components/install-handoff"
 import { WorktreeSection } from "@/components/git/worktree-list"
 import { ProductGlyph, hostProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 
 type Filter = "all" | "dirty" | "behind" | "ahead" | "detached" | "pulls" | "worktrees"
 
@@ -119,6 +120,7 @@ function ShelfMark({ shelf }: { shelf: RepoShelf }) {
  */
 export default function GitPage() {
   const { can } = useAuth()
+  const phone = usePhoneScreen()
   const [selected, select] = useQuerySelection("repo")
   const openedPull = useSearchParams().get("pull") ?? ""
   const [filter, setFilter] = useSessionState("git.query", "")
@@ -231,27 +233,24 @@ export default function GitPage() {
   const narrowed = filter.trim().length > 0 || state !== "all"
   const canClone = can("service.control")
 
+  const empty = repos.data?.available === true && list.length === 0
+  const add = canClone && repos.data?.available && (
+    <Button size="sm" variant="outline" onClick={() => setCloning(true)}>
+      <CloudDownload className="size-4" />
+      Add repository
+    </Button>
+  )
+  // A phone has these beside the page's name instead.
   const controls = (
-    <span
-      className={cn(
-        "ml-auto flex max-w-full flex-wrap items-center gap-2",
-        // Under the empty page's sentence they are centred as it is.
-        list.length === 0 && "mr-auto justify-center",
-      )}
-    >
+    <>
       {/* The connected identity matters before a repository is chosen too. */}
       <GitHubAccountControl status={github} />
-      {canClone && repos.data?.available && (
-        <Button size="sm" variant="outline" onClick={() => setCloning(true)}>
-          <CloudDownload className="size-4" />
-          Add repository
-        </Button>
-      )}
+      {add}
       <Button variant="outline" size="sm" onClick={() => repos.refresh()}>
         <RefreshClockwise className="size-4" />
         Rescan
       </Button>
-    </span>
+    </>
   )
 
   return (
@@ -269,7 +268,33 @@ export default function GitPage() {
       }}
     >
       <Page rise>
-        <PageContext title="Local Git" />
+        <div className="contents phone-screen:flex phone-screen:min-h-10 phone-screen:flex-wrap phone-screen:items-center phone-screen:justify-between phone-screen:gap-x-3 phone-screen:gap-y-2">
+          <PageContext title="Local Git" />
+          {phone && (
+            // The size, the rim and the space of an identity line's verbs on a phone.
+            <div className="ml-auto flex items-center gap-3.5 [--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)] pointer-coarse:[&_[data-size]]:[--control-h:2rem]">
+              {/* First, so that nothing moves when the list says it may be drawn.
+                  With no repository the empty page's own command is the one. */}
+              {canClone && repos.data?.available && !empty && (
+                <IconAction
+                  variant="outline"
+                  label="Add repository"
+                  onClick={() => setCloning(true)}
+                >
+                  <Plus className="size-4" />
+                </IconAction>
+              )}
+              <IconAction variant="outline" label="Rescan" onClick={() => repos.refresh()}>
+                <RefreshClockwise className="size-4" />
+              </IconAction>
+              <GitHubAccountControl
+                status={github}
+                compact={github.data?.available === false ? undefined : "avatar"}
+              />
+              <WorkspaceHelp />
+            </div>
+          )}
+        </div>
 
         {selected && repos.data && !active && (
           <ErrorState
@@ -301,7 +326,15 @@ export default function GitPage() {
               icon={GitHubMark}
               title="No repositories found"
               description="Nothing under the configured git roots. Clone one here, or set JD_GIT_ROOTS to point at where your projects live."
-              action={controls}
+              action={
+                phone ? (
+                  add
+                ) : (
+                  <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
+                    {controls}
+                  </div>
+                )
+              }
             />
           ) : (
             <div className="flex min-w-0 flex-col gap-5">
@@ -309,66 +342,70 @@ export default function GitPage() {
                 header: with the readings gone there is no block above the
                 shelves for them to belong to, and the shelves are the whole
                 page. */}
-              <Toolbar className="justify-between gap-x-4">
-                <SearchInput
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  aria-label="Search local repositories"
-                  placeholder="Filter by name, path, branch or pull request"
-                />
-                <div
-                  role="group"
-                  aria-label="Repository filters"
-                  className="flex min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4"
-                >
-                  {(
-                    ["all", "dirty", "behind", "ahead", "detached", "pulls", "worktrees"] as const
-                  ).map((key) =>
-                    key === "all" ||
-                    key === state ||
-                    counts[key] > 0 ||
-                    (key === "pulls" && showPulls) ? (
-                      <FilterChip
-                        key={key}
-                        selected={state === key}
-                        disabled={key === "pulls" && !summary.data}
-                        aria-busy={(key === "pulls" && waitingForPulls) || undefined}
-                        onClick={() => setState(key)}
-                        className={
-                          key === "detached" && counts.detached > 0
-                            ? "text-destructive hover:text-destructive"
-                            : undefined
-                        }
-                      >
-                        {FILTER_LABEL[key]}
-                        <ChipCount>
-                          {key === "pulls" ? (
-                            <span
-                              className="inline-block text-center"
-                              style={{ minWidth: Math.max(2, String(list.length).length) + "ch" }}
-                            >
-                              {summary.data ? (
-                                counts.pulls
-                              ) : (
-                                <span aria-hidden>{waitingForPulls ? "…" : "–"}</span>
-                              )}
-                            </span>
-                          ) : (
-                            counts[key]
-                          )}
-                        </ChipCount>
-                      </FilterChip>
-                    ) : null,
-                  )}
-                </div>
-                {/* The shortcuts' `?` closes the page's one line of
-                    controls, as it closes an identity line (16 Nov): a row
-                    of its own above the toolbar pushed the shelves down. */}
-                <span className="ml-auto flex max-w-full items-center gap-2">
-                  {controls}
-                  <WorkspaceHelp />
-                </span>
-              </Toolbar>
+              <ListToolbar
+                search={
+                  <SearchInput
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    aria-label="Search local repositories"
+                    placeholder="Filter by name, path, branch or pull request"
+                  />
+                }
+                // The shortcuts' `?` closes the page's one line of controls, as
+                // it closes an identity line (16 Nov): a row of its own above
+                // the toolbar pushed the shelves down.
+                actions={
+                  !phone && (
+                    <>
+                      {controls}
+                      <WorkspaceHelp />
+                    </>
+                  )
+                }
+                chips={
+                  <ChipStrip aria-label="Repository filters">
+                    {(
+                      ["all", "dirty", "behind", "ahead", "detached", "pulls", "worktrees"] as const
+                    ).map((key) =>
+                      key === "all" ||
+                      key === state ||
+                      counts[key] > 0 ||
+                      (key === "pulls" && showPulls) ? (
+                        <FilterChip
+                          key={key}
+                          selected={state === key}
+                          disabled={key === "pulls" && !summary.data}
+                          aria-busy={(key === "pulls" && waitingForPulls) || undefined}
+                          onClick={() => setState(key)}
+                          className={
+                            key === "detached" && counts.detached > 0
+                              ? "text-destructive hover:text-destructive"
+                              : undefined
+                          }
+                        >
+                          {FILTER_LABEL[key]}
+                          <ChipCount>
+                            {key === "pulls" ? (
+                              <span
+                                className="inline-block text-center"
+                                style={{ minWidth: Math.max(2, String(list.length).length) + "ch" }}
+                              >
+                                {summary.data ? (
+                                  counts.pulls
+                                ) : (
+                                  <span aria-hidden>{waitingForPulls ? "…" : "–"}</span>
+                                )}
+                              </span>
+                            ) : (
+                              counts[key]
+                            )}
+                          </ChipCount>
+                        </FilterChip>
+                      ) : null,
+                    )}
+                  </ChipStrip>
+                }
+              />
 
               {state === "pulls" && waitingForPulls ? (
                 <LoadingPanel />
