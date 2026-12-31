@@ -65,7 +65,7 @@ import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/verdict-button"
 import { DetailFrame, DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import {
@@ -614,7 +614,7 @@ function StackBody({
               )}
             </TabsContent>
           )}
-          <TabsContent value="compose" className={DOCKER_TOOL}>
+          <TabsContent value="compose" className={DOCKER_SECTIONS}>
             {tab === "compose" && (
               <StackComposeTab
                 stack={data}

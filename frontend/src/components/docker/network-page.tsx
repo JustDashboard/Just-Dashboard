@@ -17,7 +17,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useDetailTab } from "@/components/detail-page"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -314,7 +314,7 @@ function NetworkBody({
             )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={DOCKER_TOOL}>
+          <TabsContent value="configuration" className={DOCKER_SECTIONS}>
             {tab === "configuration" && !network && (
               <div aria-busy className="settings-column px-(--focus-inset) pt-0">
                 <LoadingRows rows={4} />

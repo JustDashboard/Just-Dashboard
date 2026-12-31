@@ -7,13 +7,19 @@ import { cn } from "@/lib/utils"
 import { Bone } from "@/components/bone"
 import { ErrorState } from "@/components/state"
 import { Section } from "@/components/section"
-import { Detail, DetailList } from "@/components/detail-list"
+import { Detail } from "@/components/detail-list"
 import { ShellWords } from "@/components/code"
 import { Well } from "@/components/panel"
 import { Definition } from "@/components/docker/explain"
 import { restartWords } from "@/components/docker/container"
 import { exitWords } from "@/components/docker/words"
-import { ComposeExcerptSection, LabelsButton } from "@/components/docker/docker-configuration"
+import {
+  CODE_GROUP,
+  ComposeExcerptSection,
+  ConfigurationFacts,
+  ConfigurationGroup,
+  LabelsButton,
+} from "@/components/docker/docker-configuration"
 import {
   readSettings,
   type SettingFact,
@@ -65,7 +71,11 @@ export function ContainerSettings({
         <Section title="Compose" actions={actions}>
           {/* Reserve a typical service excerpt, allowing for wrapped lines
               on phones. The settings below it are already usable. */}
-          <Well aria-busy="true" aria-label="Reading the Compose service">
+          <Well
+            aria-busy="true"
+            aria-label="Reading the Compose service"
+            className={cn(CODE_GROUP, "px-5 py-4")}
+          >
             <div className="flex h-[13lh] flex-col justify-around sm:h-[10lh]">
               {Array.from({ length: 10 }, (_, i) => (
                 <Bone key={i} className={i % 3 === 0 ? "h-3 w-1/3" : "ml-4 h-3 w-2/3"} />
@@ -90,61 +100,65 @@ export function ContainerSettings({
       )}
 
       <Section title="Runs" actions={!hasComposeSection ? actions : undefined}>
-        {read.command && (
-          <Well className="max-h-40 break-all whitespace-pre-wrap">
-            <ShellWords command={read.command} />
-          </Well>
-        )}
-        <DetailList ruled labelWidth="fixed" size="body">
-          {read.runs.map((fact) => (
-            <Fact
-              key={fact.label}
-              fact={fact}
-              label={
-                fact.label === "User" ? (
-                  <Definition name="containerUser">User</Definition>
-                ) : undefined
-              }
-            />
-          ))}
-          <Detail label={<Definition name="restart">Restart</Definition>}>
-            <span title={detail.restartPolicy || "no"}>{restartWords(detail.restartPolicy)}</span>
-          </Detail>
-          {detail.restartCount > 0 && (
-            <Detail label="Restarts" className="numeric text-warning">
-              {detail.restartCount}
-            </Detail>
+        <ConfigurationGroup>
+          {read.command && (
+            <Well className="my-3 max-h-40 break-all whitespace-pre-wrap">
+              <ShellWords command={read.command} />
+            </Well>
           )}
-          {!running && (
-            <Detail label={<Definition name="exitCode">Last exit</Definition>}>
-              <span className={cn(detail.exitCode !== 0 && "text-destructive")}>
-                {exitWords(detail.exitCode)}
-              </span>
+          <ConfigurationFacts>
+            {read.runs.map((fact) => (
+              <Fact
+                key={fact.label}
+                fact={fact}
+                label={
+                  fact.label === "User" ? (
+                    <Definition name="containerUser">User</Definition>
+                  ) : undefined
+                }
+              />
+            ))}
+            <Detail label={<Definition name="restart">Restart</Definition>}>
+              <span title={detail.restartPolicy || "no"}>{restartWords(detail.restartPolicy)}</span>
             </Detail>
-          )}
-          <Detail label="Created" className="numeric">
-            {timestamp(detail.createdAt)}
-          </Detail>
-          {!running && (
-            <Detail label="Started" className="numeric">
-              {started ? relativeTime(started) : "never"}
+            {detail.restartCount > 0 && (
+              <Detail label="Restarts" className="numeric text-warning">
+                {detail.restartCount}
+              </Detail>
+            )}
+            {!running && (
+              <Detail label={<Definition name="exitCode">Last exit</Definition>}>
+                <span className={cn(detail.exitCode !== 0 && "text-destructive")}>
+                  {exitWords(detail.exitCode)}
+                </span>
+              </Detail>
+            )}
+            <Detail label="Created" className="numeric">
+              {timestamp(detail.createdAt)}
             </Detail>
-          )}
-        </DetailList>
+            {!running && (
+              <Detail label="Started" className="numeric">
+                {started ? relativeTime(started) : "never"}
+              </Detail>
+            )}
+          </ConfigurationFacts>
+        </ConfigurationGroup>
       </Section>
 
       {read.health && (
         <Section title="Health check">
-          {read.health.disabled ? (
-            <p className="text-body text-muted-foreground">Turned off</p>
-          ) : (
-            <>
-              <Well className="max-h-28 break-all whitespace-pre-wrap">
-                <ShellWords command={read.health.command} />
-              </Well>
-              <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
-            </>
-          )}
+          <ConfigurationGroup className="gap-3 py-4">
+            {read.health.disabled ? (
+              <p className="text-body text-muted-foreground">Turned off</p>
+            ) : (
+              <>
+                <Well className="max-h-28 break-all whitespace-pre-wrap">
+                  <ShellWords command={read.health.command} />
+                </Well>
+                <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
+              </>
+            )}
+          </ConfigurationGroup>
         </Section>
       )}
 
@@ -182,11 +196,13 @@ function Facts({ title, facts }: { title: string; facts: SettingFact[] }) {
   if (facts.length === 0) return null
   return (
     <Section title={title}>
-      <DetailList ruled labelWidth="fixed" size="body">
-        {facts.map((fact) => (
-          <Fact key={fact.label} fact={fact} />
-        ))}
-      </DetailList>
+      <ConfigurationGroup>
+        <ConfigurationFacts>
+          {facts.map((fact) => (
+            <Fact key={fact.label} fact={fact} />
+          ))}
+        </ConfigurationFacts>
+      </ConfigurationGroup>
     </Section>
   )
 }
