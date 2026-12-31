@@ -198,7 +198,7 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 		e.Power = dbPower{Reason: dbPowerBrokenReason}
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, fleetDialTimeout)
 	defer cancel()
 	conn, dsn, err := s.dbConnRow(ctx, e.ID)
 	if err != nil {
@@ -245,39 +245,83 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 	}
 }
 
+// fleetDialTimeout bounds one connection's row, its dial included, and
+// fleetSilence is how much of that a server that says nothing is given before
+// its silence is its answer.
+//
+// fleetRetryWait is how long the page waits for a server that did not answer
+// the last time: one that is back answers well inside it, and one that is
+// still silent would hold the whole page, every other server's row with it,
+// for the full timeout at each poll, to say again what the row says already.
+const (
+	fleetDialTimeout = 12 * time.Second
+	fleetSilence     = 10 * time.Second
+	fleetRetryWait   = time.Second
+)
+
 // fleetReadingFor is a connection's dial, shared between the requests that
 // ask for it within a few seconds of each other. The lock is per connection
 // and held across the dial, so a second poll arriving mid-dial waits for the
 // first one's answer instead of opening a second connection to get the same.
 func (s *Server) fleetReadingFor(ctx context.Context, conn *dbConnection, dsn, mark string) fleetReading {
 	sum := sha256.Sum256([]byte(dsn))
-	fresh := func() (fleetReading, bool) {
+	last := func() (kept fleetReadingKept, same, fresh bool) {
 		v, ok := s.dbConns.readings.Load(conn.ID)
 		if !ok {
-			return fleetReading{}, false
+			return fleetReadingKept{}, false, false
 		}
-		kept := v.(fleetReadingKept)
-		return kept.reading, kept.dsn == sum && kept.mark == mark && time.Since(kept.at) < fleetReadingFresh
+		kept = v.(fleetReadingKept)
+		same = kept.dsn == sum && kept.mark == mark
+		return kept, same, same && time.Since(kept.at) < fleetReadingFresh
 	}
-	if reading, ok := fresh(); ok {
+	dial := func(ctx context.Context) fleetReading {
+		mu := s.dbConns.lock(conn.ID)
+		mu.Lock()
+		defer mu.Unlock()
+		if kept, _, fresh := last(); fresh {
+			return kept.reading
+		}
+		began := time.Now()
+		reading := s.dialFleetReading(ctx, conn, dsn)
+		// A dial the request's own deadline cut short is not an answer about the
+		// server, and keeping it would hand the next poll the same non-answer. Nor
+		// is a refusal from a server that is being started or restarted from here:
+		// kept, it would go on reading "unreachable" for ten seconds after the
+		// engine had begun to answer, with "Starting…" drawn beside it.
+		//
+		// A server given its whole time and still silent has answered by it.
+		_, changing := s.dbConns.power.Load(conn.ID)
+		heard := ctx.Err() == nil || time.Since(began) >= fleetSilence
+		if heard && (reading.OK || !changing) {
+			s.dbConns.readings.Store(conn.ID, fleetReadingKept{dsn: sum, mark: mark, at: time.Now(), reading: reading})
+		}
 		return reading
 	}
-	mu := s.dbConns.lock(conn.ID)
-	mu.Lock()
-	defer mu.Unlock()
-	if reading, ok := fresh(); ok {
+	kept, same, fresh := last()
+	switch {
+	case fresh:
+		return kept.reading
+	case !same || kept.reading.OK:
+		return dial(ctx)
+	}
+	// It did not answer the last time. The dial goes on past this request, and
+	// what it learns is the next one's.
+	answer := make(chan fleetReading, 1)
+	go func() {
+		retry, cancel := context.WithTimeout(context.WithoutCancel(ctx), fleetDialTimeout)
+		defer cancel()
+		defer safego.Recover(s.Log, "database fleet retry")
+		answer <- dial(retry)
+	}()
+	wait := time.NewTimer(fleetRetryWait)
+	defer wait.Stop()
+	select {
+	case reading := <-answer:
 		return reading
+	case <-wait.C:
+	case <-ctx.Done():
 	}
-	reading := s.dialFleetReading(ctx, conn, dsn)
-	// A dial the request's own deadline cut short is not an answer about the
-	// server, and keeping it would hand the next poll the same non-answer. Nor
-	// is a refusal from a server that is being started or restarted from here:
-	// kept, it would go on reading "unreachable" for ten seconds after the
-	// engine had begun to answer, with "Starting…" drawn beside it.
-	if _, changing := s.dbConns.power.Load(conn.ID); ctx.Err() == nil && (reading.OK || !changing) {
-		s.dbConns.readings.Store(conn.ID, fleetReadingKept{dsn: sum, mark: mark, at: time.Now(), reading: reading})
-	}
-	return reading
+	return kept.reading
 }
 
 func fleetObjectWord(driver dbx.Driver) string {
