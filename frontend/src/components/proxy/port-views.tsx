@@ -68,7 +68,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
               <span className="flex">
                 <ReachWord
                   socket={socket}
-                  className="@max-3xs/port:max-w-full @max-3xs/port:[&_[data-slot=status]>span:last-child]:whitespace-normal"
+                  className="max-w-full [&_[data-slot=status]>span:last-child]:whitespace-normal"
                 />
               </span>
               {notes.map((note) => (
@@ -178,51 +178,53 @@ export function PortOwner({ socket }: { socket: Socket }) {
       </Section>
 
       <Section title="Who runs it">
-        <ol className="space-y-1.5 text-body">
-          {!nat && socket.pid > 0 && (
-            <li>
-              <span className="text-muted-foreground">Process </span>
-              {socket.displayName || socket.process}{" "}
-              <span className="numeric font-id text-muted-foreground">PID {socket.pid}</span>
-            </li>
-          )}
-          {!nat && socket.ppid !== undefined && socket.ppid > 0 && (
-            <li>
-              <span className="text-muted-foreground">started by </span>
-              <Link
-                href={processHref(socket.ppid)}
-                className="numeric rounded-sm font-id underline-offset-2 focus-ring hover:underline"
-              >
-                PID {socket.ppid}
-              </Link>
-            </li>
-          )}
-          {socket.manager && (
-            <li>
-              <span className="text-muted-foreground">supervised by </span>
-              {MANAGER_WORDS[socket.manager]}
-              {socket.managerName && <span className="font-id"> {socket.managerName}</span>}
-            </li>
-          )}
-          {socket.socketUnit && (
-            <li>
-              <span className="text-muted-foreground">socket unit </span>
-              <span className="font-id">{socket.socketUnit}</span>
-              {socket.activates && (
-                <>
-                  <span className="text-muted-foreground"> starts </span>
-                  <span className="font-id">{socket.activates}</span>
-                </>
-              )}
-            </li>
-          )}
-          {label && (
-            <li>
-              <span className="text-muted-foreground">answers for </span>
-              {label}
-            </li>
-          )}
-        </ol>
+        <Panel framed>
+          <ol className="space-y-1.5 px-5 py-4 text-body">
+            {!nat && socket.pid > 0 && (
+              <li>
+                <span className="text-muted-foreground">Process </span>
+                {socket.displayName || socket.process}{" "}
+                <span className="numeric font-id text-muted-foreground">PID {socket.pid}</span>
+              </li>
+            )}
+            {!nat && socket.ppid !== undefined && socket.ppid > 0 && (
+              <li>
+                <span className="text-muted-foreground">started by </span>
+                <Link
+                  href={processHref(socket.ppid)}
+                  className="numeric rounded-sm font-id underline-offset-2 focus-ring hover:underline"
+                >
+                  PID {socket.ppid}
+                </Link>
+              </li>
+            )}
+            {socket.manager && (
+              <li>
+                <span className="text-muted-foreground">supervised by </span>
+                {MANAGER_WORDS[socket.manager]}
+                {socket.managerName && <span className="font-id"> {socket.managerName}</span>}
+              </li>
+            )}
+            {socket.socketUnit && (
+              <li>
+                <span className="text-muted-foreground">socket unit </span>
+                <span className="font-id">{socket.socketUnit}</span>
+                {socket.activates && (
+                  <>
+                    <span className="text-muted-foreground"> starts </span>
+                    <span className="font-id">{socket.activates}</span>
+                  </>
+                )}
+              </li>
+            )}
+            {label && (
+              <li>
+                <span className="text-muted-foreground">answers for </span>
+                {label}
+              </li>
+            )}
+          </ol>
+        </Panel>
         {links.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {links.map((link) => (

@@ -9,6 +9,8 @@ import { timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { PortsExternal } from "@/lib/types"
 import { FormNote } from "@/components/form"
+import { Panel } from "@/components/panel"
+import { RowList } from "@/components/row-list"
 import { Section } from "@/components/section"
 import { bindingFamily } from "@/components/docker/published-binding"
 import { PublishedPathReport } from "@/components/docker/published-path"
@@ -98,18 +100,20 @@ export function ExternalProof({ socket }: { socket: Socket }) {
                 front of it.
               </p>
             ) : (
-              <ul aria-label="External measurements" className="divide-y divide-hairline">
-                {evidence.map((e) => (
-                  <li key={e.checkId} className="space-y-0.5 py-1.5">
-                    <p className="text-body">{externalWords(e)}</p>
-                    <p className="text-hint text-muted-foreground">
-                      {e.source}
-                      {e.location && ` · ${e.location}`} · {PLACEMENT[e.placement] ?? e.placement} ·{" "}
-                      {e.family === "inet" ? "IPv4" : "IPv6"} · {timestamp(e.at)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <Panel framed>
+                <RowList aria-label="External measurements">
+                  {evidence.map((e) => (
+                    <li key={e.checkId} className="space-y-0.5 px-5 py-3">
+                      <p className="text-body">{externalWords(e)}</p>
+                      <p className="text-hint text-muted-foreground">
+                        {e.source}
+                        {e.location && ` · ${e.location}`} · {PLACEMENT[e.placement] ?? e.placement}{" "}
+                        · {e.family === "inet" ? "IPv4" : "IPv6"} · {timestamp(e.at)}
+                      </p>
+                    </li>
+                  ))}
+                </RowList>
+              </Panel>
             )}
             {scopes.length === 0 ? (
               <FormNote>
@@ -167,6 +171,7 @@ export function DockerPath({ socket }: { socket: Socket }) {
         <Button
           size="xs"
           variant="outline"
+          className="w-fit"
           onClick={() => setShown(true)}
           title="Docker publishes this port through its own NAT, ahead of the firewall's inbound rules. The path reads each layer it crosses and names the ones nothing here can see."
         >
