@@ -269,8 +269,8 @@ export default function NetworkGatewayPage() {
           <Panel>
             <PanelHeader
               title="NAT"
-              // The counter help reaches 14px above its line and Share reaches 6px below.
-              className="pointer-coarse:gap-y-5"
+              // The counter help reaches 14px above its line and under it, Share 6px.
+              className="pointer-coarse:mb-1 pointer-coarse:gap-y-5"
               actions={
                 admin && (
                   <Button
