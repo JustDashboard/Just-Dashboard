@@ -21,6 +21,7 @@ import { MissingLine } from "@/components/missing-thing"
 import { logKindMissing } from "@/components/missing-thing-model"
 import { SearchInput } from "@/components/search-input"
 import { Pane, PaneHeader } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { StatusDot } from "@/components/status-dot"
@@ -292,7 +293,7 @@ export function SourceRail({
           once the list is long enough that scanning it stops being faster
           than typing. */}
       {(total > 5 || filter) && (
-        <div className="border-b border-hairline px-2 py-1.5">
+        <div className="px-2 pb-1.5">
           <SearchInput
             dense
             value={filter}
@@ -417,8 +418,8 @@ function SourceRow({
       // takes — the terminal's active session, a table's chosen row — so
       // "you are here" reads the same way on every rail.
       className={cn(
-        "group flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors",
-        selected ? "bg-accent text-foreground" : "hover:bg-row-hover",
+        "group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors",
+        selected ? rowChosen : "hover:bg-row-hover",
       )}
     >
       {stack ? (
@@ -481,8 +482,8 @@ function RecordRow({
       title={record.detail}
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "group flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors",
-        selected ? "bg-accent text-foreground" : "hover:bg-row-hover",
+        "group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors",
+        selected ? rowChosen : "hover:bg-row-hover",
       )}
     >
       {record.deployment ? (

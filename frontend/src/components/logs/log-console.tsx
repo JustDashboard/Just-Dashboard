@@ -55,10 +55,12 @@ import { LOG_TIMES, TIME_WIDTH, formatLogTime, setLogView, useLogView } from "@/
 import type { LogTime } from "@/lib/log/view"
 import { useHost } from "@/hooks/use-metrics"
 import type { LogFilterState } from "@/components/logs/types"
+import { JoinedBar } from "@/components/joined-bar"
 import { PaneFooter } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import { ToolbarToggle, logSegment } from "./toolbar-toggle"
+import { LOG_SEGMENT, ToolbarToggle } from "./toolbar-toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
@@ -442,7 +444,7 @@ export function LogConsole({
       type="button"
       className={cn(
         "flex items-center justify-center gap-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground",
-        short ? "size-11 shrink-0" : "border-t border-hairline py-1.5",
+        short ? "size-11 shrink-0" : "py-1.5",
         phone && "min-h-11",
       )}
       onClick={() => {
@@ -459,7 +461,7 @@ export function LogConsole({
     <PaneFooter
       className={cn(
         "gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground",
-        short && "mt-0 min-h-0 shrink-0 flex-nowrap border-0 bg-transparent py-0 whitespace-nowrap",
+        short && "mt-0 min-h-0 shrink-0 flex-nowrap py-0 whitespace-nowrap",
       )}
     >
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -482,7 +484,7 @@ export function LogConsole({
           reachable, even with a filter. Copy and Clear join the View menu. */}
       <div
         className={cn(
-          "scroll-affordance flex shrink-0 items-center border-b border-hairline px-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+          "scroll-affordance flex shrink-0 items-center px-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
           phone ? "min-h-11" : "min-h-9 gap-1 py-1",
         )}
       >
@@ -568,7 +570,7 @@ export function LogConsole({
           // At least the pane's height, so the sentence sits in the middle,
           // and taller when a phone's chrome leaves the pane less than the
           // sentence needs: it scrolls rather than losing its first lines.
-          <div className="flex min-h-full items-center justify-center p-6">{empty}</div>
+          <div className="flex min-h-full items-center justify-center p-6 font-sans">{empty}</div>
         ) : (
           // Keyed on arrival so the block rises once when the first lines
           // land and then holds still while the tail appends to it.
@@ -807,7 +809,7 @@ export const LogRow = memo(function LogRow({
         warned && "bg-wash-warning",
         // The opened line is a selection, and takes the fill every selection
         // in the product takes; hover stays the row's own.
-        open ? "bg-accent" : "hover:bg-row-hover",
+        open ? rowChosen : "hover:bg-row-hover",
         line.context && "opacity-60",
       )}
     >
@@ -862,7 +864,7 @@ export const LogRow = memo(function LogRow({
         ) : (
           LEVEL_MARK[level] &&
           (highlight ? (
-            <span className={cn("uppercase", LEVEL_WORD[level])}>{LEVEL_MARK[level]}</span>
+            <span className={cn("capitalize", LEVEL_WORD[level])}>{LEVEL_MARK[level]}</span>
           ) : (
             <Tag tone={LEVEL_TONE[level]} className="leading-[inherit]">
               {LEVEL_MARK[level]}
@@ -977,10 +979,10 @@ function ViewControls(props: ViewControlsProps) {
     <>
       <ViewMenu {...props} />
       {/* Group view settings separately from the commands that follow. */}
-      <div
-        role="group"
-        aria-label="How the lines are drawn"
-        className="flex h-7 shrink-0 items-stretch divide-x divide-input overflow-hidden rounded-md border border-input @max-md:hidden pointer-coarse:h-11"
+      <JoinedBar
+        size="compact"
+        label="How the lines are drawn"
+        className="h-7 @max-md:hidden pointer-coarse:h-11.5"
       >
         <ToolbarToggle
           grouped
@@ -1009,7 +1011,7 @@ function ViewControls(props: ViewControlsProps) {
             hint={REPEATS_HINT}
           />
         )}
-      </div>
+      </JoinedBar>
       <ToolbarToggle
         onClick={onCopy}
         icon={Copy}
@@ -1096,11 +1098,16 @@ function TimeMenu({ time }: { time: LogTime }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Time" className={logSegment(time !== "off")}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Time"
+              className={cn(LOG_SEGMENT, time !== "off" && "bg-chosen text-foreground")}
+            >
               <Clock className="size-3" />
               <span className="hidden @3xl:inline">Time</span>
-              <ChevronDown aria-hidden className="size-3 opacity-60" />
-            </button>
+              <ChevronDown aria-hidden className="size-3" />
+            </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent>How the time each line was written is shown</TooltipContent>

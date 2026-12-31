@@ -401,7 +401,7 @@ function Readings({
   const warningTone = !warningsOut && warnings > 0 ? "warning" : "default"
 
   return (
-    <div className="shrink-0 border-b border-hairline px-4 py-1">
+    <div className="shrink-0 px-4 py-1">
       <ReadingLines data-testid="insights-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Logs} hue="var(--chart-2)" />}

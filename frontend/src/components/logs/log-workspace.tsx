@@ -531,10 +531,8 @@ export function LogWorkspace(props: WorkspaceProps) {
   return (
     <Pane
       flush={props.flush}
-      // Cover scroll edges with the pane's own card. The section around
-      // it showed as a dark block after each chip row on a Security page.
       className={cn(
-        "@container/logs min-h-0 flex-1 [--panel-ground:var(--card)] max-sm:overflow-y-auto",
+        "@container/logs min-h-0 flex-1 max-sm:overflow-y-auto",
         (stack || tightHistory) && "overflow-y-auto",
         props.className,
       )}
@@ -543,13 +541,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       onFocusCapture={() => claimPane(paneId)}
     >
       {measure}
-      <div
-        className={
-          oneLine
-            ? "flex min-h-11.5 shrink-0 items-center gap-2 border-b border-hairline px-2"
-            : "contents"
-        }
-      >
+      <div className={oneLine ? "flex min-h-11.5 shrink-0 items-center gap-2 px-2" : "contents"}>
         <LogModes
           props={props}
           modes={modes}
@@ -810,7 +802,7 @@ function LogModes({
           onValueChange={onChange}
           size="sm"
           aria-label="Log mode"
-          className="h-10 shrink max-sm:text-body @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
+          className="h-10 shrink @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
         >
           {views.map(({ key, label }) => (
             <SelectItem key={key} value={key}>
@@ -823,7 +815,7 @@ function LogModes({
     )
   }
   return (
-    <div className="scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11">
+    <div className="scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch pr-1 pl-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11">
       {back}
       {named ? (
         <div
@@ -904,7 +896,7 @@ function HistoryChart({
     )
   }
   return (
-    <Disclosure quiet summary="Timeline" className="shrink-0 border-b border-hairline px-3">
+    <Disclosure quiet summary="Timeline" className="shrink-0 px-3">
       {chart}
     </Disclosure>
   )
@@ -1482,7 +1474,7 @@ function SearchEmpty({
       }
       action={
         hasArchives && !archives ? (
-          <Button size="sm" onClick={onIncludeArchives}>
+          <Button size="sm" variant="outline" onClick={onIncludeArchives}>
             Include the {source.archives} rotated {source.archives === 1 ? "archive" : "archives"}
           </Button>
         ) : undefined
