@@ -539,8 +539,8 @@ export function PackageManual({
               of spaces, and wrapping them folds the description under the flag
               it belongs to. It scrolls sideways inside the well instead, which
               is the rule every wide block in this product follows. */}
-          <Well className="overflow-auto p-3 max-xl:max-h-[32rem]">
-            <pre className="font-mono text-hint leading-relaxed whitespace-pre">{usage.manual}</pre>
+          <Well className="max-xl:max-h-[32rem]">
+            <pre className="text-hint whitespace-pre">{usage.manual}</pre>
           </Well>
           {usage.truncated && (
             <p className="text-hint text-muted-foreground">

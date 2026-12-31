@@ -51,7 +51,7 @@ export function UpdateProgress({
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="min-w-0 space-y-1 wrap-anywhere">
-        <p className="text-sm leading-tight font-semibold tracking-tight">
+        <p className="text-sm font-semibold">
           {running && <Spinner className="message-mark text-primary" />}
           {run.status === "success" && (
             <CheckCircle aria-hidden className="message-mark text-success" />

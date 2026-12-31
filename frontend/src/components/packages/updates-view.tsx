@@ -52,10 +52,7 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
           </PopoverDescription>
         </PopoverHeader>
         {packages.length > 0 && (
-          <ul
-            aria-label="Packages awaiting reboot"
-            className="divide-y divide-hairline border-y border-hairline"
-          >
+          <ul aria-label="Packages awaiting reboot" className="divide-y divide-hairline">
             {packages.map((name) => (
               <li key={name}>
                 <Link

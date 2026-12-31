@@ -274,7 +274,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
         "flex min-w-0 flex-col gap-6",
         showViews && "pb-8",
         log &&
-          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
+          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none",
       )}
     >
       <PackageConsole
