@@ -26,7 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
 
-import { CONFIGURATION_HEADER } from "./detail-views"
+import { TOOL_HEADER } from "./detail-views"
 import { NetworkAddress } from "./network-address"
 import type { ContainerTraffic } from "@/components/docker/network-members"
 import {
@@ -111,7 +111,7 @@ export function NetworkMembersTab({
     >
       {/* Over nothing the strip would be an empty band: nothing to filter or count. */}
       {(members.length > 0 || remote.length > 0) && (
-        <PaneHeader className={CONFIGURATION_HEADER}>
+        <PaneHeader className={TOOL_HEADER}>
           {members.length > 0 && (
             <SearchInput
               ref={filter}
@@ -153,7 +153,7 @@ export function NetworkMembersTab({
       <div
         ref={scroller}
         data-slot="member-scroller"
-        className="@container min-h-0 flex-1 overflow-y-auto px-(--focus-inset)"
+        className="@container min-h-0 flex-1 overflow-y-auto px-(--tool-inset)"
       >
         {members.length === 0 ? (
           known && (
@@ -585,7 +585,7 @@ function NoticeLine({ words, reason }: { words: string; reason: string }) {
   return (
     <p
       data-slot="member-notice"
-      className="flex h-9 shrink-0 items-center gap-2 px-(--focus-inset) text-hint text-warning"
+      className="flex h-9 shrink-0 items-center gap-2 px-(--tool-inset) text-hint text-warning"
     >
       <Warning aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{words}</span>

@@ -285,7 +285,10 @@ function ReadsList({
     />
   )
   return (
-    <nav aria-label="What compose reads" className="min-h-0 min-w-0 flex-1 overflow-auto px-2 pb-2">
+    <nav
+      aria-label="What compose reads"
+      className="min-h-0 min-w-0 flex-1 overflow-auto px-[calc(var(--tool-inset)-0.5rem)] pb-2"
+    >
       <div className="flex h-10 items-center justify-between gap-2 px-2">
         <h3 className="eyebrow">Compose reads</h3>
         {loading && <Spinner label="Checking paths" className="size-3.5 text-muted-foreground" />}
