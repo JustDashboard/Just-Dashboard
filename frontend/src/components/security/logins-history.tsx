@@ -28,6 +28,7 @@ import {
 import {
   WaitingItems,
   WaitingRows,
+  LARGE_ROW,
   LIST_ROW,
   LoginList,
   LoginTable,
@@ -51,6 +52,9 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_6rem_7.5rem_9.5rem_min
 const ROW_HEIGHT = "h-11"
 const HEAD_HEIGHT = "h-9"
 const ITEM_HEIGHT = "h-14"
+// The account and the address each take a line once the words are that large.
+const LARGE_LINE =
+  "@max-3xs/logins:flex-wrap @max-3xs/logins:gap-y-0 @max-3xs/logins:justify-between @max-3xs/logins:*:first:basis-full @max-3xs/logins:*:first:wrap-anywhere @max-3xs/logins:*:first:whitespace-normal @max-3xs/logins:[&>.flex-1]:hidden"
 
 const HEADING = [
   { label: "Account" },
@@ -393,8 +397,13 @@ function HistoryItem({ row }: { row: HistoryRow }) {
   const { record } = row
   if (row.kind === "machine") {
     return (
-      <li data-slot="history-machine" className={cn(LIST_ROW, HEAD_HEIGHT, "text-hint text-faint")}>
-        <span className="min-w-0 flex-1 truncate">{machineWords(record)}</span>
+      <li
+        data-slot="history-machine"
+        className={cn(LIST_ROW, HEAD_HEIGHT, LARGE_ROW, "text-hint text-faint")}
+      >
+        <span className="min-w-0 flex-1 truncate @max-3xs/logins:whitespace-normal">
+          {machineWords(record)}
+        </span>
         <span className="numeric shrink-0">{relativeTime(record.loginTime)}</span>
       </li>
     )
@@ -404,11 +413,11 @@ function HistoryItem({ row }: { row: HistoryRow }) {
     <li
       data-workspace-item={row.key}
       data-workspace-name={record.user}
-      className={cn(LIST_ROW, ITEM_HEIGHT)}
+      className={cn(LIST_ROW, ITEM_HEIGHT, LARGE_ROW)}
     >
       <RecordMark record={record} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex min-w-0 items-center gap-2">
+        <span className={cn("flex min-w-0 items-center gap-2", LARGE_LINE)}>
           <span className="truncate font-id text-body text-foreground">{record.user}</span>
           {method && (
             <span
@@ -425,7 +434,12 @@ function HistoryItem({ row }: { row: HistoryRow }) {
             <When record={record} />
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-hint text-muted-foreground",
+            LARGE_LINE,
+          )}
+        >
           <span className="min-w-0 truncate [&>*]:align-top">
             {record.from ? <Address ip={record.from} /> : "console"}
           </span>

@@ -175,7 +175,7 @@ export function IPAMReservations({
                         <Status
                           tone={STATE_TONE[row.state]}
                           label={reservationState[row.state]}
-                          className="min-w-0 whitespace-normal"
+                          className="min-w-0 text-pretty whitespace-normal"
                         />
                       </span>
                       {help}

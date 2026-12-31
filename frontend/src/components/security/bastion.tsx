@@ -112,6 +112,7 @@ export function JumpHostSection({
       title="Forwarding"
       state={
         <Status
+          className="whitespace-normal"
           tone={allowed ? "running" : forwarding === "remote" ? "notice" : "stopped"}
           label={
             allowed

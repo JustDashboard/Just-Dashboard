@@ -622,6 +622,7 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
 
       {certbot.data && !certbotGone && (
         <Section
+          label="certbot's certificates"
           title="certbot's certificates"
           count={lineages.length || undefined}
           className={COLUMN}

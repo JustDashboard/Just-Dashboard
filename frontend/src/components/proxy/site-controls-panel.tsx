@@ -66,6 +66,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
 
   return (
     <Section
+      label="Controls"
       title="Controls"
       actions={
         policy.data.engine && (

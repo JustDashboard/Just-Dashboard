@@ -150,15 +150,29 @@ export type TabView<T extends string> = {
 // A held count's room in figures: `ch` is the width of a figure in the
 // count's own tabular face. Whole class names: Tailwind reads the source.
 const COUNT_ROOM = { 1: "min-w-[1ch]", 2: "min-w-[2ch]", 3: "min-w-[3ch]" } as const
+// Half of that room and of the gap before it (`TAB_BASE`'s).
+const HALF_ROOM = {
+  1: "w-[calc((1ch+0.375rem)/2)]",
+  2: "w-[calc((2ch+0.375rem)/2)]",
+  3: "w-[calc((3ch+0.375rem)/2)]",
+} as const
 
 /**
  * A view's count: drawn in its held room when it has one, otherwise only
  * above 0. An empty room has no text, so a screen reader hears the label
- * alone.
+ * alone. Once the count is known to be 0 the room stands half on either side
+ * of the label: the tab keeps its width and the label its middle.
  */
 function ViewCount({ count, room }: { count?: number; room?: keyof typeof COUNT_ROOM }) {
   const shown = count !== undefined && count > 0
   if (room === undefined) return shown ? <ChipCount>{count}</ChipCount> : null
+  if (count === 0)
+    return (
+      <>
+        <ChipCount className={cn("order-first -mr-1.5", HALF_ROOM[room])}>{null}</ChipCount>
+        <ChipCount className={cn("-ml-1.5", HALF_ROOM[room])}>{null}</ChipCount>
+      </>
+    )
   return <ChipCount className={COUNT_ROOM[room]}>{shown ? count : null}</ChipCount>
 }
 

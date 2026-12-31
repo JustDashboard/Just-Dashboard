@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test"
+import { expect, test, type Locator, type Route } from "@playwright/test"
 import { mockContainerPage, N8N, RUNNER } from "./container-page-fixture"
 import { mockContainerStorage, VOLUME } from "./container-storage-fixture"
 import { choosePageView } from "./page-views"
@@ -145,7 +145,11 @@ test.describe("on a phone", () => {
     const file = page.locator(`[data-entry-path="${VOLUME}/config"]`)
     const download = file.getByRole("link", { name: "Download" })
     await expect(download).toBeInViewport({ ratio: 1 })
-    const downloadRight = await download.evaluate((el) => el.getBoundingClientRect().right)
+    // The rows run to both sides of the screen and their last mark ends on the
+    // page's inset; the finger's box around it reaches over the margin.
+    const mark = (link: Locator) =>
+      link.locator("svg").evaluate((el) => el.getBoundingClientRect().right)
+    const downloadRight = await mark(download)
     expect(downloadRight).toBeLessThanOrEqual(370)
 
     // The parent row spans even the hidden columns. The visible columns
@@ -154,7 +158,7 @@ test.describe("on a phone", () => {
     const nested = page.locator(`[data-entry-path="${VOLUME}/nodes/package.json"]`)
     const action = nested.getByRole("link", { name: "Download" })
     await expect(action).toBeInViewport({ ratio: 1 })
-    const end = await action.evaluate((el) => el.getBoundingClientRect().right)
+    const end = await mark(action)
     expect(end).toBeCloseTo(downloadRight, 0)
   })
 

@@ -259,7 +259,10 @@ function StepTable({
           <TableHead className="w-14 pr-1 pl-(--tool-inset)">Step</TableHead>
           <TableHead className="px-2">Instruction</TableHead>
           <TableHead className="w-24 px-2 @max-xl/steps:hidden">Built</TableHead>
-          <TableHead className="w-20 px-2 text-right">Adds</TableHead>
+          {/* The last column where Share has no room, so it ends on the tool's edge there. */}
+          <TableHead className="w-20 px-2 text-right @max-md/steps:pr-(--tool-inset)">
+            Adds
+          </TableHead>
           <TableHead className="w-16 pr-(--tool-inset) pl-1 text-right @max-md/steps:hidden">
             Share
           </TableHead>
@@ -296,7 +299,7 @@ function StepTable({
             </TableCell>
             <TableCell
               className={cn(
-                "numeric px-2 py-2 text-right",
+                "numeric px-2 py-2 text-right @max-md/steps:pr-(--tool-inset)",
                 // Without the share this is the last cell, so it closes the chosen row's fill.
                 "@max-md/steps:in-data-[state=selected]:before:right-2! @max-md/steps:in-data-[state=selected]:before:rounded-r-lg!",
                 step.size <= 0 && "text-muted-foreground",

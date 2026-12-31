@@ -5,7 +5,9 @@ import { cn } from "@/lib/utils"
  * A section of a network page whose body is one group: its head on the page,
  * then the settings, facts or rows under it on one ground, as System Settings
  * lays a pane out. `flush` is for a body that is a list or a table, whose rows
- * bring their own padding; the head's props are `PanelHeader`'s.
+ * bring their own padding; the head's props are `PanelHeader`'s. `bare` is for
+ * a body that has nothing in it yet: the sentence that says so stands under the
+ * head on the page, since a group round it is a box with no rows.
  */
 export function GroupSection({
   title,
@@ -14,6 +16,7 @@ export function GroupSection({
   level,
   notice,
   flush,
+  bare,
   className,
   bodyClassName,
   children,
@@ -23,6 +26,7 @@ export function GroupSection({
     /** What the reader needs before the group, between the head and it. */
     notice?: React.ReactNode
     flush?: boolean
+    bare?: boolean
     /** On the group's body rather than the section. */
     bodyClassName?: string
   }) {
@@ -41,11 +45,15 @@ export function GroupSection({
         className="pb-0"
       />
       {notice}
-      <Panel framed>
-        <PanelBody flush={flush} className={bodyClassName}>
-          {children}
-        </PanelBody>
-      </Panel>
+      {bare ? (
+        children
+      ) : (
+        <Panel framed>
+          <PanelBody flush={flush} className={bodyClassName}>
+            {children}
+          </PanelBody>
+        </Panel>
+      )}
     </section>
   )
 }

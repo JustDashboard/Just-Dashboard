@@ -84,7 +84,7 @@ export function EffectiveConfigView({
           aria-invalid={result?.error ? true : undefined}
           className="font-id"
         />
-        <Segments label="Search by" value={mode} options={MODES} onChange={setMode} />
+        <Segments label="Search by" scrollable value={mode} options={MODES} onChange={setMode} />
         <span className="flex items-center gap-1 sm:ml-auto">
           {config && !reading && (
             <Ago at={config.checkedAt} verb="read" className="text-hint text-muted-foreground" />

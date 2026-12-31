@@ -194,9 +194,15 @@ export function Status({
         <StatusDot tone={tone} live={live} />
       )}
       {/* With `announce` the word a screen reader reads is the live one, so
-          the drawn word is hidden from it rather than read twice. */}
+          the drawn word is hidden from it rather than read twice. The words
+          come from Docker, systemd and here in every spelling, and are drawn as
+          one: a capital first. A name or a value (`font-id`) keeps its own. */}
       <span
-        className={cn(TEXT_TONE[tone], truncate && "min-w-0 truncate")}
+        className={cn(
+          "not-has-[>.font-id:first-child]:first-letter:uppercase",
+          TEXT_TONE[tone],
+          truncate && "min-w-0 truncate",
+        )}
         aria-hidden={announce ? true : undefined}
       >
         {word}

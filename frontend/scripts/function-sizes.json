@@ -6,13 +6,13 @@
       "Configuration": 620
     },
     "src/app/(dashboard)/logs/page.tsx": {
-      "LogsScreen": 567
+      "LogsScreen": 564
     },
     "src/app/(dashboard)/terminal/page.tsx": {
       "TerminalPage": 1053
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 573
+      "LoadedBoard": 562
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 706
@@ -21,7 +21,7 @@
       "TableWorkbench": 878
     },
     "src/components/database/diagram/er-diagram.tsx": {
-      "Canvas": 987
+      "Canvas": 986
     },
     "src/components/database/grid/data-grid.tsx": {
       "DataGrid": 1512
@@ -33,10 +33,10 @@
       "SqlQuery": 858
     },
     "src/components/database/schema/table-view.tsx": {
-      "TableView": 611
+      "TableView": 609
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 883
+      "Configure": 881
     },
     "src/components/deploy/new-project/step-project.tsx": {
       "StepProject": 987
@@ -48,7 +48,7 @@
       "BuildForm": 1043
     },
     "src/components/deploy/settings/databases.tsx": {
-      "DatabasesBody": 926
+      "DatabasesBody": 920
     },
     "src/components/deploy/settings/runtime.tsx": {
       "RuntimeForm": 1137
@@ -60,7 +60,7 @@
       "ManagerBody": 866
     },
     "src/components/files/image-editor.tsx": {
-      "ImageEditor": 719
+      "ImageEditor": 702
     },
     "src/components/git/branches-panel.tsx": {
       "BranchesPanel": 526
@@ -78,7 +78,7 @@
       "MapCanvas": 780
     },
     "src/components/proxy/certbot-panel.tsx": {
-      "IssueDialogBody": 736
+      "IssueDialogBody": 733
     },
     "src/components/proxy/config-editor.tsx": {
       "ConfigEditorBody": 517
@@ -87,13 +87,13 @@
       "SiteFormBody": 1719
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 707
+      "TLSReport": 704
     },
     "src/components/proxy/vhosts-panel.tsx": {
       "SitesPage": 1101
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 732
+      "RemoteSession": 715
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1390,

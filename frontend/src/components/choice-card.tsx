@@ -135,7 +135,7 @@ export function ChoiceCard({
           data-selected={selected || undefined}
           disabled={disabled}
           onClick={onClick}
-          className={cn(shape, "w-full focus-ring")}
+          className={cn(shape, "h-full w-full focus-ring")}
           {...props}
         >
           {children}
@@ -338,9 +338,9 @@ export function choiceStep(
  * A choice among a form's fields: its name stands over the cards as any
  * field's label does.
  *
- * A group rather than a fieldset. Inside one, Chromium gives the cards no
- * height when something beside them leaves, and floating the legend cured
- * only some of the cases.
+ * A group rather than a fieldset. Inside a form's fieldset, put the parts in
+ * one box of their own: as the fieldset's own children, Chromium gives the
+ * cards no height when a part beside them comes or goes.
  */
 export function ChoiceField({
   label,
@@ -553,7 +553,7 @@ export function ProductCard({
           </span>
         )}
       </span>
-      {selected && <ChoiceMark className="@max-3xs/choice-grid:hidden" />}
+      {selected && <ChoiceMark className="-ml-2 @max-3xs/choice-grid:hidden" />}
       {working && (
         <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={60} duration={4} />
