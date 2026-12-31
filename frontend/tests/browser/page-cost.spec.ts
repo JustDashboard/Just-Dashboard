@@ -82,6 +82,21 @@ test("a link asks for its page when it is about to be pressed, not when it is in
   expect(asked.slice(fetched).filter((path) => path === "/docker/images")).toEqual([])
 })
 
+test("a load has the server look for a new version, whatever was answered before the shell drew", async ({
+  page,
+}) => {
+  await mockDockerHost(page)
+  // The document asks for the first readings itself, and here has one before any code runs.
+  const answered = page.waitForResponse("**/api/v1/docker/ping**")
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    await answered
+    await route.continue()
+  })
+  const report = page.waitForRequest("**/api/v1/dashboard/update?**")
+  await page.goto("/docker/containers")
+  expect(new URL((await report).url()).searchParams.get("nudge")).toBe("true")
+})
+
 for (const width of [390, 1440]) {
   test(`a figure added to a card restyles that card, not the page, at ${width}`, async ({
     browser,
