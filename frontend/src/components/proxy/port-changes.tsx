@@ -375,50 +375,52 @@ function ChangeRow({ change, intervalSeconds }: { change: PortChange; intervalSe
     held,
   ].filter(Boolean)
   return (
-    <li
-      className={cn(
-        "flex min-w-0 items-start gap-3 py-2.5 transition-colors hover:bg-row-hover",
-        ROW_BLEED,
-      )}
-    >
-      <time
-        dateTime={change.at}
-        title={timestamp(change.at)}
-        className="numeric w-11 shrink-0 pt-px font-id text-hint text-muted-foreground"
-      >
-        {when.time}
-      </time>
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <Status
-            verdict={verdict}
-            tone={verdict ? undefined : closing ? "stopped" : "running"}
-            label={KIND_WORD[change.kind]}
-          />
-          <span className="numeric font-id text-body font-semibold">{socket.port}</span>
-          <span className="text-hint text-muted-foreground uppercase">{socket.protocol}</span>
-          <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
-            {changeAddresses(change).join(", ")}
-          </span>
-          <span className="text-hint text-muted-foreground sm:ml-auto">
-            {service ? `${service} · ${reachWords(socket)}` : reachWords(socket)}
-          </span>
-        </div>
-        <p className="mt-1 flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <ProcessMark listener={socket} />
-          {/* Wrapped rather than cut: how long a socket listened ends the line. */}
-          <span className="min-w-0 break-words" title={socket.cmdline || undefined}>
-            {owner.join(" · ")}
-          </span>
-        </p>
-        {previous && (
-          <p className="mt-0.5 text-hint text-muted-foreground">
-            Held before by {ownerTitle(previous)}
-            {previous.user && ` · ${previous.user}`}
-            {previous.pid > 0 && ` · PID ${previous.pid}`}
-          </p>
+    <li>
+      <div
+        className={cn(
+          "flex min-w-0 items-start gap-3 py-2.5 transition-colors hover:bg-row-hover",
+          ROW_BLEED,
         )}
-        {when.span && <p className="mt-0.5 text-hint text-muted-foreground">{when.span}</p>}
+      >
+        <time
+          dateTime={change.at}
+          title={timestamp(change.at)}
+          className="numeric w-11 shrink-0 pt-px font-id text-hint text-muted-foreground"
+        >
+          {when.time}
+        </time>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <Status
+              verdict={verdict}
+              tone={verdict ? undefined : closing ? "stopped" : "running"}
+              label={KIND_WORD[change.kind]}
+            />
+            <span className="numeric font-id text-body font-semibold">{socket.port}</span>
+            <span className="text-hint text-muted-foreground uppercase">{socket.protocol}</span>
+            <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
+              {changeAddresses(change).join(", ")}
+            </span>
+            <span className="text-hint text-muted-foreground sm:ml-auto">
+              {service ? `${service} · ${reachWords(socket)}` : reachWords(socket)}
+            </span>
+          </div>
+          <p className="mt-1 flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+            <ProcessMark listener={socket} />
+            {/* Wrapped rather than cut: how long a socket listened ends the line. */}
+            <span className="min-w-0 break-words" title={socket.cmdline || undefined}>
+              {owner.join(" · ")}
+            </span>
+          </p>
+          {previous && (
+            <p className="mt-0.5 text-hint text-muted-foreground">
+              Held before by {ownerTitle(previous)}
+              {previous.user && ` · ${previous.user}`}
+              {previous.pid > 0 && ` · PID ${previous.pid}`}
+            </p>
+          )}
+          {when.span && <p className="mt-0.5 text-hint text-muted-foreground">{when.span}</p>}
+        </div>
       </div>
     </li>
   )
