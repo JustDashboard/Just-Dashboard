@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { ChartPanel } from "@/components/chart-panel"
 import { Detail, DetailList } from "@/components/detail-list"
+import { Panel } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -100,28 +101,30 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
 export function EventList({ events, label }: { events: WGEvent[]; label: string }) {
   if (events.length === 0) return <EmptyNote>Nothing recorded yet.</EmptyNote>
   return (
-    <RowList aria-label={label}>
-      {events.map((e) => (
-        <Row
-          key={e.id}
-          title={
-            <>
-              {eventLabel(e.kind)}
-              {e.peerName ? <span className="text-muted-foreground"> · {e.peerName}</span> : null}
-            </>
-          }
-          subtitle={[e.detail, e.actor && `by ${e.actor}`].filter(Boolean).join(" · ")}
-          trailing={
-            <>
-              <Status tone={outcomeTone(e.outcome)} label={e.outcome} />
-              <time dateTime={iso(e.at)} className="text-hint text-muted-foreground">
-                {relativeTime(iso(e.at))}
-              </time>
-            </>
-          }
-        />
-      ))}
-    </RowList>
+    <Panel framed>
+      <RowList aria-label={label}>
+        {events.map((e) => (
+          <Row
+            key={e.id}
+            title={
+              <>
+                {eventLabel(e.kind)}
+                {e.peerName ? <span className="text-muted-foreground"> · {e.peerName}</span> : null}
+              </>
+            }
+            subtitle={[e.detail, e.actor && `by ${e.actor}`].filter(Boolean).join(" · ")}
+            trailing={
+              <>
+                <Status tone={outcomeTone(e.outcome)} label={e.outcome} />
+                <time dateTime={iso(e.at)} className="text-hint text-muted-foreground">
+                  {relativeTime(iso(e.at))}
+                </time>
+              </>
+            }
+          />
+        ))}
+      </RowList>
+    </Panel>
   )
 }
 
@@ -200,20 +203,22 @@ export function PeerTraffic({
             No endpoint recorded yet: one appears once the peer dials in.
           </p>
         ) : (
-          <RowList aria-label={`Where ${peer.name || peer.address} was seen from`}>
-            {endpoints.map((e) => (
-              <Row
-                key={e.endpoint}
-                title={<span className="font-id">{e.endpoint}</span>}
-                subtitle={`first ${relativeTime(iso(e.firstSeen))} · ${plural(e.observations, "reading")}`}
-                trailing={
-                  <time dateTime={iso(e.lastSeen)} className="text-hint text-muted-foreground">
-                    last {relativeTime(iso(e.lastSeen))}
-                  </time>
-                }
-              />
-            ))}
-          </RowList>
+          <Panel framed>
+            <RowList aria-label={`Where ${peer.name || peer.address} was seen from`}>
+              {endpoints.map((e) => (
+                <Row
+                  key={e.endpoint}
+                  title={<span className="font-id">{e.endpoint}</span>}
+                  subtitle={`first ${relativeTime(iso(e.firstSeen))} · ${plural(e.observations, "reading")}`}
+                  trailing={
+                    <time dateTime={iso(e.lastSeen)} className="text-hint text-muted-foreground">
+                      last {relativeTime(iso(e.lastSeen))}
+                    </time>
+                  }
+                />
+              ))}
+            </RowList>
+          </Panel>
         )}
       </div>
       {peer.id > 0 && tunnel.managed && (

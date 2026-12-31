@@ -150,7 +150,7 @@ export function ToolPanel({
               </Field>
             )}
             {def.verify && (
-              <fieldset className="flex min-w-0 basis-full flex-wrap items-start gap-3 border-t border-hairline pt-2">
+              <fieldset className="flex min-w-0 basis-full flex-wrap items-start gap-3 pt-2">
                 <legend className="pr-2 text-hint text-muted-foreground">
                   Optional wake verification
                 </legend>

@@ -97,15 +97,17 @@ export function RouteHistoryPanel({
         {!data && history.error ? (
           <ErrorState error={history.error} onRetry={history.refresh} retryable />
         ) : !data ? (
-          <ul aria-busy className="divide-y divide-hairline">
-            {Array.from({ length: 3 }, (_, i) => (
-              <li key={i} className="flex h-14 items-center gap-4">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-3 w-72 max-w-[50%]" />
-                <Skeleton className="ml-auto h-3 w-20" />
-              </li>
-            ))}
-          </ul>
+          <Panel framed>
+            <ul aria-busy className="divide-y divide-hairline px-5 py-1">
+              {Array.from({ length: 3 }, (_, i) => (
+                <li key={i} className="flex h-14 items-center gap-4">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-3 w-72 max-w-[50%]" />
+                  <Skeleton className="ml-auto h-3 w-20" />
+                </li>
+              ))}
+            </ul>
+          </Panel>
         ) : data.events.length === 0 ? (
           <EmptyState
             icon={RouteGlyph}
@@ -119,11 +121,13 @@ export function RouteHistoryPanel({
             }
           />
         ) : (
-          <ol className="divide-y divide-hairline">
-            {data.events.map((event) => (
-              <Change key={event.id} event={event} />
-            ))}
-          </ol>
+          <Panel framed>
+            <ol className="divide-y divide-hairline px-5 py-1">
+              {data.events.map((event) => (
+                <Change key={event.id} event={event} />
+              ))}
+            </ol>
+          </Panel>
         )}
       </PanelBody>
     </Panel>

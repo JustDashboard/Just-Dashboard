@@ -12,6 +12,7 @@ import { useSessionState } from "@/lib/view-state"
 
 import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { RowList, Row } from "@/components/row-list"
 import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
 import { ErrorState, Notice } from "@/components/state"
@@ -269,41 +270,39 @@ export function EBPFPrograms() {
       </Panel>
 
       {view.attachments.length > 0 && (
-        <Panel aria-label="Attached to devices">
-          <PanelHeader
-            title="Attached to devices"
-            actions={
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(view.attachments.length, "attachment")}
-              </span>
-            }
-          />
-          <PanelBody flush>
-            <RowList>
-              {view.attachments.map((a) => (
-                <Row
-                  key={`${a.device}:${a.kind}:${a.programId}`}
-                  leading={<LinkGlyph kind="physical" className="size-4 text-muted-foreground" />}
-                  title={<span className="font-id">{a.device}</span>}
-                  subtitle={
-                    <>
-                      <Link
-                        href={programHref(a.programId, known, span)}
-                        data-workspace-item={`attachment:${a.device}:${a.kind}:${a.programId}`}
-                        className="underline-offset-4 hover:underline"
-                      >
-                        {a.name ?? "unnamed"} · program{" "}
-                        <span className="numeric">{a.programId}</span>
-                      </Link>
-                      {a.mode && ` · ${a.mode} mode`}
-                    </>
-                  }
-                  trailing={<span className="font-id text-hint">{a.kind}</span>}
-                />
-              ))}
-            </RowList>
-          </PanelBody>
-        </Panel>
+        <GroupSection
+          aria-label="Attached to devices"
+          title="Attached to devices"
+          actions={
+            <span className="numeric text-hint text-muted-foreground">
+              {plural(view.attachments.length, "attachment")}
+            </span>
+          }
+          flush
+        >
+          <RowList>
+            {view.attachments.map((a) => (
+              <Row
+                key={`${a.device}:${a.kind}:${a.programId}`}
+                leading={<LinkGlyph kind="physical" className="size-4 text-muted-foreground" />}
+                title={<span className="font-id">{a.device}</span>}
+                subtitle={
+                  <>
+                    <Link
+                      href={programHref(a.programId, known, span)}
+                      data-workspace-item={`attachment:${a.device}:${a.kind}:${a.programId}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {a.name ?? "unnamed"} · program <span className="numeric">{a.programId}</span>
+                    </Link>
+                    {a.mode && ` · ${a.mode} mode`}
+                  </>
+                }
+                trailing={<span className="font-id text-hint">{a.kind}</span>}
+              />
+            ))}
+          </RowList>
+        </GroupSection>
       )}
     </div>
   )

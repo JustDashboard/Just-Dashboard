@@ -26,7 +26,11 @@ export function GroupSection({
     bodyClassName?: string
   }) {
   return (
-    <section className={cn("flex min-w-0 flex-col gap-3", className)} {...props}>
+    <section
+      data-slot="group-section"
+      className={cn("flex min-w-0 flex-col gap-3", className)}
+      {...props}
+    >
       <PanelHeader plain title={title} count={count} actions={actions} className="pb-0" />
       {notice}
       <Panel framed>

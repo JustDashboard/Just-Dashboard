@@ -37,7 +37,7 @@ export function ObserverQualityReading({ quality }: { quality?: ObserverQuality 
     <div className="space-y-2 text-body">
       <dl className="grid gap-x-8 gap-y-2 sm:grid-cols-2">
         {qualityReadings.map(([key, label]) => (
-          <div key={key} className="flex justify-between gap-4 border-b border-hairline pb-2">
+          <div key={key} className="flex justify-between gap-4">
             <dt className="min-w-0">{label}</dt>
             <dd className="shrink-0 tabular-nums">
               {flowCounter(quality[key])?.toString() ?? "Unknown"}

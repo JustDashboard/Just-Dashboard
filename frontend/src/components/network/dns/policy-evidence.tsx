@@ -252,30 +252,32 @@ export function DNSPolicyEvidence({
               </div>
               <div className="min-w-0 text-body">
                 <p className="font-medium">Policy snapshot · {report.policyMatch}</p>
-                {report.policy.map((scope) => (
-                  <div key={scope.index} className="min-w-0 border-b border-hairline py-3">
-                    <p>
-                      {scope.interface} · index {scope.index} · configured DoT{" "}
-                      {scope.dnsOverTLS || "inherited/unknown"} · configured DNSSEC{" "}
-                      {scope.dnssec || "inherited/unknown"}
-                    </p>
-                    <p className="text-muted-foreground">
-                      Native DNS scope: {scope.activeDNS ? "active" : "unavailable"}
-                    </p>
-                    <p className="font-id break-all">
-                      {scope.domains.join(", ") || "Default route"} → {scope.servers.join(", ")}
-                    </p>
-                    <p className="break-all text-muted-foreground">
-                      Current server observation: {scope.currentServer || "Unavailable"}; not a
-                      per-query endpoint.
-                    </p>
-                    {scope.negativeTrustAnchors.length > 0 && (
-                      <p className="break-all text-muted-foreground">
-                        Configured negative trust anchors: {scope.negativeTrustAnchors.join(", ")}
+                <div className="divide-y divide-hairline">
+                  {report.policy.map((scope) => (
+                    <div key={scope.index} className="min-w-0 py-3">
+                      <p>
+                        {scope.interface} · index {scope.index} · configured DoT{" "}
+                        {scope.dnsOverTLS || "inherited/unknown"} · configured DNSSEC{" "}
+                        {scope.dnssec || "inherited/unknown"}
                       </p>
-                    )}
-                  </div>
-                ))}
+                      <p className="text-muted-foreground">
+                        Native DNS scope: {scope.activeDNS ? "active" : "unavailable"}
+                      </p>
+                      <p className="font-id break-all">
+                        {scope.domains.join(", ") || "Default route"} → {scope.servers.join(", ")}
+                      </p>
+                      <p className="break-all text-muted-foreground">
+                        Current server observation: {scope.currentServer || "Unavailable"}; not a
+                        per-query endpoint.
+                      </p>
+                      {scope.negativeTrustAnchors.length > 0 && (
+                        <p className="break-all text-muted-foreground">
+                          Configured negative trust anchors: {scope.negativeTrustAnchors.join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
               {report.hops && report.hops.length > 0 && (
                 <section className="min-w-0 text-body" aria-label="Native DNS question chain">

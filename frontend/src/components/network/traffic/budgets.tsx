@@ -111,18 +111,20 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
           budgets.error ? (
             <ErrorState error={budgets.error} onRetry={budgets.refresh} retryable />
           ) : (
-            <ul aria-hidden className="divide-y divide-hairline">
-              {Array.from({ length: Math.max(1, remembered) }, (_, i) => (
-                <li key={i} className={ROW}>
-                  <div className="flex h-9 items-center gap-3">
-                    <Skeleton className="size-8 rounded-lg" />
-                    <Skeleton className="h-3.5 w-48" />
-                  </div>
-                  <Skeleton className="h-1.5 w-full rounded-full" />
-                  <Skeleton className="my-0.5 h-3 w-64" />
-                </li>
-              ))}
-            </ul>
+            <Panel framed>
+              <ul aria-hidden className="divide-y divide-hairline">
+                {Array.from({ length: Math.max(1, remembered) }, (_, i) => (
+                  <li key={i} className={ROW}>
+                    <div className="flex h-9 items-center gap-3">
+                      <Skeleton className="size-8 rounded-lg" />
+                      <Skeleton className="h-3.5 w-48" />
+                    </div>
+                    <Skeleton className="h-1.5 w-full rounded-full" />
+                    <Skeleton className="my-0.5 h-3 w-64" />
+                  </li>
+                ))}
+              </ul>
+            </Panel>
           )
         ) : list.length === 0 ? (
           <EmptyState
@@ -139,38 +141,40 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
             }
           />
         ) : (
-          <ul className="divide-y divide-hairline">
-            {list.map((q) => (
-              <BudgetRow
-                key={q.iface}
-                budget={q}
-                link={links?.find((l) => l.name === q.iface)}
-                verbs={[
-                  ...(admin
-                    ? [
-                        {
-                          key: "change",
-                          label: "Change",
-                          icon: Pencil,
-                          run: () => setEditing({ budget: q }),
-                        },
-                      ]
-                    : []),
-                  ...(mayClear
-                    ? [
-                        {
-                          key: "clear",
-                          label: "Clear",
-                          icon: Trash,
-                          danger: true,
-                          run: () => clear(q),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            ))}
-          </ul>
+          <Panel framed>
+            <ul className="divide-y divide-hairline">
+              {list.map((q) => (
+                <BudgetRow
+                  key={q.iface}
+                  budget={q}
+                  link={links?.find((l) => l.name === q.iface)}
+                  verbs={[
+                    ...(admin
+                      ? [
+                          {
+                            key: "change",
+                            label: "Change",
+                            icon: Pencil,
+                            run: () => setEditing({ budget: q }),
+                          },
+                        ]
+                      : []),
+                    ...(mayClear
+                      ? [
+                          {
+                            key: "clear",
+                            label: "Clear",
+                            icon: Trash,
+                            danger: true,
+                            run: () => clear(q),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              ))}
+            </ul>
+          </Panel>
         )}
       </PanelBody>
       {editing && (
@@ -188,7 +192,7 @@ export function TrafficBudgets({ links }: { links: NetworkLink[] | undefined }) 
 }
 
 /** One height in every state: a budget's three lines, and the ghost that waits for them. */
-const ROW = "flex min-w-0 flex-col gap-2.5 py-4"
+const ROW = "mx-5 flex min-w-0 flex-col gap-2.5 py-4"
 
 function BudgetRow({
   budget: q,

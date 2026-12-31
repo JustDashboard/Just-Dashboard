@@ -15,6 +15,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { LiveBytes } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductGlyph, imageProduct, processProduct } from "@/components/product-logo"
 import { RankList, type RankItem } from "@/components/rank-list"
 import { Row, RowList } from "@/components/row-list"
@@ -123,56 +124,55 @@ export function TrafficWorkloads({
       />
 
       {peers && (
-        <Panel aria-label={`Who ${peers.name} talks to`}>
-          <PanelHeader
-            title={
-              <span>
-                <span className="font-id">{peers.name}</span> talks to
-              </span>
-            }
-            actions={
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(peers.connections, "connection")} ·{" "}
-                {plural(peers.pids.length, "process", "processes")}
-                {peers.medianRttMs !== undefined &&
-                  ` · round trips ${latencyWords("p50", millis(peers.medianRttMs))}`}
-                {(peers.segmentsOut ?? 0) > 0 &&
-                  ` · resent ${peers.retransmitted ?? 0} of ${peers.segmentsOut} segments`}
-                {(peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0) > 0 &&
-                  ` · ${plural((peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0), "UDP socket")}`}
-              </span>
-            }
-          />
-          <PanelBody flush>
-            <RowList>
-              {peers.peers.map((peer) => (
-                <Row
-                  key={`${peer.protocol ?? "tcp"}:${peer.address}:${peer.port}`}
-                  title={
-                    <span className="font-id">
-                      {peer.address}
-                      <span className="text-muted-foreground">:{peer.port}</span>
-                    </span>
-                  }
-                  subtitle={`${(peer.protocol ?? "tcp").toUpperCase()} · ${plural(peer.connections, "connection")}`}
-                  trailing={
-                    peer.bytesKnown === false ? (
-                      <span className="text-hint text-muted-foreground">no byte counters</span>
-                    ) : (
-                      <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />
-                    )
-                  }
-                />
-              ))}
-            </RowList>
-            {(peers.udpUnconnected ?? 0) > 0 && (
-              <p className="px-4 py-3 text-hint text-muted-foreground">
-                {plural(peers.udpUnconnected ?? 0, "unconnected UDP socket")} — listeners and
-                servers such as HTTP/3 — whose peers the socket table cannot name.
-              </p>
-            )}
-          </PanelBody>
-        </Panel>
+        <GroupSection
+          aria-label={`Who ${peers.name} talks to`}
+          title={
+            <span>
+              <span className="font-id">{peers.name}</span> talks to
+            </span>
+          }
+          actions={
+            <span className="numeric text-hint text-muted-foreground">
+              {plural(peers.connections, "connection")} ·{" "}
+              {plural(peers.pids.length, "process", "processes")}
+              {peers.medianRttMs !== undefined &&
+                ` · round trips ${latencyWords("p50", millis(peers.medianRttMs))}`}
+              {(peers.segmentsOut ?? 0) > 0 &&
+                ` · resent ${peers.retransmitted ?? 0} of ${peers.segmentsOut} segments`}
+              {(peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0) > 0 &&
+                ` · ${plural((peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0), "UDP socket")}`}
+            </span>
+          }
+          flush
+        >
+          <RowList>
+            {peers.peers.map((peer) => (
+              <Row
+                key={`${peer.protocol ?? "tcp"}:${peer.address}:${peer.port}`}
+                title={
+                  <span className="font-id">
+                    {peer.address}
+                    <span className="text-muted-foreground">:{peer.port}</span>
+                  </span>
+                }
+                subtitle={`${(peer.protocol ?? "tcp").toUpperCase()} · ${plural(peer.connections, "connection")}`}
+                trailing={
+                  peer.bytesKnown === false ? (
+                    <span className="text-hint text-muted-foreground">no byte counters</span>
+                  ) : (
+                    <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />
+                  )
+                }
+              />
+            ))}
+          </RowList>
+          {(peers.udpUnconnected ?? 0) > 0 && (
+            <p className="px-5 pt-1 pb-4 text-hint text-muted-foreground">
+              {plural(peers.udpUnconnected ?? 0, "unconnected UDP socket")} — listeners and servers
+              such as HTTP/3 — whose peers the socket table cannot name.
+            </p>
+          )}
+        </GroupSection>
       )}
     </div>
   )

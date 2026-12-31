@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { post } from "@/lib/api"
 import type { DNSTLSCheck, DNSTLSReport } from "@/lib/types"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -57,8 +57,10 @@ export function TLSCheck({
   }
   if (!can("read")) return null
   return (
-    <Panel>
+    <section className="flex min-w-0 flex-col gap-3">
       <PanelHeader
+        plain
+        className="pb-0"
         title="Upstream certificates"
         actions={
           <>
@@ -76,7 +78,7 @@ export function TLSCheck({
         }
       />
       {(error || report) && (
-        <PanelBody className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           {error && (
             <p role="alert" className="text-body text-destructive">
               {error}
@@ -90,35 +92,40 @@ export function TLSCheck({
               {report.checks.length === 0 ? (
                 <EmptyNote>No configured server names a TLS identity to check.</EmptyNote>
               ) : (
-                <RowList>
-                  {report.checks.map((c) => (
-                    <Row
-                      key={c.server}
-                      title={
-                        <>
-                          <span className="font-id">{c.server}</span>
-                          <span className="font-normal text-muted-foreground"> · {c.scope}</span>
-                        </>
-                      }
-                      subtitle={
-                        c.error ??
-                        [
-                          c.version,
-                          c.issuer && `issued by ${c.issuer}`,
-                          c.notAfter && `valid until ${new Date(c.notAfter).toLocaleDateString()}`,
-                          `${Math.round(c.latencyMs)} ms`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")
-                      }
-                      trailing={<Status tone={STATE[c.state].tone} label={STATE[c.state].label} />}
-                    >
-                      {c.fingerprint && (
-                        <span className="sr-only">SHA-256 fingerprint {c.fingerprint}</span>
-                      )}
-                    </Row>
-                  ))}
-                </RowList>
+                <Panel framed>
+                  <RowList>
+                    {report.checks.map((c) => (
+                      <Row
+                        key={c.server}
+                        title={
+                          <>
+                            <span className="font-id">{c.server}</span>
+                            <span className="font-normal text-muted-foreground"> · {c.scope}</span>
+                          </>
+                        }
+                        subtitle={
+                          c.error ??
+                          [
+                            c.version,
+                            c.issuer && `issued by ${c.issuer}`,
+                            c.notAfter &&
+                              `valid until ${new Date(c.notAfter).toLocaleDateString()}`,
+                            `${Math.round(c.latencyMs)} ms`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        }
+                        trailing={
+                          <Status tone={STATE[c.state].tone} label={STATE[c.state].label} />
+                        }
+                      >
+                        {c.fingerprint && (
+                          <span className="sr-only">SHA-256 fingerprint {c.fingerprint}</span>
+                        )}
+                      </Row>
+                    ))}
+                  </RowList>
+                </Panel>
               )}
               {report.omitted.map((o) => (
                 <p key={o.server} className="text-hint break-words text-muted-foreground">
@@ -132,8 +139,8 @@ export function TLSCheck({
               ))}
             </section>
           )}
-        </PanelBody>
+        </div>
       )}
-    </Panel>
+    </section>
   )
 }

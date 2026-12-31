@@ -409,7 +409,7 @@ test("a device's page reads its driver, offloads, error counters and address ori
     },
   })
   const device = await openDevice(page, "ens3")
-  const errors = device.locator("[data-slot=panel]").filter({ hasText: "Link errors" })
+  const errors = device.locator("[data-slot=group-section]").filter({ hasText: "Link errors" })
   await expect(errors.getByText("CRC errors (received)")).toBeVisible()
   await expect(errors.getByText("41")).toBeVisible()
   await choosePageView(page, "Addresses")
@@ -617,7 +617,7 @@ test("a managed bridge reads as a switch and a port's VLAN policy is applied and
   const mutations: Mutation[] = []
   await mockNetwork(page, mutations)
   const bridge = await openDevice(page, "jd-lab", "Ports")
-  const sw = bridge.locator("[data-slot=panel]").filter({ hasText: "Switch" }).first()
+  const sw = bridge.locator("[data-slot=group-section]").filter({ hasText: "Switch" }).first()
   await expect(sw.getByText("on · 802.1Q")).toBeVisible()
   // Each port is a card that opens that device, with the VLANs it carries on its line.
   const card = bridge.locator("[data-slot=choice-list] > li").filter({ hasText: "vlan30" })

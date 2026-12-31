@@ -7,7 +7,8 @@ import type { Conntrack, PressureCount, ProtectionPressure } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 import { Warning } from "@/components/icons"
 
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { RankList, RankSkeleton, type RankItem } from "@/components/rank-list"
 import { ErrorState, Notice } from "@/components/state"
 import { StatusDot } from "@/components/status-dot"
@@ -214,43 +215,42 @@ export function ConnectionTable({
         ))}
       </div>
 
-      <Panel aria-label="What the shares point at">
-        <PanelHeader
-          title="What the shares point at"
-          actions={
-            pressure && (
-              <span className="numeric text-hint text-muted-foreground">
-                {pressure.causes.length}
-              </span>
-            )
-          }
-        />
-        <PanelBody flush>
-          {!pressure ? (
-            <Skeleton className="my-3 h-9 w-full rounded-md" />
-          ) : pressure.causes.length === 0 ? (
-            <p className="py-3 text-body text-muted-foreground">
-              Nothing in the table&rsquo;s shares points at a cause of pressure.
-            </p>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {pressure.causes.map((c) => (
-                <li key={c.kind} className="flex min-w-0 items-start gap-3 py-3">
-                  <StatusDot
-                    tone={c.severity === "warning" ? "warning" : "unknown"}
-                    className="mt-1.5"
-                  />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-body font-medium">{c.evidence}.</p>
-                    <p className="text-hint leading-relaxed text-muted-foreground">{c.message}</p>
-                  </div>
-                  <span className="eyebrow shrink-0 pt-1">{c.kind}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
+      <GroupSection
+        aria-label="What the shares point at"
+        title="What the shares point at"
+        actions={
+          pressure && (
+            <span className="numeric text-hint text-muted-foreground">
+              {pressure.causes.length}
+            </span>
+          )
+        }
+        flush
+      >
+        {!pressure ? (
+          <Skeleton className="mx-5 my-4 h-9 rounded-md" />
+        ) : pressure.causes.length === 0 ? (
+          <p className="px-5 py-4 text-body text-muted-foreground">
+            Nothing in the table&rsquo;s shares points at a cause of pressure.
+          </p>
+        ) : (
+          <ul className="divide-y divide-hairline px-5 py-1">
+            {pressure.causes.map((c) => (
+              <li key={c.kind} className="flex min-w-0 items-start gap-3 py-3">
+                <StatusDot
+                  tone={c.severity === "warning" ? "warning" : "unknown"}
+                  className="mt-1.5"
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-body font-medium">{c.evidence}.</p>
+                  <p className="text-hint leading-relaxed text-muted-foreground">{c.message}</p>
+                </div>
+                <span className="eyebrow shrink-0 pt-1">{c.kind}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GroupSection>
     </div>
   )
 }
