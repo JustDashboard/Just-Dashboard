@@ -1,6 +1,7 @@
 package dockerx
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -55,4 +56,11 @@ func (e *EventLog) Changes() (count uint64, following bool) {
 		return 0, false
 	}
 	return e.changes.read(time.Now())
+}
+
+// ListVolumesUnmeasured is ListVolumes without the sizes, for a reader of
+// names and labels: a size is a walk of every volume on the disk, once a
+// minute for as long as anybody asks.
+func (c *Client) ListVolumesUnmeasured(ctx context.Context) ([]Volume, error) {
+	return c.listVolumes(ctx, false)
 }

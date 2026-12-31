@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	dtypes "github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
 )
 
@@ -197,6 +198,15 @@ type StatsSampler struct {
 	// cachedSizes folds in the writable sizes only when the disk-usage walk
 	// has them, never waiting for one (WithCachedSizes).
 	cachedSizes bool
+
+	// list is where SampleAll takes the running containers from, when not
+	// from Docker (Listing).
+	list func(context.Context) ([]Container, error)
+	// sizesEvery, when set, is how long a reading of the writable sizes
+	// serves this sampler (WithSizesEvery): sizes is it, of sizesAt.
+	sizesEvery time.Duration
+	sizes      map[string]int64
+	sizesAt    time.Time
 }
 
 type cpuCounters struct {
@@ -229,6 +239,52 @@ func (s *StatsSampler) WithMaxAge(d time.Duration) *StatsSampler {
 func (s *StatsSampler) WithCachedSizes() *StatsSampler {
 	s.cachedSizes = true
 	return s
+}
+
+// Listing makes SampleAll take the containers from list, which a recorder
+// that samples all day shares with others who need the same one. It may hold
+// stopped containers; those are not sampled.
+func (s *StatsSampler) Listing(list func(context.Context) ([]Container, error)) *StatsSampler {
+	s.list = list
+	return s
+}
+
+// WithSizesEvery makes the sampler read the writable sizes for itself, once
+// in every d and no more than those. The disk-usage walk it would otherwise
+// share measures every volume and image as well and is asked for again each
+// minute it is in use, which a recorder running all day is.
+func (s *StatsSampler) WithSizesEvery(d time.Duration) *StatsSampler {
+	s.sizesEvery = d
+	return s
+}
+
+// ownSizes is the reading WithSizesEvery keeps, taken again when it is due. A
+// container started since has none until the next; one whose layer Docker
+// cannot measure keeps the last figure it had.
+func (s *StatsSampler) ownSizes(ctx context.Context) map[string]int64 {
+	s.mu.Lock()
+	sizes, due := s.sizes, s.sizes == nil || time.Since(s.sizesAt) >= s.sizesEvery
+	s.mu.Unlock()
+	if !due {
+		return sizes
+	}
+	cli, err := s.client.api(ctx)
+	if err != nil {
+		return sizes
+	}
+	started := time.Now()
+	du, err := cli.DiskUsage(ctx, dtypes.DiskUsageOptions{Types: []dtypes.DiskUsageObject{dtypes.ContainerObject}})
+	if err != nil {
+		return sizes
+	}
+	sizes = make(map[string]int64, len(du.Containers))
+	for _, ct := range du.Containers {
+		sizes[ct.ID] = ct.SizeRw
+	}
+	s.mu.Lock()
+	s.sizes, s.sizesAt = sizes, started
+	s.mu.Unlock()
+	return sizes
 }
 
 // applyHostCapacity separates "limited to the whole machine" from "not
@@ -297,7 +353,11 @@ func (s *StatsSampler) Sample(ctx context.Context, ids []string) ([]ContainerSta
 	}
 	s.forget(seen)
 	s.client.applyHostCapacity(ctx, out)
-	s.client.applyWritableSizes(ctx, out, !s.cachedSizes)
+	if s.sizesEvery > 0 {
+		setWritableSizes(out, s.ownSizes(ctx))
+	} else {
+		s.client.applyWritableSizes(ctx, out, !s.cachedSizes)
+	}
 	return out, nil
 }
 
@@ -346,6 +406,10 @@ func (c *Client) applyWritableSizes(ctx context.Context, out []ContainerStats, w
 	for _, ct := range du.Containers {
 		sizes[ct.ID] = ct.SizeRw
 	}
+	setWritableSizes(out, sizes)
+}
+
+func setWritableSizes(out []ContainerStats, sizes map[string]int64) {
 	for i := range out {
 		if size, ok := sizes[out[i].ID]; ok {
 			out[i].SizeRw = size
@@ -358,7 +422,11 @@ func (c *Client) applyWritableSizes(ctx context.Context, out []ContainerStats, w
 func (s *StatsSampler) SampleAll(ctx context.Context) ([]ContainerStats, error) {
 	// Recording an explicit budget needs the inspect: a limit equal to host
 	// RAM is indistinguishable from no limit in Docker's stats response.
-	list, err := s.client.ListContainers(ctx, false)
+	read := s.list
+	if read == nil {
+		read = func(ctx context.Context) ([]Container, error) { return s.client.ListContainers(ctx, false) }
+	}
+	list, err := read(ctx)
 	if err != nil {
 		return nil, err
 	}

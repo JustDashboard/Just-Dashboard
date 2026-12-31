@@ -168,7 +168,7 @@ func (o *DockerRuntimeOwner) RemovePreviewResources(ctx context.Context, environ
 			return err
 		}
 	}
-	volumes, err := o.client.ListVolumes(ctx)
+	volumes, err := o.client.ListVolumesUnmeasured(ctx)
 	if err != nil {
 		return err
 	}

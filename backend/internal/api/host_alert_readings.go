@@ -400,7 +400,7 @@ func (s *Server) observeHostContainers(ctx context.Context, a *hostAlerts, now t
 	}
 	read, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	list, err := s.modules.docker.ListContainers(read, true)
+	list, err := s.backgroundContainers(read)
 	if err != nil {
 		return nil, false
 	}

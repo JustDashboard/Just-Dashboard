@@ -673,7 +673,7 @@ func (m *migrationRehearser) removeRehearsals(ctx context.Context, match map[str
 			failures = append(failures, err)
 		}
 	}
-	volumes, err := docker.ListVolumes(ctx)
+	volumes, err := docker.ListVolumesUnmeasured(ctx)
 	if err != nil {
 		failures = append(failures, err)
 	}

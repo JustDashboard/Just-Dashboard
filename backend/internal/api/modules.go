@@ -82,6 +82,8 @@ type moduleSet struct {
 	docker       *dockerx.Client
 	dockerStats  *dockerx.StatsSampler
 	dockerEvents *dockerx.EventLog
+	// background is the listing the loops share (docker_background.go).
+	background *backgroundInventory
 	// deployEvents is the part of the event stream a deployment owns, kept
 	// past this process: the ring empties on a restart, and "why did this
 	// restart at four" is asked at nine.
@@ -313,6 +315,7 @@ func (s *Server) initModules() {
 	// so a baseline older than this is dropped rather than averaged over.
 	s.modules.dockerStats = s.modules.docker.NewStatsSampler().WithMaxAge(statsMaxAge)
 	s.modules.dockerEvents = s.modules.docker.NewEventLog(s.Log)
+	s.modules.background = newBackgroundInventory()
 	s.modules.deployEvents = dockerx.NewEventStore(s.Store.DB, s.Log, s.Cfg.MetricsRetention)
 	s.modules.dockerDeploys = dockerx.NewDeploymentStore(s.Store.DB)
 	// The recorder gets a sampler of its own rather than the shared one: a
@@ -320,7 +323,7 @@ func (s *Server) initModules() {
 	// operator refreshing the container table would otherwise keep shortening
 	// the window the next stored sample is differenced over.
 	s.modules.metrics = metrics.New(s.Store, s.Log, s.Cfg.MetricsInterval, s.Cfg.MetricsRetention).
-		WithContainers(s.modules.docker.NewStatsSampler()).
+		WithContainers(s.modules.docker.NewStatsSampler().Listing(s.backgroundContainers).WithSizesEvery(recordedSizesEvery)).
 		// The volumes deployments own, for the capacity forecast; read when
 		// the recorder samples, by which time the deploy modules exist.
 		WithVolumes(metrics.VolumeSamplerFunc(s.sampleDeploymentVolumes)).
@@ -385,6 +388,7 @@ func (s *Server) initModules() {
 		DockerHost:  s.Cfg.DockerHost,
 		Health:      s.healthURL(),
 		List:        s.listSiblings,
+		Kept:        s.keptSiblings,
 		Log:         s.Log,
 		Adopted:     s.carryGitHubLogin,
 		// Copied before an update starts, so a rollback has data to go back
@@ -830,6 +834,21 @@ func (s *Server) listSiblings(ctx context.Context) ([]selfupdate.Sibling, error)
 	if err != nil {
 		return nil, err
 	}
+	return siblingsOf(list), nil
+}
+
+// keptSiblings is listSiblings from the listing the loops share, for finding
+// the checkout, which both links' heartbeats and every open page's update
+// notice ask for again and again.
+func (s *Server) keptSiblings(ctx context.Context) ([]selfupdate.Sibling, error) {
+	list, err := s.backgroundContainers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return siblingsOf(list), nil
+}
+
+func siblingsOf(list []dockerx.Container) []selfupdate.Sibling {
 	out := make([]selfupdate.Sibling, 0, len(list))
 	for _, c := range list {
 		sib := selfupdate.Sibling{
@@ -848,7 +867,7 @@ func (s *Server) listSiblings(ctx context.Context) ([]selfupdate.Sibling, error)
 		}
 		out = append(out, sib)
 	}
-	return out, nil
+	return out
 }
 
 // healthURL is the address the rebuilt dashboard will answer on, which the

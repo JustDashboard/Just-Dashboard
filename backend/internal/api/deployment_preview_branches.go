@@ -91,8 +91,9 @@ func (o *previewBranchOwner) Start(ctx context.Context) {
 	safego.Go(ctx, nil, "preview database branches", func(ctx context.Context) {
 		ticker := time.NewTicker(o.every)
 		defer ticker.Stop()
+		quiet := o.server.dockerQuiet(10*time.Minute, o.every)
 		for {
-			o.pass(ctx)
+			o.pass(ctx, quiet)
 			select {
 			case <-ctx.Done():
 				return
@@ -146,7 +147,7 @@ func (s *Server) livePreviewBranches(ctx context.Context) map[string]bool {
 	return keep
 }
 
-func (o *previewBranchOwner) pass(ctx context.Context) {
+func (o *previewBranchOwner) pass(ctx context.Context, quiet *dockerQuiet) {
 	store := o.server.modules.deployRuns
 	if waiting, err := store.PreviewBranchesInState(ctx, deploy.PreviewBranchWaiting); err == nil {
 		for _, branch := range waiting {
@@ -173,32 +174,24 @@ func (o *previewBranchOwner) pass(ctx context.Context) {
 			}(branch)
 		}
 	}
-	o.sweepOrphans(ctx)
+	o.sweepOrphans(ctx, quiet)
 }
 
 // sweepOrphans removes what a branch made whose row no longer says it is
 // waiting, restoring or ready: one ended while its restore was finishing, or
 // one whose preview went with its project.
-func (o *previewBranchOwner) sweepOrphans(ctx context.Context) {
-	docker := o.server.modules.docker
-	if docker == nil {
+func (o *previewBranchOwner) sweepOrphans(ctx context.Context, quiet *dockerQuiet) {
+	if o.server.modules.docker == nil {
 		return
 	}
-	containers, err := docker.ListContainersWithLabels(ctx, map[string]string{"io.just-dashboard.managed": "true"})
+	var rows string
+	if err := o.server.Store.PreparedRow(ctx, `SELECT COALESCE(group_concat(id||state),'') FROM deploy_preview_branches`).Scan(&rows); err == nil && !quiet.due(time.Now(), rows) {
+		return
+	}
+	ids, err := o.server.labelledRows(ctx, previewBranchLabel)
 	if err != nil {
+		quiet.failedPass()
 		return
-	}
-	volumes, _ := docker.ListVolumes(ctx)
-	ids := map[int64]bool{}
-	for _, item := range containers {
-		if id, err := strconv.ParseInt(item.Labels[previewBranchLabel], 10, 64); err == nil && id > 0 {
-			ids[id] = true
-		}
-	}
-	for _, volume := range volumes {
-		if id, err := strconv.ParseInt(volume.Labels[previewBranchLabel], 10, 64); err == nil && id > 0 {
-			ids[id] = true
-		}
 	}
 	for id := range ids {
 		branch, err := o.server.modules.deployRuns.PreviewBranch(ctx, id)
@@ -210,6 +203,7 @@ func (o *previewBranchOwner) sweepOrphans(ctx context.Context) {
 		}
 		if err := o.rehearser.removeRehearsals(ctx, map[string]string{rehearsalLabel: previewBranchRehearsal(id)}, nil); err != nil {
 			o.server.Log.Warn("a database branch's leftovers could not be removed yet", "branch", id, "err", err)
+			quiet.failedPass()
 		}
 	}
 }

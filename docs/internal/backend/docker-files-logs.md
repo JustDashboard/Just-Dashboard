@@ -339,6 +339,16 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   an event, a change in the loop's own state, a failure, a longest wait, or always while the stream is
   away. Give a new timer that lists containers one; a listing is the dearest thing there is to ask of an
   Engine with the containerd image store.
+- **Background readers share one listing.** `s.backgroundContainers` and `s.backgroundStacks`
+  (`api/docker_background.go`) keep one unfiltered listing until Docker reports a change, five minutes at
+  the longest, and re-read it every time while the event stream is away; the hub heartbeats, the metrics
+  recorder, the host alerts, the log drains and the self-update check read it. Compose files are read from
+  disk again each minute, since no Docker event tells of them. The sweeps that ask by label
+  (`s.labelledRows`) use the Engine's own filter and sit behind a gate of their own. A page's request, and
+  anything about to change or remove a container, asks Docker itself and never this.
+  The recorder also asks for writable-layer sizes (`/system/df?type=container`) every five minutes instead
+  of with every sample, and a sweep that only needs volume names lists them unmeasured
+  (`ListVolumesUnmeasured`): measuring makes dockerd walk every volume on the disk.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
