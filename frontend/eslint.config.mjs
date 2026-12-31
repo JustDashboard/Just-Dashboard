@@ -65,6 +65,11 @@ const eslintConfig = defineConfig([
         {
           paths: [
             {
+              name: "next/link",
+              message:
+                "Link comes from components/link.tsx, which does not ask the server twice for every link in view.",
+            },
+            {
               name: "@/components/ui/dialog",
               message:
                 "Raw Dialog is assembled only by components/modal.tsx. A page opens a Modal or a PaletteModal.",
@@ -88,9 +93,8 @@ const eslintConfig = defineConfig([
             },
             {
               name: "motion/react",
-              importNames: ["useReducedMotion"],
               message:
-                "useReducedMotion comes from components/shell/motion-pause.ts: it follows Pause animations and the system's setting while the component is on screen, where motion's reads once at mount.",
+                "The motion library comes from lib/motion-library.ts, which tells it about Pause animations; useReducedMotion comes from components/shell/motion-pause.ts, which follows the answer while the component is on screen.",
             },
           ],
         },
@@ -175,6 +179,8 @@ const eslintConfig = defineConfig([
   {
     // The components that legitimately assemble what everything else composes.
     files: [
+      "src/components/link.tsx",
+      "src/lib/motion-library.ts",
       "src/components/modal.tsx",
       "src/components/side-panel.tsx",
       "src/components/icons.tsx",
