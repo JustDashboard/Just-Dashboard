@@ -217,7 +217,7 @@ function Statement({ address }: { address: string | null }) {
           label="About this statement"
           className="animate-rise"
           logo={<StatementTile text={text} />}
-          title={<StatementLine text={text} className="text-title font-medium" />}
+          title={<StatementLine text={text} className="text-name font-medium" />}
           // What is wrong with its reads is one of its facts, so the line is
           // two rows for every statement; only a statement the list has let
           // go of says so beside its text.
