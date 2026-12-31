@@ -417,7 +417,6 @@ export function InterfaceCharts({
         {picking && (
           <div className={OTHERS}>
             <RowList
-              className="@container/other-devices"
               aria-label={recorded ? "Other devices’ last averages" : "Other devices’ live rates"}
             >
               {devices
@@ -451,7 +450,7 @@ export function InterfaceCharts({
 }
 
 /** On a phone the devices without a chart are the rows of one group. */
-const OTHERS = cn(GROUP, "overflow-hidden px-5 py-2")
+const OTHERS = cn(GROUP, "@container/other-devices overflow-hidden *:px-5 *:py-2")
 
 const LEAD_HEIGHT = 220
 const CHART_HEIGHT = 160

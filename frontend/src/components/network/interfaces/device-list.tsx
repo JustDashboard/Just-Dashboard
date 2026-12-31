@@ -23,7 +23,7 @@ export { GROUPS } from "./device-facts"
  * its line: its height then does not depend on which fonts stand in it.
  */
 export const SECOND_LINE =
-  "inline-flex h-4 max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
+  "inline-flex h-lh max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
 
 /**
  * Every device, grouped by what it is for. Each row opens the device's page

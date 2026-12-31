@@ -33,6 +33,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
       <PanelHeader plain title="Live on this server" />
       <ReadingLines reflow aria-label="Live context" role="group">
         <ReadingLine
+          wrap
           mark={
             <WireMark size="md" hue="var(--chart-1)">
               <ArrowUpDown />
@@ -48,6 +49,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           )}
         </ReadingLine>
         <ReadingLine
+          wrap
           mark={
             tcp.warning ? (
               <WireMark size="md" tone="warning">
@@ -69,6 +71,7 @@ export function LiveContext({ live, uplink }: { live: LiveTraffic; uplink: strin
           )}
         </ReadingLine>
         <ReadingLine
+          wrap
           mark={
             <WireMark size="md" hue="var(--chart-2)">
               <Stopwatch />
