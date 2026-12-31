@@ -1,0 +1,79 @@
+import { expect, test } from "@playwright/test"
+import { mockDockerHost } from "./docker-fixture"
+
+/**
+ * What a page costs before and beside what it shows: `scripts/page-weight.ts` prints the figures
+ * for every route, these hold the three that came back unnoticed.
+ */
+
+test("a page waits for its code without starting over", async ({ page }) => {
+  // React reports each time it changed the page to whoever stands here.
+  await page.addInitScript(() => {
+    const seen = { commits: 0 }
+    Object.assign(window, {
+      __seen: seen,
+      __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+        supportsFiber: true,
+        renderers: new Map(),
+        checkDCE() {},
+        inject: () => 1,
+        onCommitFiberUnmount() {},
+        onPostCommitFiberRoot() {},
+        onCommitFiberRoot: () => seen.commits++,
+      },
+    })
+  })
+  await mockDockerHost(page)
+  // A slow line: React and the router are here, the shell's own code is still on its way.
+  let asked = 0
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    if (++asked >= 24) await new Promise((resolve) => setTimeout(resolve, 2000))
+    await route.continue()
+  })
+  await page.goto("/docker/containers")
+  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible({
+    timeout: 20_000,
+  })
+  expect(asked, "the shell's code was held back").toBeGreaterThan(24)
+  // It was several hundred, one empty pass after another for as long as the wait lasted.
+  const commits = await page.evaluate(
+    () => (window as unknown as { __seen: { commits: number } }).__seen.commits,
+  )
+  expect(commits).toBeLessThan(100)
+})
+
+test("sign-in is in the page as the server sends it, not put in place by a script", async ({
+  request,
+}) => {
+  const html = await (await request.get("/login")).text()
+  expect(html).not.toContain('<div hidden id="S:')
+  expect(html.indexOf("<form")).toBeGreaterThan(html.indexOf("<body"))
+})
+
+test("a link asks for its page when it is about to be pressed, not when it is in view", async ({
+  page,
+}) => {
+  const asked: string[] = []
+  page.on("request", (request) => {
+    if (request.headers()["rsc"]) asked.push(new URL(request.url()).pathname)
+  })
+  await mockDockerHost(page)
+  await page.goto("/docker/containers")
+  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  expect(asked).toEqual([])
+
+  const images = page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Images", exact: true })
+  await images.hover()
+  await expect.poll(() => asked).toContain("/docker/images")
+  // What came back is what the press opens, and it is kept for the next one.
+  await images.click()
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  await images.click()
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  expect(asked.filter((path) => path === "/docker/images")).toHaveLength(1)
+})
