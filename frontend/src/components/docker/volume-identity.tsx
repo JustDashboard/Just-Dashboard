@@ -133,7 +133,7 @@ function VolumeState({ volume }: { volume: VolumeDetail }) {
         title="The containers could not be listed, so who mounts it is not known."
       >
         <StatusDot tone="unknown" />
-        mounts not read
+        Mounts not read
       </span>
     )
   }
@@ -154,7 +154,7 @@ function VolumeState({ volume }: { volume: VolumeDetail }) {
         className="size-1.5 shrink-0 rounded-full"
         style={{ background: STANDING_COLOR[s] }}
       />
-      {words.word}
+      <span className="first-letter:uppercase">{words.word}</span>
     </span>
   )
 }

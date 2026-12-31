@@ -41,7 +41,7 @@ import {
   platformProduct,
   unitProduct,
 } from "@/components/product-logo"
-import type { DotTone } from "@/components/status-dot"
+import { Status, type DotTone } from "@/components/status-dot"
 import type { MapItem, MapTone, NotificationChannelKind } from "@/lib/types"
 import { Tile } from "@/components/tile"
 
@@ -92,6 +92,22 @@ export const TONE_DOT: Record<MapTone, DotTone> = {
   danger: "danger",
   idle: "stopped",
   unknown: "unknown",
+}
+
+/** `Status` draws a first capital; a protocol is written in its own. */
+const PROTOCOLS: Record<string, string> = { http: "HTTP", https: "HTTPS" }
+
+/** The state of a thing on the map: its dot and its word. */
+export function ItemState({
+  item,
+  ...props
+}: { item: Pick<MapItem, "tone" | "state"> } & Omit<
+  React.ComponentProps<typeof Status>,
+  "tone" | "label"
+>) {
+  return (
+    <Status tone={TONE_DOT[item.tone]} label={PROTOCOLS[item.state] ?? item.state} {...props} />
+  )
 }
 
 /**

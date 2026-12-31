@@ -414,6 +414,12 @@ for (const width of [390, 768, 1024, 1280, 1600]) {
       const heights = await rowHeights(table.locator("tbody tr"))
       expect(new Set(heights).size, `${name}'s rows at ${width}px: ${heights}`).toBe(1)
     }
+    // A network's name stays in its own column: on a phone it ran up to the
+    // address beside it, and takes the row's second line instead.
+    const names = page.getByRole("table", { name: "Networks" }).locator("tbody a > span")
+    expect(
+      await names.evaluateAll((all) => all.map((el) => el.scrollWidth - el.clientWidth)),
+    ).toEqual([0, 0])
   })
 }
 

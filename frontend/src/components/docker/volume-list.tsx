@@ -650,7 +650,7 @@ function StandingWord({ volume, strong }: { volume: VolumeDetail; strong?: boole
         className="size-1.5 shrink-0 rounded-full"
         style={{ background: STANDING_COLOR[s] }}
       />
-      {word}
+      <span className="first-letter:uppercase">{word}</span>
     </span>
   )
 }
