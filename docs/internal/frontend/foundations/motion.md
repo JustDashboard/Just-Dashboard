@@ -77,6 +77,7 @@ frame is always reached, so nothing has to be written twice.
 | a component that draws something else | `useReducedMotion` from `components/shell/motion-pause.ts`. The library's hook of that name reads once and is refused by ESLint. Keep one element whichever the answer |
 | a script that scrolls | `scrollIntoViewRespectingMotion` or `scrollBehavior()` from `lib/motion.ts`. Never `behavior: "smooth"` by hand |
 | a canvas | `motionMs(ms)` from `lib/motion.ts` |
+| something that moves with the motion library | `motion`, `AnimatePresence` and the rest from `lib/motion-library.ts`, which tells the library both answers. ESLint refuses `motion/react`. It is 35 KB packed, so a component of the shell does without it |
 
 `lib/motion.test.js` reads every source file for a scroll or a media query written by hand.
 `files-ui.spec.ts` checks that the switch reaches a page that is already open.
