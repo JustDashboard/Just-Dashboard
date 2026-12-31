@@ -35,12 +35,14 @@ function revealFlowField(field: HTMLElement, shell: HTMLElement | null) {
   if (footer?.contains(field)) return false
   const box = field.getBoundingClientRect()
   const pane = shell?.getBoundingClientRect()
-  const clipped = pane && (box.top < pane.top || box.bottom > pane.bottom)
+  // The page can still rise four pixels (jd-rise) after focus lands. Aligning
+  // to the nearest edge would tuck the field back underneath the header.
+  const clipped = pane && (box.top < pane.top + 4 || box.bottom > pane.bottom)
   const bar =
     footer && getComputedStyle(footer).position === "sticky" ? footer.getBoundingClientRect() : null
   const covered = bar && box.bottom > bar.top && box.right > bar.left && box.left < bar.right
   if (!clipped && !covered) return false
-  field.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })
+  field.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })
   return true
 }
 

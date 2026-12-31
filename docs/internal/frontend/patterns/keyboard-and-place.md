@@ -13,8 +13,9 @@ A page owns its keys and remembers its place.
 - **Back returns to where the reader was**: the row, the scroll, the search and the filters. A
   filter worth sharing is in the address; a view is `?tab=`, replaced, never pushed.
   When a flow restores a field outside the reading pane or under a sticky footer, `Workspace`
-  scrolls just far enough to reveal it and retains that position through hydration. This includes
-  a field above the pane after scrolling down to advance. A visible field keeps its saved offset.
+  centers it in the available space and retains that position through hydration. This includes a
+  field above the pane after scrolling down to advance. The top edge allows for the four pixels
+  of page motion still to come. A field clear of both edges keeps its saved offset.
 - **A detail page stays on one item.** Use Back to pick another on the list. The page has no
   previous or next arrows and no Alt+↑ or Alt+↓ shortcut for changing items.
 - **On a phone a page of several panes shows one**, over a bar at the foot.
