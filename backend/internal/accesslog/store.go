@@ -134,6 +134,12 @@ const (
 	// under 30 MB and a full store under 60.
 	routeCap = 150_000
 	storeCap = 300_000
+	// recentKept is how far back a record still reaches once the store has had
+	// to make room (keepRecent): the hour that the cards, the alerts and the
+	// watchers ask of every route in turn, and the time between two of their
+	// polls. widestKept bounds what a wider alert can make of it.
+	recentKept = 75 * time.Minute
+	widestKept = 25 * time.Hour
 	// keepFor is the oldest request worth holding — a day past the widest
 	// window the page offers.
 	keepFor = 8 * 24 * time.Hour
@@ -202,6 +208,15 @@ type record struct {
 	refreshed time.Time
 	stale     bool
 	intern    map[string]string
+	// cut is set while the record holds only its recent part: every request
+	// since then, unix nanoseconds. cutHeld is how many older ones were let go
+	// and cutFrom the first of them, so its coverage reads as if they were
+	// here: they are in the files, and a read that wants them begins again.
+	cut     int64
+	cutHeld int
+	cutFrom time.Time
+	// widest is the longest stretch a read for figures has asked about.
+	widest time.Duration
 
 	// used and held are read under the store's lock without taking the
 	// record's, for the sweep and the global cap.
@@ -229,29 +244,97 @@ func (s *Store) record(route string, now time.Time) *record {
 	return rec
 }
 
-// enforceCap drops whole records, least recently asked-about first, until
-// the store is within its bound. The route being served is never the one
-// dropped: it is the one somebody is looking at.
+// enforceCap brings the store within its bound, least recently asked-about
+// record first: each is cut to its recent part, and only where that is not
+// enough are whole ones dropped. The route being served is left alone: it is
+// the one somebody is looking at.
+//
+// Dropping first cost a whole read of every log on every poll. The overview,
+// the cards and the alerts ask about every route in the same order, so on a
+// host whose logs together exceed the cap the record dropped was always one
+// the same poll, or the next, was about to read.
 func (s *Store) enforceCap(serving string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for {
-		var total int64
-		var oldest *record
-		var oldestName string
-		for name, rec := range s.routes {
-			total += rec.held.Load()
-			if name == serving {
-				continue
-			}
-			if oldest == nil || rec.used.Load() < oldest.used.Load() {
-				oldest, oldestName = rec, name
-			}
+	var total int64
+	others := make([]*record, 0, len(s.routes))
+	for name, rec := range s.routes {
+		total += rec.held.Load()
+		if name != serving {
+			others = append(others, rec)
 		}
-		if total <= storeCap || oldest == nil {
+	}
+	if total <= storeCap {
+		return
+	}
+	sort.Slice(others, func(i, j int) bool { return others[i].used.Load() < others[j].used.Load() })
+	now := s.now()
+	for _, rec := range others {
+		if total <= storeCap {
 			return
 		}
-		delete(s.routes, oldestName)
+		// A record being read keeps what it has: nothing waits for a file
+		// under the store's lock.
+		if rec.mu.TryLock() {
+			total -= int64(rec.keepRecent(now))
+			rec.mu.Unlock()
+		}
+	}
+	for _, rec := range others {
+		if total <= storeCap {
+			return
+		}
+		total -= rec.held.Load()
+		delete(s.routes, rec.route)
+	}
+}
+
+// keepRecent lets go of the requests older than any read for figures asks
+// about and says how many that was. The last request always stays: where a
+// rolled file is taken up again is worked out from it.
+func (r *record) keepRecent(now time.Time) int {
+	cut := now.Add(-max(recentKept, min(r.widest, widestKept)*5/4)).UnixNano()
+	drop := min(sort.Search(len(r.ceil), func(i int) bool { return r.ceil[i] >= cut }), len(r.entries)-1)
+	// Not worth copying the rest for less than a fifth.
+	if !r.seeded || drop <= 0 || drop*5 < len(r.entries) {
+		return 0
+	}
+	if r.cut == 0 {
+		r.cutFrom = r.entries[0].At()
+	}
+	r.cut, r.cutHeld = cut, r.cutHeld+drop
+	r.entries = append([]Entry(nil), r.entries[drop:]...)
+	r.ceil = append([]int64(nil), r.ceil[drop:]...)
+	r.seqBase += uint64(drop)
+	r.held.Store(int64(len(r.entries)))
+	return drop
+}
+
+// answers says whether what the record holds is all that the filter asks
+// for. A record cut to its recent part answers for figures over that part
+// and for nothing else.
+func (r *record) answers(f Filter) bool {
+	return r.cut == 0 || f.FiguresOnly && !f.Since.IsZero() && f.Since.UnixNano() >= r.cut
+}
+
+// recordFor is the route's record, locked, holding what the filter asks for:
+// one that was cut below it is begun again, as a dropped one would be.
+func (s *Store) recordFor(route string, filter Filter, now time.Time) *record {
+	for {
+		rec := s.record(route, now)
+		rec.mu.Lock()
+		if rec.answers(filter) {
+			if filter.FiguresOnly && !filter.Since.IsZero() {
+				rec.widest = max(rec.widest, now.Sub(filter.Since))
+			}
+			return rec
+		}
+		rec.mu.Unlock()
+		s.mu.Lock()
+		if s.routes[route] == rec {
+			delete(s.routes, route)
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -316,7 +399,7 @@ type fedRecord struct {
 // feed answers the filter over one route's record into a collector: the
 // history's part of the window, then memory's from where the two meet.
 func (s *Store) feed(ctx context.Context, route string, filter Filter, now time.Time, minGap time.Duration, to feeding) (fedRecord, error) {
-	snap, err := s.snapshot(ctx, route, now, minGap)
+	snap, err := s.snapshot(ctx, route, filter, now, minGap)
 	if err != nil {
 		return fedRecord{}, err
 	}
@@ -389,9 +472,8 @@ type heldSnapshot struct {
 
 // snapshot refreshes the route's record, at most once per minGap, and takes
 // what it holds.
-func (s *Store) snapshot(ctx context.Context, route string, now time.Time, minGap time.Duration) (heldSnapshot, error) {
-	rec := s.record(route, now)
-	rec.mu.Lock()
+func (s *Store) snapshot(ctx context.Context, route string, filter Filter, now time.Time, minGap time.Duration) (heldSnapshot, error) {
+	rec := s.recordFor(route, filter, now)
 	defer rec.mu.Unlock()
 	if err := rec.refresh(ctx, s, now, minGap); err != nil && len(rec.entries) == 0 && !rec.seeded {
 		return heldSnapshot{}, err
@@ -406,7 +488,9 @@ func (s *Store) snapshot(ctx context.Context, route string, now time.Time, minGa
 func (h heldSnapshot) span() heldSpan {
 	out := heldSpan{has: len(h.entries) > 0, complete: h.complete, exists: h.coverage.Exists}
 	if out.has {
-		out.from = h.entries[0].at
+		// Of a record cut to its recent part, where the whole of it began: what
+		// was let go is older than anything this read asks for.
+		out.from = h.coverage.From.UnixNano()
 	}
 	return out
 }
@@ -434,7 +518,7 @@ func (h heldSnapshot) from(since time.Time, cut int64) []Entry {
 // it here.
 func (s *Store) Export(ctx context.Context, route string, filter Filter, limit int, fn func(Entry)) (int, error) {
 	now := s.now()
-	snap, err := s.snapshot(ctx, route, now, refreshEvery)
+	snap, err := s.snapshot(ctx, route, filter, now, refreshEvery)
 	if err != nil {
 		return 0, err
 	}
@@ -533,11 +617,14 @@ func (s *Store) Facts(ctx context.Context, route string) (Facts, error) {
 
 func (r *record) coverage() Coverage {
 	c := Coverage{
-		Exists: r.exists, Held: len(r.entries), Complete: r.complete,
+		Exists: r.exists, Held: len(r.entries) + r.cutHeld, Complete: r.complete,
 		Cursor: r.nextSeq - 1, RefreshedAt: r.refreshed, Stale: r.stale,
 	}
 	if n := len(r.entries); n > 0 {
 		from, to := r.entries[0].At(), time.Unix(0, r.ceil[n-1]).UTC()
+		if r.cut != 0 {
+			from = r.cutFrom
+		}
 		c.From, c.To = &from, &to
 	}
 	return c
@@ -731,6 +818,7 @@ func (r *record) rollover(ctx context.Context, live FileStat) error {
 // rather than a replay.
 func (r *record) vanish() {
 	r.entries, r.ceil = nil, nil
+	r.cut, r.cutHeld = 0, 0
 	r.seqBase = r.nextSeq
 	r.cursor = fileCursor{}
 	r.seeded, r.complete, r.exists = false, false, false

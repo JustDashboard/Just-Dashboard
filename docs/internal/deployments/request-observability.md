@@ -204,11 +204,13 @@ each byte once and keeps what it parsed.
   comes after it. That is exact where "newer than the last time I saw" is not — two requests in one
   second are two, which in nginx's format is every request.
 - **Bounded, and gone when nobody is looking.** 150k requests per route, 300k across routes (the
-  least recently asked-about route is dropped whole), nothing older than eight days, and a route
-  unasked-about for half an hour is dropped. Strings that repeat across a record — path, user agent,
-  client address — are interned, so a hundred thousand rows from one browser share one copy of its
-  name; at roughly 180 bytes a request a full route is under 30 MB. Memory is the fast, recent half
-  of the answer; what reaches further back is the request history below.
+  least recently asked-about routes are cut to their last 75 minutes, which still answers the cards'
+  and the alerts' figures, and dropped whole only where that is not enough), nothing older than
+  eight days, and a route unasked-about for half an hour is dropped. Strings that repeat across a
+  record — path, user agent, client address — are interned, so a hundred thousand rows from one
+  browser share one copy of its name; at roughly 180 bytes a request a full route is under 30 MB.
+  Memory is the fast, recent half of the answer; what reaches further back is the request history
+  below.
 - **Stale rather than refused.** A read that fails against a record already held serves the previous
   answer with `Coverage.Stale` set; the page says the ingress did not answer and when it last did.
   Nothing held and the read failing is the one case that is an error.

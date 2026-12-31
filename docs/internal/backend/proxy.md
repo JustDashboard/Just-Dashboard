@@ -1359,7 +1359,11 @@
   to an even share of what the smaller ones leave, and marked incomplete. A trimmed record keeps its place in its file, so a poll with
   nothing new reads nothing, and the history answers what was trimmed. While one record is read the
   store can briefly hold the cap plus that record (at most `routeCap`). A single site's read keeps the
-  cap with `enforceCap` exactly as before. In
+  cap with `enforceCap`: the records asked about longest ago are cut to their last 75 minutes
+  (`keepRecent`; further where an alert asks for more), and dropped only where that is not enough. A cut
+  record answers `FiguresOnly` over the part it holds, with the coverage of the whole, so the overview,
+  the cards and the alerts, which ask about every route in turn, read each log from its start once; a
+  page, a download or a wider window begins the record again (`recordFor`). In
   the `Collector` every reading is a fold that ignores feed order, so the summary (totals, classes,
   facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
   The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded

@@ -20,7 +20,7 @@ import (
 // instant it holds: a whole second is one instant in nginx's format, and more
 // than a page of requests can share it.
 func (s *Store) Rows(ctx context.Context, route string, filter Filter, skip int) ([]Entry, bool, error) {
-	snap, err := s.snapshot(ctx, route, s.now(), refreshEvery)
+	snap, err := s.snapshot(ctx, route, filter, s.now(), refreshEvery)
 	if err != nil {
 		return nil, false, err
 	}
