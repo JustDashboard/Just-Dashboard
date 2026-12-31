@@ -145,8 +145,8 @@ for (const width of [1440, 1280, 390]) {
     for (const [name, href] of [
       ["The whole server", "/assistant"],
       ["Ask from any page", "/assistant"],
-      ["Deployments", "/deploy"],
-      ["New deployments", "/deploy/new"],
+      ["Projects", "/deploy"],
+      ["New project", "/deploy/new"],
       ["Databases", "/databases"],
       ["SQL editor", "/databases"],
       ["Commands on the host", "/terminal"],

@@ -128,7 +128,7 @@ function expiringSoon(iso: string | undefined) {
   return !Number.isNaN(at) && at - Date.now() < 3 * 24 * 60 * 60 * 1000
 }
 
-const BACK = { href: "/deploy", label: "Deployments" }
+const BACK = { href: "/deploy", label: "Projects" }
 
 // A standalone database has its own outcome. It never opens a project draft.
 const DATABASE_STEPS = [

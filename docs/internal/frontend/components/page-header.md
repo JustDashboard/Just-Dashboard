@@ -74,7 +74,9 @@ says that name, the words a screen reader hears, never the shorter ones. Spread 
 Verbs never go on the back line as a row of buttons. That row wrapped to two lines above the name
 on a phone (MOB-12), and it put the page's command in a second place.
 
-**Back links.** An item page one level under a list carries `back`, its one way back. A pane that a
+**Back links.** An item page one level under a list carries `back`, its one way back. Its label is the
+name the page it leads to is headed with: a way back to `/deploy` says *Projects*, where the rail's
+section, which holds Templates and Credentials too, says *Deployments*. A pane that a
 row opened inside a workspace uses `PaneBack` (`components/phone-panes.tsx`), which switches panes
 rather than following a link; the two are different jobs and stay separate. On a phone both are a round
 button with an arrow, before the name. Section pages reached

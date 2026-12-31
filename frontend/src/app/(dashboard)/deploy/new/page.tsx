@@ -28,7 +28,7 @@ export default async function NewProjectPage({
     <Suspense
       fallback={
         <Page>
-          <PageContext eyebrow="Deployments" title="New project" />
+          <PageContext eyebrow="Projects" title="New project" />
           <LoadingPanel rows={5} />
         </Page>
       }

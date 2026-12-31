@@ -38,7 +38,7 @@ Help gives the full destination.
 
 **The pages of the section.** Each opens on its identity line: the page's mark and name, its state
 beside the name, its counts as facts under it, one blue command and the rest behind the ⋯. The
-sidebar already lists these pages, so none of them carries a link back to Deployments. `/deploy`
+sidebar already lists these pages, so none of them carries a link back to `/deploy`. That page
 is **Projects** (`FleetHead` in `projects-page.tsx`, its state and facts in `fleet.ts`): a
 deployment in progress or a failed one is the state, and the facts are how many projects there
 are, how many run and how many hold undeployed changes, read from the fleet the page already has.
