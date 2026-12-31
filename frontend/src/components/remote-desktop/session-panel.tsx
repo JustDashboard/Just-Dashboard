@@ -77,7 +77,7 @@ export function SessionPanel({
         docked ? "w-80 border-l" : "w-full",
       )}
     >
-      <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
+      <div className="flex items-center gap-3 px-4 py-3.5">
         <ComputerMark os={computer.os} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-title leading-tight font-semibold">{computer.name}</p>
@@ -93,7 +93,7 @@ export function SessionPanel({
         mode="single"
         columns={2}
         label="How the screen is drawn"
-        className="grid-cols-2 gap-2 border-b border-hairline p-4"
+        className="grid-cols-2 gap-2 px-4 pt-1 pb-3.5"
       >
         <ChoiceCard selected={mode === "control"} onClick={() => onMode("control")}>
           <ProductGlyph id={osProduct(computer.os)} className="size-5" />
@@ -108,10 +108,7 @@ export function SessionPanel({
       </ChoiceGrid>
 
       {mode === "control" && computer.os === "macos" && (
-        <div
-          data-slot="mac-control-note"
-          className="flex flex-col gap-2.5 border-b border-hairline px-4 py-3.5"
-        >
+        <div data-slot="mac-control-note" className="flex flex-col gap-2.5 px-4 pb-3.5">
           <Notice tone="warning" title="Screen Sharing is slow outside Apple's app.">
             Use Stream for smoother video, or set the Mac to 1920 × 1080.
           </Notice>
@@ -281,7 +278,7 @@ export function StreamSections({
             <span
               className={cn(
                 "rounded-sm px-1.5 py-0.5 font-sans text-micro font-semibold",
-                webrtc ? "bg-wash-success text-success" : "bg-control text-muted-foreground",
+                webrtc ? "bg-wash-success text-success" : "bg-fill text-muted-foreground",
               )}
             >
               {webrtc ? "WebRTC" : "WebSocket"}
@@ -491,9 +488,11 @@ export function ControlSections({
           Send to {computer.name}
         </Button>
         {remoteClip && (
-          <div className="flex min-w-0 items-start gap-2 rounded-lg border border-rule-brand bg-wash-brand p-2.5">
+          <div className="flex min-w-0 items-start gap-2 rounded-lg border border-transparent bg-row-hover p-2.5">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-micro font-semibold text-brand">Copied on {computer.name}</p>
+              <p className="text-micro font-semibold text-muted-foreground">
+                Copied on {computer.name}
+              </p>
               <p className="line-clamp-3 font-id text-hint break-words">{remoteClip}</p>
             </div>
             <IconAction
@@ -514,9 +513,9 @@ export function ControlSections({
             type="button"
             disabled={!drive}
             onClick={() => picker.current?.click()}
-            className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-3 py-4 text-center text-hint text-muted-foreground focus-ring transition-colors hover:text-foreground disabled:opacity-50"
+            className="flex flex-col items-center gap-2 rounded-lg bg-fill px-3 py-4 text-center text-hint text-muted-foreground focus-ring transition-colors hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
           >
-            <CloudUpload className="size-5 text-brand" />
+            <CloudUpload className="size-5" />
             {drive
               ? `Drop files on the screen, or choose them, for the Just Dashboard drive on ${computer.name}`
               : "Files can be sent once the session is open"}

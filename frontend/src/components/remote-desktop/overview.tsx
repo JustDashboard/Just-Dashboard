@@ -160,7 +160,7 @@ export function RemoteDesktopOverview() {
               <Panel>
                 <PanelHeader title="Computers" count={<Bone className="w-20" />} />
                 <PanelBody flush>
-                  <ChoiceListSkeleton rows={2} lines={2} className="pt-3" />
+                  <ChoiceListSkeleton rows={2} lines={2} />
                 </PanelBody>
               </Panel>
             </div>
@@ -234,7 +234,7 @@ export function RemoteDesktopOverview() {
           />
           <PanelBody flush>
             {data.computers.length > 0 ? (
-              <ChoiceList aria-label="Computers" className="pt-3">
+              <ChoiceList aria-label="Computers">
                 {data.computers.map((computer, index) => (
                   <ComputerRow
                     key={computer.id}

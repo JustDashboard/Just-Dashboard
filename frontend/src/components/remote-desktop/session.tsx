@@ -22,6 +22,7 @@ import { Page } from "@/components/page"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { PaneHeader } from "@/components/panel"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
+import { rowChosen } from "@/components/row-list"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -963,7 +964,7 @@ function Rail({
         className,
       )}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline pr-1.5 pl-3 pointer-coarse:h-12">
+      <div className="flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3 pointer-coarse:h-12">
         <Link
           href={REMOTE_DESKTOP_HREF}
           className="flex min-h-6 min-w-0 flex-1 items-center gap-2 rounded-sm text-body font-medium focus-ring pointer-coarse:min-h-11"
@@ -977,7 +978,7 @@ function Rail({
           </Link>
         </Button>
       </div>
-      <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-2">
+      <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-1.5">
         {computers.map((computer) => {
           const reach = reachability(computer)
           const active = computer.id === current
@@ -987,8 +988,8 @@ function Rail({
                 href={sessionHref(computer.id)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-w-0 items-center gap-2.5 rounded-md py-2 pr-2.5 pl-3 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
-                  active && "bg-accent font-medium hover:bg-accent",
+                  "flex min-w-0 items-center gap-2.5 rounded-lg py-2 pr-2.5 pl-3 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+                  active && [rowChosen, "font-medium"],
                 )}
               >
                 <StatusDot
