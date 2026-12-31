@@ -177,7 +177,6 @@ export function DNSEngineReadings({
             value={view.connection.endpoint}
             label="Copy management origin"
             wrap="anywhere"
-            className="[&_code]:font-id"
           />
         )}
       </div>
@@ -199,7 +198,6 @@ export function DNSEngineReadings({
                   value={view.connection.endpoint}
                   label="Copy management origin"
                   wrap="anywhere"
-                  className="[&_code]:font-id"
                 />
               </Line>
               <Line label="Ownership">{view.connection.ownership}</Line>

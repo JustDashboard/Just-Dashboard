@@ -129,7 +129,7 @@ export function CakeTins({ stat, label }: { stat: QdiscStat | null | undefined; 
   if (!tins?.length) return null
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-label={label}>
-      <h3 className="text-title font-semibold">{label}</h3>
+      <h3 className="text-sm font-semibold">{label}</h3>
       <Table>
         <TableHeader>
           <TableRow>

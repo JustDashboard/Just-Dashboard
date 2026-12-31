@@ -280,7 +280,7 @@ function ProgramBody({
                     value={c.cgroup}
                     wrap="anywhere"
                     label={`Copy cgroup path ${c.cgroup}`}
-                    className="whitespace-normal select-text [&_code]:font-id"
+                    className="whitespace-normal select-text"
                   />
                 }
                 subtitle={c.flags ? `cgroup · ${c.flags}` : "cgroup"}

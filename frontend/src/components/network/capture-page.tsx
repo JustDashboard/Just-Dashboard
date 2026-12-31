@@ -366,22 +366,14 @@ function CaptureAddresses({ request }: { request: CaptureRun["request"] }) {
     <>
       <Detail label="From">
         {request.source ? (
-          <CopyValue
-            value={request.source}
-            label="Copy source address"
-            className="[&_code]:font-id"
-          />
+          <CopyValue value={request.source} label="Copy source address" wrap="anywhere" />
         ) : (
           "Any in this family"
         )}
       </Detail>
       <Detail label="To">
         {request.destination ? (
-          <CopyValue
-            value={request.destination}
-            label="Copy destination address"
-            className="[&_code]:font-id"
-          />
+          <CopyValue value={request.destination} label="Copy destination address" wrap="anywhere" />
         ) : (
           "Any in this family"
         )}
