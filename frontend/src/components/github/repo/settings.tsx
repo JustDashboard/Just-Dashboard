@@ -475,7 +475,7 @@ function DangerZone() {
           }
           action={
             !remove && (
-              <Button variant="destructive" size="sm" onClick={acts.remove}>
+              <Button variant="danger" size="sm" onClick={acts.remove}>
                 Delete
               </Button>
             )

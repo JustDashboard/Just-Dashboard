@@ -92,7 +92,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
                 </Button>
                 <Button
                   size="xs"
-                  variant="ghost"
+                  variant="danger"
                   onClick={() =>
                     confirm({
                       title: "Delete saved device",

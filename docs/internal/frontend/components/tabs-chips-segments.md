@@ -190,7 +190,9 @@ hover.
 scrollbar, and the edge they run under is shaded (a mask on the list, 32px), so the cut tab reads as
 more rather than as a word cut short. The chosen tab is scrolled into view, clear of the shade, when
 the strip mounts and whenever the view changes, so a `?tab=` link to the fifth view opens with it on
-screen. The strip scrolls sideways only: a strip below the fold does not move the page.
+screen. The strip scrolls sideways only: a strip below the fold does not move the page. Its track
+starts and ends on the column's edge; the box around it, which holds the press targets, stands 2px
+further out on each side.
 
 **The address.** `useViewTab(views, { param, remember })` returns `[view, setView]`:
 

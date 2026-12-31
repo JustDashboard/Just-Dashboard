@@ -172,7 +172,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         title="Forget this connection"
         sentence="Removes the saved address, its password and its saved queries from the dashboard. The database and its data are not touched."
         action={
-          <Button variant="outline" size="sm" onClick={forget}>
+          <Button variant="danger" size="sm" onClick={forget}>
             <Trash />
             Forget…
           </Button>
@@ -200,7 +200,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         }
         action={
           !readOnly && phrase ? (
-            <Button variant="destructive" size="sm" onClick={drop}>
+            <Button variant="danger" size="sm" onClick={drop}>
               <WarningFill />
               Delete…
             </Button>
@@ -225,7 +225,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         }
         action={
           !readOnly ? (
-            <Button variant="destructive" size="sm" onClick={removeContainer}>
+            <Button variant="danger" size="sm" onClick={removeContainer}>
               <WarningFill />
               Remove…
             </Button>

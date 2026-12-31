@@ -197,7 +197,7 @@ function ContainerNarrowRow({
   )
 }
 
-/** The container as the product it runs, its name, and the compose project in its lane hue. */
+/** The container as the product it runs, its name, and the compose project it belongs to. */
 function ContainerTitle({ container, onOpen }: { container: Container; onOpen: () => void }) {
   return (
     <div className="flex min-w-0 items-center gap-3">

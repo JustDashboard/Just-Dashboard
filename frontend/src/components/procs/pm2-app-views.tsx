@@ -477,9 +477,8 @@ function VerbRow({ verb, cluster, pending }: { verb: Verb; cluster: boolean; pen
       </div>
       <Button
         size="xs"
-        variant="outline"
+        variant={verb.key === "stop" || verb.key === "delete" ? "danger" : "outline"}
         disabled={Boolean(pending)}
-        className={cn((verb.key === "stop" || verb.key === "delete") && "text-destructive")}
         onClick={verb.run}
       >
         {verb.label.split(" ")[0].replace("…", "")}

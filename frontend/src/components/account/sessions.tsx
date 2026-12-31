@@ -117,8 +117,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                   <DimActions className="@max-3xs/sessions:order-last @max-3xs/sessions:basis-full @max-3xs/sessions:justify-end">
                     <Button
                       size="xs"
-                      variant="ghost"
-                      className="text-destructive"
+                      variant="danger"
                       aria-label={`Sign out ${describeClient(session.userAgent)} from ${session.ip}`}
                       onClick={async () => {
                         try {
@@ -176,7 +175,7 @@ function SignOutOthersButton({ sessions }: { sessions: ReturnType<typeof useSess
   return (
     <Button
       size="sm"
-      variant="outline"
+      variant="danger"
       className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
       onClick={async () => {
         try {

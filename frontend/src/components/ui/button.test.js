@@ -102,6 +102,16 @@ test("the command and the danger face go deeper under the pointer, never lighter
   expect(danger).not.toContain("hover:bg-destructive")
 })
 
+test("a destructive command on a page is a grey button in red words, never a red face", () => {
+  const grey = buttonVariants({ variant: "outline" }).split(" ")
+  const danger = buttonVariants({ variant: "danger" }).split(" ")
+  for (const face of grey.filter((c) => /(^|:)(bg-fill|border|shadow-rim)/.test(c)))
+    expect(danger).toContain(face)
+  expect(danger).toContain("text-destructive-on-fill")
+  expect(danger).not.toContain("text-foreground")
+  expect(danger.join(" ")).not.toContain("bg-destructive")
+})
+
 test("a press settles the button under a finger only, and not for who asked for no motion", () => {
   const scale = buttonVariants()
     .split(" ")
@@ -129,7 +139,7 @@ test("quiet commands follow aria-pressed without switching button variants", () 
 })
 
 test("no face hand-mixes an opacity step or keeps a dark: pair", () => {
-  for (const variant of ["default", "destructive", "outline", "ghost", "link"]) {
+  for (const variant of ["default", "destructive", "outline", "danger", "ghost", "link"]) {
     const classes = buttonVariants({ variant })
     expect(classes).not.toMatch(/(?:bg|text)-(?:destructive|secondary|primary)\/\d+/)
     expect(classes).not.toContain("dark:")

@@ -61,7 +61,7 @@ export function GatewayEditor({
             {can("destructive") && (
               <Button
                 size="sm"
-                variant="outline"
+                variant="danger"
                 className="ml-auto"
                 onClick={remove}
                 disabled={busy}

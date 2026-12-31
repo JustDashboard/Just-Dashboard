@@ -121,7 +121,7 @@ export function ConsoleView({
         />
         {detail && <span className="numeric text-hint text-muted-foreground">{detail}</span>}
         {running && onCancel && (
-          <Button size="xs" variant="ghost" className="text-destructive" onClick={onCancel}>
+          <Button size="xs" variant="danger" onClick={onCancel}>
             <Slash className="size-3" />
             Stop
           </Button>
