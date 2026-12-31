@@ -154,7 +154,7 @@ function PoolReading({
     <section
       data-slot="pool"
       aria-label={`${pool.name}, ${pool.prefix}`}
-      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
     >
       <h3 className="min-w-0 text-body font-medium wrap-anywhere">
         {pool.name}
