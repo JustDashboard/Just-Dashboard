@@ -979,11 +979,7 @@ function ViewControls(props: ViewControlsProps) {
     <>
       <ViewMenu {...props} />
       {/* Group view settings separately from the commands that follow. */}
-      <JoinedBar
-        size="compact"
-        label="How the lines are drawn"
-        className="h-7 @max-md:hidden pointer-coarse:h-11.5"
-      >
+      <JoinedBar label="How the lines are drawn" className="h-7 @max-md:hidden">
         <ToolbarToggle
           grouped
           active={wrap}
