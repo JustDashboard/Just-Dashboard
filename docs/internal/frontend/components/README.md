@@ -63,7 +63,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FindingList`, `FindingAction` (type), `Finding` (type) | [List row](list-row.md) | `components/finding-list.tsx` | Results of a diagnostic tool: the problem, its consequence and the next step, the evidence in a popover off the title (rows never grow). | keep |
 | `RowLink` | [List row](list-row.md) | `components/row-link.tsx` | A table cell's primary column as the row's way into its detail page. | keep |
 | `RowList`, `Row` | [List row](list-row.md) | `components/row-list.tsx` | The list of rows you read: a mark, a title, a second line and the right edge, one height in every state. | keep |
-| `rowChosen` | [List row](list-row.md) | `components/row-list.tsx` | The rounded fill of a chosen row in any list. | new (0.10.4, the groups) |
+| `rowChosen` | [List row](list-row.md) | `components/row-list.tsx` | The rounded fill of a chosen row in any list, and the quiet ink that reads on it. | new (0.10.4, the groups) |
 | `Neighbours`, `NeighbourNode` (type), `NeighbourLane` (type) | [List row](list-row.md) | `components/neighbours.tsx` | What stands on either side of a thing, as two `RowList`s side by side under one `Section`: a process's supervisor and what it started, a package's needs and what it gives. Each row says what it is to the subject. | new (0.9.22) |
 | `ROW_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a row takes inside a plain panel, for a list laid out by hand. | keep |
 | `RowsSkeleton` | [List row](list-row.md) | `components/row-list.tsx` | Rows that have not arrived, at a `Row`'s own pitch, so a list is as tall loading as loaded. | keep |

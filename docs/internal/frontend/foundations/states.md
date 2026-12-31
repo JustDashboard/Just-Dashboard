@@ -16,6 +16,7 @@ data. *Hover* is a property of the pointer. *Focus* is a property of the keyboar
 | One focus ring. Nothing writes `focus-visible:ring` or an outline by hand. | lint `focus-ring` |
 | A chosen thing is a fill. Never an outline, never an underline, never a bar on its edge. | unit `components/tabs.test.js`; convention |
 | Selection never takes the ring's blue. | convention |
+| Quiet text inside a chosen row is `--chosen-note`: the usual quiet ink falls under 4.5:1 on that fill. `rowChosen` sets it, so a row that paints `bg-chosen` by hand sets it too. | spec `axe-gate.spec.ts` |
 | Colour is never the only sign. A chosen row says so to a screen reader (`aria-current`, `aria-selected`, `aria-pressed`). | spec `shell-phone.spec.ts` (*the current page is said …*) |
 | A row's actions come through `RowActions`, `IconAction reveal` or `rowReveal()`. | lint `row-reveal`; spec `design-system.spec.ts` (*row actions … are visible without a pointer*) |
 
