@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#0b0c0e",
-    theme_color: "#0b0c0e",
+    background_color: "#000000",
+    theme_color: "#000000",
     icons: [192, 512].map((size) => ({
       src: `/brand-logo/just-tile-${size}.png`,
       sizes: `${size}x${size}`,

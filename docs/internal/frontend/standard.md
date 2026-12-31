@@ -119,7 +119,9 @@ controls would each take its one id.
 (`rounded-2xl` and up), `radius-arbitrary` (a radius typed by hand), `focus-ring` (a hand-written
 focus ring, or a bare `outline-none`), `row-reveal` (a hand-written hover reveal),
 `hardcoded-palette` (Tailwind's own colours), `ink-opacity` (a text ink faded with `/NN`),
-`colour-var` (a registered colour reached through `var()`), `z-layer` (a z-index typed as a
+`colour-var` (a registered colour reached through `var()`), `glass-hand` (a blur typed by hand),
+`brand-face` (text on the brand ink instead of the command's face), `caps-hand` (a label in spaced
+capitals), `z-layer` (a z-index typed as a
 number), `media-literal` (a viewport width typed by hand), `container-arbitrary` (a container width
 typed by hand), `animate-pulse-status` (`animate-pulse` on anything but a placeholder) and `vh-unit`
 (a height in `vh`).

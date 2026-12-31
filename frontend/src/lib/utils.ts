@@ -6,8 +6,8 @@ import { extendTailwindMerge } from "tailwind-merge"
  *
  * This is not a nicety. tailwind-merge decides which of two classes wins by
  * looking each one up in a table of class *groups*, and it builds that table
- * from stock Tailwind. `--text-micro`, `--text-hint`, `--text-body` and
- * `--text-title` are named in `@theme` and exist only in this product — so `text-micro` did not match the font-size group, fell
+ * from stock Tailwind. `--text-micro`, `--text-hint`, `--text-body`,
+ * `--text-title` and `--text-page` are named in `@theme` and exist only in this product — so `text-micro` did not match the font-size group, fell
  * through to the generic `text-{colour}` matcher, and was treated as a colour.
  *
  * The consequence was silent and everywhere: any element whose classes carried
@@ -19,8 +19,11 @@ import { extendTailwindMerge } from "tailwind-merge"
  * `LogoMark`, the per-core readouts, and every other call site that put a size
  * and a colour in one `cn()`.
  *
- * Registering the four names is the entire fix. The classes were always
+ * Registering the names is the entire fix. The classes were always
  * correct; the merger was throwing them away.
+ *
+ * `font-id`, the face of a name a machine gave, is a font family beside
+ * `font-mono`, and the four glass surfaces are one choice.
  *
  * The same holds for every other name the theme adds (globals.css): a layer
  * (`z-raised`), a radius (`rounded-xs`, `rounded-tile-md`), a length or curve
@@ -32,16 +35,19 @@ import { extendTailwindMerge } from "tailwind-merge"
  */
 const CONTROL = ["control-dense", "control-compact", "control-regular", "control-large"]
 
-const twMerge = extendTailwindMerge({
+const twMerge = extendTailwindMerge<"glass">({
   extend: {
     theme: {
-      radius: ["tile-md", "tile-lg"],
-      ease: ["arrive", "standard"],
+      radius: ["tile-md", "tile-lg", "check", "menu", "panel", "group", "concentric"],
+      ease: ["arrive", "standard", "snappy"],
       tracking: ["code"],
-      shadow: ["edge", "edge-brand", "edge-danger", "float"],
+      shadow: ["rim", "float"],
     },
     classGroups: {
-      "font-size": [{ text: ["micro", "hint", "body", "title"] }],
+      "font-family": [{ font: ["id"] }],
+      // One material to an element: the last one asked for.
+      glass: ["glass-bar", "glass-menu", "glass-sheet", "glass-panel"],
+      "font-size": [{ text: ["micro", "hint", "body", "title", "page"] }],
       z: [{ z: ["raised", "sticky", "pane", "float", "immersive", "overlay", "tooltip"] }],
       duration: [{ duration: ["fast", "base", "slow", "fill"] }],
       transition: [{ transition: ["fill"] }],

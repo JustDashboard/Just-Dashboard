@@ -30,6 +30,7 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { wsUrl } from "@/lib/api"
+import { CODE_FONT, codeFontReady } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 import type { TerminalActivity } from "@/lib/types"
 import { actionFor, formatChord, useKeymap } from "@/lib/terminal/keymap"
@@ -238,12 +239,10 @@ function resolveTerminalTheme(): XtermTheme {
   const red = token("--destructive", fb.red!)
   const green = token("--success", fb.green!)
   const yellow = token("--warning", fb.yellow!)
-  // ANSI blue follows the chart-2 token, not the first chart slot: --chart-1 is
-  // the brand hue, a pale tint, and a terminal whose `ls` paints directories
-  // in it is one nobody can read.
-  const blue = token("--chart-2", fb.blue!)
-  const magenta = token("--chart-4", fb.magenta!)
-  const cyan = token("--chart-5", fb.cyan!)
+  // The label blue: `ls` paints directories in it, so it reads at text size.
+  const blue = token("--tag-blue", fb.blue!)
+  const magenta = token("--tag-violet", fb.magenta!)
+  const cyan = token("--tag-cyan", fb.cyan!)
 
   const theme = {
     background: bg,
@@ -657,6 +656,7 @@ export function XtermPane({
         import("@xterm/addon-search"),
         import("@xterm/addon-unicode11"),
         import("@xterm/addon-webgl"),
+        codeFontReady(),
       ])
       await import("@xterm/xterm/css/xterm.css")
       if (disposed) return
@@ -668,8 +668,7 @@ export function XtermPane({
         // monospace, which leaves a TUI's logical cursor and painted glyphs
         // disagreeing. xterm clips fallbacks to the cell; customGlyphs draws
         // box and block structure to the complete cell boundary.
-        fontFamily:
-          'ui-monospace, "SFMono-Regular", "Cascadia Mono", "Liberation Mono", Menlo, Monaco, Consolas, monospace',
+        fontFamily: CODE_FONT,
         fontSize: 14,
         lineHeight: 1,
         letterSpacing: 0,

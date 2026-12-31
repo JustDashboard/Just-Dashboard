@@ -53,7 +53,7 @@ export function LogoGlyph({
  * "Just Dashboard" is the brand's own lettering, outlined, not type set in the
  * interface face beside the glyph. The lockup fixes how large the mark is
  * against the words and how far apart they sit; rebuilding it from the glyph
- * and Source Sans would be a second, unofficial logo that drifts from the
+ * and Inter would be a second, unofficial logo that drifts from the
  * brand's files. It is one colour, `text-brand`, the way
  * `just-dashboard-on-dark.svg` draws it on a ground this dark.
  *

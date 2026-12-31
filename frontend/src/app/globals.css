@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./fonts.css";
+@import "./glass.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -35,6 +37,11 @@
 
 /* The palette — "Just Dashboard".
  *
+ * Liquid Glass, dark (31 Dec 2026): the window is one near-black surface, what
+ * belongs together shares one opaque group on it, and only navigation and
+ * things that float are glass. docs/internal/frontend/foundations/surfaces.md
+ * has the rules.
+ *
  * One mode. The light palette was removed rather than left unmaintained: this
  * is a console you keep open on a second monitor while something is wrong, and
  * shipping two grounds meant every tinted surface, every status hue and every
@@ -46,7 +53,11 @@
  * which is now the only place a colour is named.
  */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
+  /* The corner of a group. A phone's is rounder, as its own glass is. */
+  --radius-group: 1.25rem;
+  /* How far the sidebar stands off the window. Zero runs it to the edges. */
+  --shell-inset: 0.625rem;
 
   /* Radix positions portalled menus in pixels, beyond the body's own padding. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -61,137 +72,98 @@
     var(--bottom-stack, 0px) + clamp(0.5rem, var(--bottom-stack, 0px), 1.25rem)
   );
 
-  /* The rail and phone bar sit behind the page. Keep the canvas in sync
-     with the installed app's launch screen and browser chrome. */
-  --ground: oklch(0.134 0.0051 262.32); /* #07080a */
-  --canvas: oklch(0.1541 0.0046 264.43); /* #0b0c0e */
+  /* The window. The page has no sheet of its own: the canvas is the ground,
+     and on a phone both are black. Keep it in step with the installed app's
+     launch screen and the browser's bar (`app/layout.tsx`, `app/manifest.ts`). */
+  --ground: oklch(0.1457 0.0043 285.86); /* #0a0a0c */
+  --canvas: var(--ground);
   --background: var(--canvas);
-  /* Text is a step off white, as the hub's is: pure white on a near-black
-     ground glares at 14px over a day's reading, and #fafafa holds the same
-     contrast to the eye. */
-  --foreground: oklch(0.985 0 0); /* #fafafa */
-  --card: oklch(0.187 0.0063 271.07); /* #121316 */
+  /* Text is a step off white: pure white on a near-black ground glares at
+     14px over a day's reading, and this holds the same contrast to the eye. */
+  --foreground: oklch(0.9707 0.0027 286.35); /* #f5f5f7 */
+  /* The ground of a group. Opaque, one step up from the window. */
+  --card: oklch(0.2103 0.0059 285.89); /* #18181b */
   --card-foreground: var(--foreground);
-  --popover: oklch(0.2126 0.0067 258.37); /* #17191c */
+  /* What floats, where it may not be glass: a panel over a running terminal,
+     a canvas tool. Menus and dialogs are `glass-menu` and `glass-sheet`. */
+  --popover: oklch(0.2578 0.0074 285.87); /* #232327 */
   --popover-foreground: var(--foreground);
 
-  /* Primary is the neutral ink mark: a *reading* drawn as a fill rather than
-     a command — the checked state of a checkbox or switch, a meter's bar. The
-     pressable face belongs to the brand blue below, so white stays the one
-     value on this ground that carries no hue and can never be read as the
-     mark or as a warning. */
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.17 0.02 240);
+  /* Primary is the neutral ink mark: emphasis that is not a command, a place
+     or a state. A pressable face is `--command`, a filled reading `--meter-fill`. */
+  --primary: var(--foreground);
+  --primary-foreground: var(--ground);
 
-  --secondary: oklch(0.23 0 0);
+  --secondary: oklch(0.2866 0.0072 285.93);
   /* Body copy inside a surface and the rail's labels: a softer white than a
      name or a value, so a row's title still leads the words around it. */
-  --secondary-foreground: oklch(0.88 0.004 286); /* #d4d4d8 */
-  --muted: oklch(0.2217 0.0084 264.39); /* #191b1f */
-  --muted-foreground: oklch(0.7118 0.0129 286.0665);
+  --secondary-foreground: oklch(0.9415 0.0067 286.27);
+  --muted: oklch(0.2536 0.0075 285.86);
+  --muted-foreground: oklch(0.7115 0.0115 286.1);
   /* The dimmest text, including field placeholders. The contrast tests
      check this against every surface where we set type. */
-  --faint: oklch(0.62 0.0129 286.0665);
-  --destructive: oklch(0.6368 0.2078 25.3313);
-  /* The danger button's three opaque steps. White on the token itself is
-     3.8:1, under AA for a 13px label, so the face at rest is the red a sixth
-     of the way to black (5.5:1) and pressed it settles further (8.2:1); the
-     token is its hover. */
-  --destructive-foreground: oklch(0.985 0 0);
-  --destructive-face: color-mix(in oklab, var(--destructive) 85%, #000);
-  --destructive-active: color-mix(in oklab, var(--destructive) 70%, #000);
+  --faint: oklch(0.6628 0.0132 286.03);
+  --destructive: oklch(0.6974 0.1931 26.57);
+  /* The danger button's three opaque steps. White on the red ink itself is
+     2.9:1, so the face is a deeper red (5.1:1) and hover and press settle it
+     further: a lighter hover would take the label under 4.5:1. */
+  --destructive-foreground: oklch(1 0 0);
+  --destructive-face: oklch(0.561 0.1964 28.08); /* #cf3029 */
+  --destructive-active: oklch(0.4793 0.1691 28.21); /* #a8241e */
 
-  /* ---- The brand blue, at rest and lit ------------------------------------
+  /* ---- Blue ---------------------------------------------------------------
    *
-   * `--brand` says *where you are*: the mark, the current nav entry, the plot
-   * behind a panel's icon, the first chart series. It is also the face of a
-   * command — every default button is this blue — because the product has
-   * one mark and that mark is one colour. `--signal` says *pay attention here
-   * now*: the focus ring, a search hit, a cursor readout. Brand carrying both
-   * identity and the pressable action is the deliberate trade: a button and a
-   * place are told apart by form — a filled face you press versus a tint or a
-   * glyph — not by hue, and the lit step stays reserved for what is happening
-   * *now*, so a command at rest and a transient highlight are never the same
-   * value.
+   * Blue says three things and nothing else: this is the command, this is where
+   * you are, this has the focus. A link is text, a request path is text, and
+   * nothing glows blue, so a blue edge is always the focus ring.
    *
-   * Both are the same hue, because the product has a mark and the mark is
-   * one colour: #CAE9FF, the brand blue of the files in `public/brand-logo/`.
-   * A focus ring in some other hue would be a second identity nobody chose.
-   *
-   * What separates the two roles is chroma, not hue. `--brand` is the logo's
-   * own value, the colour at rest: a pale blue that is already one of the
-   * lightest things on this ground, so there is no brighter step left for
-   * attention to take. `--signal` is the same blue *saturated* instead — a
-   * step deeper and far more vivid — so the mark of what is happening *now*
-   * is still found before the marks that are always there.
-   *
-   * Blue sits at 239°, a long way from the 78° amber and the 25° red the
-   * status hues use, so the identity hue can never be read as a warning or a
-   * failure. The cost is at the chart ramp: `--chart-2` is a blue too, kept
-   * because it is also the terminal's ANSI blue, and it is told apart from
-   * `--chart-1` by lightness and chroma rather than by hue. */
-  --brand: oklch(0.9185 0.0444 238.9); /* #CAE9FF — the mark's own blue */
-  /* The label on the brand face is Deep Harbour: the face is pale, so the type
-     on it has to be the darkest thing on the ground, and this is the darkest
-     value that still carries the brand's own hue, so the face and its words
-     read as one colour rather than as a black stamp on a blue one (15:1). */
-  --brand-foreground: oklch(0.2 0.03 240); /* #0b1620 */
-  --signal: oklch(0.78 0.13 238.9);
-  --signal-foreground: oklch(0.16 0.04 238.9);
+   * Three values, because one blue cannot do the three jobs. `--brand` is ink:
+   * the glyph of the current place, a mark, 6:1 on a group. White on it is
+   * 2.9:1, so a face you press is `--command`, deep enough to carry a white
+   * label at 4.75:1, and it answers the pointer by going deeper. `--signal` is
+   * the vivid one: the focus ring and a switch that is on. */
+  --brand: oklch(0.6824 0.1717 252.91); /* #3d9bff */
+  --brand-foreground: oklch(1 0 0);
+  --command: oklch(0.5605 0.1888 257.13); /* #1470e0 */
+  --command-hover: oklch(0.5265 0.1807 257.35); /* #0f66d0 */
+  --command-active: oklch(0.4726 0.1641 257.59); /* #0b57b5 */
+  --signal: oklch(0.6243 0.2056 255.49); /* #0a84ff */
+  --signal-foreground: oklch(1 0 0);
+  /* Selected text keeps its colour, so its ground is a blue white reads on at 7:1. */
+  --selection: oklch(0.4496 0.1646 259.01); /* #0b4fae */
 
-  /* The command face's three steps, named once rather than re-mixed at every
-     call site the way a `/90`, `/80` opacity pair leaves them. At rest it is
-     the brand itself; hover pulls it a fifth of the way towards the vivid
-     `--signal`, and press settles it a touch darker, so the gesture has a
-     direction. The dark `--brand-foreground` holds its contrast against all three. */
-  --brand-hover: color-mix(in oklab, var(--brand) 78%, var(--signal) 22%);
-  --brand-active: color-mix(in oklab, var(--brand) 94%, #000 6%);
+  --success: oklch(0.7556 0.2082 146.98);
+  --success-foreground: oklch(0.18 0.05 147);
+  --warning: oklch(0.8203 0.1524 73.25);
 
-  --success: oklch(0.72 0.163 162);
-  --success-foreground: oklch(0.18 0.05 162);
-  --warning: oklch(0.79 0.152 78);
-
-  /* Lines are white at a low alpha rather than a solid grey, so one edge reads
-     the same on the canvas, a card, a popover and the rail: a solid grey was
-     a bright line on the page and a faint one on a popover. Three steps:
-     subtle between rows and under a header, the line round a block or a
-     field, strong under the pointer. */
+  /* Lines are white at a low alpha rather than a solid grey, so one line reads
+     the same on the window, a group and glass. They part rows, and the two
+     halves of a split. Sections are parted by space, and a group has no edge. */
   --line-subtle: oklch(1 0 0 / 0.06);
-  --line: oklch(1 0 0 / 0.09);
-  --line-strong: oklch(1 0 0 / 0.16);
+  --line: oklch(1 0 0 / 0.085);
+  --line-strong: oklch(1 0 0 / 0.2);
   --border: var(--line);
   --input: var(--line);
-  /* Focus is the vivid blue. It is the one mark that has to be found
-     instantly, and at this chroma nothing else on the ground competes with
-     it — the pale brand sits on faces and marks, never around a control. */
+  /* Focus is the vivid blue, the one mark that has to be found instantly. */
   --ring: var(--signal);
 
   --chart-1: var(--brand);
-  /* Slot two is the terminal's ANSI blue as well as a chart series, so it is
-     a literal blue rather than a reference to the brand: `ls` painting
-     directories in the pale brand tint is a terminal nobody can read. */
-  --chart-2: oklch(0.72 0.152 258);
-  /* Slot three is a magenta: no status tone claims that hue, and the slot
-     carries no meaning of its own to break. */
-  --chart-3: oklch(0.68 0.2 345);
-  --chart-4: oklch(0.6056 0.2189 292.7172);
+  /* An indigo, a step round the wheel from the first slot. The terminal's ANSI
+     blue is `--tag-blue`, so this slot is free to move. */
+  --chart-2: oklch(0.6704 0.179 281.15); /* #8583ff */
+  /* Slot three is a pink: no status tone claims that hue. */
+  --chart-3: oklch(0.7078 0.1891 11.59); /* #ff6482 */
+  --chart-4: oklch(0.7084 0.1937 305.83); /* #bf7bff */
   /* Slot five is the received half of every in/out pair, and the terminal's
-     ANSI cyan. It sat at 162°, the success hue, so a fifth series and every
-     RX figure read as "healthy". Cyan at 200° is a hue no status owns, at the
-     chart ramp's lightness and just inside the most chroma sRGB holds there
-     (0.118): 7.5:1 on the
-     page and 7.2 on a card. */
-  --chart-5: oklch(0.6959 0.115 200);
+     ANSI cyan. A teal: apart from success (147) and from the first slot's blue. */
+  --chart-5: oklch(0.78 0.12 205);
 
-  /* The rail sits on the window's ground, a step below the page, and its
-     labels in the body ink: navigation recedes and the page comes forward. */
+  /* The rail is a sheet of glass (`glass-panel`); this is what is behind it. */
   --sidebar: var(--ground);
-  --sidebar-foreground: var(--secondary-foreground);
-  /* The current nav entry is the product's selection ground, not a shade of
-     its own. */
-  --sidebar-accent: var(--accent);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--glass-chosen);
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: var(--line-subtle);
+  --sidebar-border: transparent;
 
   /* Git status. The convention every git client uses — green means added — so
      the hues are fixed. They are the tag ramp's own colours under the git
@@ -225,28 +197,17 @@
   --contribution-3: color-mix(in oklab, var(--tag-green) 74%, var(--card));
   --contribution-4: var(--tag-green);
 
-  /* Shadows are for things that genuinely float above the page — a popover, a
-     dropdown, a dialog. They are no longer spent on cards and buttons, which
-     now separate by ground step and border alone. Four steps for four roles:
-     `sm` the flow register's one focused surface, `md` a menu, popover or
-     chart tooltip, `lg` a save bar, dock or sheet, `xl` a dialog. `xs` is
-     what the shadcn fields still carry until they lose it. */
-  /* Nearly the face's own spacing. It was −0.02em, which at 13px pressed each
-     letter a quarter of a pixel into the next and made a line of Source Sans 3
-     read as a block; Just Hub sets it at −0.005em and reads more easily for it.
-     Heads keep their own tighter value (`h1`–`h3` below). */
-  --tracking-normal: -0.005em;
+  --tracking-normal: -0.006em;
+
+  /* A shadow means the thing floats: a bar, a menu, a dialog. Nothing in the
+     page has one. The `glass-*` utilities carry their own; these are for the
+     few opaque things that float over a canvas. */
   --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.4);
-  --shadow-sm: 0 2px 6px -2px oklch(0 0 0 / 0.5);
-  --shadow-md: 0 6px 16px -6px oklch(0 0 0 / 0.6);
-  --shadow-lg: 0 12px 28px -10px oklch(0 0 0 / 0.68);
-  --shadow-xl: 0 20px 44px -16px oklch(0 0 0 / 0.72);
-  /* Floating menu and popover elevation (Just Hub's Spoke shadow): a 1px white
-     top inner catch paired with a two-layer deep shadow so floating sheets sit
-     cleanly over near-black panels without looking flat. */
-  --shadow-float:
-    0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 24px 56px -20px oklch(0 0 0 / 0.75),
-    0 8px 20px -12px oklch(0 0 0 / 0.6);
+  --shadow-sm: 0 4px 12px -6px oklch(0 0 0 / 0.6);
+  --shadow-md: 0 0 0 0.5px oklch(0 0 0 / 0.6), 0 10px 24px -8px oklch(0 0 0 / 0.75);
+  --shadow-lg: 0 0 0 0.5px oklch(0 0 0 / 0.6), 0 14px 34px -8px oklch(0 0 0 / 0.85);
+  --shadow-xl: var(--glass-lift-high);
+  --shadow-float: var(--glass-lift-high);
 
   /* ---- Motion -------------------------------------------------------------
    *
@@ -260,6 +221,26 @@
    * that has to time itself against a CSS transition. */
   --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-standard: cubic-bezier(0.4, 0, 0.6, 1);
+  /* A spring that settles without a bounce: what grows out of the control that
+     opened it, and a pressed control coming back. */
+  --ease-snappy: linear(
+    0,
+    0.047 4.2%,
+    0.154 8.3%,
+    0.421 16.7%,
+    0.546 20.8%,
+    0.655 25%,
+    0.745 29.2%,
+    0.818 33.3%,
+    0.874 37.5%,
+    0.916 41.7%,
+    0.947 45.8%,
+    0.969 50%,
+    0.983 54.2%,
+    0.999 62.5%,
+    1.002 95.8%,
+    1
+  );
   --duration-fast: 150ms; /* a hover colour, a row's verbs, a chevron turning */
   --duration-base: 200ms; /* an overlay arriving, a drill, a block rising */
   --duration-slow: 300ms; /* a sheet sliding, a cross-fade */
@@ -284,15 +265,14 @@
    * wherever they are read, which is what the old two-block arrangement could
    * never quite promise for a nested preview. */
 
-  /* The strip at the top of a panel, and any toolbar inside one. A shade off
-     the card so a header reads as chrome, not as a first row. */
-  --surface-header: color-mix(in oklab, var(--muted) 22%, var(--card));
+  /* The strip at the top of a panel. The panel's own ground: a head is told
+     from the rows by its type and the space under it, not by a second fill. */
+  --surface-header: var(--card);
 
   /* A recessed well inside a panel: code blocks, log output, previews. */
-  --surface-sunken: oklch(0.1588 0.0045 264.44); /* #0c0d0f */
+  --surface-sunken: oklch(0.1693 0.0041 285.95);
 
-  /* The rule between a panel header and its body. Softer than --border, which
-     has to hold its own as an outline against the page. */
+  /* The line between two rows of one list, and between two joined panes. */
   --hairline: var(--line-subtle);
 
   /* The dots of a diagram's grid. A grid mark is a ruler, not a reading, and it
@@ -301,10 +281,7 @@
      share of `--border`, which is itself translucent now. */
   --grid-dot: oklch(1 0 0 / 0.05);
 
-  /* The border an interactive card or a hovered control takes under the
-     pointer: Just Hub's `--line-strong` (white at 16%), a step up from
-     `--border`, so a card or control answers the pointer by getting a little
-     more present rather than by lifting. */
+  /* A line under the pointer, on something that has a line. */
   --border-strong: var(--line-strong);
 
   /* A wiring picture's line at rest: the strong border's grey laid on the
@@ -314,40 +291,38 @@
   --wire: color-mix(in oklab, var(--foreground) 22%, var(--background));
 
   /* Row hover leaves any underlying row banding visible. */
-  --row-hover: color-mix(in oklab, var(--muted) 55%, transparent);
+  --row-hover: oklch(1 0 0 / 0.045);
 
   /* A selected row stays quiet enough to read its faintest value. */
-  --accent: oklch(0.2222 0.0102 268.22); /* #191b20 */
+  --accent: oklch(0.283 0.0091 285.81);
   --accent-foreground: var(--foreground);
 
-  /* The translucent highlight wash for floating lists — dropdown menus, select
-     option lists, context menus and command rows (Just Hub's 6% white alpha). */
-  --menu-hover: oklch(1 0 0 / 0.06);
+  /* The highlighted row of a menu that is not glass. On glass, `--glass-hover`. */
+  --menu-hover: oklch(1 0 0 / 0.1);
 
-  /* The chosen face of a switcher: a segment, a filter chip. White at a low
-     alpha, so it is one soft step up from whatever it sits on (a control
-     track, a card, a sheet), and drawn without an outline. Until 25 Nov 2026
-     a chosen segment was a face darker than its track under the strong line,
-     and a chosen chip the accent ground under it: a bright line round the
-     answer was louder than the answer. Just Hub's `--chosen`, the same 7%. */
-  --chosen: oklch(1 0 0 / 0.07);
+  /* The chosen face of a switcher, and the track it slides in. White at a low
+     alpha, so each is one step up from whatever it sits on, with no outline. */
+  --chosen: oklch(1 0 0 / 0.16);
+  --track: oklch(1 0 0 / 0.08);
 
-  /* Editable values sit below the canvas. Their edge stays visible inside
-     panels and menus. Pressable controls sit above those surfaces. */
-  --field: oklch(0.1395 0.0048 262.8); /* #08090b */
-  --field-edge: oklch(0.5133 0.0184 266.15); /* #626772 */
+  /* A field is a step up from its group with a soft edge; hover and focus
+     draw the edge in full, and so does a reader who asks for more contrast. */
+  --field: oklch(0.2452 0.0075 285.83); /* #202024 */
+  --field-edge: oklch(1 0 0 / 0.16);
   --field-edge-hover: var(--faint);
-  --control: oklch(0.226 0.0083 264.39); /* #1a1c20 */
-  --control-hover: oklch(0.2515 0.0081 264.42); /* #202226 */
-  --control-active: oklch(0.2038 0.0067 258.37); /* #15171a */
-
-  /* The lit top edge of a control's face: one pixel of white at 4% along the
-     top inside its hairline border, as light catches the top of a key (Just
-     Hub's `--edge-light`). A face carries it as an inset shadow
-     (`shadow-edge`, and the brighter `shadow-edge-brand` and
-     `shadow-edge-danger` on the coloured faces), or as `border-t-edge` where
-     a face draws no outer border. */
-  --edge: oklch(1 0 0 / 0.04);
+  /* A neutral button in the page: a flat fill, never glass. */
+  --control: oklch(0.283 0.0091 285.81); /* #29292e */
+  --control-hover: oklch(0.3352 0.0104 285.82); /* #36363c */
+  --control-active: oklch(0.2494 0.0075 285.84); /* #212125 */
+  /* The same button as a wash, for a face that stands on glass as well. */
+  --fill: oklch(1 0 0 / 0.1);
+  --fill-hover: oklch(1 0 0 / 0.15);
+  --fill-active: oklch(1 0 0 / 0.07);
+  /* The thin light edge of a control that stands in a bar or in a page's own
+     command row. Those set it; everywhere else a face has none. */
+  --control-rim: 0 0 #0000;
+  --switch-on: var(--signal);
+  --switch-off: oklch(0.52 0.01 286);
 
   /* The tinted surfaces a *tone* takes. Three roles, so that each is decided
      once instead of by eye at every call site:
@@ -365,11 +340,11 @@
   --plot-danger: color-mix(in oklab, var(--destructive) 12%, transparent);
   --plot-neutral: color-mix(in oklab, var(--foreground) 8%, transparent);
 
-  --wash-brand: color-mix(in oklab, var(--brand) 10%, transparent);
-  --wash-primary: color-mix(in oklab, var(--primary) 6%, transparent);
-  --wash-success: color-mix(in oklab, var(--success) 7%, transparent);
-  --wash-warning: color-mix(in oklab, var(--warning) 7%, transparent);
-  --wash-danger: color-mix(in oklab, var(--destructive) 6%, transparent);
+  --wash-brand: color-mix(in oklab, var(--brand) 12%, transparent);
+  --wash-primary: color-mix(in oklab, var(--primary) 8%, transparent);
+  --wash-success: color-mix(in oklab, var(--success) 12%, transparent);
+  --wash-warning: color-mix(in oklab, var(--warning) 12%, transparent);
+  --wash-danger: color-mix(in oklab, var(--destructive) 12%, transparent);
 
   /* A plot that is also a button steps up one tint under the pointer. */
   --plot-brand-hover: color-mix(in oklab, var(--brand) 30%, transparent);
@@ -380,15 +355,11 @@
      match in the log console, the flash when a terminal rings its bell. */
   --mark: color-mix(in oklab, var(--signal) 32%, transparent);
 
-  /* The unfilled part of a meter.
-   *
-   * It was `--muted`, which is two hundredths of a step lighter than the card
-   * it is drawn on — so a meter had no track, only a fill floating in the dark,
-   * and eight per-core bars side by side could not be compared because none of
-   * them showed how much bar there was to fill. Expressed against the
-   * foreground rather than as a ground, so it reads the same on a card, in a
-   * sunken well and inside a table row. */
-  --meter-track: color-mix(in oklab, var(--foreground) 14%, transparent);
+  /* The two halves of a meter. The track is expressed against the foreground
+     rather than as a ground, so it reads the same on a group, in a sunken
+     well and inside a table row. */
+  --meter-fill: var(--chart-1);
+  --meter-track: oklch(1 0 0 / 0.12);
 
   /* ---- The flow register -------------------------------------------------
    *
@@ -396,14 +367,14 @@
    * deploy flow's chooser and its Configure screen. The reading register has
    * no use for them and must not grow one: see §16.
    *
-   * A large flow panel stays close to the page. Its choices are cards
-   * and the fields inside sit below both, keeping the controls distinct.
+   * A flow panel and a choice are groups like any other; what marks a choice
+   * is its edge under the pointer and once it is chosen.
    *
    * `--flow-lit` is the brand at the strength a *border* needs to be seen
    * under the pointer without becoming a glow — it is spent on a one-pixel
    * edge and nowhere else. `--flow-lit-soft` is the same edge at rest on a
    * card that is already chosen. */
-  --flow-surface: oklch(0.1774 0.0044 264.46); /* #101113 */
+  --flow-surface: var(--card);
   --choice-surface: var(--card);
   --flow-lit: color-mix(in oklab, var(--brand) 76%, transparent);
   --flow-lit-soft: color-mix(in oklab, var(--brand) 24%, transparent);
@@ -422,13 +393,13 @@
    * that moved with the palette would stop being the same label. The git and
    * pull-request states above are drawn from this ramp too. */
   --tag-slate: oklch(0.68 0.035 260);
-  --tag-red: oklch(0.66 0.19 25);
-  --tag-amber: oklch(0.75 0.15 75);
-  --tag-green: oklch(0.7 0.16 155);
-  --tag-cyan: oklch(0.72 0.12 205);
-  --tag-blue: oklch(0.65 0.17 255);
-  --tag-violet: oklch(0.65 0.18 295);
-  --tag-pink: oklch(0.68 0.19 350);
+  --tag-red: oklch(0.7073 0.1847 25.94);
+  --tag-amber: oklch(0.8203 0.1524 73.25);
+  --tag-green: oklch(0.7556 0.2082 146.98);
+  --tag-cyan: oklch(0.7865 0.1184 228.08);
+  --tag-blue: oklch(0.6824 0.1717 252.91);
+  --tag-violet: oklch(0.7084 0.1937 305.83);
+  --tag-pink: oklch(0.7234 0.1854 1.78);
 
   /* The colour a language is already known by.
    *
@@ -522,18 +493,35 @@
   --doc-label: oklch(0.99 0 0);
 }
 
-/* A touch screen gets the taller control box (see "Control sizes" above).
- * It used to get the two smallest type steps one pixel up as well, 12 and
- * 11px for a desk's 11 and 10; the desk reads those sizes now too (the type
- * scale below), so a phone and a desk set the same type. The micro step keeps
- * the taller line a phone gave it, so nothing on a phone moved. */
+/* A touch screen gets the taller control box (see "Control sizes" above). */
 @media (pointer: coarse) {
   :root {
     --control-dense: 2rem;
     --control-compact: 2.5rem;
     --control-regular: 2.75rem;
     --control-large: 3rem;
-    --text-micro--line-height: 0.9375rem;
+  }
+}
+
+/* A phone is held closer to a black bezel: the window is black, a group is one
+ * step lighter, and the type is a phone's own (the scale below). Keep the query
+ * with the `phone-screen` variant above. */
+@media (width < 40rem), (pointer: coarse) and (height < 30rem) {
+  :root {
+    --ground: oklch(0 0 0);
+    --card: oklch(0.2273 0.0038 286.09); /* #1c1c1e */
+    --field: oklch(0.2939 0.0036 286.18); /* #2c2c2e */
+    --radius-group: 1.625rem;
+    --text-micro--line-height: 1rem;
+    --text-hint--line-height: 1.125rem;
+    --text-xs--line-height: 1.125rem;
+    --text-body: 0.9375rem;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.3125rem;
+    --text-title: 1.25rem;
+    --text-title--line-height: 1.5625rem;
+    --text-page: 1.75rem;
+    --text-page--line-height: 2.125rem;
   }
 }
 
@@ -542,6 +530,7 @@
 @media (prefers-contrast: more) {
   .bg-field,
   .bg-control,
+  .bg-fill,
   [data-slot="switch"] {
     --field-edge: var(--muted-foreground);
     --field-edge-hover: var(--foreground);
@@ -556,19 +545,23 @@
 }
 
 @theme inline {
-  /* Source Sans 3 is self-hosted through next/font/local (see src/app/layout.tsx).
-     The system stack covers the instant before the font loads. */
+  /* San Francisco where the machine has it, Inter where it does not
+     (`./font.ts`, `./fonts.css`). */
   --font-sans:
-    var(--font-source-sans-3), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+    -apple-system, BlinkMacSystemFont, "Inter Glyphs", var(--font-inter), ui-sans-serif, system-ui,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji";
+  /* A name a machine gave: a host, a path, a port, a version, a commit. The
+     interface face, so a row reads as one line of text. `font-mono` is code. */
+  --font-id: var(--font-sans);
   --font-mono:
-    ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", "Fira Code", Menlo, Monaco, Consolas,
+    ui-monospace, "SF Mono", SFMono-Regular, "Geist Mono", Menlo, Monaco, Consolas,
     "Liberation Mono", monospace;
   /* Excalidraw's own hand, for a drawing's words on its thumbnail: the list
      is the drawing in small, and its text in the product's sans was a second
      drawing. Virgil rather than Excalifont because Virgil is one file under a
      fixed name. The root layout gives it the installed package's versioned URL. */
-  --font-drawing: "Excalidraw Virgil", var(--font-source-sans-3), cursive;
+  --font-drawing: "Excalidraw Virgil", var(--font-inter), cursive;
   --color-background: var(--background);
   --color-ground: var(--ground);
   --color-canvas: var(--canvas);
@@ -593,13 +586,13 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-face: var(--destructive-face);
   --color-destructive-active: var(--destructive-active);
-  /* The brand blue and its two interaction steps, so `bg-brand`,
-     `bg-brand-hover` and `border-signal` are real utilities. Brand is the
-     command face at rest, signal is it lit — see the note above. */
+  /* The blue as ink, as the face of the command, and lit: see the note above. */
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
-  --color-brand-hover: var(--brand-hover);
-  --color-brand-active: var(--brand-active);
+  --color-command: var(--command);
+  --color-command-hover: var(--command-hover);
+  --color-command-active: var(--command-active);
+  --color-selection: var(--selection);
   --color-signal: var(--signal);
   --color-signal-foreground: var(--signal-foreground);
   --color-success: var(--success);
@@ -652,7 +645,11 @@
   --color-control: var(--control);
   --color-control-hover: var(--control-hover);
   --color-control-active: var(--control-active);
-  --color-edge: var(--edge);
+  --color-fill: var(--fill);
+  --color-fill-hover: var(--fill-hover);
+  --color-fill-active: var(--fill-active);
+  --color-switch-on: var(--switch-on);
+  --color-switch-off: var(--switch-off);
 
   --color-surface-header: var(--surface-header);
   --color-surface-sunken: var(--surface-sunken);
@@ -671,6 +668,7 @@
   --color-row-hover: var(--row-hover);
   --color-menu-hover: var(--menu-hover);
   --color-chosen: var(--chosen);
+  --color-track: var(--track);
 
   /* Registered so `bg-plot-warning` and `border-rule-danger` are real
      utilities. Without this the tokens above would only be reachable as
@@ -692,24 +690,29 @@
   --color-plot-success-hover: var(--plot-success-hover);
   --color-plot-danger-hover: var(--plot-danger-hover);
   --color-mark: var(--mark);
+  --color-meter-fill: var(--meter-fill);
   --color-meter-track: var(--meter-track);
   --color-rule-primary: var(--rule-primary);
   --color-rule-success: var(--rule-success);
   --color-rule-warning: var(--rule-warning);
   --color-rule-danger: var(--rule-danger);
 
-  /* One radius per role, outer to inner: `xs` 2 a swatch (a legend key, a
-     histogram cap), `sm` 4 a mark (a mono tag, a menu row, a checkbox), `md` 6
-     a control, `lg` 8 a well and every floating surface, `xl` 12 a block (a
-     panel, a pane, a card you pick). The two tile steps are for the rounded
-     square of a WireMark-style logo tile, which sits between them. */
+  /* One radius per level, outer to inner: `panel` the sidebar, `menu` what
+     floats, `xl` a group (a panel, a pane, a card you pick), `lg` a field, a
+     well, a tile or a row, `md` a row in something tight, `sm` a small control
+     or a chip, `check` a checkbox, `xs` a swatch. An inner corner is the outer
+     one less the padding: `concentric-*` and `rounded-concentric`. What you
+     press at 32px and up is a capsule, `rounded-full`. */
   --radius-xs: 2px;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-check: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-tile-md: 10px;
-  --radius-tile-lg: 14px;
+  --radius-xl: var(--radius-group);
+  --radius-tile-md: 0.75rem;
+  --radius-tile-lg: 0.875rem;
+  --radius-menu: 1.25rem;
+  --radius-panel: 1.375rem;
 
   /* The theme's shadow scale, so `shadow-xs`…`shadow-xl` — already used
      throughout the generated shadcn primitives (inputs, dialogs, the
@@ -722,12 +725,8 @@
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
   --shadow-float: var(--shadow-float);
-  /* A control face's lit top edge, for a face with no border box to carry it
-     (see `--edge`). The coloured faces are pale or saturated, so their edge
-     is a brighter white to show at all. */
-  --shadow-edge: inset 0 1px 0 0 var(--edge);
-  --shadow-edge-brand: inset 0 1px 0 0 oklch(1 0 0 / 0.4);
-  --shadow-edge-danger: inset 0 1px 0 0 oklch(1 0 0 / 0.16);
+  /* The thin light edge of a control in a bar or a page's command row. */
+  --shadow-rim: var(--control-rim);
   --tracking-normal: var(--tracking-normal);
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);
@@ -752,6 +751,7 @@
 
   --ease-arrive: var(--ease-arrive);
   --ease-standard: var(--ease-standard);
+  --ease-snappy: var(--ease-snappy);
   --transition-duration-fast: var(--duration-fast);
   --transition-duration-base: var(--duration-base);
   --transition-duration-slow: var(--duration-slow);
@@ -830,41 +830,31 @@
 
 /* The type steps of this product, each with the line it sits on.
  *
- * The three sizes the product uses constantly had been typed as arbitrary
- * values — `text-[13px]` 192 times, `text-[11px]` 408, `text-[10px]` 94 — which
- * is how `text-[12px]` (30 uses, byte-identical to `text-xs`) and one-off 9,
- * 15, 17 and 22px slipped in beside them. Named here so the ladder is
- * `micro → hint → xs → body → sm → title …` and an arbitrary value is visibly a
- * departure from it.
- *
- * Each carries its line height, as Tailwind's own steps do. Without one, an 11px
- * hint took its line box from whatever held it: 16.5px under the page, 14.7
- * inside a text-xs parent, 15.7 inside text-sm, so a row's words did not share
- * one centre line. A plain `@theme` rather than `inline`, so the utilities read
- * the variable and the touch step in the media query above retunes it.
- *
- * Every step is one pixel larger than it was until 0.9.1, which puts the four
- * named steps exactly on Just Hub's (11, 12, 14, 16). Source Sans 3 sets small
- * for its size, and a console read all day wants 14px body text. Each step
- * keeps the line it sat on, so a row is the height it was and only its words
- * grew; `text-xs` and `text-sm` are Tailwind's own names, retuned here to move
- * with the rest.
+ * Named so an arbitrary value is visibly a departure from the ladder. They are
+ * Apple's sizes on this console's lines: a row is the height it was under the
+ * smaller face, and only its words grew. Each carries its line height, or a
+ * hint took its line box from whatever held it and a row's words did not share
+ * one centre line. `text-hint` and `text-xs` are one size: the first is a row's
+ * second line, the second a table's cell. A phone retunes them above, so this
+ * is a plain `@theme` rather than `inline`.
  *
  * The breakpoints are Tailwind's own, written out because `lib/breakpoints.ts`
  * mirrors them for script and its test reads them from here. */
 @theme {
-  --text-micro: 0.6875rem; /* 11px — eyebrows, tags, the smallest legible mark */
-  --text-micro--line-height: 0.875rem; /* 14; 15 on a touch screen */
-  --text-hint: 0.75rem; /* 12px — a row's secondary line */
-  --text-hint--line-height: 1rem; /* 16 */
-  --text-xs: 0.8125rem; /* 13px — a table cell, a status word, a tooltip */
-  --text-xs--line-height: 1rem; /* 16 */
-  --text-body: 0.875rem; /* 14px — body and row text; the product's default */
+  --text-micro: 0.75rem; /* 12px: a tag, a unit, the smallest mark */
+  --text-micro--line-height: 0.875rem; /* 14, 16 on a phone */
+  --text-hint: 0.8125rem; /* 13px: a row's second line, a field's help */
+  --text-hint--line-height: 1rem; /* 16, 18 on a phone */
+  --text-xs: 0.8125rem; /* 13px: a table cell, a status word */
+  --text-xs--line-height: 1rem; /* 16, 18 on a phone */
+  --text-body: 0.875rem; /* 14px, 15 on a phone: the product's default */
   --text-body--line-height: 1.25rem; /* 20 */
-  --text-sm: 0.9375rem; /* 15px — an option row's title */
-  --text-sm--line-height: 1.25rem; /* 20 */
-  --text-title: 1rem; /* 16px — the title of a surface, and a section head */
-  --text-title--line-height: 1.375rem; /* 22 */
+  --text-sm: 0.9375rem; /* 15px, 16 on a phone: an option's title */
+  --text-sm--line-height: 1.25rem; /* 20, 21 on a phone */
+  --text-title: 1.0625rem; /* 17px, 20 on a phone: a section's head, a dialog's */
+  --text-title--line-height: 1.375rem; /* 22, 25 on a phone */
+  --text-page: 1.625rem; /* 26px, 28 on a phone: the page's name */
+  --text-page--line-height: 2rem; /* 32, 34 on a phone */
 
   --breakpoint-sm: 40rem; /* 640 — a field row stops stacking */
   --breakpoint-md: 48rem; /* 768 — the sheet gains its edge and the page gutter becomes 32px */
@@ -978,6 +968,10 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  ::selection {
+    background-color: var(--selection);
+    color: oklch(1 0 0);
   }
   body {
     @apply bg-background text-foreground;
@@ -1505,23 +1499,16 @@
     @apply mx-auto w-full max-w-3xl min-w-0;
   }
 
-  /* The small caps label that opens a section, a panel header or a stat tile.
-   *
-   * It appears often enough — and has to stay identical in all of them for the
-   * page to read as one system — that it is a class rather than six copies of
-   * the same four utilities. Spaced 0.08em, as Just Hub's is: at 11px the
-   * 0.14em it had at 10 pulled a word apart into letters. */
+  /* The label that opens a section, a panel header or a tile. Sentence case,
+   * as written: capitals spaced apart are slower to read and shout on a page of
+   * quiet groups. It is a class because it has to stay identical everywhere. */
   .eyebrow {
-    @apply text-micro font-semibold tracking-[0.08em] text-muted-foreground uppercase;
+    @apply text-xs font-medium text-muted-foreground;
   }
 
-  /* The quieter caps of a label on a thing rather than over a section: a
-   * Tag's caps face, a kind written in a grid's head. A step lighter in weight
-   * and tracking than the eyebrow, and in the faint ink, which is the step
-   * below muted that still keeps 4.5:1. Seven places had typed it by hand in
-   * three different inks. */
+  /* The quieter label of a kind, inside a line that already has its subject. */
   .caps {
-    @apply text-micro font-medium tracking-[0.06em] text-faint uppercase;
+    @apply text-micro font-medium text-faint;
   }
 
   /* Any figure meant to be compared with the one above or below it. Tabular
