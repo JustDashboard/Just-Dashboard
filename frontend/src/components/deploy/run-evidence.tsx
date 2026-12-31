@@ -40,10 +40,10 @@ import {
   JsonCode,
   dockerfileLines,
 } from "@/components/code"
-import { tokenClass } from "@/components/logs/log-text"
 import { cn } from "@/lib/utils"
 import type { DeploymentStep, DeploymentSummary } from "@/lib/types"
 import { GroupRule } from "@/components/choice-row"
+import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { AuthorMark, ShortSha } from "@/components/git/marks"
@@ -249,14 +249,10 @@ export function StepTile({
         id={stepProduct(step, deployment)}
         fallback={STEP_GLYPH[step.key] ?? Box}
         size={size}
-        className={cn(
-          state === "pending" && "opacity-45",
-          (state === "failed" || state === "blocked") && "border-rule-danger",
-          state === "running" && "border-rule-brand",
-        )}
+        className={cn(state === "pending" && "opacity-45")}
       />
       {state !== "pending" && (
-        <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background">
+        <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]">
           <StepMark state={state} className="size-3 [&_svg]:size-3" />
         </span>
       )}
@@ -527,11 +523,7 @@ function FactValue({ name, value }: { name: string; value: unknown }) {
       </>
     )
   if (PATH.test(string) || URL_TEXT.test(string))
-    return (
-      <span className={cn("min-w-0 font-id text-xs wrap-anywhere", tokenClass("path"))}>
-        {string}
-      </span>
-    )
+    return <span className="min-w-0 font-id text-xs wrap-anywhere">{string}</span>
   const product = factProduct(name, string)
   return (
     <>
@@ -594,12 +586,12 @@ function ObjectList({ name, items, depth }: { name: string; items: Json[]; depth
       ) : (
         <div className="space-y-3">
           {items.map((item, index) => (
-            <div key={index} className="min-w-0 rounded-lg border border-hairline p-3">
+            <Well key={index} plain>
               <Block
                 entries={Object.entries(item).filter(([, value]) => present(value))}
                 depth={depth + 1}
               />
-            </div>
+            </Well>
           ))}
         </div>
       )}
@@ -708,7 +700,7 @@ function CommandBlock({ argv }: { argv: string[] }) {
       copy={argv.map(quote).join(" ")}
     >
       <span className="wrap-anywhere whitespace-pre-wrap">
-        <span className="text-brand select-none">$ </span>
+        <span className="text-muted-foreground select-none">$ </span>
         {argv.map((word, index) => (
           <Fragment key={index}>
             {index > 0 && " "}

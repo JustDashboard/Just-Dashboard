@@ -249,13 +249,13 @@ function Provenance({
               <ShortSha sha={shortRevision(runRevision(run, release))} />
             </span>
           </Fact>
-          {/* The author's square stays on a phone, as on the run page; only
-              the name goes. */}
-          {author && (
+          {/* The run page names the author; on a phone their face alone pushed
+              what started the run onto a line of its own. */}
+          {author && wide && (
             <Fact>
               <span className="flex min-w-0 shrink items-center gap-1">
                 <AuthorMark name={author} />
-                {wide && <span className="truncate">{author}</span>}
+                <span className="truncate">{author}</span>
               </span>
             </Fact>
           )}

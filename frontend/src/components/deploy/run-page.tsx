@@ -128,7 +128,7 @@ export function RunPage() {
   // of the transcript.
   const [selectedStepId, setSelectedStepId] = useState<number>()
   const [inspectedStepId, setInspectedStepId] = useState<number>()
-  // On a phone the run is one pane at a time, picked on a bar at the foot:
+  // On a phone the run is one pane at a time, picked in the row under the head:
   // stacked, the build logs were a box 600px tall scrolling inside the page,
   // with the steps and the picked step's record under it.
   const phone = useBelow("lg")
