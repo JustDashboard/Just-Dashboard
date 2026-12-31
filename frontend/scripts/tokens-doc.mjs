@@ -103,7 +103,7 @@ const FAMILIES = [
     part: "Colour",
     name: "Interaction",
     match:
-      /^--(row-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen)$/,
+      /^--(row-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen(-note)?)$/,
     use: "bg",
     page: "states.md",
     for: "What answers a pointer or a press, what is chosen, a switch, and the wash a neutral button is drawn with on any ground.",

@@ -179,7 +179,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
           mode="buttons"
           size="sm"
           label="Repository source"
-          className="-mx-1 -mt-1"
+          className="-mx-0.5 -mt-1"
           value={mode}
           onValueChange={(next) => {
             if (!busy) {

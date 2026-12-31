@@ -1386,7 +1386,8 @@ test("the chat fills the window: only the conversation scrolls", async ({ page }
   const fits = async () => {
     const bottom = await composer.evaluate((element) => element.getBoundingClientRect().bottom)
     expect(900 - bottom).toBeGreaterThanOrEqual(0)
-    expect(900 - bottom).toBeLessThanOrEqual(32)
+    // Under it only the sentence on what is sent: two lines of 14px here, and 8px of foot.
+    expect(900 - bottom).toBeLessThanOrEqual(36)
     const shell = await page.evaluate(() => {
       const scroller = document.querySelector("[data-workspace-shell-scroll]")!
       return {

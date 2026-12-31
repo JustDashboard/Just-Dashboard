@@ -237,9 +237,7 @@ function HistoryBody({
               key={revision.id}
               onClick={() => setPicked(revision.id)}
               current={revision.id === selected}
-              // The editor's sheet is lighter than a group: the usual fill
-              // of a chosen row would not show on it.
-              className={cn("px-3 py-2", revision.id === selected && "bg-chosen hover:bg-chosen")}
+              className="px-3 py-2"
               title={actionLabel(revision)}
               subtitle={`${revision.actor ? `${revision.actor} · ` : ""}${when(revision)}${
                 revision.existed ? ` · ${bytes(revision.size)}` : ""
