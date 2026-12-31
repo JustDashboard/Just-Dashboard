@@ -1104,6 +1104,15 @@ export function IssueDialog({
   )
 }
 
+/** What pressing Issue asks, and of which authority. */
+function issueWords(testing: boolean, authority: string | undefined) {
+  if (testing)
+    return `${authority ?? "Let's Encrypt's staging authority"} checks you control the domain, then signs a test certificate that browsers refuse. JD_ACME_DIRECTORY names a staging authority.`
+  return authority
+    ? `${authority} checks you control the domain, then signs a certificate. The renewal is automatic once the first one works.`
+    : "Let's Encrypt proves you control the domain, then signs a certificate for ninety days. The renewal is automatic once the first one works."
+}
+
 function IssueDialogBody({
   open,
   onOpenChange,
@@ -1378,13 +1387,7 @@ function IssueDialogBody({
       open={open}
       onOpenChange={onOpenChange}
       title="Issue a certificate"
-      description={
-        testing
-          ? `${authority ?? "Let's Encrypt's staging authority"} checks you control the domain, then signs a test certificate that browsers refuse. JD_ACME_DIRECTORY names a staging authority.`
-          : authority
-            ? `${authority} checks you control the domain, then signs a certificate. The renewal is automatic once the first one works.`
-            : "Let's Encrypt proves you control the domain, then signs a certificate for ninety days. The renewal is automatic once the first one works."
-      }
+      description={issueWords(testing, authority)}
       footer={
         <>
           {certbotBusy && (
