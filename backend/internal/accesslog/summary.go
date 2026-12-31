@@ -45,6 +45,11 @@ type Filter struct {
 	// table are still computed over everything in the window: a page showing
 	// the last 200 requests must not report a p95 of only those 200.
 	Limit int
+	// FiguresOnly leaves out what a card, an alert or a scrape never shows:
+	// the rows, the ranked tables, the audience and each column's visitors.
+	// The totals, the timings and the columns are the same either way, and
+	// the tables are most of what a request costs to count.
+	FiguresOnly bool
 }
 
 // assetExtensions are what a page load fetches alongside the document.
@@ -507,6 +512,29 @@ func (c *Collector) Feed(e Entry) {
 	if page {
 		c.pages++
 	}
+	if e.timed {
+		c.sum += e.duration
+		if e.duration > c.max {
+			c.max = e.duration
+		}
+		c.keepLatency(e.duration)
+	}
+	minute := e.at / int64(time.Minute)
+	bucket := c.byMinute[minute]
+	if bucket == nil {
+		bucket = &minuteBucket{counts: map[string]int{}}
+		c.byMinute[minute] = bucket
+	}
+	bucket.total++
+	bucket.counts[class]++
+	bucket.bytes += e.Size
+	if e.timed && len(bucket.latencies) < 4096 {
+		bucket.latencies = append(bucket.latencies, e.duration)
+	}
+	if c.filter.FiguresOnly {
+		return
+	}
+
 	source := c.readReferer(e.Referer, e.Host)
 	agent := c.readAgent(e.UserAgent)
 	c.bump(c.methods, e.Method, e, failed, refused, probe)
@@ -537,27 +565,7 @@ func (c *Collector) Feed(e Entry) {
 		c.statuses[e.Status] = &Facet{Value: strconv.Itoa(e.Status), Count: 1, Errors: boolInt(failed)}
 	}
 
-	if e.timed {
-		c.sum += e.duration
-		if e.duration > c.max {
-			c.max = e.duration
-		}
-		c.keepSlowest(e)
-		c.keepLatency(e.duration)
-	}
-
-	minute := e.at / int64(time.Minute)
-	bucket := c.byMinute[minute]
-	if bucket == nil {
-		bucket = &minuteBucket{counts: map[string]int{}}
-		c.byMinute[minute] = bucket
-	}
-	bucket.total++
-	bucket.counts[class]++
-	bucket.bytes += e.Size
-	if e.timed && len(bucket.latencies) < 4096 {
-		bucket.latencies = append(bucket.latencies, e.duration)
-	}
+	c.keepSlowest(e)
 	c.feedAudience(e, page, failed, refused, agent.bot, source, bucket)
 
 	if c.newest != nil {

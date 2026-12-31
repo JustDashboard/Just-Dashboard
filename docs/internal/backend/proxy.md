@@ -2528,7 +2528,10 @@
   and forgotten by every verb that applies, restores, removes or retires a deployment's route and by
   the certificate step, whose preparation route is a file there while it orders
   (`forgetIngressRoutes`, with a listing that began before the change never kept);
-  each record refreshed at most every fifteen seconds, which costs only the bytes appended since), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
+  each record refreshed at most every fifteen seconds, which costs only the bytes appended since, and
+  asked with `Filter.FiguresOnly`: the totals, the timings and the columns without the rows, the ranked
+  tables and the audience, which are most of what a request costs to count and which a card, an alert,
+  a release's watcher and the metrics export never show), `GET /proxy/traffic/{name}?window=15m|1h|6h|24h|7d`
   plus the deployment filter params (a `RequestWindow` with `logs`), `GET /proxy/traffic/{name}/tail?after=`
   (polled tail from the window's cursor), `GET /proxy/traffic/{name}/export` (CSV), and
   `GET /proxy/errors?site=&window=`: the last 8 MB of the site's error log, or of nginx's (the http

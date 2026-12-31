@@ -346,7 +346,7 @@ func (e *NormalizedStepExecutor) canaryReading(ctx context.Context, window Canar
 	}
 	route := deploymentRouteName(window.EnvironmentID)
 	read := func(label string) (*RollbackReading, accesslog.Window, error) {
-		recorded, err := e.requests.Window(ctx, route, accesslog.Filter{Since: window.StartedAt, Until: now, Release: label, Limit: 1})
+		recorded, err := e.requests.Window(ctx, route, accesslog.Filter{Since: window.StartedAt, Until: now, Release: label, FiguresOnly: true})
 		if err != nil {
 			return nil, recorded, err
 		}

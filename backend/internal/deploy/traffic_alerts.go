@@ -381,7 +381,7 @@ func (e *TrafficAlertEvaluator) evaluateOne(ctx context.Context, alert TrafficAl
 	}
 	now := e.now().UTC()
 	window, err := e.record.Window(ctx, deploymentRouteName(alert.EnvironmentID), accesslog.Filter{
-		Since: now.Add(-time.Duration(alert.WindowMinutes) * time.Minute), Until: now, Limit: 1,
+		Since: now.Add(-time.Duration(alert.WindowMinutes) * time.Minute), Until: now, FiguresOnly: true,
 	})
 	if err != nil {
 		outcome.Skipped = "record unreadable"
