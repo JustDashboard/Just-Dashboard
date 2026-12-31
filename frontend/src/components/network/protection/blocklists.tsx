@@ -6,6 +6,7 @@ import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
 import { blocklistProduct } from "@/lib/network/drift"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type {
   BlocklistPreview,
   ProtectionBlocklist,
@@ -246,9 +247,9 @@ export function BlocklistList({
                       </>
                     )}
                     {count}
-                    {/* The smallest phones have no room for the unit after a
-                        state, and cut the figure itself. */}
-                    <span className={cn(stated && "@max-[21rem]/choice:sr-only")}> {unit}</span>
+                    {/* A phone has no room for the unit after a state: it cut
+                        the figure itself. */}
+                    <span className={cn(stated && "@max-sm/choice:sr-only")}> {unit}</span>
                   </span>
                 </>
               }
