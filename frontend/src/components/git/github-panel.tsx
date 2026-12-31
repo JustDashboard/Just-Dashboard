@@ -478,12 +478,12 @@ export function GitHubPanel({
       {/* The projects built from this repository, as the way across to them:
           the Overview links back here the same way. */}
       {section === "pulls" && deployments.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-1.5 pointer-coarse:py-0">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-1.5 pointer-coarse:gap-y-7 pointer-coarse:py-3.5">
           {deployments.map((d) => (
             <Tag key={d.projectId} asChild>
               <Link
                 href={`/deploy/${d.projectId}`}
-                className="hit-area inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                className="hit-area inline-flex min-w-0 items-center wrap-anywhere whitespace-normal hover:text-foreground"
               >
                 deployed as {d.name}
               </Link>

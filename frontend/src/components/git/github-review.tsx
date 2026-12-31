@@ -310,7 +310,7 @@ export function PullReview({
               </>
             ),
             count: pull.files ?? undefined,
-            countRoom: 3,
+            countRoom: 2,
           },
         ]}
         trailing={
