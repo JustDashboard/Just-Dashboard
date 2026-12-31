@@ -800,6 +800,7 @@ function FirewallDefaults({
   mayLog: boolean
   refresh: () => void
 }) {
+  const narrow = useBelow("sm")
   const [draft, setDraft] = useState<Partial<Record<DefaultKey, string>>>({})
   const [busy, setBusy] = useState(false)
   // The bar's Save waits on the confirmation: it resolves when the default was
@@ -971,7 +972,9 @@ function FirewallDefaults({
                   key={row.key}
                   data-slot="firewall-default"
                   data-edited={edited || undefined}
-                  className="relative flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
+                  // On a phone every control has the row's width: beside the name only
+                  // the shortest name had room, so one row of four differed.
+                  className="relative flex min-h-12 min-w-0 items-center justify-between gap-x-4 py-2 max-sm:has-[[role=radiogroup]]:flex-col max-sm:has-[[role=radiogroup]]:items-stretch"
                 >
                   <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                     {row.label}
@@ -988,6 +991,7 @@ function FirewallDefaults({
                       label={row.name}
                       value={value}
                       options={row.options.map((option) => ({ value: option, label: option }))}
+                      fill={narrow}
                       scrollable
                       onChange={(next) => setDraft((held) => ({ ...held, [row.key]: next }))}
                       disabled={busy}

@@ -97,7 +97,7 @@ function ChangeLine({ event }: { event: FirewallRuleEvent }) {
       <Status
         tone={OUTCOME_TONE[event.outcome] ?? "unknown"}
         label={event.outcome}
-        className="w-24 shrink-0"
+        className="shrink-0 sm:w-24"
       />
       <p className="min-w-0 flex-1 truncate text-body">
         <span className="font-medium">{event.operation}</span>

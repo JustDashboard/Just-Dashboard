@@ -179,7 +179,7 @@ export function NATList({
                   ) : (
                     // The switch's place, so the columns before it line up
                     // with the rows that have one.
-                    wide && writable && can("system.admin") && <span aria-hidden className="w-9" />
+                    wide && writable && can("system.admin") && <span aria-hidden className="w-10" />
                   )}
                 </span>
               }

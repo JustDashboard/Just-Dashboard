@@ -275,7 +275,7 @@ export function FlowsTable({
                 <TableHead className="w-16">
                   Hour<span className="sr-only"> (UTC)</span>
                 </TableHead>
-                <TableHead className="w-38">Owner</TableHead>
+                <TableHead className="w-38 @5xl/sockets:w-48">Owner</TableHead>
                 <TableHead className="w-30">Socket</TableHead>
                 <TableHead>Local → observed peer</TableHead>
                 <TableHead className="w-27 @max-4xl/sockets:hidden">Measured by</TableHead>
