@@ -170,7 +170,8 @@ The material of what floats: its inks, tints, solid fallbacks, rim and lift. Use
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
 | `--glass-ink` | `var(--foreground)` |  |  |
-| `--glass-ink-2` | `#b8b8c0` |  | menus, dialogs, the sidebar |
+| `--glass-ink-2` | `#b8b8c0` |  | menus, dialogs |
+| `--glass-panel-ink-2` | `#c2c2ca` |  | the sidebar, whose Search stands on a fill in the light |
 | `--glass-bar-ink-2` | `#e8e8ec` |  | bars, which let more light through |
 | `--glass-accent` | `#6cb6ff` |  |  |
 | `--glass-danger` | `#ff948c` |  |  |

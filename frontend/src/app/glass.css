@@ -24,7 +24,8 @@
   /* Ink on glass. The page's secondary grey and its blue need a backdrop no
      lighter than #393939, which glass over arbitrary content cannot promise. */
   --glass-ink: var(--foreground);
-  --glass-ink-2: #b8b8c0; /* menus, dialogs, the sidebar */
+  --glass-ink-2: #b8b8c0; /* menus, dialogs */
+  --glass-panel-ink-2: #c2c2ca; /* the sidebar, whose Search stands on a fill in the light */
   --glass-bar-ink-2: #e8e8ec; /* bars, which let more light through */
   --glass-accent: #6cb6ff;
   --glass-danger: #ff948c;
@@ -76,6 +77,7 @@
 @media (prefers-contrast: more) {
   :root {
     --glass-ink-2: #d6d6dc;
+    --glass-panel-ink-2: #d6d6dc;
     --glass-accent: #8cc8ff;
     --glass-danger: #ffa8a2;
     --glass-chosen: #4a4a52;
@@ -83,7 +85,7 @@
     --glass-rim: linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.6));
     --glass-rim-inset: inset 0 0 0 1px rgb(255 255 255 / 0.6);
     --glass-glow: 0 0 #0000;
-    --command-face: linear-gradient(180deg, #0a5fcf, #0a5fcf);
+    --command-face: linear-gradient(180deg, #0954b8, #0954b8);
     --command-face-hover: linear-gradient(180deg, #084ca6, #084ca6);
   }
 }
@@ -134,8 +136,8 @@
   background: var(--glass-panel-tint) border-box;
   color: var(--glass-ink);
   --panel-ground: var(--card);
-  --muted-foreground: var(--glass-ink-2);
-  --faint: var(--glass-ink-2);
+  --muted-foreground: var(--glass-panel-ink-2);
+  --faint: var(--glass-panel-ink-2);
   --brand: var(--glass-accent);
   --destructive: var(--glass-danger);
   box-shadow: var(--glass-rim-inset), var(--glass-lift-panel);

@@ -65,7 +65,10 @@ export function EnvironmentField({
             // The four share one row on a phone, where three and one did.
             className="font-id max-sm:grow max-sm:justify-center max-sm:px-1.5 pointer-coarse:my-2"
           >
-            <span style={{ color: environmentHue(word) }}>{word}</span>
+            {/* Chosen, the chip's lighter ground is too light for a hue. */}
+            <span style={chosen === word ? undefined : { color: environmentHue(word) }}>
+              {word}
+            </span>
           </FilterChip>
         ))}
       </div>

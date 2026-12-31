@@ -206,6 +206,8 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
 - **Glass is readable over anything.** Words on a glass surface keep 4.5:1 over the lightest thing that
   can pass under it, and `tests/browser/ink-contrast.ts` measures it there. With *Reduce transparency*
   or increased contrast every glass surface becomes its solid colour, with an edge.
+- **Forced colours reach the glyphs.** A glyph takes the colour of the words around it there, whatever
+  tone it wears otherwise. A product's own mark names its fills, so it keeps them.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
 - **Small text** (T1). `text-hint` is 13px and `text-micro` is 12px on every pointer. On a phone their

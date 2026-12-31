@@ -78,6 +78,20 @@ test("under forced colours the chosen filter chip is the system's selection", as
   await expectRingSeen(page, failed, "page")
 })
 
+test("under forced colours a glyph is drawn in the colour of its words", async ({ page }) => {
+  await mockServices(page)
+  await page.goto("/processes/services")
+  const rail = page.locator("[data-slot=sidebar]")
+  const [here, other] = [
+    rail.getByRole("link", { name: "Services" }),
+    rail.getByRole("link").last(),
+  ]
+  for (const link of [here, other]) {
+    const glyph = link.locator("svg").first()
+    expect((await paint(glyph)).ink).toBe((await paint(link)).ink)
+  }
+})
+
 test("the selected SSH count uses the same forced colours as its label", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockIntrusion(page)
