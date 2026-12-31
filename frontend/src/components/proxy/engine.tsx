@@ -195,7 +195,11 @@ export function EngineIdentity({
     status.nginx ? status.nginxVersion : status.caddy ? status.caddyVersion : undefined
   )?.replace(/^(nginx|caddy)\//i, "")
   return (
+    // One line of facts at every width: they come from five reads, and the wrap
+    // the last of them brought moved the sites under the reader. What wants
+    // action is written first, so the counts at the end are what gives way.
     <IdentityHeader
+      oneLine
       mark={engineProduct(status)}
       fallback={Globe}
       title={

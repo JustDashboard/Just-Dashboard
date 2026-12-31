@@ -400,7 +400,7 @@ function ChangeRow({ change, intervalSeconds }: { change: PortChange; intervalSe
           <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
             {changeAddresses(change).join(", ")}
           </span>
-          <span className="ml-auto text-hint text-muted-foreground">
+          <span className="text-hint text-muted-foreground sm:ml-auto">
             {service ? `${service} · ${reachWords(socket)}` : reachWords(socket)}
           </span>
         </div>

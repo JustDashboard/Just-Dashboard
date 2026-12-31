@@ -211,15 +211,13 @@ export function RequestTester() {
               <Status tone="stopped" label="Nothing sent" />
             )
           }
-          facts={
-            <TesterFacts
-              hop={hop}
-              busy={busy}
-              connectTo={result?.connectTo ?? fields.connectTo}
-              admin={admin}
-              missing={missing}
-            />
-          }
+          facts={testerFacts({
+            hop,
+            busy,
+            connectTo: result?.connectTo ?? fields.connectTo,
+            admin,
+            missing,
+          })}
         />
       }
     >
@@ -436,9 +434,10 @@ export function RequestTester() {
 /**
  * The answer on the identity line: its status in its colour, the protocol it
  * came over, how long it took and how much was read. Before a send it says
- * where the request will go.
+ * where the request will go. A list rather than a component, so the line sees
+ * each fact and drops the dot before the first of a row.
  */
-function TesterFacts({
+function testerFacts({
   hop,
   busy,
   connectTo,
