@@ -6,6 +6,7 @@ import { post } from "@/lib/api"
 import type { FileEntry } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Field } from "@/components/form"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 
@@ -132,7 +133,7 @@ function Body({
         {!isSymlink && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label className="text-xs text-muted-foreground">Permissions</Label>
+              <Label className="text-body">Permissions</Label>
               <Input
                 value={octal}
                 onChange={(e) => setOctal(e.target.value.replace(/\D/g, "").slice(0, 3))}
@@ -180,28 +181,22 @@ function Body({
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="perm-owner" className="text-xs text-muted-foreground">
-              Owner
-            </Label>
+          <Field label="Owner" htmlFor="perm-owner">
             <Input
               id="perm-owner"
               value={owner}
               onChange={(e) => setOwner(e.target.value)}
-              className="h-8 font-id text-xs"
+              className="h-8 font-id"
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="perm-group" className="text-xs text-muted-foreground">
-              Group
-            </Label>
+          </Field>
+          <Field label="Group" htmlFor="perm-group">
             <Input
               id="perm-group"
               value={group}
               onChange={(e) => setGroup(e.target.value)}
-              className="h-8 font-id text-xs"
+              className="h-8 font-id"
             />
-          </div>
+          </Field>
         </div>
 
         {entry.isDir && (

@@ -693,7 +693,13 @@ function EditorStatus({
   canEdit: boolean
 }) {
   return (
-    <div className="flex min-h-7 shrink-0 items-center gap-3 px-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0">
+    <div
+      className={cn(
+        "flex min-h-7 shrink-0 items-center gap-3 py-1.5 text-hint text-muted-foreground @max-xs/editor:flex-wrap @max-xs/editor:gap-y-0",
+        // On the edge its own head stands on: a sheet's, or a pane's.
+        sheetPath ? "px-4" : "px-3",
+      )}
+    >
       {sheetPath && (
         <span className="truncate font-id" title={sheetPath}>
           {sheetPath}

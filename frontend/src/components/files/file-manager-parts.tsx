@@ -17,6 +17,7 @@ import { notify } from "@/lib/toast"
 import { post } from "@/lib/api"
 import type { TileSize } from "@/components/files/grid-view"
 import { joinPath } from "@/components/files/media"
+import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { IconAction } from "@/components/icon-action"
 import { EmptyState } from "@/components/state"
@@ -350,35 +351,29 @@ function SymlinkBody({
       }
     >
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <label htmlFor="symlink-target" className="text-xs text-muted-foreground">
-            Points at
-          </label>
+        <Field label="Points at" htmlFor="symlink-target">
           <Input
             id="symlink-target"
             autoFocus
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             placeholder="/path/it/points/to"
-            className="font-id text-xs"
+            className="font-id"
           />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="symlink-name" className="text-xs text-muted-foreground">
-            Link name
-          </label>
+        </Field>
+        <Field label="Link name" htmlFor="symlink-name">
           <Input
             id="symlink-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && create()}
             placeholder="link-name"
-            className="font-id text-xs"
+            className="font-id"
           />
           <p className="font-id text-hint break-all text-muted-foreground">
             {joinPath(dir, name || "…")} → {target || "…"}
           </p>
-        </div>
+        </Field>
       </div>
     </Modal>
   )

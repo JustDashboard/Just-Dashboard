@@ -21,6 +21,7 @@ import { IconAction } from "@/components/icon-action"
 import { Page } from "@/components/page"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { PaneHeader } from "@/components/panel"
+import { Field } from "@/components/form"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
 import { rowChosen } from "@/components/row-list"
 import { SidePanel } from "@/components/side-panel"
@@ -1118,10 +1119,7 @@ function SignIn({
         </p>
       </div>
       {asked.map((field, index) => (
-        <div key={field} className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-${field}`} className="text-hint font-medium">
-            {label(field)}
-          </label>
+        <Field key={field} label={label(field)} htmlFor={`${id}-${field}`}>
           <Input
             id={`${id}-${field}`}
             type={field === "password" ? "password" : "text"}
@@ -1131,7 +1129,7 @@ function SignIn({
             value={values[field] ?? ""}
             onChange={(event) => setValues((held) => ({ ...held, [field]: event.target.value }))}
           />
-        </div>
+        </Field>
       ))}
       <label className="flex items-center gap-2 text-hint text-muted-foreground">
         <Checkbox checked={remember} onCheckedChange={(on) => setRemember(on === true)} />
