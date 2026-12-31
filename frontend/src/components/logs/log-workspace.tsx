@@ -64,7 +64,7 @@ import {
   tailBuffer,
   unitJournalLens,
 } from "@/components/logs/logs-model"
-import { paneHeadInset, stripInset } from "@/components/logs/pane-head"
+import { paneHeadInset, STRIP_END, stripInset } from "@/components/logs/pane-head"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
@@ -865,7 +865,11 @@ function LogModes({
     <div
       className={cn(
         "scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11",
-        joined ? "flex-nowrap pr-1" : named ? paneHeadInset(Boolean(props.name)) : "pr-1 pl-2.5",
+        joined
+          ? cn("flex-nowrap", STRIP_END)
+          : named
+            ? paneHeadInset(Boolean(props.name))
+            : "pr-1 pl-2.5",
       )}
     >
       {back}

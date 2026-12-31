@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Cpu, FileText, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { dockerSource, journalSource, pm2Source } from "@/lib/log/sources"
 import type {
@@ -605,6 +606,30 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
   )
 }
 
+const PHONE_PAGE = 40
+
+/**
+ * A long table's rows, all of them in its own scrolling box on a desk. A phone
+ * has one scroll, the page's: a process that holds a thousand sockets shows
+ * them forty at a time there, and what stands under the table stays in reach.
+ */
+function usePhoneRows() {
+  const phone = useBelow("md")
+  const [limit, setLimit] = useState(PHONE_PAGE)
+  return {
+    limit: phone ? limit : Infinity,
+    more: (total: number) =>
+      phone &&
+      total > limit && (
+        <div className="flex justify-center py-3">
+          <Button size="sm" variant="outline" onClick={() => setLimit(limit + PHONE_PAGE)}>
+            Show {Math.min(PHONE_PAGE, total - limit)} more
+          </Button>
+        </div>
+      ),
+  }
+}
+
 type FileKind = "file" | "socket" | "pipe" | "device" | "other" | "deleted"
 
 export type DescriptorFilter = { query?: string; kind?: FileKind }
@@ -630,6 +655,7 @@ export function ProcessFiles({
 }) {
   const { query = "", kind: only } = filter
   const setOnly = (kind?: FileKind) => onFilter({ ...filter, kind })
+  const phone = usePhoneRows()
   if (!inspect) return <EmptyNote>Reading its open files…</EmptyNote>
   const files = inspect.files
   if (!files.ready) {
@@ -703,7 +729,7 @@ export function ProcessFiles({
         <Table
           aria-label="Open descriptors"
           className={INSPECTION_TABLE}
-          containerClassName="@container/inspection max-h-[32rem]"
+          containerClassName="@container/inspection md:max-h-[32rem]"
         >
           <TableHeader className={stickyTableHeader}>
             <TableRow>
@@ -713,7 +739,7 @@ export function ProcessFiles({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((entry) => (
+            {shown.slice(0, phone.limit).map((entry) => (
               <TableRow
                 key={entry.fd}
                 data-workspace-item={
@@ -750,6 +776,7 @@ export function ProcessFiles({
             ))}
           </TableBody>
         </Table>
+        {phone.more(shown.length)}
         {shown.length === 0 && <EmptyNote className="px-5 py-4">No descriptor matches.</EmptyNote>}
       </Section>
 
@@ -820,6 +847,7 @@ export function ProcessNetwork({
 }) {
   const listening = row.listening ?? []
   const connections = inspect?.connections ?? []
+  const phone = usePhoneRows()
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {/* Each socket table keeps its own scroll area. Empty sections are plain. */}
@@ -897,44 +925,47 @@ export function ProcessNetwork({
         ) : connections.length === 0 ? (
           <EmptyNote>It holds no connection open.</EmptyNote>
         ) : (
-          <Table
-            aria-label="Connections"
-            className={INSPECTION_TABLE}
-            containerClassName="@container/inspection max-h-[32rem]"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-24 pl-5">Protocol</TableHead>
-                <TableHead>Local</TableHead>
-                <TableHead>Remote</TableHead>
-                <TableHead className="w-32 pr-5">State</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {connections.map((conn, index) => (
-                <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
-                  <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
-                    {conn.proto}
-                  </TableCell>
-                  <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
-                    <InspectionLabel>Local</InspectionLabel>
-                    {conn.local}
-                  </TableCell>
-                  <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
-                    <InspectionLabel>Remote</InspectionLabel>
-                    {conn.remote || "—"}
-                  </TableCell>
-                  <TableCell className="py-2 pr-5 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
-                    <Status
-                      className="whitespace-normal"
-                      state={conn.state === "established" ? "running" : "inactive"}
-                      label={conn.state?.replaceAll("_", " ") || "open"}
-                    />
-                  </TableCell>
+          <>
+            <Table
+              aria-label="Connections"
+              className={INSPECTION_TABLE}
+              containerClassName="@container/inspection md:max-h-[32rem]"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-24 pl-5">Protocol</TableHead>
+                  <TableHead>Local</TableHead>
+                  <TableHead>Remote</TableHead>
+                  <TableHead className="w-32 pr-5">State</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {connections.slice(0, phone.limit).map((conn, index) => (
+                  <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
+                    <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground uppercase @max-3xl/inspection:order-first">
+                      {conn.proto}
+                    </TableCell>
+                    <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
+                      <InspectionLabel>Local</InspectionLabel>
+                      {conn.local}
+                    </TableCell>
+                    <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
+                      <InspectionLabel>Remote</InspectionLabel>
+                      {conn.remote || "—"}
+                    </TableCell>
+                    <TableCell className="py-2 pr-5 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
+                      <Status
+                        className="whitespace-normal"
+                        state={conn.state === "established" ? "running" : "inactive"}
+                        label={conn.state?.replaceAll("_", " ") || "open"}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {phone.more(connections.length)}
+          </>
         )}
       </Section>
     </div>
