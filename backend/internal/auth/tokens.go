@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -198,7 +199,7 @@ func (s *Service) ResolveAPIToken(ctx context.Context, presented string) (*APITo
 	if !strings.HasPrefix(presented, tokenPrefix) {
 		return nil, nil, "", ErrTokenInvalid
 	}
-	row := s.st.DB.QueryRowContext(ctx,
+	row := s.st.PreparedRow(ctx,
 		`SELECT `+apiTokenColumns+` FROM api_tokens WHERE token_hash = ?`, HashToken(presented))
 	t, err := scanAPIToken(row)
 	if err == sql.ErrNoRows {
@@ -226,6 +227,8 @@ func (s *Service) ResolveAPIToken(ctx context.Context, presented string) (*APITo
 			return nil, nil, "", err
 		}
 	}
-	s.st.DB.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), t.ID)
+	if now := time.Now(); t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) > useNotedEvery {
+		s.st.Soon("key "+strconv.FormatInt(t.ID, 10), `UPDATE api_tokens SET last_used_at = ? WHERE id = ? AND last_used_at < ?`, now.Unix(), t.ID, now.Unix())
+	}
 	return t, u, effective, nil
 }

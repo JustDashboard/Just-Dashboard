@@ -599,12 +599,31 @@ power cut may take; the third cannot write at all:
 | Handle | Connections | Opened with | Carries |
 | --- | --- | --- | --- |
 | `Store.DB` | 4 | `synchronous=FULL`, `_txlock=immediate` | everything, unless it is named in the next rows |
-| `Store.Bulk()` | 1 | `synchronous=NORMAL`, `_txlock=immediate` | metric samples and their pruning (`metrics.Recorder`), the lines a deployment step prints (`OrchestrationStore.AppendLogs`) |
+| `Store.Bulk()` | 1 | `synchronous=NORMAL`, `_txlock=immediate` | metric samples and their pruning (`metrics.Recorder`), the lines a deployment step prints (`OrchestrationStore.AppendLogs`), when a session or a key was last used (`Store.Soon`) |
 | `Store.Reader()` | 4 | `query_only`, no `_txlock` | the reads that take long or that a page polls: metric history and its events, forecasts and sizing (`metrics.Recorder`), the deployments read model, run lists, insights and transcripts (`OrchestrationStore.reader()`), a page of the audit trail (`audit.Logger.List`) |
 
 All three wait five seconds on a busy database. `DB` is kept at four connections so SQLite's one
 writer does not queue behind itself; that number was chosen for the writer, and it used to be all the
-readers had too.
+readers had too. Every handle keeps the connections it has opened (`keepConnections`): `database/sql`
+otherwise keeps two idle and closes the rest, and a connection here begins by running its pragmas and
+reading a schema of several hundred tables, thirty milliseconds on a loaded server against a third of
+one for the query it was opened for, which each page's burst of requests paid again.
+
+**What runs before every request is one kept statement.** SQLite is Go here, and parsing and planning
+a statement costs several times what running it does. `Store.PreparedRow` keeps a constant query
+parsed on each connection; the session behind a request, an API key and `Setting` are read through it.
+`resolveSession` reads the session and its account together, and every read of an account that is not a
+sign-in takes its columns from the covering index `idx_users_request`: the profile picture, up to half a
+megabyte, is stored in the row before the columns added after it, so reading those from the table walked
+the picture's pages on every request. The index is written when an account signs in or is changed.
+Nothing is remembered between requests, so a disabled account, a changed role and an ended session are
+seen by the very next one.
+
+**A request does not wait to note its own use.** `sessions.last_seen_at` and `api_tokens.last_used_at`
+are written by `Store.Soon`, at most every thirty seconds, one write for the burst of requests a page
+opens with, after the answer rather than before it. It was a synced commit that each of those requests
+made and waited for. One lost leaves a session looking idle for longer than it was, which only ends it
+sooner.
 
 **Long reads have a pool of their own.** A week of host history takes about half a second to fold, a
 Metrics page asks for several such reads at once, and Deployments polls its fleet. On `DB` two such
@@ -637,7 +656,7 @@ under `NORMAL` since the log was last synced can be missing. That is the last se
 seconds.
 
 - **Kept durable (`DB`, the default):** every write the dashboard has acknowledged and somebody would
-  act on — audit entries, accounts, passwords, second factors, sessions and their revocation, API keys,
+  act on — audit entries, accounts, passwords, second factors, sessions and their revocation (not when one was last seen), API keys,
   hub grants, settings, sealed secrets, a deployment's runs, steps, releases and leases, backups,
   schedules, proxy and network records. A revoked key that works again after the power returns, or an
   audit trail missing the last thing that was done to the host, is not a trade for speed. Anything
