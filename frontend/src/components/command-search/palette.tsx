@@ -570,14 +570,18 @@ export default function Palette(props: PaletteProps) {
               selected={current}
               size="md"
               key={scope}
-              className="pointer-coarse:h-11 pointer-coarse:min-w-11"
+              className={cn(
+                "pointer-coarse:h-11 pointer-coarse:min-w-11",
+                // A scope that found something stands out from the empty ones,
+                // which can still be pressed and so are not faded.
+                !!count && !current && "text-secondary-foreground",
+              )}
             >
               <button
                 type="button"
                 aria-pressed={current}
                 tabIndex={current ? 0 : -1}
                 onClick={() => chooseScope(scope)}
-                className={cn(count === 0 && !current && "opacity-45")}
               >
                 {label}
                 {!!count && (

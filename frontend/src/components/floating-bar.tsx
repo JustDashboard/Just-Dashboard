@@ -22,15 +22,16 @@ export function useFloatingBarHost() {
 /** The Save shortcut's keycap. Read once a bar is on screen, which is only ever in the browser. */
 export const saveShortcut = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘S" : "Ctrl S")
 
-/** The keycap at the end of a bar's primary command; hidden on a phone and while it runs. */
+/**
+ * The keycap at the end of a bar's primary command; hidden on a phone and while
+ * it runs. Its weight is what makes it quieter than the command: white is only
+ * just readable on the blue face, so it cannot fade.
+ */
 export function SaveKey({ hidden }: { hidden?: boolean }) {
   return (
     <kbd
       aria-hidden
-      className={cn(
-        "ml-0.5 font-sans text-hint font-normal opacity-60 max-sm:hidden",
-        hidden && "hidden",
-      )}
+      className={cn("ml-0.5 font-sans text-hint font-normal max-sm:hidden", hidden && "hidden")}
     >
       {saveShortcut()}
     </kbd>
