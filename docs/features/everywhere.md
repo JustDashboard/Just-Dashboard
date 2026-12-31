@@ -46,6 +46,7 @@ work before refreshing or closing the tab. The browser may leave without a warni
 - Every page remembers where you left it
 - Recognise apps and services by their logos and icons in lists and search results
 - Turn on **Reduce transparency** in the account menu to draw the sidebar, menus and dialogs in solid colours in this browser. **Pause animations** beside it stops all movement
+- Choose in **Account → Workspace** whether the sidebar floats a little away from the window or runs along its edge
 - Warning and error icons sit beside the message
 
 ---

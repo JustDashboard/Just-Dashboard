@@ -203,11 +203,11 @@ function Sidebar({
           showCloseButton={false}
           className={cn(
             // The rail's own place and shape, clear of the cutouts.
-            "top-[calc(var(--overlay-top,env(safe-area-inset-top,0px))+var(--shell-inset))] h-[calc(var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))-2*var(--shell-inset))] max-w-[calc(100vw-2rem)] rounded-panel border-0 p-0 text-sidebar-foreground phone-screen:[background:var(--ground)]",
+            "top-[calc(var(--overlay-top,env(safe-area-inset-top,0px))+var(--panel-inset))] h-[calc(var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))-2*var(--panel-inset))] max-w-[calc(100vw-2rem)] rounded-(--panel-corner) border-0 p-0 text-sidebar-foreground phone-screen:[background:var(--ground)]",
             // On wider screens the drawer still fits a full rail beside a cutout.
             side === "left"
-              ? "left-(--shell-inset) w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
-              : "right-(--shell-inset) w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",
+              ? "left-(--panel-inset) w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
+              : "right-(--panel-inset) w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",
           )}
           onCloseAutoFocus={(event) => {
             // The button that opened it lives outside the sheet. A destination
@@ -277,7 +277,7 @@ function Sidebar({
             "absolute inset-y-(--panel-inset) glass-panel flex flex-col",
             side === "left" ? "right-0 left-(--panel-inset)" : "right-(--panel-inset) left-0",
           )}
-          style={PANEL}
+          style={{ "--surface-radius": "var(--panel-corner)" } as React.CSSProperties}
         >
           {children}
         </div>
@@ -285,17 +285,6 @@ function Sidebar({
     </div>
   )
 }
-
-/**
- * `--shell-inset` alone draws the panel either way: standing off the window
- * with its own corners, or at zero run to the window's edges. There it is
- * square, and one pixel further out, so three of its light edges are past the
- * window and only the one beside the page is left.
- */
-const PANEL = {
-  "--panel-inset": "min(var(--shell-inset), calc(var(--shell-inset) * 99 - 1px))",
-  "--surface-radius": "min(var(--radius-panel), calc(var(--shell-inset) * 99))",
-} as React.CSSProperties
 
 function SidebarTrigger({
   backTo,
