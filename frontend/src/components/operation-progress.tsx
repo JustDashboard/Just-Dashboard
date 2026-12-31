@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useNow } from "@/hooks/use-now"
 import { duration } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { Sweep } from "@/components/loading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
@@ -14,11 +15,14 @@ export type OperationReading = {
   showCount?: boolean
 }
 
+const TRACK = "absolute inset-x-5 top-0 h-0.5 rounded-full"
+
 /**
  * A dialog's action in flight, drawn as part of `Modal`'s footer rather than
  * as a box of its own: the words take the footer's free side beside the
- * buttons, and the footer's top hairline becomes the track. The track is
- * positioned against the footer, so this only makes sense rendered there.
+ * buttons, and the track runs along the footer's top edge, on the line of the
+ * dialog's own text. The track is positioned against the footer, so this only
+ * makes sense rendered there.
  *
  * A wait is not a percentage: only a measured count fills the track. Anything
  * else is the product's one indeterminate bar, `Sweep`, with its one answer
@@ -77,16 +81,15 @@ export function OperationProgress({
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={Math.max(0, Math.min(total, completed))}
-          className="absolute inset-x-0 -top-px h-0.5 overflow-hidden"
+          className={cn(TRACK, "overflow-hidden bg-meter-track")}
         >
           <span
-            className="block h-full bg-brand transition-[width]"
+            className="block h-full rounded-full bg-brand transition-[width]"
             style={{ width: `${percent}%` }}
           />
         </div>
       ) : (
-        // The footer's hairline is the track, so the bar runs on its own.
-        <Sweep label={label} track={false} className="absolute inset-x-0 -top-px h-0.5" />
+        <Sweep label={label} rounded className={TRACK} />
       )}
     </div>
   )

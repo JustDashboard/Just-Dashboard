@@ -174,11 +174,16 @@ describe("StateMark", () => {
 })
 
 describe("Tag", () => {
-  test("the default face is the caps class in the faint ink, not a faded one", () => {
+  test("the default face is the faint ink, not a faded one, on a quiet fill without an edge", () => {
     const html = renderToStaticMarkup(createElement(Tag, null, "ed25519"))
-    expect(html).toContain("caps")
     expect(html).toContain("text-faint")
     expect(html).not.toContain("/80")
+    // Opaque, so the word keeps its contrast on a hovered or a chosen row.
+    expect(html).toContain("rounded-sm bg-surface-sunken")
+    expect(html).not.toContain("border")
+    const failed = renderToStaticMarkup(createElement(Tag, { tone: "danger" }, "revoked"))
+    expect(failed).toContain("bg-surface-sunken")
+    expect(failed).toContain("text-destructive")
   })
 
   test("hue colours the word, without a style object at the call site", () => {

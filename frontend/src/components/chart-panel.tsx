@@ -152,10 +152,6 @@ export const ChartPanel = memo(function ChartPanel({
                 unit={unit}
                 format={format}
                 lastLabel={lastLabel}
-                // A hairline, not a gap: the numbers belong to the plot above
-                // them, and a rule says "same object, second part" where more
-                // empty space would only say "two things".
-                className="border-t border-hairline pt-2"
               />
             )}
           </>
@@ -174,7 +170,7 @@ export function ChartPlaceholder({
 }: {
   note: string
   height?: number
-  /** Inside a plain panel the sentence sits on the page's ground: a dashed box would be the only frame on it. */
+  /** The sentence alone, in a panel. Without it the plot's place is a sunken ground. */
   plain?: boolean
   className?: string
 }) {
@@ -183,7 +179,7 @@ export function ChartPlaceholder({
       style={{ minHeight: height }}
       className={cn(
         "flex w-full flex-1 items-center justify-center px-4 text-center text-xs text-muted-foreground",
-        !plain && "rounded-lg border border-dashed border-hairline bg-surface-sunken",
+        !plain && "rounded-lg bg-surface-sunken",
         className,
       )}
     >

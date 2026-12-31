@@ -9,7 +9,7 @@ export function utilisationTone(percent: number): Tone {
 }
 
 const FILL: Record<Tone, string> = {
-  default: "bg-primary",
+  default: "bg-meter-fill",
   success: "bg-success",
   warning: "bg-warning",
   danger: "bg-destructive",
@@ -39,15 +39,9 @@ type MeterName =
 /**
  * A horizontal bar for a figure between 0 and 100.
  *
- * Four of these existed: `StatTile` drew `h-1` on `bg-muted`, `ui/progress` drew
- * `h-2` on `bg-primary/20`, the database monitor drew `h-1.5` filled
- * `bg-primary/70`, and the file preview drew `h-1.5` on `bg-surface-sunken`
- * filled `bg-primary/60`. Four heights, four tracks, four fills — and two
- * separate tone-to-colour maps that had to be kept in step by hand.
- *
  * One track, one fill, and the tone comes from the same `utilisationTone` that
  * colours the figure above it, which is what stops a number going amber next to
- * a bar that is still the default ink.
+ * a bar that is still blue.
  */
 export function Meter({
   value,

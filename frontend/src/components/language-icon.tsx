@@ -30,9 +30,8 @@ import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
  * `languageProduct`, then the name itself where it is a product's id
  * ("markdown"), with Go's long name as Go.
  *
- * Drawn as a `Tag`'s contents rather than as a tag of its own, so it keeps
- * §4's shape: small caps text, no border, no ground — with a mark in front of
- * it where there is one.
+ * Drawn as a `Tag`'s contents rather than as a tag of its own, with a mark in
+ * front of the word where there is one.
  */
 export function LanguageMark({ language }: { language?: string }) {
   if (!language) return null
