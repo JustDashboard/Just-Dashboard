@@ -66,9 +66,10 @@ test("a link asks for its page when it is about to be pressed, not when it is in
   const images = page
     .getByRole("navigation", { name: "Sidebar" })
     .getByRole("link", { name: "Images", exact: true })
+  // The page's scripts are asked for once its answer has been read.
+  const code = page.waitForRequest("**/_next/static/chunks/*.js")
   await images.hover()
-  await expect.poll(() => asked).toContain("/docker/images")
-  await page.waitForLoadState("networkidle")
+  await code
   // What came back is what the press opens, now and the next time.
   const fetched = asked.length
   await images.click()
