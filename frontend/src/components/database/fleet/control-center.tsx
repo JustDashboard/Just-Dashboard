@@ -299,7 +299,7 @@ export function ControlCenter() {
             size="sm"
             aria-label="Sort databases"
             disabled={!fleetReady}
-            className="max-sm:w-full max-sm:gap-1 max-sm:has-[>svg]:px-2 sm:min-w-36"
+            className="max-sm:w-full max-sm:gap-1 max-sm:text-body max-sm:has-[>svg]:px-2 sm:min-w-36 pointer-coarse:text-body"
             leading={<span className="text-muted-foreground max-sm:hidden">Sort:</span>}
             align="end"
           >
@@ -315,7 +315,7 @@ export function ControlCenter() {
             size="sm"
             aria-label="Group databases"
             disabled={!fleetReady}
-            className="max-sm:w-full max-sm:gap-1 max-sm:has-[>svg]:px-2 sm:min-w-36"
+            className="max-sm:w-full max-sm:gap-1 max-sm:text-body max-sm:has-[>svg]:px-2 sm:min-w-36 pointer-coarse:text-body"
             leading={<span className="text-muted-foreground max-sm:hidden">Group:</span>}
             align="end"
           >

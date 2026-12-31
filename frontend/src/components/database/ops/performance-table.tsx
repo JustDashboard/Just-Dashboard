@@ -133,12 +133,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
               title={<ObjectName schema={named.schema || undefined} name={named.name} />}
               state={<TextShimmer className="text-xs">Reading its figures…</TextShimmer>}
               command
-              menu={
-                <span aria-hidden className="flex gap-[14px] sm:hidden">
-                  <span className="size-[32px]" />
-                  <span className="size-[32px]" />
-                </span>
-              }
+              menu={<span aria-hidden className="size-[32px] sm:hidden" />}
             />
           ) : undefined
         }

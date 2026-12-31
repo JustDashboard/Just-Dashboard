@@ -337,7 +337,7 @@ export function FleetCard({
                 // line that is not drawn, and is not cut in the middle.
                 <span
                   className={cn(
-                    "h-5 leading-5 whitespace-normal! @max-3xs/choice:h-auto",
+                    "flex h-5 flex-wrap gap-x-1 leading-5 @max-3xs/choice:h-auto",
                     backedUp.tone,
                   )}
                 >
