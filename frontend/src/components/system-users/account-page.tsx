@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, get, patch } from "@/lib/api"
@@ -186,7 +187,7 @@ function AccountMain({
             facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
             state
             command
-            menu={false}
+            menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
           />
         }
       >

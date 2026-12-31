@@ -22,6 +22,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { processHref } from "@/components/procs/process-facts"
 import {
   findPort,
@@ -195,7 +196,11 @@ function PortMain({
           )
         }
         command={loading ? true : undefined}
-        menu={loading ? false : undefined}
+        menu={
+          loading ? (
+            <Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />
+          ) : undefined
+        }
         facts={
           loading ? (
             <TextShimmer>Reading the sockets…</TextShimmer>

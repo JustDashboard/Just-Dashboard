@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table"
 import { Tabs } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { BanDialog } from "@/components/security/ban-dialog"
 import { covers } from "@/components/security/blocks"
@@ -216,7 +217,13 @@ function JailBody() {
                 ) : undefined
               }
               command={jail ? line.command : admin ? true : undefined}
-              menu={jail ? line.menu : admin ? false : undefined}
+              menu={
+                jail ? (
+                  line.menu
+                ) : admin ? (
+                  <Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />
+                ) : undefined
+              }
             />
           )}
         </DetailHead>

@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get, patch } from "@/lib/api"
@@ -145,7 +146,7 @@ function GroupMain({
               title={<span className="font-id">{name}</span>}
               facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
               state
-              menu={false}
+              menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
             />
           }
         >

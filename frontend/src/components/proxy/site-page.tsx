@@ -23,6 +23,7 @@ import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { EMPTY_REQUEST_QUERY, type RequestQuery } from "@/components/deploy/requests-workspace"
 import { siteProduct } from "@/components/proxy/marks"
@@ -328,7 +329,7 @@ function SiteMain({
         title={<TextShimmer>{`Reading ${title}…`}</TextShimmer>}
         state
         command
-        menu={false}
+        menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
       />,
       <PageViewsWaiting>
         <LoadingRows />

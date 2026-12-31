@@ -147,7 +147,7 @@ function CertificateMain({
         facts={<TextShimmer>Reading the certificate…</TextShimmer>}
         state
         command
-        menu={false}
+        menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
       />,
       <>
         <Skeleton className="h-10 w-full" />
