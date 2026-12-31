@@ -107,7 +107,7 @@ export function AddressSummary({
         <ReadingLine
           href={listener?.href}
           label={listener && `${listener.label} on this server`}
-          mark={<WireHost size="sm" />}
+          mark={<WireHost size="md" />}
           name="This server"
           hint={
             peer && (
@@ -371,7 +371,7 @@ function SocketLine({
           </span>
           {closedBetween && (
             <span className="shrink-0">
-              <span className="max-sm:hidden">{" · "}</span>
+              <span className="whitespace-pre max-sm:hidden">{" · "}</span>
               {closedBetween}
             </span>
           )}

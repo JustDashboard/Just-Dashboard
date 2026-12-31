@@ -317,6 +317,7 @@ export function ConnectionsPanel() {
             <Status tone="unknown" label="reading" />
           )
         }
+        menu={<WorkspaceHelp />}
       />
 
       <StaleNotice
@@ -336,17 +337,12 @@ export function ConnectionsPanel() {
           ]}
           value={when}
           onValueChange={setWhen}
-          trailing={
-            <>
-              {pending}
-              <WorkspaceHelp compact />
-            </>
-          }
+          trailing={pending || undefined}
         >
-          <TabsContent value="live" className="flex min-w-0 flex-col gap-4">
+          <TabsContent value="live" className="flex min-w-0 flex-col gap-6">
             {when === "live" && liveView}
           </TabsContent>
-          <TabsContent value="recorded" className="flex min-w-0 flex-col gap-4">
+          <TabsContent value="recorded" className="flex min-w-0 flex-col gap-6">
             {when === "recorded" && (
               <RecordedConnections
                 hours={hours}
@@ -362,10 +358,7 @@ export function ConnectionsPanel() {
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex min-w-0 items-center justify-between gap-4">
             <h2 className="flex h-10 items-center text-title font-semibold">Live connections</h2>
-            <span className="flex items-center gap-3">
-              {pending}
-              <WorkspaceHelp compact />
-            </span>
+            {pending}
           </div>
           {liveView}
         </div>
