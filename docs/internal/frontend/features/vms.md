@@ -26,11 +26,12 @@ and the [registers](../patterns/registers.md).
   Both search fields commit their pending filters on blur. A later history write can cancel navigation
   when a reader opens a machine or provider while the search is still settling.
 - Creation uses the flow register. The provider, current step and optional clone source can be linked.
-  On the local image step, place Back and Continue below the single **Image alias** field and its
-  hint. A pinned bar can cover the field on a landscape phone. Check both edges before the first
-  tap and after returning from Settings. Long source lists keep their sticky commands.
+  On the local image path, put the commands after the fields on both Source and Settings. A
+  pinned bar can intercept a tap on **Image alias** or **Name** on a landscape phone. Check both
+  edges of each field before the first swipe and after going back. Long source lists keep their
+  sticky commands.
   Review uses a ruled `DetailList` so long values can wrap or stack below their labels.
-  Back from Review keeps the draft and brings the restored field clear of the sticky commands.
+  Back from Review keeps the draft and brings the restored field fully into view.
   Check the full height of Name in landscape, including its lower edge.
   The shared file `Input` in `SecretDocument` gives account and SSH key files a 44px touch target.
   Keep credentials, login material and configuration drafts out of URLs. `src/lib/vms-create.ts` owns

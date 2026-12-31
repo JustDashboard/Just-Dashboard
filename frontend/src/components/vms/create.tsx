@@ -333,8 +333,9 @@ function CreateFlow({
   const pickingSource = clone && at === 1
   const canAdvance = at > 0 && !pickingSource && !blocked
   const reviewing = at === 3
-  // The local image step has one field. Pinning its commands covers the alias in landscape.
-  const Footer = at === 1 && provider?.create === "image" && !active ? Fragment : StickyFlowFooter
+  // In landscape a pinned bar can intercept taps on Image alias or Name before the first scroll.
+  const imageForm = provider?.create === "image" && (at === 1 || at === 2) && !active
+  const Footer = imageForm ? Fragment : StickyFlowFooter
   const direct = search.has("provider") && !offered
   return (
     <Workspace
