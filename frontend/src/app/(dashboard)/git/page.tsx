@@ -36,6 +36,7 @@ import { ProductGlyph, hostProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 type Filter = "all" | "dirty" | "behind" | "ahead" | "detached" | "pulls" | "worktrees"
 
@@ -231,7 +232,13 @@ export default function GitPage() {
   const canClone = can("service.control")
 
   const controls = (
-    <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+    <span
+      className={cn(
+        "ml-auto flex max-w-full flex-wrap items-center gap-2",
+        // Under the empty page's sentence they are centred as it is.
+        list.length === 0 && "mr-auto justify-center",
+      )}
+    >
       {/* The connected identity matters before a repository is chosen too. */}
       <GitHubAccountControl status={github} />
       {canClone && repos.data?.available && (
