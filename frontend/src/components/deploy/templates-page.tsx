@@ -20,6 +20,7 @@ import type {
 } from "@/lib/types"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
+import { NAMES_PAGE } from "@/components/names-page"
 import { Page, PageContext } from "@/components/page"
 import { PaneBack } from "@/components/phone-panes"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -51,7 +52,6 @@ import {
   templateUse,
 } from "@/components/deploy/templates"
 import { saveText } from "@/lib/download"
-import { NAMES_PAGE } from "@/components/names-page"
 
 // Reserve room for a stack's full service list and both actions on touch.
 const TEMPLATE_GRID =
@@ -531,11 +531,7 @@ function TemplateFacts({
     >
       {/* On a phone these facts are the whole screen, so this line names the
           page and the page draws no title over it. */}
-      <div
-        data-template-navigation=""
-        {...(back ? NAMES_PAGE : undefined)}
-        className="flex items-start gap-2"
-      >
+      <div data-template-navigation="" {...(back && NAMES_PAGE)} className="flex items-start gap-2">
         {back && <PaneBack label="Back to templates" until="md" onClick={back} />}
         <PanelHeader
           title={

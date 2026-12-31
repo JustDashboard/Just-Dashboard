@@ -75,6 +75,7 @@ function Defaults() {
     (signal) => get<AccountDefaults>("/system-accounts/defaults", undefined, signal),
     0,
     [],
+    { remember: false },
   )
   const waiting = !data && loading
   return (

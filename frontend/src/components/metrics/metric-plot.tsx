@@ -58,10 +58,10 @@ const TIME_GAP = 44
 const READOUT_GAP = 10
 
 /**
- * The colour of an axis label. It is darker than the page's muted ink because
- * it always was: the class that asked for that ink matched nothing.
+ * The colour of an axis label: the page's muted ink, which small words can be
+ * read in on a group and which follows a reader who asks for more contrast.
  */
-const LABEL_INK = "#666"
+const LABEL_INK = "var(--muted-foreground)"
 
 const FROM_ZERO: [Bound, Bound] = [0, "auto"]
 

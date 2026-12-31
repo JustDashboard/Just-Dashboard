@@ -67,7 +67,7 @@ export function useSpecEditor({
     (signal) => get<ContainerSpec>(`/docker/containers/${detail.id}/spec`, undefined, signal),
     0,
     [detail.id],
-    { enabled },
+    { enabled, remember: false },
   )
   const [owner] = useState(() => drafts.generation())
   const [draft, setDraft] = useState(() =>

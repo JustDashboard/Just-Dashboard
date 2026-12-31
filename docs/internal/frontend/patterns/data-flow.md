@@ -14,11 +14,80 @@ API and socket state, metrics state, confirmations, progress and updates.
   interface invented.
 - **A read that fails keeps what it had** ([`live-data.md`](live-data.md)), and a write that is
   refused keeps the draft.
+- **A page opened again draws what it last said, at once**, and is right a moment later. `usePoll`
+  does it for every page ([Remembered answers](#remembered-answers)): `data` with `loading` still true
+  is the last answer, a skeleton is for `loading && !data`, a form that is filled from a read passes
+  `remember: false`, and what must not act on an old reading waits for `!loading`.
 - **Selection and filters worth sharing live in the address** (`useQuerySelection`, `useViewTab`);
   a preference of this browser lives in its storage; nothing secret lives in either.
 
 The short forms are in [`live-data.md`](live-data.md) and [`confirmations.md`](confirmations.md).
-What follows is the detail, by subject.
+
+## Remembered answers
+
+Every page is unmounted when it is left, so every poll used to start again from nothing: a skeleton
+on each return, seconds after the same rows had been on screen. What a tab's reads last answered is
+now kept under the hooks, by address (`lib/answers.ts`), and no page has to ask for it.
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| The store | `lib/answers.ts` | the last answer to each address, for 30 minutes, 12 million characters of JSON in all, oldest used first out |
+| Recall | `lib/recall.ts` | what a poll's fetcher would have said, found by running that fetcher against the store: nothing is sent. An `async` fetcher cannot be run in place, so what it made of its answers is kept instead, under the addresses it asked for |
+| One request for one question | `lib/shared-reads.ts` | two polls that ask one address at the same moment are one request, and an answer under two seconds old serves a page that has just opened |
+| A list that comes over a socket | `hooks/use-socket.ts` (`SNAPSHOTS`) | a stream that opens by sending the whole of what it watches (the containers') has its last whole frame drawn while it opens. Never a stream of samples: a chart would take an old one for new |
+| An answer that did not change | `lib/shared-reads.ts` (`sameAsBefore`), `lib/api.ts` | a poll whose answer says letter for letter what it said a round ago hands out the same object, and draws nothing unless the component reads `lastSuccess`. An answer the server names (`ETag`) is asked for again by that name, and a 304 is that answer |
+| Asking ahead | `lib/read-ahead.ts` | what a page asks for first (`lib/read-ahead-pages.ts`, only what it asks with `usePoll`) is asked when the hand rests on its link or presses it: at most 24 reads in ten seconds, and none when the account's rate limit is nearly used up |
+| Asking with the document | `lib/early-reads.ts` | a page that is loaded has the same reads sent by a script in `<head>`, beside the session's, instead of after it. They wait ten seconds for a page whose code is slow to start, and once drawn they are as old as any other answer |
+| Saying so | `lib/remembered.ts`, `components/shell/remembered-notice.tsx` | a page that has stood for three seconds on something over a minute old says "Waiting for the server" and how old it is |
+
+**What is never drawn from memory.** The rule for all of it is that a remembered answer may be old by
+the time a request takes, and never wrong about what this person just did or may see:
+
+- *Before a change.* Every request that is not a read (and every upload, and Enter in a terminal)
+  drops what it can have reached, as it leaves and as it ends. That is everything, except for the
+  few sections whose changes stay inside them (`CONTAINED`: an account's own settings, boards, the
+  map's layout, pinned folders, the usage ping), which drop themselves and the audit log. A read that left before the
+  change and lands after it is not kept, and not joined. A POST that only asks (a preview, a count)
+  drops nothing (`ASKS_ONLY`).
+- *After a refusal.* A 401, or a 403 on an address that answered before, drops everything: which other
+  permissions went with it is not known. A 404 drops the address.
+- *For another account.* Signing out, another account and a changed role or capability drop
+  everything (`use-auth.tsx`).
+- *After a page failed to draw.* The error pages drop everything, or Try again would draw what threw.
+- *In another tab.* The tabs of a browser share its session, so each tells the others what it changed
+  and when it signed out, over a `BroadcastChannel`: a path, never an answer.
+- *To decide with.* Plans, previews, approvals and pending confirmations, shells, screens and log
+  searches are not kept at all (`mayKeep`).
+
+**In memory only.** An answer can hold a container's environment or a database's rows, so none is
+written to Web Storage or IndexedDB, and a reload starts with none.
+
+**What a caller has to know.**
+
+1. A form whose fields take their first value from a read passes `remember: false`. The field would
+   keep the old value after the new one lands, and Save would write it back. A form that keeps the
+   edits apart from the saved values (`patterns/settings-save-and-pending.md`) needs nothing.
+   So does a dialog's own read when its command rests on it (what an account owns before it is
+   deleted, two branches compared before a push), and an editor that writes back the whole of what
+   it read.
+2. A fetcher may be run without its answer being wanted, so it does nothing but read. One that has to
+   note or change something looks at `signal.aborted` first: it is set while a fetcher is only being
+   asked what it would say.
+3. `Date.now()` belongs in an `async` fetcher or in `lastSuccess`, never in a `.then` after `get`: that
+   runs again on the remembered answer and would date it to now.
+4. `ConfirmDialog` waits for the page behind it (at most four seconds) while anything on it is a
+   remembered reading over a minute old, so nothing is deleted on a picture the server has not
+   confirmed.
+
+`bun scripts/page-loads.ts` counts what each main page costs to open (reads, reads that wait for
+another, time as a skeleton) on a load, a first visit, a second and Back, against the browser specs'
+own fixtures. `bun scripts/reopened-pages.ts` opens each page twice with every answer changed in
+between and names whatever kept the old one. `bun scripts/page-draws.ts` counts what React draws
+again while a page is only looked at. All three need a built frontend (`bun run start`), and are only
+as good as the answers in `scripts/page-loads-pages.ts`: a read whose fixture fails, or answers in a
+shape its page refuses, is never remembered, and its page waits again on every visit.
+
+## The detail, by subject
 
 A dialog's action in flight uses `components/operation-progress.tsx` for a named working bar and
 elapsed time, and only a dialog does: `Modal` takes the reading as its `progress` prop and draws it
@@ -274,7 +343,8 @@ are dated evidence, not proof of current attachment ownership.
   A summary query like `/docker/containers/?view=summary` has a different key from the full listing.
   Host identity comes from `useHost()` in the metrics store. Its bootstrap can publish the host while
   the first sample is pending and leaves a newer socket reading alone. A read is worth a key when
-  more than one mounted component makes it, or when coming back to its page should not start from a skeleton; a poll without one is its own, as before.
+  more than one mounted component polls it: they then share one timer and `refresh`. Coming back to a page
+  without a skeleton needs no key.
   Live Processes treats its search and filters as resource identity, and ranking/row-count
   changes as refreshes of that inventory. Automatic focus therefore keeps the table and scroll
   mounted while fetching its new ranking; response-local focus metadata keeps the footer truthful

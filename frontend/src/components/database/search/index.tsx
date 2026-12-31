@@ -216,7 +216,7 @@ export function SqlSearch() {
   const search = usePoll(
     async (signal) => {
       const started = performance.now()
-      setProgress(0)
+      if (!signal.aborted) setProgress(0)
       const result =
         tables.length > 0
           ? await scanTables(

@@ -603,7 +603,7 @@ export function CredentialsPage() {
         title="Saved credentials"
         fallback={Key}
         oneLine
-        loading={credentials.loading}
+        loading={credentials.loading && !credentials.data}
         state={
           list?.length ? (
             <Status
@@ -611,11 +611,11 @@ export function CredentialsPage() {
               label={neverUsed > 0 ? `${neverUsed} never used` : "All used"}
             />
           ) : (
-            credentials.loading
+            credentials.loading && !credentials.data
           )
         }
         facts={
-          !credentials.loading ? (
+          !credentials.loading || credentials.data ? (
             <>
               {!admin ? (
                 <Fact>Read only</Fact>
@@ -706,7 +706,7 @@ export function CredentialsPage() {
           )}
         </div>
         {/* The number of cards above the App on a phone is unknown on first load. */}
-        <Hold until={!credentials.loading} />
+        <Hold until={!credentials.loading || credentials.data !== undefined} />
         <GitHubAppPanel
           admin={admin}
           status={githubApp}

@@ -541,6 +541,7 @@ export function NotificationsPage() {
   const wide = width >= 38
 
   const list = channels.data ?? []
+  const unread = channels.loading && !channels.data
   // The open sheet's log, held here so a test or a pause sent from the sheet
   // re-reads it with the list: the sheet's header and its rows then agree.
   const deliveries = usePoll(
@@ -794,7 +795,7 @@ export function NotificationsPage() {
       <div
         className={cn(
           "grid min-w-0 items-start gap-6 @5xl:gap-8",
-          (channels.loading || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+          (unread || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
         )}
       >
         <Panel>
@@ -851,7 +852,7 @@ export function NotificationsPage() {
             )}
           </PanelBody>
         </Panel>
-        {(channels.loading || list.length > 0) && <RecentMessages channels={list} logs={logs} />}
+        {(unread || list.length > 0) && <RecentMessages channels={list} logs={logs} />}
       </div>
 
       <SidePanel
@@ -1002,6 +1003,7 @@ function ChannelIdentity({
   onAdd?: () => void
 }) {
   const list = channels.data ?? []
+  const unread = channels.loading && !channels.data
   const failing = list.filter((channel) => channelRank(channel) === 0).length
   const retrying = list.filter((channel) => channelRank(channel) === 1).length
   const state =
@@ -1017,11 +1019,11 @@ function ChannelIdentity({
       label="About notifications"
       title="Notifications"
       fallback={Bell}
-      loading={channels.loading}
+      loading={unread}
       oneLine
-      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : channels.loading}
+      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : unread}
       facts={
-        !channels.loading ? (
+        !unread ? (
           <>
             {channels.error && !channels.data && (
               <Fact className="text-warning">Channels unavailable</Fact>

@@ -886,6 +886,12 @@
    * A finished transform would pin fixed screens to a scrolled page. */
   --animate-rise: jd-rise var(--duration-base) var(--ease-arrive) backwards;
   --animate-sweep: jd-sweep 1.4s var(--ease-standard) infinite;
+  /* A skeleton is unseen for the page's first moment of waiting, then breathes
+   * as `animate-pulse` does. The wait is a delay, so it holds under reduced
+   * motion too, which shortens durations (`lib/waiting-since.ts`). */
+  --animate-bone:
+    jd-unseen 1ms linear var(--bone-grace, 0ms) backwards,
+    pulse 2s cubic-bezier(0.4, 0, 0.6, 1) var(--bone-grace, 0ms) infinite;
   --animate-drill: jd-drill var(--duration-base) var(--ease-arrive) both;
 }
 
@@ -987,6 +993,12 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes jd-unseen {
+  from {
+    opacity: 0;
   }
 }
 

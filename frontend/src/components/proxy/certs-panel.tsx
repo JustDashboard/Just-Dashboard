@@ -724,7 +724,7 @@ function AuthorityView() {
     <LocalCAPanel
       ca={localCA.data}
       error={localCA.error}
-      loading={localCA.loading}
+      loading={localCA.loading && !localCA.data}
       admin={admin}
       onRetry={localCA.refresh}
       onIssue={() => work.issuePrivate?.("local-ca")}

@@ -87,7 +87,7 @@
       "SiteFormBody": 1705
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 704
+      "TLSReport": 696
     },
     "src/components/proxy/vhosts-panel.tsx": {
       "SitesPage": 1100

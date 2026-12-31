@@ -11,8 +11,18 @@
  *    phrase on the server and return the expected phrase in the error body.
  */
 
-import { retryAfterMs } from "@/lib/backoff"
+import { answers } from "@/lib/answers"
+import { isTransient, retryAfterMs } from "@/lib/backoff"
+import { earlyReads } from "@/lib/early-reads"
 import { networkPendingHeaders } from "@/lib/network/pending"
+import { answerFromMemory, isRecalling } from "@/lib/recall"
+import {
+  createFlights,
+  noteAllowance,
+  readerOf,
+  sameAsBefore,
+  type Reader,
+} from "@/lib/shared-reads"
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/api/v1"
 
@@ -194,8 +204,12 @@ type RequestOptions = {
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]) {
-  const url = `${API_BASE}${path}`
-  if (!query) return url
+  return `${API_BASE}${addressOf(path, query)}`
+}
+
+/** A read's path with its query: what names it among the answers a tab keeps (`lib/answers.ts`). */
+export function addressOf(path: string, query?: RequestOptions["query"]) {
+  if (!query) return path
   const params = new URLSearchParams()
   // undefined and null mean "no opinion" and are dropped; "" is a value the
   // caller chose and is sent. Dropping it too meant a filter that means
@@ -209,10 +223,71 @@ function buildUrl(path: string, query?: RequestOptions["query"]) {
     }
   }
   const qs = params.toString()
-  return qs ? `${url}?${qs}` : url
+  return qs ? `${path}?${qs}` : path
 }
 
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** The reads of this tab on their way, for a second reader of the same address to join. */
+const flights = createFlights(async (path, query: Query | undefined, signal) => {
+  // Asked again with the name the server gave its last answer, one that has not changed is said
+  // to be so (304) and not sent once more. It is still asked, checked and read as ever.
+  const last = answers.tagged(addressOf(path, query))
+  const headers = last && { "If-None-Match": last.tag }
+  const res = await fetchResponse(path, { signal, headers }, query)
+  return last && res.status === 304 ? last : arrivalOf(res)
+})
+
+// What the document asked for while this code was still on its way is read like any other.
+for (const [address, started] of earlyReads())
+  flights.adopt(
+    address,
+    started.then(async ([res, at]) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      heed(res)
+      return { answer: await arrivalOf(res), at }
+    }),
+  )
+
+export function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const read = (options.method ?? "GET") === "GET" && options.body === undefined
+  // Asked what it answered last, not to ask: nothing is sent (`lib/recall.ts`).
+  if (isRecalling(options.signal))
+    return answerFromMemory<T>(read ? addressOf(path, options.query) : undefined)
+  // A poll's read is shared with whoever asks the same thing at the same time, and remembered.
+  const reader = read ? readerOf(options.signal) : undefined
+  if (reader) return pollRead<T>(path, options.query, options.signal!, reader)
+  return request<T>(path, options)
+}
+
+async function pollRead<T>(
+  path: string,
+  query: Query | undefined,
+  signal: AbortSignal,
+  reader: Reader,
+): Promise<T> {
+  const address = addressOf(path, query)
+  // A page that has just opened takes an answer that has only just landed, which is how what was
+  // read as its link was pressed reaches it (`lib/read-ahead.ts`).
+  const landed = reader.since === undefined ? answers.fresh(address) : undefined
+  if (landed?.text !== undefined) {
+    reader.at = Math.min(reader.at ?? landed.at, landed.at)
+    return readBy<T>(reader, address, { text: landed.text })
+  }
+  try {
+    const arrival = await flights.join(address, path, query, signal, reader)
+    return readBy<T>(reader, address, arrival)
+  } catch (err) {
+    // The server's considered no: it may not be drawn from memory either.
+    if (!signal.aborted && !isTransient(err)) answers.refused(address, err as { status?: number })
+    throw err
+  }
+}
+
+function readBy<T>(reader: Reader, address: string, arrival: Arrival): T {
+  reader.size += arrival.text.length
+  return sameAsBefore(reader, address, arrival.text, () => parse<T>(arrival))
+}
+
+async function request<T>(path: string, options: RequestOptions): Promise<T> {
   const headers: Record<string, string> = {}
   const method = options.method ?? "GET"
   if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(method.toUpperCase())) {
@@ -364,7 +439,16 @@ export async function fetchResponse(
       headers.set(key, value)
   }
   const send = () => fetch(buildUrl(path, query), { ...options, headers, credentials: "include" })
-  let res = await send()
+  // What is remembered goes both as a change leaves, so a page opened while it runs is not drawn
+  // as it was before, and as it ends, for what was read in between. One that failed counts too:
+  // the server may have done half of it.
+  if (!read) answers.changed(path)
+  let res: Response
+  try {
+    res = await send()
+  } finally {
+    if (!read) answers.changed(path)
+  }
   // A read the rate limit refused is asked again once, after the wait the server named
   // (about a second): a panel that is not polled would otherwise show "too many requests"
   // until the page is reloaded. A write is not sent again behind the person's back.
@@ -374,12 +458,18 @@ export async function fetchResponse(
     await pause(wait, options.signal)
     res = await send()
   }
+  heed(res)
+  if (!res.ok && res.status !== 304) throw await responseError(res, path)
+  return res
+}
+
+/** What every answer says beside its body: the allowance left, and a network change under way. */
+function heed(res: Response) {
+  noteAllowance(res.headers.get("RateLimit-Remaining"))
   const networkChange = res.headers.get("X-JD-Network-Change")
   if (networkChange && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("jd:network-change", { detail: networkChange }))
   }
-  if (!res.ok) throw await responseError(res, path)
-  return res
 }
 
 /** What a page says when an answer arrived but could not be read. */
@@ -398,16 +488,29 @@ export const UNREADABLE_ANSWER =
  */
 export async function readResponse<T>(res: Response, path: string): Promise<T> {
   if (!res.ok) throw await responseError(res, path)
-  if (res.status === 204) return undefined as T
-  const text = await res.text()
+  return parse<T>(await arrivalOf(res))
+}
+
+/** An answer that has arrived whole and has not been read yet. */
+type Arrival = { text: string; tag?: string; status?: number; kind?: string | null }
+
+async function arrivalOf(res: Response): Promise<Arrival> {
+  return {
+    text: res.status === 204 ? "" : await res.text(),
+    tag: res.headers.get("ETag") ?? undefined,
+    status: res.status,
+    kind: res.headers.get("Content-Type"),
+  }
+}
+
+function parse<T>({ text, status = 200, kind }: Arrival): T {
   if (!text) return undefined as T
   try {
     return JSON.parse(text) as T
   } catch (err) {
     // For the disclosure: what kind of thing arrived, never the thing itself.
-    const kind = res.headers.get("Content-Type") ?? "no content type"
-    throw new ApiError(res.status, "bad_response", UNREADABLE_ANSWER, undefined, {
-      raw: `${kind}, ${text.length} characters: ${errorMessage(err)}`,
+    throw new ApiError(status, "bad_response", UNREADABLE_ANSWER, undefined, {
+      raw: `${kind ?? "no content type"}, ${text.length} characters: ${errorMessage(err)}`,
       retryable: true,
     })
   }

@@ -1,0 +1,62 @@
+import type { Capability } from "@/lib/types"
+
+/** An address, or one with the capability its page asks for it with. */
+export type Read = string | [address: string, needs: Capability]
+
+const PROJECT: Read[] = [
+  "/deploy/:id",
+  "/deploy/:id/environments",
+  "/deploy/:id/runs?view=engine&scope=production",
+]
+const DATABASE: Read[] = ["/databases/", "/databases/:id", "/databases/drivers"]
+const PROXY: Read[] = ["/proxy/vhosts", "/certificates/", "/proxy/streams/", "/ports"]
+
+/**
+ * What the most used pages ask for first, spelled as they ask for it: a page whose first reads
+ * are here has them on their way before it is opened (`lib/read-ahead.ts`).
+ *
+ * A read may stand here only if it is cheap for the host, answered from the host itself, and not
+ * one the server writes down: no audit log, no search, no scan, nothing of GitHub's, no registry
+ * and no update check. It is one the page asks with `usePoll`: a page that asks by itself (the
+ * map's arrangement, which is edited in place) does not look at what is already on its way, and
+ * the request would be sent twice. `scripts/page-loads.ts` counts those.
+ * A word that starts with a colon is taken from the link; `:id` is a number.
+ * `tests/browser/instant-pages.spec.ts` opens every page listed and holds each to asking for
+ * exactly these, so a line that goes out of date fails there instead of costing a request each
+ * time a hand passes over a link.
+ */
+export const READS: [page: string, reads: Read[]][] = [
+  ["/processes/services", ["/systemd/"]],
+  ["/processes/pm2", ["/pm2/"]],
+  ["/processes/scheduled", ["/cron/users", "/cron/system", "/systemd/timers"]],
+  ["/map", ["/map/"]],
+  ["/deploy", ["/deploy/?view=fleet", "/deploy/traffic"]],
+  ["/deploy/:id", PROJECT],
+  ["/deploy/:id/deployments", PROJECT],
+  ["/deploy/:id/runtime", PROJECT],
+  ["/deploy/:id/logs", PROJECT],
+  ["/docker/containers", ["/docker/ping"]],
+  ["/docker/containers/:name", ["/docker/ping", "/docker/containers/:name"]],
+  ["/docker/stacks", ["/docker/ping", "/docker/stacks/"]],
+  ["/docker/stacks/:name", ["/docker/ping", "/docker/stacks/:name"]],
+  ["/docker/images", ["/docker/ping", "/docker/images/"]],
+  ["/docker/volumes", ["/docker/ping", "/docker/volumes/"]],
+  ["/docker/volumes/:name", ["/docker/ping", "/docker/volumes/:name"]],
+  ["/docker/networks", ["/docker/ping", "/docker/networks/"]],
+  ["/databases/:id", DATABASE],
+  ["/databases/:id/data", DATABASE],
+  ["/databases/:id/performance", DATABASE],
+  ["/git", ["/git/"]],
+  ["/network", ["/network/overview"]],
+  ["/network/interfaces", ["/network/links", "/network/namespaces"]],
+  ["/network/vpn", ["/network/vpn"]],
+  ["/network/connections", ["/connections", "/ports/meta"]],
+  ["/proxy", ["/proxy/status", ...PROXY]],
+  ["/proxy/sites", ["/proxy/status", ...PROXY]],
+  ["/proxy/certificates", ["/proxy/status", ...PROXY]],
+  ["/proxy/ports", ["/proxy/status", ...PROXY]],
+  ["/security/ssh", [["/ssh/config", "system.admin"]]],
+  ["/backups", ["/backups/"]],
+  ["/packages", ["/packages/"]],
+  ["/system-users", ["/system-users/?system=false"]],
+]

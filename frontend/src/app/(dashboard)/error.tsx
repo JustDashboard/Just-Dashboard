@@ -3,6 +3,7 @@
 import { useEffect } from "react"
 import { Page, PageContext } from "@/components/page"
 import { RENDER_FAILURE_TITLE, RenderDiagnostic, RenderRetry } from "@/components/standalone-state"
+import { answers } from "@/lib/answers"
 
 /**
  * The blast radius of a render error.
@@ -20,7 +21,9 @@ import { RENDER_FAILURE_TITLE, RenderDiagnostic, RenderRetry } from "@/component
  * everything under `(dashboard)`.
  *
  * `reset()` re-renders the segment from scratch, which is genuinely the fix for
- * the common case — a transient bad payload that the next poll replaces.
+ * the common case — a transient bad payload that the next poll replaces. What the
+ * tab remembers goes first: the payload may be in it, and drawn again it would
+ * throw again before the new one could land (`lib/answers.ts`).
  */
 export default function DashboardError({
   error,
@@ -34,6 +37,7 @@ export default function DashboardError({
     // below deliberately shows the message rather than the trace, which is
     // noise to everyone but whoever is debugging it.
     console.error("dashboard render failed", error)
+    answers.forget()
   }, [error])
 
   return (

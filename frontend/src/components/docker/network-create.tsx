@@ -278,7 +278,7 @@ export function NewNetworkDialog({
                 )}
                 <DriverReading
                   reading={driver}
-                  loading={drivers.loading}
+                  loading={drivers.loading && !drivers.data}
                   unread={Boolean(drivers.error) || (drivers.data !== undefined && !catalogue)}
                   onRetry={drivers.refresh}
                 />

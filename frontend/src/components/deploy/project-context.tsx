@@ -435,7 +435,7 @@ export function ProjectProvider({
     environmentQuery,
   ])
 
-  const waiting = !detail.data || environmentList.loading
+  const waiting = !detail.data || (environmentList.loading && !environmentList.data)
   useLayoutEffect(() => {
     if (waiting || !refocusSwitch.current) return
     // On a wide page the switch moves into the command row once the shell

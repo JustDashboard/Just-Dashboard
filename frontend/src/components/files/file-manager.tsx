@@ -495,7 +495,7 @@ function ManagerBody({
     navigation.leave,
   )
   const refreshListing = listing.refresh
-  useServerContextFeed(path, showHidden, listing.data)
+  useServerContextFeed(path, showHidden, listing.loading ? undefined : listing.data)
   const firstHidden = useRef(true)
   useEffect(() => {
     if (firstHidden.current) {

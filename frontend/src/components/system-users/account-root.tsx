@@ -39,6 +39,8 @@ export function RootPanel() {
     (signal) => get<AccountSudo>(`${path}/sudo`, undefined, signal),
     0,
     [path, user.groups.join(",")],
+    // The level and its commands are written together, from what stands here.
+    { remember: false },
   )
   const changed = () => {
     refreshSudo()

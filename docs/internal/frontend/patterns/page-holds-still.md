@@ -9,7 +9,11 @@ thing under the pointer.
 
 ## What waits in whose place
 
-Every wait is the skeleton of what is coming, at the size it will have.
+Every wait is the skeleton of what is coming, at the size it will have. It takes that place at once
+and is seen after a fifth of a second (`GRACE_MS`, `lib/waiting-since.ts`): most answers land sooner,
+and a skeleton drawn for that long is a grey flash. The fifth is the page's, not each skeleton's, so
+one that gives way to another does not start it again. A page opened again has no wait: it draws its
+last answer ([Remembered answers](data-flow.md#remembered-answers)).
 
 | What is coming | It waits as |
 | --- | --- |

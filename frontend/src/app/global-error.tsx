@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { RenderFailure } from "@/components/standalone-state"
+import { answers } from "@/lib/answers"
 import { inter } from "./font"
 import "./globals.css"
 
@@ -23,6 +24,8 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error("root layout failed", error)
+    // Nothing that may have thrown is drawn again from memory.
+    answers.forget()
   }, [error])
 
   return (

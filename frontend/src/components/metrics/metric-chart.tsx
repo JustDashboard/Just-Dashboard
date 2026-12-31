@@ -9,8 +9,8 @@ import {
   unpinCrosshair,
   subscribeCrosshair,
 } from "@/lib/metrics/crosshair"
-import { cn } from "@/lib/utils"
 import type { MetricEvent } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useNearViewport } from "@/hooks/use-near-viewport"
 import { MetricPlot, type PlotMark, type PlotThreshold } from "@/components/metrics/metric-plot"
 

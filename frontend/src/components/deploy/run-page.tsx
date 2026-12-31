@@ -95,7 +95,7 @@ function RunUnread({
         back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
         title={read.loading ? `Deployment #${route.run}` : "Deployment unavailable"}
       />
-      {read.loading && <LoadingPanel rows={7} plain />}
+      {read.loading && !read.data && <LoadingPanel rows={7} plain />}
       {!valid && <Notice title="This address names no deployment" />}
       {read.error && (
         // A run that is gone says so in its own words; any other failed read

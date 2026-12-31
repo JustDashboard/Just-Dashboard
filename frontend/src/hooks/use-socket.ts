@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { answers } from "@/lib/answers"
 import { wsUrl, type Query } from "@/lib/api"
+import { awaitAfter } from "@/lib/remembered"
 
 export type Envelope<T = unknown> = {
   type: string
@@ -27,6 +29,16 @@ type SocketOptions = {
    * without reconnecting merely because that sequence advanced.
    */
   query?: Query | (() => Query)
+}
+
+/**
+ * The streams that open by sending the whole of what they watch, and the frame that carries it.
+ * A page opened again is handed that frame as it last came while the socket is still opening, the
+ * way `usePoll` draws its last answer (`lib/answers.ts`). Never a frame of readings: a chart would
+ * take an old sample for a new one.
+ */
+const SNAPSHOTS: Record<string, { type: string; reads: string }> = {
+  "/docker/containers/stream": { type: "containers", reads: "/docker/containers/" },
 }
 
 export type SocketState = "connecting" | "open" | "closed" | "error"
@@ -79,6 +91,18 @@ export function useSocket(path: string, options: SocketOptions = {}) {
     let attempt = 0
     let openedAt = 0
     let retryTimer: ReturnType<typeof setTimeout> | undefined
+    const snapshot = queryKey === "{}" ? SNAPSHOTS[path] : undefined
+    let mark = answers.mark()
+    // Set while the page stands on the frame it was handed on opening.
+    let answered: (() => void) | undefined
+
+    /** Keeps a snapshot, unless something was changed since the one before it: it may be older. */
+    const keep = (text: string) => {
+      answered?.()
+      const kept = { text, size: text.length, reads: [snapshot!.reads] }
+      answers.keep(`socket ${path}`, kept, mark)
+      mark = answers.mark()
+    }
 
     const connect = () => {
       setState("connecting")
@@ -95,7 +119,9 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       ws.onmessage = (event) => {
         if (typeof event.data !== "string") return
         try {
-          handlers.current.onMessage?.(JSON.parse(event.data) as Envelope)
+          const envelope = JSON.parse(event.data) as Envelope
+          if (envelope.type === snapshot?.type) keep(event.data)
+          handlers.current.onMessage?.(envelope)
         } catch {
           // A frame we cannot parse is not worth tearing the socket down for.
         }
@@ -112,8 +138,14 @@ export function useSocket(path: string, options: SocketOptions = {}) {
       }
     }
 
+    const last = snapshot && answers.recall(`socket ${path}`)
+    if (last?.text) {
+      answered = awaitAfter(last.at)
+      handlers.current.onMessage?.(JSON.parse(last.text) as Envelope)
+    }
     connect()
     return () => {
+      answered?.()
       if (retryTimer) clearTimeout(retryTimer)
       const ws = socketRef.current
       if (!ws) return

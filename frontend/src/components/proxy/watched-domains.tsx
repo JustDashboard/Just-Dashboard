@@ -332,7 +332,7 @@ export function WatchedDomains({
         </Panel>
       )}
       <div>
-        {watched.loading ? (
+        {watched.loading && !watched.data ? (
           <LoadingRows rows={2} />
         ) : watched.error ? (
           <ErrorState error={watched.error} onRetry={watched.refresh} />
@@ -461,7 +461,7 @@ export function WatchedDomains({
       </div>
       {/* A row for each watched name: the page's blocks under this one wait
           to know how many. */}
-      <Hold until={!watched.loading} />
+      <Hold until={!watched.loading || watched.data !== undefined} />
     </Section>
   )
 }

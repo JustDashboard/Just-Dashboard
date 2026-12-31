@@ -6,6 +6,7 @@ import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { mockSystemUsers, session } from "./system-users-fixture"
+import { FRESH_MS } from "../../src/lib/answers"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -1086,6 +1087,31 @@ test.describe("deleting", () => {
       release()
     }
     await expect(page).toHaveURL(/\/system-users$/)
+  })
+
+  test("asked again, it offers nothing until the server has said again what would go", async ({
+    page,
+  }) => {
+    await expect(await dialog(page, "ion")).toContainText("12 processes")
+    const modal = page.getByRole("dialog", { name: "Delete ion" })
+    await modal.getByRole("button", { name: "Cancel" }).click()
+    await expect(modal).toHaveCount(0)
+    // An answer that has only just landed would do for the dialog opened again.
+    await page.waitForTimeout(FRESH_MS)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(pathIs("/system-users/ion/removal"), async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.getByRole("button", { name: "More for ion", exact: true }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    const confirm = modal.getByRole("button", { name: "Delete account" })
+    await expect(confirm).toBeDisabled()
+    await expect(modal).not.toContainText("12 processes")
+    answer()
+    await expect(modal).toContainText("12 processes")
+    await expect(confirm).toBeEnabled()
   })
 
   test("removing a home takes the typed name; keeping it does not", async ({ page }) => {

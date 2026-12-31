@@ -1,3 +1,4 @@
+import { changedBy } from "@/lib/answers"
 import { API_BASE, ApiError, errorFromResponse, mutationHeaders } from "@/lib/api"
 
 /**
@@ -88,6 +89,7 @@ export function sendPiece(
     const path = `/files/pieces/${encodeURIComponent(session)}`
     const xhr = new XMLHttpRequest()
     hold.xhr = xhr
+    changedBy(xhr, path)
     xhr.open("PUT", `${API_BASE}${path}?offset=${offset}`)
     xhr.withCredentials = true
     for (const [key, value] of Object.entries(mutationHeaders())) xhr.setRequestHeader(key, value)

@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { AuthProvider } from "@/hooks/use-auth"
 import { API_BASE } from "@/lib/api"
 import { breakpointQuery } from "@/lib/breakpoints"
+import { earlyReadsScript } from "@/lib/early-reads"
 import { sessionProbeScript } from "@/lib/session-probe"
 import { themeBootstrapScript } from "@/lib/themes"
 import { EXCALIDRAW_ASSETS } from "@/lib/vendored"
@@ -57,7 +58,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Every page below is a splash until the session is known, so the
             question is asked from here, while the JavaScript that will read
             the answer is still downloading (`AuthProvider` takes it). */}
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: sessionProbeScript(API_BASE) }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{
+            // And with it, what the page at this address will ask for first.
+            __html: `${sessionProbeScript(API_BASE)};${earlyReadsScript(API_BASE)}`,
+          }}
+        />
       </head>
       {/* What React waits at while the shell's JavaScript is still arriving.
           With nothing to wait at it renders the document, finds a part missing,
