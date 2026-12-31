@@ -65,7 +65,7 @@ export function CertificateCoveragePanel({
         }
       />
       <PanelBody flush>
-        {coverage.loading ? (
+        {coverage.loading && !coverage.data ? (
           <LoadingRows rows={3} />
         ) : coverage.error ? (
           <ErrorState error={coverage.error} onRetry={coverage.refresh} />

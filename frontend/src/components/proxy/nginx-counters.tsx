@@ -101,27 +101,28 @@ export function NginxCounters({ admin }: { admin: boolean }) {
   const switchable = Boolean(
     admin && report && !report.foreign && (report.supported || report.enabled),
   )
-  const description = metrics.loading ? (
-    <Skeleton className="h-4 w-48" />
-  ) : !report ? (
-    metrics.error && <ErrorState error={metrics.error} onRetry={metrics.refresh} />
-  ) : report.foreign ? (
-    "Left alone: the status file is somebody else's."
-  ) : !report.enabled ? (
-    !report.supported ? (
-      report.reason
-    ) : admin ? (
-      <span
-        title={`Switching on adds a loopback-only status server to conf.d, tests the configuration and reloads nginx; its counters are then read every ${report.interval} seconds.`}
-      >
-        Off. Switch on to count requests and open connections as nginx itself answers them.
-      </span>
+  const description =
+    metrics.loading && !report ? (
+      <Skeleton className="h-4 w-48" />
+    ) : !report ? (
+      metrics.error && <ErrorState error={metrics.error} onRetry={metrics.refresh} />
+    ) : report.foreign ? (
+      "Left alone: the status file is somebody else's."
+    ) : !report.enabled ? (
+      !report.supported ? (
+        report.reason
+      ) : admin ? (
+        <span
+          title={`Switching on adds a loopback-only status server to conf.d, tests the configuration and reloads nginx; its counters are then read every ${report.interval} seconds.`}
+        >
+          Off. Switch on to count requests and open connections as nginx itself answers them.
+        </span>
+      ) : (
+        "Off. An administrator can switch these counters on."
+      )
     ) : (
-      "Off. An administrator can switch these counters on."
+      <Readings report={report} failure={metrics.error} />
     )
-  ) : (
-    <Readings report={report} failure={metrics.error} />
-  )
   // The whole card is the switch's label, so a press anywhere on it flips
   // it: only the 36px switch at the far end answered, beside a strip of text
   // that looked as pressable and did nothing.

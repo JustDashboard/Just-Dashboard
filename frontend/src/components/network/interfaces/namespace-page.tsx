@@ -104,7 +104,7 @@ export function NamespacePage() {
             kind={kind}
             name={name}
             listed={listed}
-            reading={list.loading}
+            reading={list.loading && !list.data}
             listFailed={Boolean(list.error)}
             onDeleted={() => {
               list.refresh()

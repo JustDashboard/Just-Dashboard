@@ -514,7 +514,8 @@ export default function ProxyOverviewPage() {
             stopped={stopped}
             sites={sites}
             loading={
-              vhosts.loading || (!firstCheck && upstreamsPending && checkCanMove(sites, stopped))
+              (vhosts.loading && !vhosts.data) ||
+              (!firstCheck && upstreamsPending && checkCanMove(sites, stopped))
             }
             sortAfter={upstreams.lastSuccess !== sortAfter ? sortAfter : undefined}
             upstreamState={upstreamsPending ? "Checking" : upstreams.error ? "Unknown" : undefined}
@@ -551,7 +552,7 @@ export default function ProxyOverviewPage() {
           <div className={cn("grid items-start gap-8 [&>*]:min-w-0", admin && "lg:grid-cols-2")}>
             <OverviewCertificates
               list={certificates}
-              loading={certs.loading}
+              loading={certs.loading && !certs.data}
               error={certs.error}
               onRetry={certs.refresh}
               certbot={status.certbot}

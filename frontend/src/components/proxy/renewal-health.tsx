@@ -227,7 +227,7 @@ export function RenewalRuns({ id, log }: { id?: string; log: ReturnType<typeof u
         }
       />
       <PanelBody flush>
-        {log.loading ? (
+        {log.loading && !log.data ? (
           <LoadingRows rows={4} />
         ) : log.error ? (
           <ErrorState error={log.error} onRetry={log.refresh} />
