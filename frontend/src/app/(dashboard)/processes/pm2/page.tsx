@@ -22,7 +22,7 @@ import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
@@ -458,6 +458,7 @@ function PM2Applications() {
               <PM2Rows
                 rows={visible}
                 all={processes}
+                readAt={inventory.lastSuccess ?? 0}
                 several={daemons.length > 1}
                 unsaved={unsaved}
                 pending={pending}
@@ -601,7 +602,6 @@ type RowProps = {
   several: boolean
   unsaved: boolean
   arrived: boolean
-  now: number
   started?: number
   /** Which of its cluster's instances this is, counted from one, and how many there are. */
   position?: [number, number]
@@ -625,6 +625,7 @@ type RowProps = {
 function PM2Rows({
   rows,
   all,
+  readAt,
   several,
   unsaved,
   ...rest
@@ -632,19 +633,19 @@ function PM2Rows({
   rows: PM2Process[]
   /** Every process PM2 lists, so a worker's number does not change with the filter. */
   all: PM2Process[]
+  /** When this browser had the list, which its uptimes are counted back from. */
+  readAt: number
   several: boolean
   unsaved: Set<string>
 } & Pick<RowProps, "pending" | "confirm" | "act" | "onOpen" | "onChanged">) {
-  const now = useNow(1000)
   const arrived = useArrivals(rows.map(pm2Key))
-  const starts = useStarts(rows, now)
+  const starts = useStarts(rows, readAt)
   const positions = useMemo(() => pm2Positions(all), [all])
   const props = (process: PM2Process): RowProps => ({
     process,
     several,
     unsaved: unsaved.has(pm2AppKey(process)),
     arrived: arrived.has(pm2Key(process)),
-    now,
     started: starts.get(pm2Key(process)),
     position: positions.get(pm2Key(process)),
     ...rest,
@@ -692,7 +693,7 @@ function PM2Rows({
  * uptime would step backwards; a start that moved by more than that is a
  * restart, and is taken.
  */
-function useStarts(rows: PM2Process[], now: number): Map<string, number> {
+function useStarts(rows: PM2Process[], readAt: number): Map<string, number> {
   const [held, setHeld] = useState<{ rows: PM2Process[]; starts: Map<string, number> }>({
     rows: [],
     starts: new Map(),
@@ -702,7 +703,7 @@ function useStarts(rows: PM2Process[], now: number): Map<string, number> {
   for (const process of rows) {
     if (process.status !== "online" || process.uptimeMs <= 0) continue
     const key = pm2Key(process)
-    const fresh = now - process.uptimeMs
+    const fresh = readAt - process.uptimeMs
     const known = held.starts.get(key)
     starts.set(key, known !== undefined && Math.abs(known - fresh) < 10_000 ? known : fresh)
   }
@@ -901,23 +902,24 @@ function AppState({ process, busy }: { process: PM2Process; busy?: string }) {
  */
 function Uptime({
   process,
-  now,
   started,
   className,
-}: Pick<RowProps, "process" | "now" | "started"> & { className?: string }) {
-  if (process.status === "online" && started !== undefined) {
-    const seconds = Math.max(0, (now - started) / 1000)
+}: Pick<RowProps, "process" | "started"> & { className?: string }) {
+  const since = process.status === "online" ? started : undefined
+  const up = useClock((now) => since && duration(Math.max(0, (now - since) / 1000)))
+  const recent = useClock((now) => since !== undefined && now - since < 300_000)
+  if (up) {
     return (
       <span
         className={cn(
           "numeric text-hint",
           // A start in the last five minutes is the restart the counter just
           // counted; the column says it while it is news.
-          seconds < 300 && process.restarts > 0 ? "text-warning" : "text-muted-foreground",
+          recent && process.restarts > 0 ? "text-warning" : "text-muted-foreground",
           className,
         )}
       >
-        up {duration(seconds)}
+        up {up}
       </span>
     )
   }

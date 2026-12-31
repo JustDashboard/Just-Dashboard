@@ -16,6 +16,7 @@ import {
 import { useSessionState } from "@/lib/view-state"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
+import { ClockText } from "@/components/clock-text"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
@@ -648,6 +649,5 @@ export function NextUp({ lanes, zone }: { lanes: ScheduleLane[]; zone?: string }
 
 /** "in 4m 07s", to the second, for a run that is still ahead. */
 export function Countdown({ at }: { at: number }) {
-  const now = useNow(1000)
-  return <>{at > now ? `in ${countdown(at - now)}` : "due now"}</>
+  return <ClockText say={(now) => (at > now ? `in ${countdown(at - now)}` : "due now")} />
 }

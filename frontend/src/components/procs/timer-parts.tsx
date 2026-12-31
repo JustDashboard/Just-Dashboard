@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils"
 import type { SystemdTimer, SystemdUnit } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ShellWords } from "@/components/code"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -82,7 +82,7 @@ function micro(props: Record<string, string> | undefined, key: string) {
  * often, because "running now" is said from it.
  */
 export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: string }) {
-  const now = useNow(1000)
+  const minute = useClock((now) => Math.floor(now / 60_000) * 60_000)
   const own = usePoll(
     (signal) => get<UnitShow>(`/systemd/${encodeURIComponent(timer.unit)}`, undefined, signal),
     30_000,
@@ -112,7 +112,6 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
   const weekly = calendars.length === 1 ? calendarToCron(calendars[0]) : undefined
   const spread = delay ? spanMs(delay) : undefined
 
-  const minute = Math.floor(now / 60_000) * 60_000
   // A delay reported only by the unit's own read still rules out extrapolating
   // exact start times beyond the one systemd has supplied.
   const runs = useMemo(
@@ -127,7 +126,8 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
   const failed = Boolean(result && result !== "success")
   const status = run?.ExecMainStatus
   const stopped = timer.activeState !== "active"
-  const next = !stopped && confirmed !== undefined && confirmed > now ? confirmed : undefined
+  const ahead = useClock((now) => confirmed !== undefined && confirmed > now)
+  const next = !stopped && ahead ? confirmed : undefined
 
   return (
     <div className="flex animate-rise flex-col pb-2">

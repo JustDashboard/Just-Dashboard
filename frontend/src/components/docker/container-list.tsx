@@ -4,7 +4,7 @@ import { InOut } from "@/components/in-out"
 import Link from "@/components/link"
 import { Box } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { DashboardMark } from "@/components/logo"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
@@ -134,8 +134,6 @@ export function ContainerList({
   /** Nothing has been read yet: the rows wait at their own size. */
   loading?: boolean
 }) {
-  // Each uptime ticks every second between the socket's frames.
-  const now = useNow(1000)
   const arrived = useArrivals(rows.map((c) => c.id))
   // One shape, chosen here, rather than a hidden twin of the other: a
   // reading that exists in a hidden copy is two answers to every query (§12).
@@ -174,7 +172,6 @@ export function ContainerList({
                     maxPorts={maxPorts}
                     container={container}
                     arrived={arrived.has(container.id)}
-                    now={now}
                     {...rest}
                   />
                 ))}
@@ -241,7 +238,6 @@ export function ContainerList({
                 container={container}
                 columns={columns}
                 arrived={arrived.has(container.id)}
-                now={now}
                 {...rest}
               />
             ))}
@@ -298,7 +294,7 @@ function Heading({
   )
 }
 
-type RowProps = ListProps & { container: Container; arrived: boolean; now: number }
+type RowProps = ListProps & { container: Container; arrived: boolean }
 
 function useRowVerbs(container: Container, rest: ListProps) {
   return useContainerVerbs({
@@ -309,7 +305,7 @@ function useRowVerbs(container: Container, rest: ListProps) {
   })
 }
 
-function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { columns: string }) {
+function WideRow({ container, columns, arrived, ...rest }: RowProps & { columns: string }) {
   const verbs = useRowVerbs(container, rest)
   const stat = rest.stats[container.id]
   const chosen = rest.chosen?.has(container.id) ?? false
@@ -355,7 +351,6 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         <State
           container={container}
           busy={rest.pending[container.id]}
-          now={now}
           oomKilled={rest.oomKilled.has(container.id)}
           loop={rest.loops.get(container.id)}
           live={rest.live}
@@ -386,13 +381,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
  * A compact row: still a row, on a
  * hairline, with its readings as a line of words under its state.
  */
-function NarrowRow({
-  container,
-  arrived,
-  now,
-  maxPorts,
-  ...rest
-}: RowProps & { maxPorts: number }) {
+function NarrowRow({ container, arrived, maxPorts, ...rest }: RowProps & { maxPorts: number }) {
   const verbs = useRowVerbs(container, rest)
   const stat = rest.stats[container.id]
   const net = rest.rates[container.id]
@@ -417,7 +406,6 @@ function NarrowRow({
         <State
           container={container}
           busy={rest.pending[container.id]}
-          now={now}
           oomKilled={rest.oomKilled.has(container.id)}
           loop={rest.loops.get(container.id)}
           live={rest.live}
@@ -663,7 +651,6 @@ function ownerHref(owner: ContainerOwner) {
 function State({
   container,
   busy,
-  now,
   oomKilled,
   loop,
   live = true,
@@ -671,7 +658,6 @@ function State({
 }: {
   container: Container
   busy?: string
-  now: number
   oomKilled: boolean
   /** Its latest restart loop, said in place of how long it has been up. */
   loop?: string
@@ -684,15 +670,26 @@ function State({
   const word = containerWord(container, oomKilled)
   const moving = container.state === "restarting" || bucket === "starting"
   const running = container.state === "running"
+  // The uptime ticks between the socket's frames, and it is the words that
+  // are read off the clock: "up 3d 4h" draws its row again once an hour.
+  const counting = (running && !loop) || container.state === "paused"
+  const started = container.startedAt ? Date.parse(container.startedAt) : NaN
+  const up = useClock(
+    (now) => {
+      if (!counting) return ""
+      const seconds = Number.isNaN(started)
+        ? container.uptimeSeconds
+        : Math.max(0, (now - started) / 1000)
+      return seconds > 0 ? `up ${duration(seconds)}` : ""
+    },
+    1000,
+    counting && !Number.isNaN(started),
+  )
 
   let since: React.ReactNode = null
   if (running && loop) {
     since = <span className="text-warning">{loop}</span>
   } else if (running || container.state === "paused") {
-    const started = container.startedAt ? Date.parse(container.startedAt) : NaN
-    const seconds = Number.isNaN(started)
-      ? container.uptimeSeconds
-      : Math.max(0, (now - started) / 1000)
     const check =
       container.health === "healthy"
         ? "healthy"
@@ -705,8 +702,8 @@ function State({
               : undefined
     since = (
       <>
-        {seconds > 0 && `up ${duration(seconds)}`}
-        {seconds > 0 && check && " · "}
+        {up}
+        {up && check && " · "}
         {check && (
           <span className={cn(container.health === "unhealthy" && "text-destructive")}>
             {check}
