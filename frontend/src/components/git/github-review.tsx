@@ -6,6 +6,7 @@ import {
   ChatBubble,
   CheckCircle,
   CrossCircle,
+  External,
   FileText,
   PaperAirplane,
   RefreshClockwise,
@@ -119,7 +120,7 @@ export function CommentCard({
           <p className="text-xs wrap-anywhere whitespace-pre-wrap">{body}</p>
         )
       ) : empty ? (
-        <p className="text-hint text-muted-foreground italic">{empty}</p>
+        <p className="text-hint text-muted-foreground">{empty}</p>
       ) : null}
     </article>
   )
@@ -530,12 +531,12 @@ export function PullReview({
                       placeholder={
                         open ? "Leave a comment, or review the changes" : "Leave a comment"
                       }
-                      className="min-h-24 resize-y rounded-none border-0 bg-transparent text-body outline-none"
+                      className="min-h-24 resize-y rounded-none border-0 bg-transparent text-body outline-none pointer-coarse:resize-none"
                     />
                   ) : body.trim() ? (
                     <Markdown source={body} repoUrl={repoUrl} className="min-h-24 px-3 py-2.5" />
                   ) : (
-                    <p className="min-h-24 px-3 py-2.5 text-hint text-muted-foreground italic">
+                    <p className="min-h-24 px-3 py-2.5 text-hint text-muted-foreground">
                       Nothing to preview.
                     </p>
                   )}
@@ -643,8 +644,9 @@ export function WorkflowPreview({
         {run.data && (
           <>
             <div className="px-3 py-2">
-              <Button size="xs" variant="ghost" asChild>
+              <Button size="xs" variant="ghost" className="-ml-1.5" asChild>
                 <a href={run.data.url} target="_blank" rel="noreferrer">
+                  <External />
                   Open on GitHub
                 </a>
               </Button>
