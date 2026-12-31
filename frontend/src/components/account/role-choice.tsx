@@ -1,7 +1,7 @@
 "use client"
 
 import type { Role } from "@/lib/types"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceField, ChoiceGrid } from "@/components/choice-card"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
 import { ROLE_MARK, ROLE_NAME } from "@/components/account/role"
 
@@ -27,10 +27,8 @@ export function RoleChoice({
   roles?: Role[]
 }) {
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      {/* Floated for Chromium's sake, as the kind of an API key is. */}
-      <legend className="float-left mb-1.5 w-full text-body font-medium">{label}</legend>
-      <ChoiceGrid mode="single" join="always" label={label} className="clear-both">
+    <ChoiceField label={label}>
+      <ChoiceGrid mode="single" join="always" label={label}>
         {roles.map((role) => (
           <ChoiceCard
             key={role}
@@ -43,6 +41,6 @@ export function RoleChoice({
           />
         ))}
       </ChoiceGrid>
-    </fieldset>
+    </ChoiceField>
   )
 }

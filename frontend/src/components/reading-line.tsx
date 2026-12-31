@@ -137,7 +137,8 @@ export function ReadingLine({
           </span>
         </span>
       </span>
-      {meter && <span className="hidden w-32 shrink-0 2xl:w-48 @md/readings:block">{meter}</span>}
+      {/* Beside the words from a tablet up, wherever the line itself has the room. */}
+      {meter && <span className="hidden w-32 shrink-0 2xl:w-48 sm:@xs/line:block">{meter}</span>}
       {action && (
         <span className="flex shrink-0 items-center gap-2 @max-3xs/readings:col-span-full @max-3xs/readings:min-w-0 @max-3xs/readings:flex-wrap @max-3xs/readings:[&>a]:min-w-0 @max-3xs/readings:[&>a]:whitespace-normal">
           {action}
@@ -146,7 +147,7 @@ export function ReadingLine({
     </>
   )
   const shape = cn(
-    "flex min-w-0 items-center gap-3.5 rounded-lg px-3 py-2.5",
+    "@container/line flex min-w-0 items-center gap-3.5 rounded-lg px-3 py-2.5",
     readingLineHeight,
     // With enlarged text the mark shares a row with the name. Give the
     // words the full width below it and reserve room for the same wraps
