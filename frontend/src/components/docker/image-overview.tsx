@@ -285,7 +285,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
       <Table className="table-fixed @max-3xs/reading:block" containerClassName="@container/reading">
         <TableHeader className="@max-3xs/reading:sr-only">
           <TableRow>
-            <TableHead className="pl-2 sm:pl-5">Container</TableHead>
+            <TableHead className="pl-5">Container</TableHead>
             <TableHead className="w-[34%] px-1 sm:px-3">Project</TableHead>
             <TableHead className="w-24 px-2 sm:w-28 sm:pr-4">State</TableHead>
           </TableRow>
@@ -294,9 +294,9 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
           {users.map((user) => (
             <TableRow
               key={user.id}
-              className="@max-3xs/reading:grid @max-3xs/reading:grid-cols-main-end @max-3xs/reading:items-center @max-3xs/reading:gap-x-2 @max-3xs/reading:px-2 @max-3xs/reading:py-1 @max-3xs/reading:[&>td]:min-w-0 @max-3xs/reading:[&>td]:p-0"
+              className="@max-3xs/reading:grid @max-3xs/reading:grid-cols-main-end @max-3xs/reading:items-center @max-3xs/reading:gap-x-2 @max-3xs/reading:px-5 @max-3xs/reading:py-1 @max-3xs/reading:[&>td]:min-w-0 @max-3xs/reading:[&>td]:p-0"
             >
-              <TableCell className="py-0 pr-2 pl-2 sm:pl-5 @max-3xs/reading:col-span-full">
+              <TableCell className="py-0 pr-2 pl-5 @max-3xs/reading:col-span-full">
                 <Link
                   {...ROW_NAME}
                   href={`/docker/containers/${encodeURIComponent(user.id)}`}

@@ -107,11 +107,11 @@ export function NetworkRows(
         aria-label="Networks"
         data-network-list=""
         data-network-ghosts={props.loading || undefined}
-        className={cn("@container/network-list px-4", BLED_LINES)}
+        className={cn("@container/network-list", BLED_LINES)}
       >
         {props.loading
           ? WAITING.map((width, index) => (
-              <li key={index} aria-hidden className={NARROW_ROW}>
+              <li key={index} aria-hidden className={cn(NARROW_ROW, ROW_BLEED)}>
                 <WaitingPair width={width} />
                 <div className={NARROW_MENU} />
                 <div className={FACTS}>

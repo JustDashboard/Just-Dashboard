@@ -378,9 +378,9 @@ export function ActivityTable({
   }
 
   return (
-    <div className="@container/activity px-4">
+    <div className="@container/activity">
       {/* One axis over every lane, where the table puts it in its head. */}
-      <LaneAxis span={span} className="mt-3 @3xs/activity:ml-11" />
+      <LaneAxis span={span} className="mx-5 mt-3 @3xs/activity:ml-16" />
       <ul className={BLED_LINES}>
         {rows.map((row) => (
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row takes the keyboard itself: Enter on it does what a press does
