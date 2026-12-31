@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip, type Outcome } from "@/components/outcome-strip"
 import { ProductGlyph } from "@/components/product-logo"
@@ -918,10 +919,16 @@ function CreateDatabase({
           <FormNote className="min-w-0 basis-full wrap-anywhere">
             It is connected with the same account.
           </FormNote>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={!valid} pending={busy}>
+          <Button
+            type="submit"
+            form={form}
+            className={DIALOG_ACTION}
+            disabled={!valid}
+            pending={busy}
+          >
             Create
           </Button>
         </>

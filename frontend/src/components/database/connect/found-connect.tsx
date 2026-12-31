@@ -15,6 +15,7 @@ import {
   OptionList,
   OptionRow,
 } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { SecretField } from "@/components/secret-field"
 import { Notice } from "@/components/state"
@@ -205,12 +206,7 @@ export function FoundConnectDialog({
               </>
             )}
           </p>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={onClose}
-            className="@max-sm/overlay:w-full"
-          >
+          <Button variant="outline" disabled={busy} onClick={onClose} className={DIALOG_ACTION}>
             Cancel
           </Button>
           <Button
@@ -218,7 +214,7 @@ export function FoundConnectDialog({
             disabled={!ready}
             pending={busy}
             onClick={() => void submit()}
-            className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-sm/overlay:w-full"
+            className={DIALOG_ACTION}
           >
             {mode === "account" ? <Sparkles /> : <Key />}
             {mode === "account"

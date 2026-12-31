@@ -509,6 +509,8 @@ function FoundRow({
       : (asSentence(refusal) ??
         (instance.connectable ? whyWaiting(instance) : asSentence(instance.reason)))
   const file = instance.file && instance.kind !== "embedded" ? instance.file : undefined
+  const stateLeads = !file && !failure && !busy
+  const placed = instance.kind === "file" || Boolean(besides)
 
   return (
     <ChoiceRow
@@ -523,24 +525,26 @@ function FoundRow({
       verb={words.verb}
       leading={<EngineMark engine={engine} size="sm" />}
       title={
-        <span title={instance.name}>
-          {name}
-          <span className="ml-2 text-hint font-normal text-muted-foreground">
+        // On a phone the product leaves whole where the name needs its room:
+        // two letters of it named nothing, and the tile already says it.
+        <span
+          title={instance.name}
+          className="max-sm:flex max-sm:h-[1lh] max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2 max-sm:overflow-hidden"
+        >
+          <span className="max-sm:max-w-full max-sm:truncate">{name}</span>
+          <span className="text-hint font-normal whitespace-nowrap text-muted-foreground sm:ml-2">
             {engine.label}
             {instance.version ? ` ${instance.version}` : ""}
           </span>
         </span>
       }
       description={
-        <span className="flex min-w-0 items-baseline gap-1.5">
+        <span className="flex min-w-0 items-baseline gap-1.5 max-sm:h-[1lh] max-sm:flex-wrap max-sm:overflow-hidden">
           {/* On a phone the state has no column of its own: it leads the
               second line, so a stopped server and a running one differ by
-              more than the verb. */}
-          {!file && !failure && !busy && (
-            <span className="flex shrink-0 items-baseline gap-1.5 sm:hidden">
-              <Status state={instance.state} label={instanceState(instance)} />
-              {(besides || why) && <span aria-hidden>·</span>}
-            </span>
+              more than the verb. What has no room after it leaves whole. */}
+          {stateLeads && (
+            <Status state={instance.state} label={instanceState(instance)} className="sm:hidden" />
           )}
           {instance.kind === "file" ? (
             <FolderOf path={where.text} className={why ? "max-w-[45%] shrink-0" : undefined} />
@@ -550,19 +554,29 @@ function FoundRow({
             besides && (
               <span
                 title={where.text}
-                className={cn("min-w-0 truncate font-id", why && "max-w-[45%] shrink-0")}
+                className={cn(
+                  "min-w-0 truncate font-id max-sm:flex-[1_1_3rem]",
+                  why && "sm:max-w-[45%] sm:shrink-0",
+                )}
               >
+                {stateLeads && (
+                  <span aria-hidden className="mr-1.5 font-sans sm:hidden">
+                    ·
+                  </span>
+                )}
                 {besides}
               </span>
             )
           )}
           {why && (
-            <>
-              {(instance.kind === "file" || besides) && <span aria-hidden>·</span>}
-              <span title={why} className="min-w-0 flex-1 truncate">
-                {why}
-              </span>
-            </>
+            <span title={why} className="min-w-0 flex-1 truncate max-sm:basis-20">
+              {(placed || stateLeads) && (
+                <span aria-hidden className={cn("mr-1.5", !placed && "sm:hidden")}>
+                  ·
+                </span>
+              )}
+              {why}
+            </span>
           )}
         </span>
       }

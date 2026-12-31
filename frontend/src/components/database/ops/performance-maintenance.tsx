@@ -265,7 +265,7 @@ function MaintenanceRow({
   const action = verb.action
   return (
     <li className={cn(COMPACT_ROW, "flex flex-wrap items-start gap-x-3 gap-y-2 py-2.5")}>
-      <div className="min-w-0 flex-1 basis-64 space-y-0.5">
+      <div className={cn("min-w-0 flex-1 space-y-0.5", verbs.length > 1 && "basis-64")}>
         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-body font-medium">
           {action.label}
           {locksThroughout(verb) && <Tag tone="warning">locks while it runs</Tag>}

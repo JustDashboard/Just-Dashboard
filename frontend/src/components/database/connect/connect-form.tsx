@@ -268,7 +268,9 @@ export function ConnectExisting({
           aria-label={`${info.label} connection`}
           aria-busy={saving}
           tabIndex={-1}
-          className="order-first min-w-0 scroll-mt-4 focus-ring-inset xl:order-last xl:max-h-full xl:min-h-0 xl:self-start"
+          // Under a finger it is only read from here: a ring round a form as
+          // tall as the screen pointed at nothing.
+          className="order-first min-w-0 scroll-mt-4 focus-ring-inset xl:order-last xl:max-h-full xl:min-h-0 xl:self-start pointer-coarse:outline-none"
         >
           <FlowPanelHeader
             title={
