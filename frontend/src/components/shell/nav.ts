@@ -574,7 +574,7 @@ export function navOwns(entry: NavEntry, pathname: string): boolean {
  * section's own address: a process at `/processes/<pid>`, a project at
  * `/deploy/<id>` and the new-project page, a database at `/databases/<id>`.
  */
-const LIST_LANDINGS = new Set(["/processes", "/deploy", "/databases"])
+export const LIST_LANDINGS = new Set(["/processes", "/deploy", "/databases"])
 
 const pathOf = (href: string) => href.split("?")[0]
 

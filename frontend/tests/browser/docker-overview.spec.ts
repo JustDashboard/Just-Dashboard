@@ -188,7 +188,7 @@ test("the overview opens on the engine and its verdict, with no tiles, band, pic
   await expect(identity.getByText("10 of 12 containers running")).toBeVisible()
   await expect(identity.getByText("3 of 4 projects up")).toBeVisible()
   await expect(identity.getByText("2 containers failing")).toBeVisible()
-  await expect(identity.getByRole("link", { name: "Open Deployments" })).toBeVisible()
+  await expect(identity.getByRole("link", { name: "Open Projects" })).toBeVisible()
 
   await expect(cards(page)).toHaveCount(5)
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
@@ -1306,7 +1306,7 @@ test("a read-only account sees no command it cannot use", async ({ page }) => {
   await page.goto("/docker")
   await expect(cards(page)).toHaveCount(5)
 
-  await expect(page.getByRole("link", { name: "Open Deployments" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Open Projects" })).toHaveCount(0)
   const disk = page
     .locator("[data-slot=panel]")
     .filter({ has: page.getByRole("heading", { name: "Disk" }) })

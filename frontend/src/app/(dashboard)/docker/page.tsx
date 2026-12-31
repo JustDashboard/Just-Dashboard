@@ -356,7 +356,7 @@ export default function DockerOverviewPage() {
               <Button size="sm" asChild>
                 <Link href="/deploy">
                   <Rocket className="size-3.5" />
-                  Open Deployments
+                  Open Projects
                 </Link>
               </Button>
             )
@@ -514,7 +514,7 @@ function FirstRun({ canDeploy }: { canDeploy: boolean }) {
         actions={
           canDeploy && (
             <Button size="sm" asChild>
-              <Link href="/deploy">Open Deployments</Link>
+              <Link href="/deploy">Open Projects</Link>
             </Button>
           )
         }
