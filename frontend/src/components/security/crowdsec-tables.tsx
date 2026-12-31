@@ -46,6 +46,9 @@ export const ROWS_SHOWN = 50
 
 /** A cell that keeps to one line and cuts its words: rows never grow. */
 const ONE_LINE = "max-w-0 truncate"
+/** An alert's address or scenario at large text: the row's whole width, and never cut. */
+const WHOLE_LINE =
+  "@max-3xs/caught:col-span-full @max-3xs/caught:wrap-anywhere @max-3xs/caught:whitespace-normal"
 
 const ORIGIN_CHIPS: { id: OriginFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -445,7 +448,8 @@ function DecisionValue({ value }: { value: string }) {
  * What this server's own scenarios caught: when, what, from where, how much, and
  * what it led to. On a phone each is two lines, the address and its age over the
  * scenario and the outcome: as columns the scenario and the address were both cut
- * to their first letters.
+ * to their first letters. At large text the address and the scenario each take the
+ * row's width.
  */
 export function AlertsTable({ view }: { view: CrowdSecView }) {
   const [all, setAll] = useState(false)
@@ -477,7 +481,7 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
                 className="@max-md/caught:grid @max-md/caught:grid-cols-main-end @max-md/caught:gap-x-3 @max-md/caught:gap-y-0.5 @max-md/caught:px-5 @max-md/caught:py-2.5 @max-md/caught:[&>td]:max-w-full @max-md/caught:[&>td]:min-w-0 @max-md/caught:[&>td]:p-0"
               >
                 <TableCell
-                  className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground @max-md/caught:col-start-2 @max-md/caught:row-start-1 @max-md/caught:text-right"
+                  className="numeric py-2.5 pl-5 whitespace-nowrap text-muted-foreground @max-md/caught:col-start-2 @max-md/caught:row-start-1 @max-md/caught:text-right @max-3xs/caught:col-start-1 @max-3xs/caught:row-start-3 @max-3xs/caught:text-left"
                   title={a.createdAt}
                 >
                   {relativeTime(a.createdAt)}
@@ -486,6 +490,7 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
                   className={cn(
                     "w-2/5 py-2.5 font-id @max-md/caught:col-start-1 @max-md/caught:row-start-2 @max-md/caught:w-auto @max-md/caught:text-muted-foreground",
                     ONE_LINE,
+                    WHOLE_LINE,
                   )}
                   title={a.scenario}
                 >
@@ -495,6 +500,7 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
                   className={cn(
                     "w-1/4 py-2.5 @max-md/caught:col-start-1 @max-md/caught:row-start-1 @max-md/caught:w-auto",
                     ONE_LINE,
+                    WHOLE_LINE,
                   )}
                   title={source}
                 >
@@ -506,7 +512,7 @@ export function AlertsTable({ view }: { view: CrowdSecView }) {
                 <TableCell className="numeric hidden py-2.5 text-right @md/caught:table-cell">
                   {a.eventsCount}
                 </TableCell>
-                <TableCell className="py-2.5 pr-5 whitespace-nowrap text-muted-foreground @max-md/caught:col-start-2 @max-md/caught:row-start-2 @max-md/caught:text-right">
+                <TableCell className="py-2.5 pr-5 whitespace-nowrap text-muted-foreground @max-md/caught:col-start-2 @max-md/caught:row-start-2 @max-md/caught:text-right @max-3xs/caught:row-start-3">
                   {a.decisions > 0 ? (a.type ?? "ban") : "none"}
                 </TableCell>
               </TableRow>
