@@ -18,6 +18,7 @@ import { FILE_VOLUMES, mockVolumeFiles } from "./docker-volume-files-fixture"
 import { IMAGES, mockImages } from "./docker-images-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockHost as mockPackages, packageReads } from "./packages-fixture"
+import { mockHost as mockProcesses } from "./processes-fixture"
 import { overrides as dnsOverrides } from "./network-dns-fixture"
 import { mockDNSServicePage } from "./network-dns-services-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
@@ -1990,6 +1991,8 @@ test("no page fades its words with opacity", async ({ page }) => {
   for (const [paths, mock] of [
     [SURFACES, mockShell],
     [PROJECT_SURFACES, (page: Page) => mockProject(page, { showcase: true })],
+    // Its crontab has a job that is off, which stepped back in opacity.
+    [["/processes/scheduled"], mockProcesses],
   ] as const) {
     await mock(page)
     for (const path of paths) {
