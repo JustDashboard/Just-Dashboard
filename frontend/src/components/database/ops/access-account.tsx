@@ -40,7 +40,7 @@ import {
   type AttributeField,
 } from "@/components/database/ops/access-model"
 import { ChangePassword } from "@/components/database/ops/access-password"
-import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import { AccountSessions } from "@/components/database/ops/access-sessions"
 import type {
   DbPrivileges,
@@ -193,7 +193,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
       : []
 
   const mark = <AccountMark name={name} />
-  const title = <AccountName name={name} host={host} className={ACCOUNT_TITLE} />
+  const title = <AccountTitle name={name} host={host} />
   const summary = data ? grantSummary(data, data.grants) : ""
   const identity = data ? (
     <IdentityHeader

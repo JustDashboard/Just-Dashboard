@@ -35,7 +35,7 @@ import {
   type AclDraft,
   type AclShow,
 } from "@/components/database/ops/access-model"
-import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import { AclFields, redisDropRequest } from "@/components/database/ops/access-redis-parts"
 import type { RedisACL, RedisACLChange, RedisACLUser } from "@/components/database/ops/access-types"
 import { accessHref } from "@/components/database/ops/account-address"
@@ -122,7 +122,7 @@ export function RedisAccount({ name }: { name: string }) {
       : []
 
   const mark = <AccountMark name={name} />
-  const title = <AccountName name={name} className={ACCOUNT_TITLE} />
+  const title = <AccountTitle name={name} />
   const identity = user ? (
     <IdentityHeader
       label={`About ${user.name}`}

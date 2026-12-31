@@ -30,7 +30,7 @@ import {
   mongoDropRequest,
   userTags,
 } from "@/components/database/ops/access-mongo-parts"
-import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import type { MongoRoleRef, MongoUsers } from "@/components/database/ops/access-types"
 import { accessHref } from "@/components/database/ops/account-address"
 import {
@@ -129,7 +129,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
       : []
 
   const mark = <AccountMark name={name} />
-  const title = <AccountName name={name} host={home} className={ACCOUNT_TITLE} />
+  const title = <AccountTitle name={name} host={home} />
   const identity = user ? (
     <IdentityHeader
       label={`About ${user.user}`}

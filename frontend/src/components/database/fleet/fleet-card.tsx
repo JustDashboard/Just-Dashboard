@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "next/link"
 import { Play, Wrench } from "@/components/icons"
 import {
@@ -331,7 +332,26 @@ export function FleetCard({
                   open to the internet
                 </span>
               )}
-              {backedUp && <span className={backedUp.tone}>{backedUp.words}</span>}
+              {backedUp && (
+                // A part that has no room beside the ways in goes whole, to a
+                // line that is not drawn, and is not cut in the middle.
+                <span
+                  className={cn(
+                    "h-5 leading-5 whitespace-normal! @max-3xs/choice:h-auto",
+                    backedUp.tone,
+                  )}
+                >
+                  {backedUp.words.split(" · ").map((part, index) => (
+                    <Fragment key={part}>
+                      {index > 0 && " "}
+                      <span className="whitespace-nowrap @max-3xs/choice:whitespace-normal">
+                        {index > 0 && "· "}
+                        {part}
+                      </span>
+                    </Fragment>
+                  ))}
+                </span>
+              )}
             </p>
             <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5 @max-3xs/choice:m-0 @max-3xs/choice:compact-toolbar @max-3xs/choice:flex-wrap @max-3xs/choice:justify-end">
               {fix && !busy ? (

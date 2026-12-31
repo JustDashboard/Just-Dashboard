@@ -347,7 +347,7 @@ function CheckLine({
       <span data-slot="check-words" className="flex min-w-0 shrink items-baseline gap-2.5">
         <span
           className={cn(
-            "min-w-0 shrink truncate text-body @max-3xs:wrap-anywhere @max-3xs:whitespace-normal",
+            "min-w-0 shrink truncate text-body max-sm:line-clamp-2 max-sm:whitespace-normal @max-3xs:line-clamp-none @max-3xs:wrap-anywhere",
             tone === "warning" && "text-warning",
             tone === "unknown" && "text-muted-foreground",
           )}
@@ -367,7 +367,7 @@ function CheckLine({
   )
   const shape = cn(
     ROW_BLEED,
-    "flex h-12 min-w-0 items-center gap-3 @max-3xs:grid @max-3xs:h-auto @max-3xs:min-h-28 @max-3xs:grid-cols-start-main @max-3xs:gap-1 @max-3xs:px-2 @max-3xs:py-1.5",
+    "flex h-12 min-w-0 items-center gap-3 max-sm:h-15 @max-3xs:grid @max-3xs:h-auto @max-3xs:min-h-28 @max-3xs:grid-cols-start-main @max-3xs:gap-1 @max-3xs:px-2 @max-3xs:py-1.5",
   )
   if (href && !action)
     return (

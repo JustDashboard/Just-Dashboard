@@ -104,7 +104,7 @@ function FactLine({
       className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 py-2"
     >
       {mark}
-      <div className="min-w-0 flex-[1_1_16rem]">
+      <div className="min-w-0 flex-[1_1_10rem]">
         <p className="eyebrow">{name}</p>
         <div className="flex min-h-5 min-w-0 items-center gap-2 text-body leading-snug font-medium">
           {reading}
@@ -114,7 +114,7 @@ function FactLine({
         </div>
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:pl-[3.625rem]">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:basis-full max-sm:pl-[3.625rem]">
           {actions}
         </div>
       )}

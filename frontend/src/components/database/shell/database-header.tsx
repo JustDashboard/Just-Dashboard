@@ -85,7 +85,8 @@ export function DatabaseHeader({
       title={
         <ConnectionSwitcher
           inset
-          className="text-page font-bold in-data-long:max-sm:text-title @max-3xs/identity:gap-[6px] @max-3xs/identity:[&_svg]:size-[16px]"
+          title
+          className="@max-3xs/identity:gap-[6px] @max-3xs/identity:[&_svg]:size-[16px]"
         />
       }
       state={

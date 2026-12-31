@@ -85,6 +85,7 @@ function takeFocus() {
  */
 export function ConnectionSwitcher({
   inset,
+  title,
   className,
 }: {
   /**
@@ -93,6 +94,8 @@ export function ConnectionSwitcher({
    * drawn outside the name was cut on three sides.
    */
   inset?: boolean
+  /** The page's name itself, at the size and weight its line sets. */
+  title?: boolean
   className?: string
 }) {
   const router = useRouter()
@@ -154,7 +157,8 @@ export function ConnectionSwitcher({
           // pressed with a thumb: 32px drawn under a finger and 44 to press
           // (`hit-area`), where it was a 22px line of text.
           className={cn(
-            "group hit-area flex max-w-full min-w-0 items-center gap-1.5 rounded-md text-left text-sm font-medium pointer-coarse:min-h-8",
+            "group hit-area flex max-w-full min-w-0 items-center gap-1.5 rounded-md text-left pointer-coarse:min-h-8",
+            !title && "text-sm font-medium",
             inset ? "focus-ring-inset" : "focus-ring",
             className,
           )}

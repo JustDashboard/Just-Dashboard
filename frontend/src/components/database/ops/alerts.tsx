@@ -224,7 +224,7 @@ export function Alerts() {
                 </span>
               )}
               {firing > 0 && rules.length > 0 && (
-                <span aria-hidden className="hidden text-faint md:inline">
+                <span aria-hidden className="hidden text-hint text-faint md:inline">
                   ·
                 </span>
               )}
