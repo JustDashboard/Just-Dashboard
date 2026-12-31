@@ -408,14 +408,15 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
       }
       trailing={
         <span className="hidden items-center gap-4 sm:flex">
-          <span className="w-24">
+          {/* Flex boxes: in a line of text the status hung 3px under the row's centre. */}
+          <span className="flex w-24">
             <Status
               tone={hostname.routed ? "running" : "unknown"}
               label={hostname.routed ? "Routed" : "Not routed"}
             />
           </span>
-          <span className="w-48 truncate">
-            <Status tone={record.tone} label={record.label} />
+          <span className="flex w-48 min-w-0">
+            <Status truncate tone={record.tone} label={record.label} />
           </span>
         </span>
       }
@@ -428,9 +429,7 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
           tone={hostname.routed ? "running" : "unknown"}
           label={hostname.routed ? "Routed" : "Not routed"}
         />
-        <span className="min-w-0 truncate">
-          <Status tone={record.tone} label={record.label} />
-        </span>
+        <Status truncate tone={record.tone} label={record.label} />
       </span>
     </ChoiceRow>
   )
