@@ -13,7 +13,7 @@
  * above the router would re-render the terminal and the log tail on every
  * mousemove. Explicit subscribers mean only the parts that draw a crosshair
  * re-render — which is deliberately *not* the charts themselves, see
- * `SyncedCrosshair` in `components/metrics/metric-chart.tsx`.
+ * `SyncedCrosshair` in `components/metrics/metric-plot.tsx`.
  *
  * The value is a timestamp in epoch milliseconds rather than a row index,
  * because the charts on a page do not share a row array — the storage chart
@@ -27,9 +27,9 @@ export type Crosshair = {
   /**
    * Which chart the pointer is actually in.
    *
-   * Recharts draws its own cursor on that one, so it is the one chart that
-   * must *not* draw a synced line as well — two lines a pixel apart read as a
-   * rendering fault rather than as a feature.
+   * That one draws its own cursor, so it is the one chart that must *not* draw
+   * a synced line as well — two lines a pixel apart read as a rendering fault
+   * rather than as a feature.
    */
   source: string | null
 }
@@ -66,8 +66,8 @@ export function getServerCrosshair(): Crosshair {
 /**
  * Moves the crosshair, at most once per animation frame.
  *
- * Recharts fires its mouse handler on every pointer event, and on a dense
- * chart the hovered bucket changes every two or three pixels — fast enough
+ * A chart says where the pointer is on every pointer event, and on a dense
+ * one the hovered bucket changes every two or three pixels — fast enough
  * that a synchronous notify per event asks React to do a round of work the
  * browser has no frame to paint it in. Coalescing to one update per frame
  * caps the rate at the display's own, and lets a fast drag across the page
