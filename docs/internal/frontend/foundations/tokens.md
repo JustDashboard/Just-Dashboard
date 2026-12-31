@@ -481,6 +481,8 @@ The grids, widths and heights that recur, named so the layout that recurs is a w
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
 | `--shell-inset` | `0.625rem` |  |  |
+| `--panel-inset` | `min(var(--shell-inset), calc(var(--shell-inset) * 99 - 1px))` |  |  |
+| `--panel-corner` | `min(var(--radius-panel), calc(var(--shell-inset) * 99))` |  |  |
 | `--safe-top` | `env(safe-area-inset-top, 0px)` |  |  |
 | `--safe-right` | `env(safe-area-inset-right, 0px)` |  |  |
 | `--safe-bottom` | `env(safe-area-inset-bottom, 0px)` |  |  |
