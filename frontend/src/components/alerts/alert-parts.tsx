@@ -60,7 +60,7 @@ export function alertOutcome(event: AlertEventView) {
 }
 
 // Keep Rules in place when Firing finishes loading. Longer messages can still wrap.
-export const ALL_CLEAR_HEIGHT = "min-h-15.5"
+export const ALL_CLEAR_HEIGHT = "min-h-19"
 
 /**
  * Nothing firing, said as the good news it is rather than a grey line — and,
