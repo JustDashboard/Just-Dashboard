@@ -8,6 +8,7 @@ import { NAVIGATION_HELD } from "@/lib/link-guard"
 import { ChipCount } from "@/components/chips"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { trackClasses, useChosenFace } from "@/components/ui/chosen-face"
 import { PageViewContext, usePageViewLayout } from "@/components/page-views"
 import { ChevronDown, Fullscreen, FullscreenClose } from "@/components/icons"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -25,7 +26,7 @@ import { LoneView, Tabs } from "@/components/ui/tabs"
  * The three states are given three different mechanisms, which is the only way
  * they stay distinguishable:
  *
- *   selected — filled surface and foreground text. A property of the data.
+ *   selected — a lighter fill and foreground text. A property of the data.
  *   hover    — a faint background. A property of the pointer.
  *   focus    — a ring, drawn outside the control. A property of the keyboard.
  *
@@ -35,22 +36,23 @@ import { LoneView, Tabs } from "@/components/ui/tabs"
  * route a native link, including opening it in another window.
  */
 
-// The quiet tab Just Hub draws (its `.stitch/DESIGN.md` 4, Tabs and chips):
-// the body size (§8) in the muted ink, and the view on screen in the
-// foreground on a control face. No underline: a blue strip under the chosen
-// word was a colour bar, the mark this product draws nowhere else.
+// A view is a capsule, and a strip of them stands in one capsule track, the
+// segmented control's shape at a page's size. The chosen fill is one element
+// that slides (`useChosenFace`); each tab has the same fill of its own for a
+// control outside a strip and for the paint before the first measure. No
+// underline: a blue strip under the chosen word is a colour bar, the mark this
+// product draws nowhere else.
 //
-// The face sits 4px in from every side of the tab: a transparent 4px border
+// The fill sits 4px in from every side of the tab: a transparent 4px border
 // with the fill clipped inside it. The tab keeps its strip's height (40px, 36
 // in a pane, 44 under a finger) as its press box, and the inset ring lands in
-// that border, 2px clear of the face. That is the Hub's ring, and a scroller
-// cannot clip it. The face takes the control's corner, so the box's corner is
-// that plus the border. Forced colours would paint the transparent border in
-// the text's colour, so there it is the page's own colour (Canvas): the gap
-// stays a gap, and the ring still lands in it.
+// that border, 2px clear of the fill, where a scroller cannot clip it. Forced
+// colours would paint the transparent border in the text's colour, so there it
+// is the page's own colour (Canvas): the gap stays a gap, and the ring still
+// lands in it.
 const TAB_BASE = cn(
-  "inline-flex shrink-0 items-center gap-1.5 px-2 text-body font-medium whitespace-nowrap focus-ring-inset transition-colors",
-  "rounded-[calc(var(--radius-md)+4px)] border-4 border-transparent bg-clip-padding forced-colors:border-[Canvas]",
+  "relative inline-flex shrink-0 items-center gap-1.5 px-2 text-body font-medium whitespace-nowrap focus-ring-inset transition-colors",
+  "rounded-full border-4 border-transparent bg-clip-padding forced-colors:border-[Canvas]",
 )
 
 // Forced colours (Windows High Contrast) repaint every fill as the page behind
@@ -61,8 +63,9 @@ const TAB_BASE = cn(
 // the repaint, the ring would be the product's blue, so it is Highlight as
 // every focused control's is there (`--ring`, which `focus-ring-inset` draws
 // in). It stays an outline in the Canvas gap, so selection is a face and focus
-// a line round it: two marks, as in normal colours. Only under forced colours: normal colours keep the face
-// with no outline. Whole class names, twice: Tailwind reads the source.
+// a line round it: two marks, as in normal colours. Only under forced colours:
+// normal colours keep the fill with no outline. Whole class names, twice:
+// Tailwind reads the source.
 const CHOSEN_FORCED =
   "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:[--ring:Highlight]"
 const ACTIVE_FORCED =
@@ -86,8 +89,11 @@ export function ViewControl({
         TAB_BASE,
         HEIGHT[size],
         selected
-          ? cn("bg-control text-foreground [--count-ink:currentColor]", CHOSEN_FORCED)
-          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+          ? cn(
+              "bg-chosen text-foreground [--count-ink:currentColor] [[data-slot$=-face]~&]:bg-transparent",
+              CHOSEN_FORCED,
+            )
+          : "text-muted-foreground hover:bg-track hover:text-foreground",
         className,
       )}
     >
@@ -100,9 +106,10 @@ export function ViewControl({
 // is drawn right without being told which tab is chosen.
 const TRIGGER = cn(
   TAB_BASE,
-  "data-[state=active]:bg-control data-[state=active]:text-foreground data-[state=active]:[--count-ink:currentColor]",
+  "data-[state=active]:bg-chosen data-[state=active]:text-foreground data-[state=active]:[--count-ink:currentColor]",
+  "[[data-slot$=-face]~&]:data-[state=active]:bg-transparent",
   ACTIVE_FORCED,
-  "data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-accent data-[state=inactive]:hover:text-foreground",
+  "data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:bg-track data-[state=inactive]:hover:text-foreground",
   "disabled:pointer-events-none disabled:text-faint",
 )
 
@@ -110,8 +117,15 @@ const HEIGHT = { md: "h-10", sm: "h-9", lg: "h-11" } as const
 
 // A horizontal scroller would clip a hit-area outside the button. Let these
 // strips grow, while standalone controls still fit their own toolbars.
-// Honour a pane with a fixed height rather than scroll its tabs vertically.
-const STRIP_TARGET = "pointer-coarse:h-11 pointer-coarse:max-h-full pointer-coarse:min-w-11"
+// Honour a pane with a fixed height rather than scroll its tabs vertically;
+// the choices may fill the track's 2px of padding on both sides as well.
+const STRIP_TARGET =
+  "-my-0.5 first-of-type:-ml-0.5 last-of-type:-mr-0.5 pointer-coarse:h-11 pointer-coarse:max-h-[calc(100%+0.25rem)] pointer-coarse:min-w-11"
+
+// A strip fills the bar it stands in, so its track is painted 2px short of it
+// and never touches the bar's lines. The choices reach back over that gap, and
+// all of the strip's height can still be pressed.
+const STRIP_TRACK = `${trackClasses} bg-clip-content p-0.5`
 
 /** One view in the strip. */
 export type TabView<T extends string> = {
@@ -283,7 +297,7 @@ export function PageViewLinks<T extends string>({
   )
 }
 
-const CURRENT_VIEW = "[aria-selected=true], [aria-current=page]"
+const CURRENT_VIEW = ":is([aria-selected=true], [aria-current=page])"
 
 /** Flat inside the sheet. Only the view chooser changes presentation on resize.
  * Keeping the panel siblings mounted protects editors, streams and dirty forms. */
@@ -303,6 +317,8 @@ function PageViewControls<T extends string>({
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState(false)
   const list = useRef<HTMLElement>(null)
+  // In a menu the current view is a row of that menu, not a track's segment.
+  const face = useChosenFace(list, CURRENT_VIEW, { on: !layout.compact })
   const chooserFocused = useRef(false)
   const current = views.find((view) => view.key === value)
   const { compact, workbench, pickerId, focused, setFocused } = layout
@@ -350,15 +366,16 @@ function PageViewControls<T extends string>({
     },
     "data-slot": "page-view-list",
     "aria-label": label,
-    className: "flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain",
+    className: "relative flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain",
   }
   const itemClass = cn(
-    "min-h-9 w-full justify-start rounded-md border-0 px-3 py-1.5 text-left whitespace-normal pointer-coarse:min-h-11",
-    compact && "min-h-11",
+    "min-h-9 w-full justify-start border-0 px-3 py-1.5 text-left whitespace-normal pointer-coarse:min-h-11",
+    compact && "min-h-11 rounded-concentric",
     mono && "font-id",
   )
   const choices = links ? (
     <nav {...listProps}>
+      {face}
       {links.map((view) => (
         <ViewControl
           key={view.key}
@@ -378,6 +395,7 @@ function PageViewControls<T extends string>({
     </nav>
   ) : (
     <TabsPrimitive.List {...listProps}>
+      {face}
       {shown.map((view) => (
         <TabsPrimitive.Trigger
           key={view.key}
@@ -474,7 +492,7 @@ function PageViewControls<T extends string>({
             data-slot="page-view-menu"
             align="start"
             aria-label={label}
-            className="flex w-64 flex-col p-1 phone-screen:px-3 phone-screen:py-2"
+            className="flex w-64 flex-col p-1.5 concentric-1.5 phone-screen:px-3 phone-screen:py-2"
             onOpenAutoFocus={(event) => {
               const active = list.current?.querySelector<HTMLElement>(CURRENT_VIEW)
               if (active) {
@@ -559,6 +577,7 @@ function HorizontalViews<T extends string>({
       : views
   const shown = expanded ? views : main
   const list = useRef<HTMLDivElement>(null)
+  const face = useChosenFace(list, "[data-state=active]")
   const [fade, setFade] = useState<Fade>("none")
 
   const measure = useCallback(() => {
@@ -593,7 +612,9 @@ function HorizontalViews<T extends string>({
     <div
       data-slot="view-tabs"
       className={cn(
-        "flex min-w-0 shrink-0 items-stretch border-b border-hairline",
+        "flex min-w-0 shrink-0 items-stretch",
+        // The small strip is a pane's own head, ruled off as its neighbours' are.
+        size === "sm" && "border-b border-hairline",
         sticky && "sticky top-0 z-sticky [background-color:var(--panel-ground,var(--background))]",
         className,
       )}
@@ -603,10 +624,12 @@ function HorizontalViews<T extends string>({
         aria-label={label}
         onScroll={measure}
         className={cn(
-          "flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden",
+          "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
+          STRIP_TRACK,
           FADE[fade],
         )}
       >
+        {face}
         {shown.map((view) => (
           <TabsPrimitive.Trigger
             key={view.key}
@@ -637,7 +660,9 @@ function HorizontalViews<T extends string>({
           {expanded ? "Fewer tabs" : "More tabs"}
         </Button>
       )}
-      {trailing && <div className="flex shrink-0 items-center gap-1.5 pl-2">{trailing}</div>}
+      {trailing && (
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">{trailing}</div>
+      )}
     </div>
   )
 }
@@ -665,6 +690,7 @@ function ModeStrip<T extends string>({
   const Strip = mode === "navigation" ? "nav" : "div"
   const edge = useEdgeFade<HTMLDivElement>()
   const { ref, onScroll } = edge
+  const face = useChosenFace(ref, "[aria-pressed=true]")
   useLayoutEffect(() => {
     const row = ref.current
     const active = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
@@ -675,34 +701,39 @@ function ModeStrip<T extends string>({
   }, [value, ref, onScroll])
   return (
     <Strip
-      {...edge}
       role={mode === "buttons" ? "group" : undefined}
       aria-label={label}
-      className={cn(
-        "flex min-w-0 [scrollbar-width:none] overflow-x-auto pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden",
-        edge.className,
-        className,
-      )}
+      className={cn("flex min-w-0 pointer-coarse:min-h-11", className)}
     >
-      {views.map((view) => (
-        <ViewControl
-          key={view.key}
-          selected={value === view.key}
-          size={size}
-          className={STRIP_TARGET}
-        >
-          <button
-            type="button"
-            disabled={view.disabled}
-            aria-pressed={value === view.key}
-            onClick={() => onValueChange(view.key)}
-            className="disabled:pointer-events-none disabled:opacity-40"
+      <div
+        {...edge}
+        className={cn(
+          "flex min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden",
+          STRIP_TRACK,
+          edge.className,
+        )}
+      >
+        {face}
+        {views.map((view) => (
+          <ViewControl
+            key={view.key}
+            selected={value === view.key}
+            size={size}
+            className={STRIP_TARGET}
           >
-            {view.label}
-            <ViewCount count={view.count} room={view.countRoom} />
-          </button>
-        </ViewControl>
-      ))}
+            <button
+              type="button"
+              disabled={view.disabled}
+              aria-pressed={value === view.key}
+              onClick={() => onValueChange(view.key)}
+              className="disabled:pointer-events-none disabled:opacity-40"
+            >
+              {view.label}
+              <ViewCount count={view.count} room={view.countRoom} />
+            </button>
+          </ViewControl>
+        ))}
+      </div>
     </Strip>
   )
 }

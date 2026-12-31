@@ -22,15 +22,16 @@ export function useFloatingBarHost() {
 /** The Save shortcut's keycap. Read once a bar is on screen, which is only ever in the browser. */
 export const saveShortcut = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘S" : "Ctrl S")
 
-/** The keycap at the end of a bar's primary command; hidden on a phone and while it runs. */
+/**
+ * The keycap at the end of a bar's primary command; hidden on a phone and while
+ * it runs. Its weight is what makes it quieter than the command: white is only
+ * just readable on the blue face, so it cannot fade.
+ */
 export function SaveKey({ hidden }: { hidden?: boolean }) {
   return (
     <kbd
       aria-hidden
-      className={cn(
-        "ml-0.5 font-sans text-hint font-normal opacity-60 max-sm:hidden",
-        hidden && "hidden",
-      )}
+      className={cn("ml-0.5 font-sans text-hint font-normal max-sm:hidden", hidden && "hidden")}
     >
       {saveShortcut()}
     </kbd>
@@ -42,10 +43,14 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl", xl: "max-w-3xl" } as const
 /**
  * The bar that floats at the foot of a settings page while there is something
  * to save: what is unsaved, what saving does, and the commands. It is the one
- * thing on such a page that floats, so it takes a popover's surface and
- * shadow (§2), and it sits in the bottom stack (`components/dock.tsx`): the
- * docks rise above it, and the page's scroller stops a focused field short of
- * it, where a field near the foot of a long form used to sit under the bar.
+ * thing on such a page that floats, so it is glass (`glass-bar`), and it sits
+ * in the bottom stack (`components/dock.tsx`): the docks rise above it, and
+ * the page's scroller stops a focused field short of it, where a field near
+ * the foot of a long form used to sit under the bar.
+ *
+ * It arrives by sliding up, never by fading in: an element below full opacity
+ * is where its own blur stops looking, so a fading bar shows the form through
+ * itself unblurred until the fade is over.
  *
  * The surface was written three times — the settings save bar, a proxy site's
  * bar with its two saves, a grants strip — and the copies had drifted on
@@ -162,10 +167,10 @@ export function FloatingBar({
           })
         }
         className={cn(
-          "pointer-events-auto flex w-full animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg",
+          "glass-bar pointer-events-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-2.5 pl-5 transition-[translate] duration-slow ease-snappy motion-safe:starting:translate-y-[calc(100%+2rem)]",
           // Keep the operator's text size. Compact just the spacing and
           // action heights when a wrapped bar would fill a short screen.
-          "@max-md/floating:compact-toolbar @max-md/floating:gap-x-2 @max-md/floating:p-2",
+          "@max-md/floating:compact-toolbar @max-md/floating:gap-x-2 @max-md/floating:p-2.5 @max-md/floating:pl-4.5",
           WIDTHS[width],
         )}
       >

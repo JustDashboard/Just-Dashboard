@@ -392,7 +392,7 @@ test("hover, selection and focus are three different marks on a row", async ({ p
     tr.id = "ds-probe-row"
     tr.setAttribute("data-slot", "table-row")
     tr.className =
-      "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-accent cursor-pointer focus-ring-inset"
+      "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-transparent cursor-pointer focus-ring-inset"
     tr.tabIndex = 0
     tr.innerHTML = "<td>row</td>"
     body.append(tr)
@@ -452,13 +452,14 @@ test("hover, selection and focus are three different marks on a row", async ({ p
       const body = document.createElement("tbody")
       const tr = document.createElement("tr")
       tr.className =
-        "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-accent"
+        "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-transparent data-[state=selected]:*:before:bg-chosen"
       for (const [k, v] of Object.entries(attrs)) tr.setAttribute(k, v)
       tr.innerHTML = "<td>row</td>"
       body.append(tr)
       table.append(body)
       document.body.append(table)
-      const bg = getComputedStyle(tr).backgroundColor
+      // The chosen fill is drawn behind each cell, so that it can be rounded.
+      const bg = getComputedStyle(tr.cells[0], "::before").backgroundColor
       table.remove()
       return bg
     }

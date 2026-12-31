@@ -18,7 +18,9 @@ const MOVES: { direction: Direction; word: string; size: string; Glyph: typeof A
  * these four answer a single click or tap. Each press is the keys' longer
  * step, kept as a drag is. The maps and a database's Diagram have them in
  * their inspector's foot, and a drawing under its canvas, where the
- * selection is. The caller says what is moved (`name`).
+ * selection is. The bar is one glass capsule in all of them: the caller says
+ * what is moved (`name`) and where the bar stands (`className`), never how it
+ * looks.
  *
  * `verb="Size"` is the same bar for a frame's size, from its far corner: an
  * arrow drags that corner, so left is narrower and down is taller. Both are
@@ -55,37 +57,39 @@ export function MoveBar({
       aria-label={`${verb} ${name}`}
       data-slot="move-bar"
       data-verb={verb.toLowerCase()}
-      className={cn("flex shrink-0 items-center gap-1", className)}
+      className={cn("shrink-0", className)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") event.stopPropagation()
       }}
     >
-      <span aria-hidden className="mr-auto text-hint text-muted-foreground">
-        {verb}
-      </span>
-      {MOVES.map(({ direction, word, size, Glyph }) => {
-        const label = verb === "Size" ? `Make ${name} ${size}` : `Move ${name} ${word}`
-        const held = can ? !can(direction) : false
-        const why =
-          verb === "Size" ? `It cannot get any ${size}` : `It cannot go any further ${word}`
-        return (
-          <IconAction
-            key={word}
-            label={label}
-            tooltip={held ? why : undefined}
-            aria-disabled={held || undefined}
-            aria-description={held ? why : undefined}
-            variant="outline"
-            size="icon-sm"
-            className={cn(held && "cursor-not-allowed opacity-50")}
-            onClick={() => {
-              if (!held) onMove(direction)
-            }}
-          >
-            <Glyph />
-          </IconAction>
-        )
-      })}
+      <div className="glass-bar flex items-center gap-1 rounded-full p-1 pl-4">
+        <span aria-hidden className="mr-auto text-hint text-muted-foreground">
+          {verb}
+        </span>
+        {MOVES.map(({ direction, word, size, Glyph }) => {
+          const label = verb === "Size" ? `Make ${name} ${size}` : `Move ${name} ${word}`
+          const held = can ? !can(direction) : false
+          const why =
+            verb === "Size" ? `It cannot get any ${size}` : `It cannot go any further ${word}`
+          return (
+            <IconAction
+              key={word}
+              label={label}
+              tooltip={held ? why : undefined}
+              aria-disabled={held || undefined}
+              aria-description={held ? why : undefined}
+              variant="outline"
+              size="icon-sm"
+              className={cn(held && "cursor-not-allowed opacity-50")}
+              onClick={() => {
+                if (!held) onMove(direction)
+              }}
+            >
+              <Glyph />
+            </IconAction>
+          )
+        })}
+      </div>
     </div>
   )
 }

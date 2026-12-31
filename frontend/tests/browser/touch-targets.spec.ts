@@ -7,7 +7,7 @@ import { risen } from "./risen"
  *
  * Under a finger every small control keeps a 44px press box: a dense or
  * compact button draws 32 or 40 and an `::after` makes up the rest without
- * growing its row, a regular button is 44 itself, and a switch's 18px track
+ * growing its row, a regular button is 44 itself, and a switch's 22px track
  * sits in a 44px box. A field's text is 16px whatever the caller passed,
  * because iOS zooms into a field under 16px and does not zoom back out.
  * Under a mouse nothing moves: the 1440 checks hold the desktop heights.
@@ -176,9 +176,9 @@ test.describe("under a finger", () => {
       expect(box.height).toBeGreaterThanOrEqual(44)
       expect(box.width).toBeGreaterThanOrEqual(44)
     }
-    // The track is still the 18px one it draws; the press reaches it from 20px off.
+    // The track is still the 22px one it draws; the press reaches it from 20px off.
     const maria = page.getByRole("switch", { name: "Maria Rusu can sign in" })
-    expect(Math.round((await maria.boundingBox())!.height)).toBe(18)
+    expect(Math.round((await maria.boundingBox())!.height)).toBe(22)
     expect(await reachesFromAbove(maria, 20)).toBe(true)
   })
 
@@ -233,7 +233,7 @@ test.describe("under a mouse", () => {
     expect(await fontSize(create)).toBe(14)
     // The switch keeps a 24px box under a mouse, and no more.
     const maria = page.getByRole("switch", { name: "Maria Rusu can sign in" })
-    expect(Math.round((await maria.boundingBox())!.height)).toBe(18)
+    expect(Math.round((await maria.boundingBox())!.height)).toBe(22)
     const box = await pressBox(maria)
     expect(box.height).toBeGreaterThanOrEqual(24)
     expect(box.height).toBeLessThan(44)

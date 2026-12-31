@@ -237,7 +237,7 @@ function RelatedLink({
           type="button"
           tabIndex={-1}
           onClick={onClick}
-          className={cn(row, "transition-colors hover:bg-menu-hover")}
+          className={cn(row, "transition-colors hover:bg-fill")}
         >
           {children}
         </button>

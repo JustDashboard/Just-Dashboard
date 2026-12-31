@@ -74,6 +74,14 @@ describe("TableRow", () => {
     expect(row({}, h("td", null, "web"))).not.toContain("tabindex")
   })
 
+  test("a chosen row's fill is drawn behind its cells and rounded at its two ends", () => {
+    const classes = row({ "data-state": "selected" }, h("td", null, "web"))
+    expect(classes).toContain("data-[state=selected]:*:before:bg-chosen")
+    expect(classes).toContain("data-[state=selected]:*:first:before:rounded-l-lg")
+    expect(classes).toContain("data-[state=selected]:*:last:before:rounded-r-lg")
+    expect(classes).toContain("data-[state=selected]:bg-transparent")
+  })
+
   test("the row's name carries the mark the row and the Workspace look for", () => {
     expect(ROW_NAME).toEqual({ "data-workspace-primary": "" })
   })

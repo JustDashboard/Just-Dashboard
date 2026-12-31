@@ -8,14 +8,16 @@ import { useFieldControl } from "@/components/form"
 import { hitAreaClasses } from "@/components/ui/button"
 
 /**
- * A switch is an 18px track, and the finger that presses it is not: the
- * press box around it is 24px under a mouse and 44px under a finger, so a
- * switch standing alone (the Users page's "can sign in", a gateway card's
- * toggle) is as easy to hit as one inside a row that takes the tap.
+ * A switch is a 22px capsule, 14 in its small size, and the finger that
+ * presses it is not: the press box around it is 24px under a mouse and 44px
+ * under a finger, so a switch standing alone (the Users page's "can sign in",
+ * a gateway card's toggle) is as easy to hit as one inside a row that takes
+ * the tap.
  *
- * No drop shadow; an unchecked switch uses `--control` under
- * `--border-strong` with a muted knob, and a checked switch takes Just Hub's
- * `--signal` track with a dark `--signal-foreground` knob.
+ * The thumb is an oval and always white: where it stands says on or off, and
+ * the track's blue says it again. The off track is a grey that parts from its
+ * group by 3:1. The clear edge is what forced colours and a reader who asks
+ * for more contrast draw.
  *
  * Inside a `Field` it is the field's control, as an `Input` is: named by the
  * label, described by the hint and the error, and invalid with the error.
@@ -33,7 +35,10 @@ function Switch({
       data-slot="switch"
       data-size={size}
       className={cn(
-        "peer group/switch inline-flex shrink-0 items-center rounded-full border focus-ring transition-[background-color,border-color] duration-fast disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:border-signal data-[state=checked]:bg-signal data-[state=unchecked]:border-border-strong data-[state=unchecked]:bg-control data-[state=unchecked]:hover:bg-control-hover",
+        "peer group/switch inline-flex shrink-0 items-center rounded-full border border-transparent p-px focus-ring transition-[background-color,border-color] duration-base disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive contrast-more:border-border-strong",
+        "data-[size=default]:h-5.5 data-[size=default]:w-10 data-[size=sm]:h-3.5 data-[size=sm]:w-6.5",
+        "data-[state=checked]:bg-switch-on data-[state=unchecked]:bg-switch-off",
+        "forced-colors:forced-color-adjust-none data-[state=checked]:forced-colors:border-[Highlight] data-[state=checked]:forced-colors:bg-[Highlight] data-[state=unchecked]:forced-colors:border-[ButtonText] data-[state=unchecked]:forced-colors:bg-[Canvas]",
         hitAreaClasses,
         className,
       )}
@@ -42,7 +47,9 @@ function Switch({
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
         className={cn(
-          "pointer-events-none block rounded-full ring-0 transition-[transform,background-color] duration-base ease-arrive group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-[state=checked]:translate-x-[calc(100%-2px)] data-[state=checked]:bg-signal-foreground data-[state=unchecked]:translate-x-0 data-[state=unchecked]:bg-muted-foreground",
+          "pointer-events-none block rounded-full bg-signal-foreground transition-transform duration-base ease-snappy forced-colors:bg-[ButtonText] data-[state=checked]:forced-colors:bg-[HighlightText]",
+          "group-data-[size=default]/switch:h-4.5 group-data-[size=default]/switch:w-6 group-data-[size=sm]/switch:h-2.5 group-data-[size=sm]/switch:w-4",
+          "group-data-[size=default]/switch:data-[state=checked]:translate-x-3 group-data-[size=sm]/switch:data-[state=checked]:translate-x-1.5",
         )}
       />
     </SwitchPrimitive.Root>

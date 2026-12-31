@@ -70,27 +70,25 @@ describe("under forced colours the chosen one is the system's selection", () => 
     expect(normalOutlines(html)).toEqual([])
   })
 
-  test("a tab of the shared kit, in either look, its ring inside the face", () => {
-    for (const variant of ["default", "line"]) {
-      const html = renderToStaticMarkup(
+  test("a tab of the shared kit, its ring inside the face", () => {
+    const html = renderToStaticMarkup(
+      h(
+        Tabs,
+        { value: "preview" },
         h(
-          Tabs,
-          { value: "preview" },
-          h(
-            TabsList,
-            { variant },
-            h(TabsTrigger, { value: "preview" }, "Preview"),
-            h(TabsTrigger, { value: "checks" }, "Checks"),
-          ),
+          TabsList,
+          null,
+          h(TabsTrigger, { value: "preview" }, "Preview"),
+          h(TabsTrigger, { value: "checks" }, "Checks"),
         ),
-      )
-      // Said per look, to outweigh each look's own chosen fill.
-      expect(html).toContain(
-        `group-data-[variant=${variant}]/tabs-list:data-[state=active]:forced-colors:bg-[Highlight]`,
-      )
-      for (const one of [...KEPT, "forced-colors:[--ring:HighlightText]"])
-        expect(html).toContain(`data-[state=active]:${one}`)
-      expect(normalOutlines(html)).toEqual([])
-    }
+      ),
+    )
+    for (const one of [
+      ...KEPT,
+      "forced-colors:bg-[Highlight]",
+      "forced-colors:[--ring:HighlightText]",
+    ])
+      expect(html).toContain(`data-[state=active]:${one}`)
+    expect(normalOutlines(html)).toEqual([])
   })
 })
