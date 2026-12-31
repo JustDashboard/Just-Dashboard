@@ -677,16 +677,7 @@ function DatabasesBody({
                       className="animate-rise"
                     />
                   )
-                  // "Add the dump" under the policy turns this green; keyed,
-                  // so the change rises rather than repaints.
-                  const dumpMark = savedBackups.length > 0 && (
-                    <Status
-                      key={dumpedBy?.id ?? "none"}
-                      tone={dumpedBy ? "running" : "warning"}
-                      label={dumpedBy ? `Dumped by ${dumpedBy.name}` : "No native dump"}
-                      className="animate-rise"
-                    />
-                  )
+                  const dumpMark = savedBackups.length > 0 && <DumpMark job={dumpedBy} />
                   const via = viaOf(carriers.map((variable) => variable.name))
                   return (
                     <DatabaseRowGroup key={`${id}-${index}`}>
@@ -1099,6 +1090,21 @@ function DatabasesBody({
       )}
       {dialog}
     </>
+  )
+}
+
+/**
+ * Which backup job dumps a linked database. "Add the dump" under the policy
+ * turns this green; keyed, so the change rises rather than repaints.
+ */
+function DumpMark({ job }: { job?: { id: number; name: string } }) {
+  return (
+    <Status
+      key={job?.id ?? "none"}
+      tone={job ? "running" : "warning"}
+      label={job ? `Dumped by ${job.name}` : "No native dump"}
+      className="animate-rise"
+    />
   )
 }
 
