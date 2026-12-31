@@ -315,7 +315,7 @@ export function SqlSearch() {
         >
           <SearchInput
             value={draft}
-            placeholder="An id, an email, an order number…"
+            placeholder="An id, an email, a name…"
             aria-label="The value to find"
             containerClassName="sm:w-[28rem] sm:max-w-full"
             clearable
@@ -340,7 +340,7 @@ export function SqlSearch() {
         </form>
 
         {/* Where it looks, said before it looks: the schema, then the tables of it. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pointer-coarse:gap-y-4 pointer-coarse:pb-2">
           {scoped && (
             <SchemaChips
               mode="one"
