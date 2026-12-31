@@ -1,4 +1,5 @@
 import { chromium, type Browser, type Page } from "@playwright/test"
+import { FRESH_MS } from "../src/lib/answers"
 import { PAGES, type Measured } from "./page-loads-pages"
 
 /**
@@ -169,6 +170,8 @@ async function check(browser: Browser, one: Measured) {
           await rest(again, one.path)
           await go(again, ELSEWHERE)
           await rest(again, ELSEWHERE)
+          // An answer that has only just landed is not asked for again, and would say nothing new.
+          await again.waitForTimeout(FRESH_MS)
           await tell(again, change)
           await go(again, one.path)
           await rest(again, one.path)
