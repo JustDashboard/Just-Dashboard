@@ -774,10 +774,10 @@ function ParameterRow({
                 disabled={busy}
                 size="sm"
                 aria-label={`Change ${parameter.name}`}
-                className="w-full font-id text-xs sm:w-44"
+                className="w-full font-id sm:w-44"
               >
                 {parameter.options.map((option) => (
-                  <SelectItem key={option} value={option} className="font-id text-xs">
+                  <SelectItem key={option} value={option} className="font-id">
                     {option}
                   </SelectItem>
                 ))}

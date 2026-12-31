@@ -40,21 +40,12 @@ const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> =
   invalid: { label: "Invalid", verdict: "critical" },
 }
 
-/** A name or an address, so in the interface's face and size where a hash is in the code one. */
-const NAME = "[&_code]:font-id [&_code]:text-body"
-
 function CopyValues({ values, label }: { values: string[]; label: string }) {
   if (values.length === 0) return <>—</>
   return (
     <div className="flex flex-col gap-1">
       {values.map((value) => (
-        <CopyValue
-          key={value}
-          value={value}
-          label={`Copy ${label}`}
-          wrap="anywhere"
-          className={NAME}
-        />
+        <CopyValue key={value} value={value} label={`Copy ${label}`} wrap="anywhere" />
       ))}
     </div>
   )
@@ -86,15 +77,10 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   return (
     <CertificateDetails>
       <Detail label="Subject">
-        <CopyValue
-          value={facts.subject || "—"}
-          label="Copy subject"
-          wrap="anywhere"
-          className={NAME}
-        />
+        <CopyValue value={facts.subject || "—"} label="Copy subject" wrap="anywhere" />
       </Detail>
       <Detail label="Issuer">
-        <CopyValue value={facts.issuer} label="Copy issuer" wrap="anywhere" className={NAME} />
+        <CopyValue value={facts.issuer} label="Copy issuer" wrap="anywhere" />
       </Detail>
       <Detail label="Alternative names">
         <CopyValues values={names} label="name" />
@@ -153,7 +139,7 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
       ) : null}
       <CertificateDetails>
         <Detail label="Key file">
-          <CopyValue value={keyInfo.path} label="Copy key path" wrap="anywhere" className={NAME} />
+          <CopyValue value={keyInfo.path} label="Copy key path" wrap="anywhere" />
         </Detail>
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
@@ -509,12 +495,7 @@ export function PemDecoder({
           <Section key={index} title="Signing request">
             <CertificateDetails>
               <Detail label="Subject">
-                <CopyValue
-                  value={csr.subject || "—"}
-                  label="Copy subject"
-                  wrap="anywhere"
-                  className={NAME}
-                />
+                <CopyValue value={csr.subject || "—"} label="Copy subject" wrap="anywhere" />
               </Detail>
               <Detail label="Alternative names">
                 <CopyValues

@@ -605,10 +605,10 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 set({ refSchema, refTable: "", refColumns: draft.refColumns.map(() => "") })
               }
               id={`${ids}-schema`}
-              className="w-full font-id text-xs"
+              className="w-full font-id"
             >
               {schemas.map((schema) => (
-                <SelectItem key={schema.name} value={schema.name} className="font-id text-xs">
+                <SelectItem key={schema.name} value={schema.name} className="font-id">
                   {schema.name}
                 </SelectItem>
               ))}
@@ -624,11 +624,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
             value={draft.refTable}
             onValueChange={chooseTable}
             id={`${ids}-table`}
-            className="w-full font-id text-xs"
+            className="w-full font-id"
             placeholder={catalog.data ? "Choose a table" : "Reading the tables…"}
           >
             {tables.map((table) => (
-              <SelectItem key={table.name} value={table.name} className="font-id text-xs">
+              <SelectItem key={table.name} value={table.name} className="font-id">
                 {table.name}
               </SelectItem>
             ))}
@@ -644,11 +644,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 value={column}
                 onValueChange={(value) => pair(index, "columns", value)}
                 aria-label={`Column ${index + 1} of ${detail.name}`}
-                className="min-w-0 flex-1 font-id text-xs"
+                className="min-w-0 flex-1 font-id"
                 placeholder="Column"
               >
                 {own.map((name) => (
-                  <SelectItem key={name} value={name} className="font-id text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}
@@ -659,11 +659,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 disabled={draft.refTable === ""}
                 onValueChange={(value) => pair(index, "refColumns", value)}
                 aria-label={`Column ${index + 1} of ${draft.refTable || "the referenced table"}`}
-                className="min-w-0 flex-1 font-id text-xs"
+                className="min-w-0 flex-1 font-id"
                 placeholder={draft.refTable ? `Column of ${draft.refTable}` : "Its column"}
               >
                 {refColumns.map((name) => (
-                  <SelectItem key={name} value={name} className="font-id text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}
@@ -847,7 +847,7 @@ function MethodField({
           The engine&rsquo;s default
         </SelectItem>
         {methods.map((method) => (
-          <SelectItem key={method} value={method} className="font-id text-xs">
+          <SelectItem key={method} value={method} className="font-id">
             {method}
           </SelectItem>
         ))}

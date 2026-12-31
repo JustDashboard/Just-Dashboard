@@ -849,7 +849,7 @@ function LocalBranchRow({
         )}
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-1.5">
-            <span className={cn("truncate font-id text-xs", b.current && "font-semibold")}>
+            <span className={cn("truncate font-id text-body", b.current && "font-semibold")}>
               {b.name}
             </span>
             {b.current && <Tag tone="success">current</Tag>}
@@ -930,7 +930,7 @@ function RemoteBranchRow({
       <div className="group flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 text-muted-foreground transition-colors hover:bg-row-hover">
         <CloudDownload aria-hidden className="size-4 shrink-0 opacity-60" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-id text-xs">{b.name}</p>
+          <p className="truncate font-id text-body">{b.name}</p>
           {b.subject && (
             <p className="truncate text-micro">
               {b.subject}
@@ -1000,7 +1000,7 @@ function TagRow({
               type="button"
               disabled={!t.commit}
               onClick={() => t.commit && onSelect({ kind: "commit", sha: t.commit })}
-              className="min-h-6 min-w-6 truncate text-left font-id text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              className="min-h-6 min-w-6 truncate text-left font-id text-body focus-ring-inset hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             >
               {t.name}
             </button>
@@ -1076,7 +1076,7 @@ function CreateBranchRow({
       >
         <SelectItem value="HEAD">from here</SelectItem>
         {branches.map((b) => (
-          <SelectItem key={b.name} value={b.name} className="font-id text-xs">
+          <SelectItem key={b.name} value={b.name} className="font-id">
             {b.name}
           </SelectItem>
         ))}

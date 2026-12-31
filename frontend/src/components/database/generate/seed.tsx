@@ -423,7 +423,7 @@ export function SeedPanel({
               <span className="numeric w-5 shrink-0 text-right text-hint text-muted-foreground">
                 {index + 1}
               </span>
-              <span className="min-w-0 truncate font-id text-xs">{tableLabel(t, several)}</span>
+              <span className="min-w-0 truncate font-id">{tableLabel(t, several)}</span>
               <span className="numeric ml-auto shrink-0 text-xs text-muted-foreground">
                 {t.rows.toLocaleString("en-US")} {t.rows === 1 ? "row" : "rows"}
               </span>

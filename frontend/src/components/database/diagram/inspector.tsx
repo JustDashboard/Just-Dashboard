@@ -124,7 +124,7 @@ export function Inspector({
       <PaneHeader className="min-h-10 justify-between gap-2 pr-2.5 pl-3 pointer-coarse:min-h-11">
         <span className="min-w-0 truncate text-body font-medium">
           {focused ? (
-            <span className="font-id text-xs">
+            <span className="font-id">
               {qualified && focused.schema && (
                 <span className="font-normal text-muted-foreground">{focused.schema}.</span>
               )}

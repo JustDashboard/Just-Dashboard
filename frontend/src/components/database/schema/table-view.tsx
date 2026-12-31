@@ -1014,7 +1014,7 @@ function Indexes({
             <li key={index.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-id text-xs font-medium break-all">{index.name}</span>
+                  <span className="font-id text-body font-medium break-all">{index.name}</span>
                   {kind(index)}
                 </div>
                 <p className="font-mono text-xs break-words" title={index.definition}>
@@ -1279,7 +1279,7 @@ function Keys({
             <li key={entry.id} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-id text-xs font-medium break-all">{entry.name}</span>
+                  <span className="font-id text-body font-medium break-all">{entry.name}</span>
                   {entry.kind}
                 </div>
                 <div className="font-mono text-xs break-words" title={entry.title}>
@@ -1345,7 +1345,7 @@ function Keys({
                   className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                 >
                   <GroupGlyph group="tables" />
-                  <span className="font-id text-xs font-medium">
+                  <span className="font-id text-body font-medium">
                     {reference.schema && reference.schema !== detail.schema
                       ? `${reference.schema}.${reference.table}`
                       : reference.table}
@@ -1398,7 +1398,7 @@ function Triggers({
               className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
             >
               <GroupGlyph group="triggers" />
-              <span className="font-id text-xs font-medium">{trigger.name}</span>
+              <span className="font-id text-body font-medium">{trigger.name}</span>
               {trigger.detail && (
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {trigger.detail}

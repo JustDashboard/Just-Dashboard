@@ -635,7 +635,7 @@ function AccountSettings({
             <SettingSection title="Set for it">
               <ul className="divide-y divide-hairline" aria-label="Settings of the account">
                 {settings.map((setting) => (
-                  <li key={setting} className="py-2 font-id text-xs wrap-anywhere">
+                  <li key={setting} className="py-2 font-id text-body wrap-anywhere">
                     {setting}
                   </li>
                 ))}

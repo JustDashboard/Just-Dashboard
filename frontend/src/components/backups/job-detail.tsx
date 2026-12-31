@@ -722,7 +722,7 @@ function RunOrigin({ run }: { run: BackupRun }) {
       </Detail>
       <Detail label="Read from">
         {run.localCopy ? (
-          <span className="font-id text-xs break-all">{run.localCopy}, else the destination</span>
+          <span className="font-id break-all">{run.localCopy}, else the destination</span>
         ) : (
           "the destination, on every restore"
         )}

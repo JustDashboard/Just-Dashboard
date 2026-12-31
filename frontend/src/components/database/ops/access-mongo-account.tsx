@@ -242,7 +242,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                           key={roleWord(role)}
                           className={cn(COMPACT_ROW, "flex h-11 items-center gap-3")}
                         >
-                          <span className="min-w-0 flex-1 truncate font-id text-xs">
+                          <span className="min-w-0 flex-1 truncate font-id text-body">
                             {role.role}
                             <span className="text-muted-foreground"> on </span>
                             <span style={{ color: nameHue(role.db) }}>{role.db}</span>

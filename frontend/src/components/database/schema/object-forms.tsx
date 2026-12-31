@@ -45,11 +45,11 @@ export function SchemaSelect({
   onChange: (schema: string) => void
 }) {
   return (
-    <Select value={value} onValueChange={onChange} id={id} className="w-full font-id text-xs">
+    <Select value={value} onValueChange={onChange} id={id} className="w-full font-id">
       {schemas
         .filter((schema) => !schema.system || schema.name === value)
         .map((schema) => (
-          <SelectItem key={schema.name} value={schema.name} className="font-id text-xs">
+          <SelectItem key={schema.name} value={schema.name} className="font-id">
             {schema.name}
           </SelectItem>
         ))}
@@ -402,10 +402,10 @@ export function EnumValueDialog({
                 value={beside}
                 onValueChange={setBeside}
                 id={`${ids}-beside`}
-                className="w-full font-id text-xs"
+                className="w-full font-id"
               >
                 {values.map((label) => (
-                  <SelectItem key={label} value={label} className="font-id text-xs">
+                  <SelectItem key={label} value={label} className="font-id">
                     {label}
                   </SelectItem>
                 ))}

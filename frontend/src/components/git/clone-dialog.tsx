@@ -242,7 +242,7 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                           )}
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-id text-xs">
+                            <span className="block truncate font-id text-body">
                               {r.nameWithOwner}
                             </span>
                             {r.description && (

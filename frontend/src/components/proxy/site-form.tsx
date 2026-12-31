@@ -1067,7 +1067,7 @@ function SiteFormBody({
                 value={spec.phpSocket ?? ""}
                 onValueChange={(v) => set("phpSocket", v)}
                 id="site-php-socket"
-                className="w-full font-id text-xs"
+                className="w-full font-id"
                 placeholder="Choose a socket"
               >
                 {[
@@ -1076,7 +1076,7 @@ function SiteFormBody({
                     ? [spec.phpSocket]
                     : []),
                 ].map((socket) => (
-                  <SelectItem key={socket} value={socket} className="font-id text-xs">
+                  <SelectItem key={socket} value={socket} className="font-id">
                     {socket}
                   </SelectItem>
                 ))}

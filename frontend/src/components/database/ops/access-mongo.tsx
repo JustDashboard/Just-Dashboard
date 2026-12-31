@@ -461,7 +461,7 @@ function RolesView() {
                   <li key={role.role} className={cn(COMPACT_ROW, "py-2")}>
                     <Disclosure
                       quiet
-                      summary={<span className="font-id text-xs">{role.role}</span>}
+                      summary={<span className="font-id">{role.role}</span>}
                       facts={`${plural(role.privileges.length, "privilege")} · inherits ${role.roles.length}`}
                     >
                       <div className="space-y-2 pl-6">

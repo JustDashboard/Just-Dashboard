@@ -198,7 +198,7 @@ export function useChartDevices(links: NetworkLink[] | undefined, span: TrafficS
         onValueChange={select}
         aria-label="Chart device"
         displayValue={
-          <span className="truncate font-id text-xs" title={chosen.name}>
+          <span className="truncate font-id" title={chosen.name}>
             {chosen.name}
           </span>
         }

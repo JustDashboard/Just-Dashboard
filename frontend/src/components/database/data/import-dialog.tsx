@@ -612,9 +612,7 @@ export function ImportDialog({
                               >
                                 {keys.map((key, at) => (
                                   <SelectItem key={key.label} value={String(at)} hint={key.label}>
-                                    <span className="font-id text-xs">
-                                      {key.columns.join(", ")}
-                                    </span>
+                                    <span className="font-id">{key.columns.join(", ")}</span>
                                   </SelectItem>
                                 ))}
                               </Select>
@@ -704,7 +702,7 @@ export function ImportDialog({
                                             <SelectItem
                                               key={entry.name}
                                               value={entry.name}
-                                              className="font-id text-xs"
+                                              className="font-id"
                                             >
                                               {entry.name}
                                             </SelectItem>

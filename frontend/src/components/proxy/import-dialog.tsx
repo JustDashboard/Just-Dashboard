@@ -390,7 +390,7 @@ function ImportPreview({
     <div className="space-y-4">
       <dl className="grid grid-cols-start-main gap-x-4 gap-y-2 text-body">
         <dt className="text-muted-foreground">Saved as</dt>
-        <dd className="font-id text-xs">{inspection.name}</dd>
+        <dd className="font-id">{inspection.name}</dd>
         <dt className="text-muted-foreground">Covers</dt>
         <dd className="flex flex-wrap gap-x-3 gap-y-1">
           {cert.domains.map((domain) => (

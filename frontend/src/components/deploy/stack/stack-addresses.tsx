@@ -270,7 +270,7 @@ function AddressesDialog({
           {names.map((entry) => (
             <li key={entry.service} className="flex h-9 min-w-0 items-center gap-3">
               <span className="w-28 shrink-0 truncate text-body">{entry.title}</span>
-              <span className="min-w-0 flex-1 truncate font-id text-hint text-foreground">
+              <span className="min-w-0 flex-1 truncate font-id text-body text-foreground">
                 {entry.hostname || "beside the domain"}
               </span>
             </li>

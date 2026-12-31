@@ -292,7 +292,7 @@ function Race({ result }: { result: DNSLookup }) {
                   </p>
                 )}
               </div>
-              <div className="min-w-0 font-id text-xs wrap-anywhere max-sm:order-3 max-sm:col-span-2">
+              <div className="min-w-0 font-id text-body wrap-anywhere max-sm:order-3 max-sm:col-span-2">
                 {row.error ? (
                   <span className="text-destructive">{row.error}</span>
                 ) : row.answers.length === 0 ? (

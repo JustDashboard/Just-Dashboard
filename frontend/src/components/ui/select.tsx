@@ -146,8 +146,8 @@ function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.G
 }
 
 /**
- * The select's text is the field's text: the 13px body, and 16px on a phone
- * or under a finger, where `Input` goes to 16 for iOS's sake. It was 14px
+ * The select's text is the field's text: the 14px body, and 16px on a phone
+ * or under a finger, where `Input` goes to 16 for iOS's sake. It was one size
  * throughout, so a `FieldRow` of an `Input` and a `Select` read in two sizes
  * side by side (§8). The phone size is the variant rather than the base so
  * that a toolbar's compact select, which passes `text-xs`, keeps it from `sm`

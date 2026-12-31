@@ -286,7 +286,7 @@ function Facts({
               key={fact.label}
               label={
                 fact.rawLabel ? (
-                  <span className="font-id text-xs break-all" title={fact.label}>
+                  <span className="font-id break-all" title={fact.label}>
                     {fact.label}
                   </span>
                 ) : (

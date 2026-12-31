@@ -181,7 +181,7 @@ function Choice({
       <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
         {/* A socket whose process the host would not name is its address
             alone, rather than the address twice. */}
-        <span className={option.name ? "text-body" : "font-id text-xs"}>
+        <span className={option.name ? "text-body" : "font-id text-body"}>
           {option.name || option.address}
         </span>
         {option.name && (

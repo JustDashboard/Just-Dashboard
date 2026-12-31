@@ -107,7 +107,7 @@ export function TablePicker({
                     aria-label={name}
                     onCheckedChange={() => toggle(name)}
                   />
-                  <span className="min-w-0 truncate font-id text-xs">{name}</span>
+                  <span className="min-w-0 truncate font-id text-body">{name}</span>
                 </label>
               </li>
             )

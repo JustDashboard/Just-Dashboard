@@ -133,7 +133,7 @@ export function Preview({
                 <dd
                   className={cn(
                     "min-w-0 whitespace-pre-line text-foreground",
-                    fact.mono ? "font-id text-hint leading-5 break-all" : "break-words",
+                    fact.mono ? "font-id break-all" : "break-words",
                   )}
                 >
                   {fact.value}

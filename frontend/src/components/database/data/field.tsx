@@ -115,7 +115,7 @@ export function RowField({
       className="min-w-0 space-y-1 py-2 pr-3 pl-3"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <label htmlFor={id} className="min-w-0 truncate font-id text-xs font-medium">
+        <label htmlFor={id} className="min-w-0 truncate font-id text-body font-medium">
           {column.name}
         </label>
         {keyWord && <Tag className="shrink-0">{keyWord}</Tag>}
@@ -222,7 +222,7 @@ function Reading({
   const shown = formatCell(value, column)
   if (shown.tone !== "value") {
     return (
-      <p id={id} className="font-id text-xs text-faint italic">
+      <p id={id} className="font-id text-body text-faint italic">
         {shown.text}
       </p>
     )
@@ -239,7 +239,7 @@ function Reading({
   }
   if (column.kind === "binary") {
     return (
-      <p id={id} className={cn("font-id text-xs break-all", KIND_HUE.binary)}>
+      <p id={id} className={cn("font-id text-body break-all", KIND_HUE.binary)}>
         {shown.lead && <span className="text-muted-foreground">{shown.lead} </span>}
         {shown.text}
       </p>
@@ -415,7 +415,7 @@ function BooleanControl({ column, value, onStage }: Omit<ControlProps, "id">) {
         onChange={(next) => onStage(next === "true")}
       />
       {current === "" && (
-        <span className="font-id text-xs text-faint italic">{vacancy(value)}</span>
+        <span className="font-id text-body text-faint italic">{vacancy(value)}</span>
       )}
     </div>
   )
@@ -440,14 +440,14 @@ function EnumControl({ id, column, value, onStage }: ControlProps) {
       }
     >
       {labels.map((label) => (
-        <SelectItem key={label} value={label} className="font-id text-xs">
+        <SelectItem key={label} value={label} className="font-id">
           {label}
         </SelectItem>
       ))}
       {column.nullable !== false && (
         <>
           <SelectSeparator />
-          <SelectItem value={NULL_CHOICE} className="font-id text-xs italic">
+          <SelectItem value={NULL_CHOICE} className="font-id italic">
             NULL
           </SelectItem>
         </>
@@ -578,7 +578,7 @@ function BinaryControl({ id, column, value, onStage }: ControlProps) {
           }}
         />
       ) : (
-        <p id={id} className={cn("font-id text-xs break-all", KIND_HUE.binary)}>
+        <p id={id} className={cn("font-id text-body break-all", KIND_HUE.binary)}>
           {shown.lead && <span className="text-muted-foreground">{shown.lead} </span>}
           {shown.text}
         </p>

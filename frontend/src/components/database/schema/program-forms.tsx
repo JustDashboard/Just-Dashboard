@@ -315,14 +315,10 @@ export function RoutineDialog({
                         value={arg.mode}
                         onValueChange={(mode) => setArg(arg.key, { mode: mode as ArgMode })}
                         aria-label={`Mode of ${label}`}
-                        className="h-10 w-full font-id text-xs sm:h-8 pointer-coarse:min-h-11"
+                        className="h-10 w-full font-id sm:h-8 pointer-coarse:min-h-11"
                       >
                         {modes.map((mode) => (
-                          <SelectItem
-                            key={mode.value}
-                            value={mode.value}
-                            className="font-id text-xs"
-                          >
+                          <SelectItem key={mode.value} value={mode.value} className="font-id">
                             {mode.label}
                           </SelectItem>
                         ))}
@@ -408,10 +404,10 @@ export function RoutineDialog({
                   })
                 }}
                 id={`${ids}-language`}
-                className="w-full font-id text-xs"
+                className="w-full font-id"
               >
                 {languages.map((language) => (
-                  <SelectItem key={language} value={language} className="font-id text-xs">
+                  <SelectItem key={language} value={language} className="font-id">
                     {language}
                   </SelectItem>
                 ))}
@@ -629,17 +625,17 @@ export function TriggerDialog({
         )}
         <Field label="Fires on" htmlFor={editing || table ? undefined : `${ids}-table`}>
           {editing || table ? (
-            <p className="py-1.5 font-id text-xs">{draft.table}</p>
+            <p className="py-1.5 font-id text-body">{draft.table}</p>
           ) : (
             <Select
               value={draft.table}
               onValueChange={(next) => set({ table: next })}
               id={`${ids}-table`}
-              className="w-full font-id text-xs"
+              className="w-full font-id"
               placeholder="Choose a table"
             >
               {tables.map((name) => (
-                <SelectItem key={name} value={name} className="font-id text-xs">
+                <SelectItem key={name} value={name} className="font-id">
                   {name}
                 </SelectItem>
               ))}
@@ -764,11 +760,11 @@ export function TriggerDialog({
                   set({ function: next })
                 }}
                 id={`${ids}-function`}
-                className="w-full font-id text-xs"
+                className="w-full font-id"
                 placeholder="Choose a function"
               >
                 {choosable.map((name) => (
-                  <SelectItem key={name} value={name} className="font-id text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}

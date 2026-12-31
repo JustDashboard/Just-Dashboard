@@ -146,8 +146,8 @@ export function CopyAction({
 }
 
 /**
- * A literal value in mono with its copy action beside it: a fingerprint, a
- * path, an address. An inline action stays beside its value even on a wide
+ * A literal value with its copy action beside it: a fingerprint in mono, a
+ * path or an address in the interface's face. An inline action stays beside its value even on a wide
  * screen. `framed` is the recessed ground a value stands on
  * when it is the block's subject rather than one fact of a list. `wrap` is
  * how a long value breaks: anywhere for a hash with no word in it, `anywhere`
@@ -178,9 +178,12 @@ export function CopyValue({
     >
       <code
         className={cn(
-          "min-w-0 flex-1 text-hint",
-          // A path or an address is a name, in the interface's face.
-          wrap === "all" ? "font-mono break-all" : "font-id wrap-anywhere",
+          "min-w-0 flex-1",
+          // A path or an address is a name, in the interface's face and at
+          // the size of the words beside it: the detail list's own, or body.
+          wrap === "all"
+            ? "font-mono text-hint break-all"
+            : "font-id text-body wrap-anywhere in-[dd]:text-[length:inherit] in-[dd]:leading-[inherit]",
         )}
       >
         {value}

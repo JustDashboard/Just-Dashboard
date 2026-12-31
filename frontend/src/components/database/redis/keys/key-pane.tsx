@@ -476,9 +476,7 @@ function keyFact({
       <span className="inline-flex items-center gap-1">
         {(lead || (value === undefined && !tail)) && <span>{lead ?? label.toLowerCase()}</span>}
         {value !== undefined ? (
-          <span className={cn("text-foreground", mono ? "font-id text-xs" : "numeric")}>
-            {value}
-          </span>
+          <span className={cn("text-foreground", mono ? "font-id" : "numeric")}>{value}</span>
         ) : (
           <span>{tail ? `${label.toLowerCase()} —` : "—"}</span>
         )}

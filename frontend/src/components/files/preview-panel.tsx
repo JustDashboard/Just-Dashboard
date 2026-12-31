@@ -225,11 +225,11 @@ function LeadsOut({
       <Section title="Details">
         <DetailList size="body" className="gap-y-2.5">
           <Detail icon={Linked} label="Links to">
-            <span className="font-id text-xs break-all">{entry.linkTarget}</span>
+            <span className="font-id break-all">{entry.linkTarget}</span>
           </Detail>
           {linkLeadsTo(entry) !== entry.linkTarget && (
             <Detail icon={FolderOpen} label="On this server">
-              <span className="font-id text-xs break-all">{linkLeadsTo(entry)}</span>
+              <span className="font-id break-all">{linkLeadsTo(entry)}</span>
             </Detail>
           )}
         </DetailList>
@@ -653,7 +653,7 @@ function Details({ entry, preview }: { entry: FileEntry; preview: FilePreview })
         </Detail>
         {preview.isSymlink && (
           <Detail icon={Linked} label="Links to" className="numeric">
-            <span className="font-id text-xs break-all">{preview.symlinkTarget}</span>
+            <span className="font-id break-all">{preview.symlinkTarget}</span>
             {preview.linkBroken && <span className="ml-1 text-destructive">broken</span>}
           </Detail>
         )}

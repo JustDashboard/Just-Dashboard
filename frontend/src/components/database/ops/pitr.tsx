@@ -444,7 +444,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                     className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-id text-xs" title={locationWords(earlier)}>
+                      <p className="truncate font-id" title={locationWords(earlier)}>
                         {locationWords(earlier)}
                       </p>
                       <p className="text-hint text-muted-foreground">
@@ -610,7 +610,7 @@ function ArchiveReading({
             <Status tone={health.tone} label={health.word} />
             {archiver?.lastArchived && (
               <span className="text-muted-foreground">
-                <span className="font-id text-xs">{archiver.lastArchived}</span>{" "}
+                <span className="font-id">{archiver.lastArchived}</span>{" "}
                 <span title={timestamp(archiver.lastArchivedAt)}>
                   {relativeTime(archiver.lastArchivedAt)}
                 </span>
@@ -717,7 +717,7 @@ function RestorePoints({ points }: { points: PitrRestorePoint[] }) {
         {points.map((point) => (
           <li key={point.id} className="flex items-baseline gap-1.5 text-body">
             <Pin className="size-3 self-center text-muted-foreground" />
-            <span className="font-id text-xs">{point.name}</span>
+            <span className="font-id">{point.name}</span>
             <span className="text-hint text-muted-foreground" title={timestamp(point.createdAt)}>
               {momentWords(point.createdAt)}
               {point.createdBy ? ` · ${point.createdBy}` : ""}
@@ -756,7 +756,7 @@ function RestoredCopies({
           >
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-id text-xs" title={copy.container}>
+                <span className="truncate font-id" title={copy.container}>
                   {copy.container}
                 </span>
                 <Tag className="shrink-0">

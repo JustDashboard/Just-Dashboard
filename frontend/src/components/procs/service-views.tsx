@@ -698,7 +698,7 @@ export function ServiceSecurity({
                     {check.set ? <Check className="size-3" /> : <Cross className="size-3" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-id text-xs">{check.name}</span>
+                    <span className="block truncate font-id text-body">{check.name}</span>
                     <span
                       className="block text-hint text-pretty text-muted-foreground sm:truncate"
                       title={check.description}
