@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { currentDashboard } from "./current-dashboard"
 import { mockDockerHost } from "./docker-fixture"
 import { mockHost } from "./host-fixture"
 
@@ -95,6 +96,45 @@ test("a load has the server look for a new version, whatever was answered before
   const report = page.waitForRequest("**/api/v1/dashboard/update?**")
   await page.goto("/docker/containers")
   expect(new URL((await report).url()).searchParams.get("nudge")).toBe("true")
+})
+
+test("a tab that outlived an update loads the next page anew, and stays one tab until then", async ({
+  page,
+}) => {
+  await mockDockerHost(page)
+  // The report is read as the page opens and once more some seconds later, here from a server
+  // that was updated in between.
+  let update = () => {}
+  const updated = new Promise<void>((resolve) => (update = resolve))
+  let reads = 0
+  await page.route("**/api/v1/dashboard/update**", async (route) => {
+    const first = ++reads === 1
+    if (!first) await updated
+    await route.fulfill({ json: currentDashboard(first ? "1.0.0" : "1.0.1") })
+  })
+  await page.goto("/docker/containers")
+  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { sameTab: true }))
+  const sameTab = () => page.evaluate(() => "sameTab" in window)
+  const link = (name: string) =>
+    page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name, exact: true })
+
+  await link("Images").click()
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  expect(await sameTab()).toBe(true)
+
+  const answered = page.waitForResponse(
+    async (answer) =>
+      answer.url().includes("/dashboard/update") && (await answer.text()).includes("1.0.1"),
+  )
+  update()
+  await answered
+  await expect(page).toHaveURL(/\/docker\/images$/)
+  expect(await sameTab()).toBe(true)
+  await link("Containers").click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  await expect(page.getByRole("heading", { name: "Containers", level: 1 })).toBeVisible()
+  expect(await sameTab()).toBe(false)
 })
 
 for (const width of [390, 1440]) {

@@ -5,6 +5,7 @@ import { del, get, post } from "@/lib/api"
 import type { SelfUpdateReport, UpdateRun } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { serverBuildRead } from "@/lib/routing/server-build"
 
 /**
  * The dashboard's own version, shared by the sidebar notice and the Dashboard
@@ -110,6 +111,7 @@ export function SelfUpdateProvider({ children }: { children: React.ReactNode }) 
     // not say so, for the pages that were loaded before it learnt this.
     const query = answered.current === 0 ? { nudge: true, history: false } : { history: false }
     const next = await get<SelfUpdateReport>("/dashboard/update", query, signal)
+    serverBuildRead(next)
     setLive(next.run?.status === "running" || next.run?.status === "pending")
     if (++answered.current >= 2) setSettling(false)
     return next

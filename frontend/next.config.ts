@@ -84,8 +84,10 @@ const nextConfig: NextConfig = {
   // keeps nothing of such a page: opening one a second time waited for the
   // server as the first time did. What the router asks for is the names of a
   // page's scripts, the same for every account and unchanged for as long as
-  // this build runs, so it is kept. A tab that outlives an update reloads on
-  // the first page it has to ask for, as before.
+  // this build runs, so it is kept. A tab that outlives an update loads the
+  // next link's page anew once it has read which build answers
+  // (`lib/routing/server-build.ts`), at most five minutes later; a page it has
+  // to ask for before that is loaded anew by Next itself.
   experimental: {
     staleTimes: { dynamic: 60 * 60, static: 60 * 60 },
   },
