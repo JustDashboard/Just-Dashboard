@@ -490,7 +490,7 @@ export function Insights({
             </Select>
           }
         />
-        <PanelBody className={cn("space-y-6", (lead || history) && "pt-4")}>
+        <PanelBody className="space-y-6">
           {insights.error && <ErrorState error={insights.error} />}
           {insights.loading &&
             !data &&
@@ -498,7 +498,7 @@ export function Insights({
               // Keep the charts where their placeholders stood.
               <div aria-hidden data-slot="delivery-waiting" className="space-y-6">
                 <div className="flex min-h-11 items-center gap-3.5">
-                  <Skeleton className="size-11 shrink-0 rounded-xl" />
+                  <Skeleton className="size-11 shrink-0 rounded-tile-md" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <Skeleton className="h-3.5 w-72 max-w-full" />
                     <Skeleton className="h-3 w-96 max-w-full" />

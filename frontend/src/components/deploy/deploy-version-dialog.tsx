@@ -9,8 +9,10 @@ import { cn } from "@/lib/utils"
 import type { DeploymentCommit, DeploymentEngineRun, DeploymentRelease } from "@/lib/types"
 import { Modal } from "@/components/modal"
 import { Field, FormFact, FormFacts } from "@/components/form"
+import { ChoiceMark } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { ProductLogo } from "@/components/product-logo"
+import { rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import {
@@ -24,6 +26,9 @@ import { BranchChip, ShortSha } from "@/components/git/marks"
 import { InitialsMark } from "@/components/user-avatar"
 import { useProject } from "@/components/deploy/project-context"
 import { runCommit } from "@/components/deploy/vocabulary"
+
+/** The picked row takes the list's chosen fill, out to the corners of its own ground. */
+const PICKED = cn(rowChosen, "rounded-[inherit]")
 
 /** A full Git object id; anything else is a name the remote is asked about. */
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
@@ -231,10 +236,11 @@ export function DeployVersionDialog({
                 <ChoiceRow
                   verb={trimmed === branch ? `Use ${branch}, selected` : `Use ${branch}`}
                   onSelect={() => pick(branch)}
-                  className={cn(trimmed === branch && "bg-accent")}
+                  className={cn(trimmed === branch && PICKED)}
                   leading={<ProductLogo size="sm" fallback={SourceBranch} />}
                   title={<span className="font-id">{branch}</span>}
                   description="The branch it follows · builds its newest commit"
+                  trailing={trimmed === branch ? <ChoiceMark /> : undefined}
                 />
               )}
               {picks.map(({ commit, run, release }) => {
@@ -253,7 +259,7 @@ export function DeployVersionDialog({
                     key={commit.sha}
                     verb={trimmed === commit.sha ? `${verb}, selected` : verb}
                     onSelect={() => pick(commit.sha)}
-                    className={cn(trimmed === commit.sha && "bg-accent")}
+                    className={cn(trimmed === commit.sha && PICKED)}
                     leading={
                       commit.author ? (
                         <InitialsMark name={commit.author} size="sm" className="size-8" />
@@ -274,7 +280,12 @@ export function DeployVersionDialog({
                         )}
                       </span>
                     }
-                    trailing={isLive ? <Status tone="running" label="Live" /> : undefined}
+                    trailing={
+                      <>
+                        {isLive && <Status tone="running" label="Live" />}
+                        {trimmed === commit.sha && <ChoiceMark />}
+                      </>
+                    }
                   />
                 )
               })}

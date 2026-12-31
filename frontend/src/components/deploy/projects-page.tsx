@@ -98,14 +98,14 @@ export function FleetSkeleton() {
       <ListToolbar
         search={<SearchInputSkeleton />}
         actions={
-          <Skeleton className="h-8 w-36 rounded-md pointer-coarse:my-0.5 pointer-coarse:h-10" />
+          <Skeleton className="h-8 w-36 rounded-full pointer-coarse:my-0.5 pointer-coarse:h-10" />
         }
-        chips={<Skeleton className="h-7 w-48 rounded-md" />}
+        chips={<Skeleton className="h-7 w-48 rounded-full" />}
       />
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
           <li key={index} className="@container/project">
-            <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
+            <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-group")} />
           </li>
         ))}
       </ul>
@@ -346,7 +346,7 @@ function Fleet() {
                 <EmptyState
                   icon={MagnifyingGlass}
                   title="No deployments match"
-                  className="border-0 py-6"
+                  className="py-6"
                   action={
                     <Button
                       size="sm"
@@ -439,7 +439,7 @@ function InProgressPanel({
           elapsed-time column re-renders every second, and a screen reader
           tied to that read every row back once a second. */}
       <StatusWords>{plural(work.length, "deployment")} in progress</StatusWords>
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         <ChoiceList>
           {work.map((item) => {
             const { run } = item
@@ -606,7 +606,7 @@ function FleetEmpty({ admin, archivedCount }: { admin: boolean; archivedCount?: 
   return (
     <>
       <EmptyState
-        className="border-0 py-6"
+        className="py-6"
         mark={<ProductLogos ids={["github", "docker", "docker-compose"]} size="md" />}
         title={admin && archivedCount === 0 ? "Deploy your first project" : "No active projects"}
         action={

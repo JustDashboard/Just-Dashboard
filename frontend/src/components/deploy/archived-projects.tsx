@@ -165,7 +165,7 @@ export function ArchivedProjects() {
             )}
           </PanelToolbar>
         )}
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {result.error && !result.data ? (
             <ErrorState what="archived projects" error={result.error} onRetry={result.refresh} />
           ) : !result.data ? (
@@ -180,7 +180,7 @@ export function ArchivedProjects() {
             <EmptyState
               icon={MagnifyingGlass}
               title="No matching deployments"
-              className="border-0 py-6"
+              className="py-6"
               action={
                 <Button size="sm" variant="outline" onClick={() => setQuery("")}>
                   Clear search
@@ -267,7 +267,7 @@ export function ArchivedSkeleton() {
         <PanelToolbar>
           <SearchInputSkeleton />
         </PanelToolbar>
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           <ArchivedRows />
         </PanelBody>
       </Panel>

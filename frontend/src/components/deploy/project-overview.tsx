@@ -246,7 +246,7 @@ export function ProjectOverview() {
           </>
         }
       />
-      <PanelBody flush className="@container/production pt-4">
+      <PanelBody flush className="@container/production">
         <div
           // The preview takes a measure rather than a share from `xl`: past
           // about 32rem a thumbnail stops telling the reader more and only
@@ -293,7 +293,7 @@ export function ProjectOverview() {
             they describe. A container that has exited has no usage to read
             live: its last socket frame would claim a reading of something that
             is not running (§11). */}
-        <div className="mt-5 border-t border-hairline pt-3">
+        <div className="mt-5">
           <ReadingLines>
             <TrafficReadings projectId={project.projectId} />
             <UsageReadings

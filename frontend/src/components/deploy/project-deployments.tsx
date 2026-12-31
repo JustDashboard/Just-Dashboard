@@ -630,7 +630,7 @@ export function ProjectDeployments() {
             </ChipStrip>
           </PanelToolbar>
           <div ref={results} id="deployment-history-results">
-            <PanelBody ref={column} flush className="pt-4">
+            <PanelBody ref={column} flush>
               {project.runsLoading && runs.length === 0 ? (
                 <LoadingPanel rows={5} plain />
               ) : project.runs.length === 0 ? (

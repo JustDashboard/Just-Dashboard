@@ -325,7 +325,7 @@ function ChangeRow({ change }: { change: Change }) {
         )}
       </div>
       <p
-        className="ml-5 rounded-sm px-1.5 py-0.5 font-id text-hint wrap-anywhere"
+        className="ml-5 rounded-sm px-1.5 py-0.5 font-mono text-hint wrap-anywhere"
         style={{ background: WASH[change.change] ?? "var(--surface-sunken)" }}
       >
         <Value
@@ -401,9 +401,7 @@ function RetainedArtifacts({ artifacts }: { artifacts: ReleaseComparisonResponse
   return (
     <section className="min-w-0 space-y-1" aria-label="Retained artifacts">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 pb-2">
-        <h2 className="text-title leading-tight font-semibold tracking-tight">
-          Retained artifacts
-        </h2>
+        <h2 className="text-title font-semibold">Retained artifacts</h2>
         <Button variant="ghost" size="xs" asChild>
           <Link href="/docker/images">
             Docker images <ArrowRight className="size-3" />
