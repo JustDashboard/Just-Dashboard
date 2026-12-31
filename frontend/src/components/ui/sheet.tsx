@@ -65,11 +65,11 @@ function SheetContent({
           overlaySurface(phone),
           // It stands off the window's edges by as much as the sidebar does,
           // with the sidebar's corner, and slides in from its own side.
-          "fixed inset-y-(--shell-inset) z-overlay flex w-3/4 flex-col gap-4 overflow-hidden rounded-panel duration-slow ease-snappy data-[state=closed]:animate-out data-[state=closed]:duration-fast data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:max-w-sm",
+          "fixed inset-y-(--panel-inset) z-overlay flex w-3/4 flex-col gap-4 overflow-hidden rounded-(--panel-corner) duration-slow ease-snappy data-[state=closed]:animate-out data-[state=closed]:duration-fast data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:max-w-sm",
           side === "right" &&
-            "right-(--shell-inset) data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+            "right-(--panel-inset) data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           side === "left" &&
-            "left-(--shell-inset) data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+            "left-(--panel-inset) data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
           className,
         )}
         {...props}
