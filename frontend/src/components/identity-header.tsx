@@ -412,10 +412,14 @@ function ProjectLine({
 /**
  * The page's own command row: the one place in a page where a control's face
  * carries a thin light edge, so its two or three buttons read as the page's
- * rather than as one more pair in the content.
+ * rather than as one more pair in the content. A glyph alone here, the `⋯`
+ * among them, has a face like the button beside it. In a row or a section's
+ * head it has none until the pointer is on it.
  */
-const COMMAND_ROW =
-  "[--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)]"
+const COMMAND_ROW = cn(
+  "[--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)]",
+  "[&_[data-variant=ghost]:is([data-size=icon],[data-size=icon-sm])]:shadow-rim [&_[data-variant=ghost]:is([data-size=icon],[data-size=icon-sm]):not(:hover,:active,[aria-expanded=true])]:bg-fill",
+)
 
 /**
  * The verbs on a phone: every button a 32px square on the name's row, its

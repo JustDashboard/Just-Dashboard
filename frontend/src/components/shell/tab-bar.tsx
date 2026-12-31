@@ -122,7 +122,7 @@ function TabBar({ aside }: { aside: boolean }) {
             aria-label="Search"
             aria-haspopup="dialog"
             onClick={(event) => palette.open(event.currentTarget)}
-            className="glass-bar flex aspect-square h-full shrink-0 items-center justify-center rounded-full focus-ring [&>svg]:size-[22px] active:[&>svg]:opacity-60"
+            className="glass-bar flex aspect-square h-full shrink-0 items-center justify-center rounded-full focus-ring [&>svg]:size-[22px] [&>svg]:stroke-current [&>svg]:stroke-[0.6] active:[&>svg]:opacity-60"
           >
             <MagnifyingGlass />
           </button>

@@ -1642,11 +1642,23 @@
  * the ground on the panel rather than reading it at the table means the
  * nearest panel wins, so a framed block nested in a plain section is still
  * opaque with its own card. A surface that frames a table without being a
- * panel — the Files browser's card — declares the ground itself; an
- * undeclared ground leaves the header transparent, which is what let rows
- * show through the Files header while scrolling. */
-:root {
-  --panel-ground: var(--background);
+ * panel — the Files browser's card — declared the ground itself, and the one
+ * that forgot let its rows show through the header, or painted it in the
+ * page's colour. So the class that paints a ground names it too. */
+@layer base {
+  :root,
+  .bg-background {
+    --panel-ground: var(--background);
+  }
+  .bg-card {
+    --panel-ground: var(--card);
+  }
+  .bg-popover {
+    --panel-ground: var(--popover);
+  }
+  .bg-surface-sunken {
+    --panel-ground: var(--surface-sunken);
+  }
 }
 [data-slot="table-container"] thead {
   background-color: var(--panel-ground);
@@ -1680,9 +1692,10 @@
      It read `--card` unconditionally, so every table on a plain panel wore a
      faint lighter smear down both edges — the same defect the sticky header
      above was fixed for, missed here because the gradient names the colour
-     rather than inheriting it. The shade stays `--background`: it is a shadow
-     cast onto the page, not a fill of the surface. */
-  --scroll-edge-shade: color-mix(in oklab, var(--background) 88%, transparent);
+     rather than inheriting it. The shade stays `--background`, at half
+     strength: it is a shadow cast onto the surface, and any stronger the
+     window's black reads as a patch cut out of a group. */
+  --scroll-edge-shade: color-mix(in oklab, var(--background) 48%, transparent);
   background-image:
     linear-gradient(to right, var(--panel-ground) 24px, transparent),
     linear-gradient(to left, var(--panel-ground) 24px, transparent),

@@ -81,4 +81,4 @@ export const DETAIL_SCROLL =
 export const READING_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:min(0.75rem,var(--page-inset))]`
 export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
 // A tool does not scroll as a whole, so it ends above a phone's tabs.
-export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card [--panel-ground:var(--card)] ${FRAME_FOOT}`
+export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card ${FRAME_FOOT}`
