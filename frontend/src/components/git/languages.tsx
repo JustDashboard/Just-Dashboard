@@ -104,7 +104,7 @@ export function LanguageList({
             ) : (
               <span aria-hidden className="size-2 shrink-0 rounded-xs bg-tag-slate" />
             )}
-            <span className="whitespace-nowrap text-foreground">{l.name}</span>
+            <span className="min-w-0 truncate text-foreground">{l.name}</span>
             <span className="numeric shrink-0 text-muted-foreground">
               {languagePercent(l.share)}
             </span>
