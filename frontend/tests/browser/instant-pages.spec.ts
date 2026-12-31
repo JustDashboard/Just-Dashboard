@@ -306,6 +306,34 @@ test("a server that does not answer is said to, and nothing is removed until it 
   await expect(page.getByText("Not updating", { exact: true })).toHaveCount(0)
 })
 
+test("a daemon that was stopped the last time is not called unreachable before it has been asked", async ({
+  page,
+}) => {
+  await mockList(page)
+  let available = false
+  let held = Promise.resolve()
+  await page.route("**/api/v1/docker/ping", async (route) => {
+    await held
+    await json(route, available ? { available } : { available, error: "connection refused" })
+  })
+  const unreachable = page.getByText(/^Docker is (not answering|stopped|not installed)/)
+  await page.goto("/docker/volumes")
+  await slowly(unreachable.first()).toBeVisible()
+  await page.waitForTimeout(FRESH_MS)
+  await open(page, "/account/sessions")
+  await slowly(page).toHaveURL(/\/account\/sessions$/)
+
+  available = true
+  let answer = () => {}
+  held = new Promise((done) => (answer = done))
+  await open(page, "/docker/volumes")
+  await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  await expect(unreachable).toHaveCount(0)
+  answer()
+  await expect(row(page, VOLUMES[0].name)).toBeVisible()
+  await expect(unreachable).toHaveCount(0)
+})
+
 test("a page's data is on its way before its link has been pressed", async ({ page }) => {
   const { list } = await mockList(page)
   await page.goto("/docker/networks")
