@@ -168,7 +168,8 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                     >
                       <span className="block text-xs">{r.title}</span>
                       <span className="block text-hint text-muted-foreground">
-                        #{r.number} · {r.head} → {r.base} · {r.state} · {r.author}
+                        #{r.number} · {r.head} → {r.base} · {r.state}
+                        {r.author && ` · ${r.author}`}
                       </span>
                     </button>
                   </li>
@@ -176,16 +177,19 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               </ul>
               {list.data && (
                 <>
-                  <HistoryPaging
-                    start={(page - 1) * 50}
-                    count={list.data.requests.length}
-                    hasMore={list.data.hasMore}
-                    busy={list.loading}
-                    onPrevious={() => setPage(page - 1)}
-                    onNext={() => setPage(page + 1)}
-                  />
                   {list.data.requests.length === 0 && (
                     <EmptyNote dense>No requests in this view.</EmptyNote>
+                  )}
+                  {/* Nothing to page through: the note has said so. */}
+                  {(list.data.requests.length > 0 || page > 1) && (
+                    <HistoryPaging
+                      start={(page - 1) * 50}
+                      count={list.data.requests.length}
+                      hasMore={list.data.hasMore}
+                      busy={list.loading}
+                      onPrevious={() => setPage(page - 1)}
+                      onNext={() => setPage(page + 1)}
+                    />
                   )}
                 </>
               )}
@@ -476,7 +480,7 @@ function ForgeRequest({
   return (
     <div>
       <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
-        <Button size="xs" variant="ghost" onClick={onBack}>
+        <Button size="xs" variant="ghost" className="-ml-2" onClick={onBack}>
           Back to requests
         </Button>
         <Button
