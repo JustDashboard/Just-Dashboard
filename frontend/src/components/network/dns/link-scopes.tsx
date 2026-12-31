@@ -285,7 +285,7 @@ function SplitDNSEditor({
             >
               <Textarea
                 id="split-dns-servers"
-                className="font-mono"
+                className="font-id"
                 rows={2}
                 value={draft.servers}
                 onChange={(event) => edit({ servers: event.target.value })}
@@ -301,7 +301,7 @@ function SplitDNSEditor({
             >
               <Textarea
                 id="split-dns-routing"
-                className="font-mono"
+                className="font-id"
                 rows={2}
                 value={draft.routing}
                 onChange={(event) => edit({ routing: event.target.value })}
@@ -314,7 +314,7 @@ function SplitDNSEditor({
             >
               <Textarea
                 id="split-dns-search"
-                className="font-mono"
+                className="font-id"
                 rows={2}
                 value={draft.search}
                 onChange={(event) => edit({ search: event.target.value })}

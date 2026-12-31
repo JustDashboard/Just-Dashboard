@@ -81,18 +81,18 @@ export function EBPFPrograms() {
             <Skeleton className="my-0.5 h-3.5 w-2/3" />
             <Skeleton className="my-0.5 h-3 w-1/2" />
           </span>
-          <div aria-hidden className={FRAME}>
-            <div className="border-b border-hairline px-4 py-2.5">
-              <SearchInputSkeleton />
-            </div>
+          <span aria-hidden>
+            <SearchInputSkeleton />
+          </span>
+          <Panel framed aria-hidden>
             {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="flex h-10 items-center gap-6 border-b border-hairline px-4">
+              <div key={i} className="flex h-10 items-center gap-6 px-5">
                 <Skeleton className="h-3 w-10" />
                 <Skeleton className="h-3 w-24" />
                 <Skeleton className="h-3 w-40" />
               </div>
             ))}
-          </div>
+          </Panel>
         </PanelBody>
       </Panel>
     )
@@ -156,108 +156,110 @@ export function EBPFPrograms() {
             </p>
             {view.platform && <PlatformFacts platform={view.platform} />}
           </div>
-          <div className={FRAME}>
-            <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-hairline px-4 py-2.5">
-              <SearchInput
-                clearable
-                aria-label="Search eBPF programs"
-                placeholder="Name, type or ID"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {view.byType.length > 1 && (
-                <ChipStrip bleed={false}>
-                  <FilterChip selected={known === undefined} onClick={() => setType(undefined)}>
-                    All <ChipCount>{view.total}</ChipCount>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <SearchInput
+              clearable
+              aria-label="Search eBPF programs"
+              placeholder="Name, type or ID"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {view.byType.length > 1 && (
+              <ChipStrip bleed={false}>
+                <FilterChip selected={known === undefined} onClick={() => setType(undefined)}>
+                  All <ChipCount>{view.total}</ChipCount>
+                </FilterChip>
+                {view.byType.map((t) => (
+                  <FilterChip
+                    key={t.type}
+                    selected={known === t.type}
+                    onClick={() => setType(known === t.type ? undefined : t.type)}
+                  >
+                    <span className="font-id">{t.type}</span> <ChipCount>{t.count}</ChipCount>
                   </FilterChip>
-                  {view.byType.map((t) => (
-                    <FilterChip
-                      key={t.type}
-                      selected={known === t.type}
-                      onClick={() => setType(known === t.type ? undefined : t.type)}
-                    >
-                      <span className="font-id">{t.type}</span> <ChipCount>{t.count}</ChipCount>
-                    </FilterChip>
-                  ))}
-                </ChipStrip>
-              )}
-            </div>
-            <Table containerClassName="max-h-[32rem]" aria-label="Loaded eBPF programs">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-right">ID</TableHead>
-                  <TableHead className="max-sm:hidden">Type</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="max-md:hidden">Loaded</TableHead>
-                  <TableHead className="text-right">Memory</TableHead>
-                  {stats && <TableHead className="text-right">Runs</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {needle && programs.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={stats ? 6 : 5} className="text-muted-foreground">
-                      No program matches.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {programs.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="numeric text-right font-id text-muted-foreground">
-                      {p.id}
-                    </TableCell>
-                    <TableCell className="font-id whitespace-nowrap max-sm:hidden">
-                      {p.type}
-                    </TableCell>
-                    <TableCell className="w-full max-w-0">
-                      <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
-                        <Link
-                          href={programHref(p.id, known, span)}
-                          data-workspace-item={`program:${p.id}`}
-                          aria-label={`${p.name || "unnamed"}, program ${p.id}`}
-                          className="min-w-0 truncate rounded-sm underline-offset-4 focus-ring hover:underline"
-                        >
-                          {p.name ? (
-                            <span className="font-id">{p.name}</span>
-                          ) : (
-                            <span className="text-muted-foreground">unnamed</span>
-                          )}
-                        </Link>
-                        {observer.has(p.id) && (
-                          <Tag className="shrink-0 max-sm:hidden">
-                            this dashboard&rsquo;s observer
-                          </Tag>
-                        )}
-                        {p.owners && p.owners.length > 0 && (
-                          <span className="min-w-0 truncate text-hint text-muted-foreground max-sm:hidden">
-                            {p.owners.join(", ")}
-                          </span>
-                        )}
-                      </span>
-                      {/* A phone has the name's column and little else: the
-                          type and whose it is are the line under the name. */}
-                      <span className="block truncate text-hint text-muted-foreground sm:hidden">
-                        <span className="font-id">{p.type}</span>
-                        {observer.has(p.id) && " · this dashboard’s observer"}
-                        {p.owners && p.owners.length > 0 && ` · ${p.owners.join(", ")}`}
-                      </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground max-md:hidden">
-                      {p.loadedAt ? relativeTime(p.loadedAt) : "—"}
-                    </TableCell>
-                    <TableCell className="numeric text-right whitespace-nowrap">
-                      {bytes(p.memlock)}
-                    </TableCell>
-                    {stats && (
-                      <TableCell className="numeric text-right">
-                        {p.runCount === undefined ? "—" : num(p.runCount)}
-                      </TableCell>
-                    )}
-                  </TableRow>
                 ))}
-              </TableBody>
-            </Table>
+              </ChipStrip>
+            )}
           </div>
+          <Panel framed>
+            <PanelBody flush>
+              <Table containerClassName="max-h-[32rem]" aria-label="Loaded eBPF programs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-right">ID</TableHead>
+                    <TableHead className="max-sm:hidden">Type</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead className="max-md:hidden">Loaded</TableHead>
+                    <TableHead className="text-right">Memory</TableHead>
+                    {stats && <TableHead className="text-right">Runs</TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {needle && programs.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={stats ? 6 : 5} className="text-muted-foreground">
+                        No program matches.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {programs.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="numeric text-right font-id text-muted-foreground">
+                        {p.id}
+                      </TableCell>
+                      <TableCell className="font-id whitespace-nowrap max-sm:hidden">
+                        {p.type}
+                      </TableCell>
+                      <TableCell className="w-full max-w-0">
+                        <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+                          <Link
+                            href={programHref(p.id, known, span)}
+                            data-workspace-item={`program:${p.id}`}
+                            aria-label={`${p.name || "unnamed"}, program ${p.id}`}
+                            className="min-w-0 truncate rounded-sm underline-offset-4 focus-ring hover:underline"
+                          >
+                            {p.name ? (
+                              <span className="font-id">{p.name}</span>
+                            ) : (
+                              <span className="text-muted-foreground">unnamed</span>
+                            )}
+                          </Link>
+                          {observer.has(p.id) && (
+                            <Tag className="shrink-0 max-sm:hidden">
+                              this dashboard&rsquo;s observer
+                            </Tag>
+                          )}
+                          {p.owners && p.owners.length > 0 && (
+                            <span className="min-w-0 truncate text-hint text-muted-foreground max-sm:hidden">
+                              {p.owners.join(", ")}
+                            </span>
+                          )}
+                        </span>
+                        {/* A phone has the name's column and little else: the
+                          type and whose it is are the line under the name. */}
+                        <span className="block truncate text-hint text-muted-foreground sm:hidden">
+                          <span className="font-id">{p.type}</span>
+                          {observer.has(p.id) && " · this dashboard’s observer"}
+                          {p.owners && p.owners.length > 0 && ` · ${p.owners.join(", ")}`}
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground max-md:hidden">
+                        {p.loadedAt ? relativeTime(p.loadedAt) : "—"}
+                      </TableCell>
+                      <TableCell className="numeric text-right whitespace-nowrap">
+                        {bytes(p.memlock)}
+                      </TableCell>
+                      {stats && (
+                        <TableCell className="numeric text-right">
+                          {p.runCount === undefined ? "—" : num(p.runCount)}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </PanelBody>
+          </Panel>
           <p className="text-hint text-muted-foreground">
             Read with bpftool. The dashboard loads programs only when its kernel observer is on in{" "}
             <TextLink href="/network/flows">Socket history</TextLink>.
@@ -306,8 +308,6 @@ export function EBPFPrograms() {
     </div>
   )
 }
-
-const FRAME = "min-w-0 overflow-hidden rounded-xl border bg-card"
 
 const JIT_WORD: Record<string, string> = { "0": "off", "1": "on", "2": "on, with debug output" }
 const UNPRIVILEGED_WORD: Record<string, string> = {

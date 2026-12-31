@@ -651,7 +651,7 @@ function ChangeForm({
             >
               <Textarea
                 id={`${id}-upstreams`}
-                className="font-mono"
+                className="font-id"
                 value={upstreams}
                 onChange={(event) => setUpstreams(event.target.value)}
                 disabled={Boolean(problem) || busy}
@@ -671,7 +671,7 @@ function ChangeForm({
               >
                 <Textarea
                   id={`${id}-allowed`}
-                  className="font-mono"
+                  className="font-id"
                   value={allowedClients}
                   onChange={(event) => setAllowedClients(event.target.value)}
                   disabled={Boolean(problem) || busy}
@@ -687,7 +687,7 @@ function ChangeForm({
               >
                 <Textarea
                   id={`${id}-denied`}
-                  className="font-mono"
+                  className="font-id"
                   value={deniedClients}
                   onChange={(event) => setDeniedClients(event.target.value)}
                   disabled={Boolean(problem) || busy}

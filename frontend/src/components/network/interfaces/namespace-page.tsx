@@ -153,7 +153,7 @@ function Missing({ name }: { name: string }) {
       action={
         <Link
           href={BACK.href}
-          className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+          className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
         >
           Back to the interfaces
         </Link>
@@ -475,7 +475,7 @@ function RouteQuestion({ kind, name }: { kind: Kind; name: string }) {
   const [busy, setBusy] = useState(false)
   return (
     <form
-      className="flex max-w-xl flex-col gap-3 border-t border-hairline pt-4"
+      className="flex max-w-xl flex-col gap-3 pt-2"
       onSubmit={async (event) => {
         event.preventDefault()
         if (!address.trim() || busy) return

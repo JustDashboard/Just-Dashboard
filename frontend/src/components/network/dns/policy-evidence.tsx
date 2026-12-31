@@ -160,7 +160,7 @@ export function DNSPolicyEvidence({
       />
       {selected && (
         <div className="flex min-w-0 flex-col gap-4" aria-label="DNS policy evidence report">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-id text-body break-all">
                 {selected.request.name} · {selected.request.type}

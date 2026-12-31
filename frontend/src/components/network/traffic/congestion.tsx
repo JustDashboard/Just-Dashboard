@@ -176,8 +176,6 @@ function BBRSwitch({
   )
 }
 
-const FRAME = "min-w-0 overflow-hidden rounded-xl border bg-card"
-
 function Groups({
   comparison,
   label,
@@ -208,85 +206,87 @@ function Groups({
       ) : comparison.groups.length === 0 ? (
         <EmptyNote>No established non-loopback TCP socket to compare.</EmptyNote>
       ) : (
-        <div className={FRAME}>
-          {/* A phone has no room for seven columns, nor for four with the
+        <Panel framed>
+          <PanelBody flush>
+            {/* A phone has no room for seven columns, nor for four with the
               other three under the first: there an algorithm is three lines. */}
-          <ul className="divide-y divide-hairline px-4 sm:hidden">
-            {comparison.groups.map((g) => (
-              <li key={g.algorithm} className="flex min-w-0 flex-col gap-0.5 py-3">
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-id text-body font-medium">{g.algorithm}</span>
-                  <span className="numeric text-hint text-muted-foreground">
-                    {plural(g.sockets, "socket")}
-                  </span>
-                </span>
-                <span className="numeric text-hint">
-                  round trips {latencyWords("p50", millis(g.medianRttMs))},{" "}
-                  {latencyWords("p90", millis(g.p90RttMs))}
-                </span>
-                <span className="numeric text-hint text-muted-foreground">
-                  {shareLabel(g.retransmitShare)} resent
-                  {g.medianDeliveryMbit > 0 && ` · ${g.medianDeliveryMbit} Mbit/s`} ·{" "}
-                  {bytes(g.bytesSent)} sent
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Table containerClassName="max-sm:hidden">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Algorithm</TableHead>
-                <TableHead className="text-right">Sockets</TableHead>
-                <TableHead
-                  className="text-right"
-                  title={latencyTerm("p50", "round trips came back")}
-                >
-                  Round trip, {latencyHead("p50").toLowerCase()}
-                </TableHead>
-                <TableHead
-                  className="text-right max-md:hidden"
-                  title={latencyTerm("p90", "round trips came back")}
-                >
-                  {latencyHead("p90")}
-                </TableHead>
-                <TableHead className="text-right">Resent</TableHead>
-                <TableHead className="text-right max-md:hidden">Delivery rate</TableHead>
-                <TableHead className="text-right max-md:hidden">Sent</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+            <ul className="divide-y divide-hairline px-5 sm:hidden">
               {comparison.groups.map((g) => (
-                <TableRow key={g.algorithm}>
-                  <TableCell>
-                    <span className="font-id">{g.algorithm}</span>
-                    {/* Between a phone and a laptop there is room for four
+                <li key={g.algorithm} className="flex min-w-0 flex-col gap-0.5 py-3">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="font-id text-body font-medium">{g.algorithm}</span>
+                    <span className="numeric text-hint text-muted-foreground">
+                      {plural(g.sockets, "socket")}
+                    </span>
+                  </span>
+                  <span className="numeric text-hint">
+                    round trips {latencyWords("p50", millis(g.medianRttMs))},{" "}
+                    {latencyWords("p90", millis(g.p90RttMs))}
+                  </span>
+                  <span className="numeric text-hint text-muted-foreground">
+                    {shareLabel(g.retransmitShare)} resent
+                    {g.medianDeliveryMbit > 0 && ` · ${g.medianDeliveryMbit} Mbit/s`} ·{" "}
+                    {bytes(g.bytesSent)} sent
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Table containerClassName="max-sm:hidden">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Algorithm</TableHead>
+                  <TableHead className="text-right">Sockets</TableHead>
+                  <TableHead
+                    className="text-right"
+                    title={latencyTerm("p50", "round trips came back")}
+                  >
+                    Round trip, {latencyHead("p50").toLowerCase()}
+                  </TableHead>
+                  <TableHead
+                    className="text-right max-md:hidden"
+                    title={latencyTerm("p90", "round trips came back")}
+                  >
+                    {latencyHead("p90")}
+                  </TableHead>
+                  <TableHead className="text-right">Resent</TableHead>
+                  <TableHead className="text-right max-md:hidden">Delivery rate</TableHead>
+                  <TableHead className="text-right max-md:hidden">Sent</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {comparison.groups.map((g) => (
+                  <TableRow key={g.algorithm}>
+                    <TableCell>
+                      <span className="font-id">{g.algorithm}</span>
+                      {/* Between a phone and a laptop there is room for four
                         columns: the other three are said under the algorithm
                         rather than dropped. */}
-                    <span className="numeric block text-hint text-muted-foreground md:hidden">
-                      {latencyHead("p90").toLowerCase()} {millis(g.p90RttMs)}
-                      {g.medianDeliveryMbit > 0 && ` · ${g.medianDeliveryMbit} Mbit/s`} ·{" "}
-                      {bytes(g.bytesSent)} sent
-                    </span>
-                  </TableCell>
-                  <TableCell className="numeric text-right">{g.sockets}</TableCell>
-                  <TableCell className="numeric text-right">{millis(g.medianRttMs)}</TableCell>
-                  <TableCell className="numeric text-right max-md:hidden">
-                    {millis(g.p90RttMs)}
-                  </TableCell>
-                  <TableCell className="numeric text-right">
-                    {shareLabel(g.retransmitShare)}
-                  </TableCell>
-                  <TableCell className="numeric text-right max-md:hidden">
-                    {g.medianDeliveryMbit > 0 ? `${g.medianDeliveryMbit} Mbit/s` : "—"}
-                  </TableCell>
-                  <TableCell className="numeric text-right max-md:hidden">
-                    {bytes(g.bytesSent)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                      <span className="numeric block text-hint text-muted-foreground md:hidden">
+                        {latencyHead("p90").toLowerCase()} {millis(g.p90RttMs)}
+                        {g.medianDeliveryMbit > 0 && ` · ${g.medianDeliveryMbit} Mbit/s`} ·{" "}
+                        {bytes(g.bytesSent)} sent
+                      </span>
+                    </TableCell>
+                    <TableCell className="numeric text-right">{g.sockets}</TableCell>
+                    <TableCell className="numeric text-right">{millis(g.medianRttMs)}</TableCell>
+                    <TableCell className="numeric text-right max-md:hidden">
+                      {millis(g.p90RttMs)}
+                    </TableCell>
+                    <TableCell className="numeric text-right">
+                      {shareLabel(g.retransmitShare)}
+                    </TableCell>
+                    <TableCell className="numeric text-right max-md:hidden">
+                      {g.medianDeliveryMbit > 0 ? `${g.medianDeliveryMbit} Mbit/s` : "—"}
+                    </TableCell>
+                    <TableCell className="numeric text-right max-md:hidden">
+                      {bytes(g.bytesSent)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </PanelBody>
+        </Panel>
       )}
     </div>
   )
@@ -299,14 +299,14 @@ function GroupsGhost() {
       {[2, 1].map((rows) => (
         <div key={rows} className="flex flex-col gap-2">
           <Skeleton className="my-1 h-3.5 w-48" />
-          <div className={FRAME}>
+          <Panel framed>
             {Array.from({ length: rows + 1 }, (_, i) => (
-              <div key={i} className="flex h-10 items-center gap-6 border-b border-hairline px-4">
+              <div key={i} className="flex h-10 items-center gap-6 px-5">
                 <Skeleton className="h-3 w-20" />
                 <Skeleton className="ml-auto h-3 w-40" />
               </div>
             ))}
-          </div>
+          </Panel>
         </div>
       ))}
       <Skeleton className="h-3 w-3/4" />

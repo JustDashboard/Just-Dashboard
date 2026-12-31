@@ -96,7 +96,7 @@ export function ResolverChain({
           name={
             <>
               Programs on this server
-              {asking && <span className="text-brand">· asking</span>}
+              {asking && <span className="text-muted-foreground">· asking</span>}
             </>
           }
           hint={
@@ -205,14 +205,14 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
         </WireMark>
       }
       name={
-        <span
-          className={cn("flex min-w-0 @max-3xs/readings:flex-wrap", up.current && "text-brand")}
-        >
+        <span className="flex min-w-0 @max-3xs/readings:flex-wrap">
           <span className="min-w-0 truncate @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal">
             {scope}
             {domains}
           </span>
-          {up.current && <span className="shrink-0 whitespace-pre"> · in use</span>}
+          {up.current && (
+            <span className="shrink-0 whitespace-pre text-muted-foreground"> · in use</span>
+          )}
         </span>
       }
       hint={

@@ -140,7 +140,7 @@ export function IPAMReservations({
                     <ProductLogo
                       id={OWNER_PRODUCT[row.owner]}
                       fallback={OWNER_GLYPH[row.owner]}
-                      className="size-9 rounded-lg max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
+                      className="size-9 max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
                     />
                   }
                   title={

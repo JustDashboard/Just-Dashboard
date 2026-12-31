@@ -253,7 +253,7 @@ export function DNSServiceProvisionForm({
             onChange={(event) => setUpstreams(event.target.value)}
             spellCheck={false}
             disabled={busy}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <FieldRow>

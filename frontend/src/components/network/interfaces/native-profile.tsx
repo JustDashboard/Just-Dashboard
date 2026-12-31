@@ -349,7 +349,7 @@ function NativeFamilyFields({
         >
           <Textarea
             id={`${id}-addresses`}
-            className="font-mono"
+            className="font-id"
             value={value.addresses}
             onChange={(event) => onChange({ ...value, addresses: event.target.value })}
           />
@@ -357,7 +357,7 @@ function NativeFamilyFields({
         <Field label={`${label} DNS servers`} htmlFor={`${id}-dns`} info="One IP literal per line.">
           <Textarea
             id={`${id}-dns`}
-            className="font-mono"
+            className="font-id"
             value={value.dns}
             onChange={(event) => onChange({ ...value, dns: event.target.value })}
           />

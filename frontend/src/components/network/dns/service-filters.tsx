@@ -55,8 +55,8 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
                 <p className="break-all">Native update time: {entry.updatedAt}</p>
               )}
               {entry.status !== undefined && <p>Native list status code: {entry.status}</p>}
-              <p className="font-mono text-hint break-all text-muted-foreground">
-                Entry fingerprint: {entry.fingerprint}
+              <p className="text-hint break-all text-muted-foreground">
+                Entry fingerprint: <span className="font-mono">{entry.fingerprint}</span>
               </p>
             </li>
           ))}
@@ -69,8 +69,8 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
         </p>
       )}
       {value.fingerprint && (
-        <p className="font-mono text-hint break-all text-muted-foreground">
-          Inventory fingerprint: {value.fingerprint}
+        <p className="text-hint break-all text-muted-foreground">
+          Inventory fingerprint: <span className="font-mono">{value.fingerprint}</span>
         </p>
       )}
     </section>

@@ -93,7 +93,10 @@ export function ContainerTrafficPage() {
           icon={Box}
           title="That is not a container's name"
           action={
-            <Link href={back} className="text-body font-medium text-brand hover:underline">
+            <Link
+              href={back}
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+            >
               Back to Traffic
             </Link>
           }

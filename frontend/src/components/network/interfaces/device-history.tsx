@@ -76,7 +76,7 @@ export function DeviceHistory({
             action={
               <Link
                 href="/audit"
-                className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+                className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
               >
                 Open the audit log
               </Link>

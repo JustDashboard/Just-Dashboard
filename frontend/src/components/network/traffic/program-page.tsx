@@ -81,7 +81,10 @@ export function EBPFProgramPage() {
           icon={Code}
           title="That is not a program ID"
           action={
-            <Link href={back} className="text-body font-medium text-brand hover:underline">
+            <Link
+              href={back}
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+            >
               Back to the programs
             </Link>
           }
@@ -172,7 +175,10 @@ function ProgramBody({
         title={`No program with ID ${id} is loaded`}
         description="A program is unloaded when what loaded it lets go: a service that stopped, a tracer that exited."
         action={
-          <Link href={back} className="text-body font-medium text-brand hover:underline">
+          <Link
+            href={back}
+            className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
+          >
             Back to the programs
           </Link>
         }
@@ -312,43 +318,45 @@ function ProgramBody({
           {d.maps.length === 0 ? (
             <EmptyNote>The program holds no maps.</EmptyNote>
           ) : (
-            <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-right">ID</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead className="text-right max-sm:hidden">Entries</TableHead>
-                    <TableHead className="text-right">Memory</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {d.maps.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="numeric text-right font-id">{m.id}</TableCell>
-                      <TableCell className="font-mono">{m.error ? "—" : m.type}</TableCell>
-                      <TableCell>
-                        {m.error ? (
-                          <span className="text-hint text-muted-foreground">{m.error}</span>
-                        ) : (
-                          <span className="font-id">
-                            {m.name || "unnamed"}
-                            {m.frozen && " · frozen"}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="numeric text-right max-sm:hidden">
-                        {m.error ? "—" : `${num(m.maxEntries)} × ${m.keyBytes}+${m.valueBytes} B`}
-                      </TableCell>
-                      <TableCell className="numeric text-right">
-                        {m.error ? "—" : bytes(m.memlock)}
-                      </TableCell>
+            <Panel framed>
+              <PanelBody flush>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="text-right">ID</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="text-right max-sm:hidden">Entries</TableHead>
+                      <TableHead className="text-right">Memory</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {d.maps.map((m) => (
+                      <TableRow key={m.id}>
+                        <TableCell className="numeric text-right font-id">{m.id}</TableCell>
+                        <TableCell className="font-id">{m.error ? "—" : m.type}</TableCell>
+                        <TableCell>
+                          {m.error ? (
+                            <span className="text-hint text-muted-foreground">{m.error}</span>
+                          ) : (
+                            <span className="font-id">
+                              {m.name || "unnamed"}
+                              {m.frozen && " · frozen"}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="numeric text-right max-sm:hidden">
+                          {m.error ? "—" : `${num(m.maxEntries)} × ${m.keyBytes}+${m.valueBytes} B`}
+                        </TableCell>
+                        <TableCell className="numeric text-right">
+                          {m.error ? "—" : bytes(m.memlock)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
+            </Panel>
           )}
         </PanelBody>
       </Panel>

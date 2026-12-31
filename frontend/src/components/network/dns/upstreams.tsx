@@ -431,7 +431,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               aria-invalid={Boolean(serversError)}
               onChange={(event) => edit({ servers: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder={"1.1.1.1#cloudflare-dns.com\n1.0.0.1#cloudflare-dns.com"}
             />
           </Field>
@@ -457,7 +457,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               aria-invalid={Boolean(fallbackError)}
               onChange={(event) => edit({ fallback: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder="192.168.1.53#resolver.home.arpa"
             />
           </Field>
@@ -564,7 +564,7 @@ export function ResolverSettings({
                   setPlanError(undefined)
                 }}
                 placeholder={"nas.home.arpa\ngit.corp.example"}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </SettingSection>

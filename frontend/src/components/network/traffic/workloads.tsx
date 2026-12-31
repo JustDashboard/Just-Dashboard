@@ -240,7 +240,7 @@ function Reading({
   return (
     <Panel aria-label={label}>
       <PanelHeader title={title} className="h-10 flex-nowrap" actions={figure || undefined} />
-      <PanelBody className="pt-2">
+      <PanelBody>
         <div className="min-h-40 pointer-coarse:min-h-55">
           {message ? (
             <p className="py-2 text-hint text-muted-foreground">{message}</p>

@@ -195,28 +195,30 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
             ) : v.fdb.length === 0 ? (
               <EmptyNote>Nothing learned or configured.</EmptyNote>
             ) : (
-              <div className="overflow-hidden rounded-xl border">
-                <Table aria-label="Forwarding database" containerClassName="max-h-72">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Address</TableHead>
-                      <TableHead>Port</TableHead>
-                      <TableHead>VLAN</TableHead>
-                      <TableHead>Kind</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {v.fdb.map((e, i) => (
-                      <TableRow key={`${e.mac}-${e.port}-${e.vlan ?? 0}-${i}`}>
-                        <TableCell className="font-id">{e.mac}</TableCell>
-                        <TableCell className="font-id">{e.port}</TableCell>
-                        <TableCell className="numeric">{e.vlan ?? "—"}</TableCell>
-                        <TableCell>{e.static ? "configured" : e.state || "learned"}</TableCell>
+              <Panel framed>
+                <PanelBody flush>
+                  <Table aria-label="Forwarding database" containerClassName="max-h-72">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Address</TableHead>
+                        <TableHead>Port</TableHead>
+                        <TableHead>VLAN</TableHead>
+                        <TableHead>Kind</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                    </TableHeader>
+                    <TableBody>
+                      {v.fdb.map((e, i) => (
+                        <TableRow key={`${e.mac}-${e.port}-${e.vlan ?? 0}-${i}`}>
+                          <TableCell className="font-id">{e.mac}</TableCell>
+                          <TableCell className="font-id">{e.port}</TableCell>
+                          <TableCell className="numeric">{e.vlan ?? "—"}</TableCell>
+                          <TableCell>{e.static ? "configured" : e.state || "learned"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </PanelBody>
+              </Panel>
             )}
           </PanelBody>
         </Panel>
