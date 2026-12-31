@@ -336,11 +336,11 @@ function McpServerDialog({
                   No MCP keys yet. A key reaches only the databases and deployments you give it.
                 </EmptyNote>
               ) : (
-                <RowList aria-label="MCP keys">
+                <RowList aria-label="MCP keys" className="rounded-lg bg-surface-sunken">
                   {mine.map((token) => (
                     <Row
                       key={token.id}
-                      className="group"
+                      className="group px-3"
                       leading={<ProductLogo id={keyProduct(token.name)} size="sm" fallback={Key} />}
                       title={token.name}
                       subtitle={

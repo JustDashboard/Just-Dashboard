@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button"
 import type { Verb } from "@/components/verbs"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { AlertForm } from "@/components/database/ops/alerts-form"
+import { CompactList } from "@/components/database/ops/compact-list"
 import {
   ALERT_KINDS,
   draftBody,
@@ -334,11 +335,11 @@ export function Alerts() {
               Nothing has been told about {conn.name} yet.
             </EmptyNote>
           ) : (
-            <ul aria-label="Recent alerts" className="min-w-0 divide-y divide-hairline pt-3">
+            <CompactList aria-label="Recent alerts">
               {data.events.map((event) => (
                 <EventRow key={event.id} event={event} ruleGone={!ruleIds.has(event.ruleId)} />
               ))}
-            </ul>
+            </CompactList>
           )}
           {channels.error && !channels.data && (
             <p className="pt-3 text-hint text-muted-foreground">

@@ -19,6 +19,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { nameHue } from "@/components/database/home/kinds"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { read } from "@/components/database/home/read"
 import {
   accountKey,
@@ -87,7 +88,10 @@ const PRIVILEGE_CHIP = cn(
   CHIP_HEIGHT,
   "px-2.5 font-id text-micro max-sm:h-9 sm:px-2 pointer-coarse:min-w-11",
 )
-const PRIVILEGE_ROW = "flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3"
+const PRIVILEGE_ROW = cn(
+  COMPACT_ROW,
+  "flex flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3",
+)
 const PRIVILEGE_SET =
   "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-2 sm:gap-x-1 sm:pointer-fine:gap-y-1"
 
@@ -783,9 +787,16 @@ function GrantRows({
   const domain = levelPrivileges(level)
   // A level with one privilege has no "all" to press beside it.
   const hasAll = domain.length > 1 && level.privileges.some((one) => one.toUpperCase() === "ALL")
+  const listed = editable
+    ? objects
+    : objects.filter(({ cell }) => {
+        const held = holds(cell)
+        return held.privileges.length > 0 || held.other.length > 0
+      })
+  if (listed.length === 0) return null
 
   return (
-    <ul className="divide-y divide-hairline" aria-label={LEVEL_WORD[level.level].tab}>
+    <CompactList aria-label={LEVEL_WORD[level.level].tab}>
       {editable && level.allObjects && objects.length > 1 && (
         <li data-slot="whole-scope" className={PRIVILEGE_ROW}>
           <span className={cn(rowName, "font-medium")}>
@@ -832,11 +843,10 @@ function GrantRows({
           </span>
         </li>
       )}
-      {objects.map(({ key: name, label, aria, cell }) => {
+      {listed.map(({ key: name, label, aria, cell }) => {
         const held = holds(cell)
         const want = wanted[cellKey(cell)]?.privileges
         const now = want ?? held.privileges
-        if (!editable && held.privileges.length === 0 && held.other.length === 0) return null
         const full = domain.every((one) => now.includes(one))
         return (
           <li key={name} data-object={name} className={PRIVILEGE_ROW}>
@@ -901,7 +911,7 @@ function GrantRows({
           </li>
         )
       })}
-    </ul>
+    </CompactList>
   )
 }
 

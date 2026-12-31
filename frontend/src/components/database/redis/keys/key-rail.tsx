@@ -265,7 +265,7 @@ export function KeyRail({
           <Button
             size="xs"
             variant={selected === undefined ? "default" : "outline"}
-            className="h-7"
+            className="h-7 pointer-coarse:rounded-full"
             onClick={onNew}
           >
             <Plus />

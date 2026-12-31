@@ -33,6 +33,7 @@ import {
   meterOf,
   sentence,
 } from "@/components/database/ops/alerts-model"
+import { COMPACT_ROW } from "@/components/database/ops/compact-list"
 import type {
   DbAlertEvent,
   DbAlertRule,
@@ -278,7 +279,7 @@ export function EventRow({ event, ruleGone }: { event: DbAlertEvent; ruleGone: b
   const rule = ALERT_KINDS[event.kind]?.label ?? event.kind
   const subject = [event.label, ruleGone && "rule removed"].filter(Boolean).join(" · ")
   return (
-    <li className="min-w-0 space-y-0.5 py-2.5 first:pt-0 last:pb-0">
+    <li className={cn(COMPACT_ROW, "space-y-0.5 py-2.5")}>
       {/* Wrap when narrow so a long rule name, subject or removed state stays readable without detail. */}
       <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-body">
         <Status

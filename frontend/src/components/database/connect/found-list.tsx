@@ -639,7 +639,7 @@ function VerbFace({ word }: { word: string }) {
         data-slot="found-verb"
         className={cn(
           buttonVariants({ size: "xs", variant: "outline" }),
-          "text-foreground group-hover/choice:bg-accent max-sm:h-auto max-sm:min-h-(--control-h) max-sm:max-w-[10ch] max-sm:text-center max-sm:whitespace-normal",
+          "text-foreground group-hover/choice:bg-fill-hover",
         )}
       >
         {word}
