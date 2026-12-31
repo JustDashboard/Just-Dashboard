@@ -18,7 +18,7 @@ import {
   type GPURow,
   type GPUSeriesMeta,
 } from "@/lib/metrics/gpu"
-import { Chapter } from "@/components/metrics/chapter"
+import { Section } from "@/components/section"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ChartPanel } from "@/components/chart-panel"
 import { HeadReading } from "@/components/metrics/chart-reading"
@@ -178,7 +178,7 @@ export function GraphicsSection({
     })
 
   return (
-    <Chapter title="Graphics" count={cards.length > 1 ? `${cards.length} GPUs` : undefined}>
+    <Section title="Graphics" count={cards.length > 1 ? `${cards.length} GPUs` : undefined}>
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0" data-testid="graphics">
         {measures.utilization && (
           <ChartPanel
@@ -253,7 +253,7 @@ export function GraphicsSection({
           <GraphicsProcesses graphics={graphics} />
         </div>
       </div>
-    </Chapter>
+    </Section>
   )
 }
 
