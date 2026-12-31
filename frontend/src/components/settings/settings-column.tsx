@@ -163,8 +163,8 @@ export function EditedTag() {
 /**
  * A run of one-line notices under a page's identity line, a hairline between
  * each: a `Status` in the colour of what it means, what it is about in a few
- * muted words, and the verb that answers it at the far end. Where a framed
- * `Notice` with a paragraph stood between the header and the page.
+ * muted words, and the verb that answers it at the far end. For what would
+ * not fill a `Notice`.
  */
 export function NoticeLines({ className, ...props }: React.ComponentProps<"ul">) {
   return (
