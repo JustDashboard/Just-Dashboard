@@ -10,7 +10,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { networkOf, parseAgent, type NetworkKind } from "@/lib/clients"
-import { ProductGlyph, ProductLogo } from "@/components/product-logo"
+import { ProductGlyph, ProductLogo, TileBadge } from "@/components/product-logo"
 
 /**
  * What signed this session in, as the product it is: the browser's own mark
@@ -53,14 +53,7 @@ export function BadgedLogo({
   return (
     <span className="relative flex shrink-0">
       <ProductLogo id={id} size="sm" fallback={fallback} />
-      {badge && (
-        <span
-          aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
-        >
-          <ProductGlyph id={badge} className="size-2.5" />
-        </span>
-      )}
+      {badge && <TileBadge id={badge} />}
     </span>
   )
 }

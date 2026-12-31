@@ -100,18 +100,19 @@ export function WireNode({
   )
 }
 
+/** The corner of a square mark at each size: about a quarter of its side. */
+const CORNER = { lg: "rounded-choice", md: "rounded-tile-md", sm: "rounded-md" } as const
+
 /**
  * A filled mark: the thing exists.
  *
  * `logo` is a product drawn as itself — a `ProductGlyph` child, or a kind's
- * glyph for a thing no product names — on ProductLogo's own tile, so a channel
+ * glyph for a thing no product names — on a `Tile`'s own fill, so a channel
  * or a source reads as the service it is rather than as a letter in a circle. A
  * child glyph or image is sized by the mark.
  *
- * Every tone stands on the same square tile. Some pictures drew their neutral
- * and state marks as discs beside another's tiles, so two pictures of the same
- * kind of thing read as two vocabularies; the only circle left in a picture is
- * the dashed ring of a thing not added yet (`WirePlaceholder`).
+ * A thing stands on a square tile. `round` is a measure (`ReadingMark`): a
+ * glyph on its own hue names a kind of reading, not a thing.
  */
 export function WireMark({
   tone = "neutral",
@@ -124,22 +125,22 @@ export function WireMark({
   /** A measurement's own colour (§10), in place of a tone: its glyph on its tint. */
   hue?: string
   /**
-   * neutral is a step of ground, for a thing that is off; brand is this
-   * product; logo is a thing's own mark or glyph.
+   * neutral is a step of ground, for a thing that is off; logo is a thing's
+   * own mark or glyph.
    */
-  tone?: "neutral" | "brand" | "logo" | "success" | "danger" | "warning"
+  tone?: "neutral" | "logo" | "success" | "danger" | "warning"
   size?: "lg" | "md" | "sm"
   shape?: "round" | "square"
   className?: string
   children: React.ReactNode
 }) {
   // The tints are translucent and the line between marks is drawn under
-  // them, so the tint sits on a ring of the page's own ground.
+  // them, so the tint sits on the ground the mark stands on.
   return (
     <span
       className={cn(
-        "flex shrink-0 bg-background",
-        shape === "round" ? "rounded-full" : "rounded-xl",
+        "flex shrink-0 bg-[var(--panel-ground,var(--background))]",
+        shape === "round" ? "rounded-full" : CORNER[size],
         className,
       )}
     >
@@ -149,9 +150,8 @@ export function WireMark({
           size === "lg" && "size-14 [&>img]:size-6 [&>svg]:size-6",
           size === "md" && "size-11 [&>img]:size-5 [&>svg]:size-5",
           size === "sm" && "size-9 [&>img]:size-4 [&>svg]:size-4",
-          !hue && tone === "neutral" && "border border-hairline bg-control text-foreground",
-          tone === "brand" && "bg-brand text-brand-foreground",
-          tone === "logo" && "border border-hairline bg-background text-muted-foreground",
+          !hue && tone === "neutral" && "bg-fill text-foreground",
+          tone === "logo" && "bg-fill text-muted-foreground",
           tone === "success" && "bg-plot-success text-success",
           tone === "danger" && "bg-plot-danger text-destructive",
           tone === "warning" && "bg-plot-warning text-warning",
@@ -170,16 +170,8 @@ export function WireMark({
 
 /**
  * This server, drawn as a server: the rack in the brand's blue on a tile of the
- * brand's tint, inside a ring of the brand's rule.
- *
- * It was the J, and the J is the dashboard — a product running on the machine
- * — where every other mark in a picture is the thing itself. The node is the
- * machine, so it is the rack the Databases map already drew for "processes
- * here". It was before that the pale filled square, the command face (§3),
- * which read as a button nobody could press. This one is where the reader is
- * standing, and the tint and the ring say so the way the current nav entry
- * does. Its outer edge is the size of a WireMark of the same `size`, so a line
- * meets it where it would meet any other mark.
+ * brand's tint. Blue is where the reader is standing, as it is on the current
+ * nav entry.
  */
 export function WireHost({
   size = "lg",
@@ -189,27 +181,9 @@ export function WireHost({
   className?: string
 }) {
   return (
-    <span
-      className={cn(
-        "flex shrink-0 border border-rule-brand bg-background",
-        // eslint-disable-next-line design-system/tokens -- concentric with the tile-lg mark inside its 3px, a step past the ladder
-        size === "lg" && "rounded-[1.125rem] p-[3px]",
-        size === "md" && "rounded-tile-lg p-[2px]",
-        size === "sm" && "rounded-xl p-[2px]",
-        className,
-      )}
-    >
-      <span
-        className={cn(
-          "flex items-center justify-center bg-wash-brand text-brand",
-          size === "lg" && "size-12 rounded-tile-lg [&>svg]:size-6",
-          size === "md" && "size-[2.375rem] rounded-tile-md [&>svg]:size-5",
-          size === "sm" && "size-[1.875rem] rounded-lg [&>svg]:size-4",
-        )}
-      >
-        <Servers aria-hidden />
-      </span>
-    </span>
+    <WireMark size={size} hue="var(--brand)" className={className}>
+      <Servers aria-hidden />
+    </WireMark>
   )
 }
 
@@ -251,7 +225,7 @@ export function WirePlaceholder({
   return (
     <span
       className={cn(
-        "relative flex shrink-0 items-center justify-center rounded-full border border-dashed border-border-strong bg-card text-muted-foreground",
+        "relative flex shrink-0 items-center justify-center rounded-full border border-dashed border-border-strong bg-[var(--panel-ground,var(--background))] text-muted-foreground",
         size === "lg" && "size-14",
         size === "md" && "size-11",
         size === "sm" && "size-9",
@@ -263,7 +237,7 @@ export function WirePlaceholder({
       {kind && (
         <span
           aria-hidden="true"
-          className="absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]"
         >
           <Plus className="size-2.5" />
         </span>
