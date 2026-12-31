@@ -44,7 +44,7 @@ function keepMessageScroll(event: React.PointerEvent) {
   if (message && message.scrollHeight > message.clientHeight) event.stopPropagation()
 }
 
-/** One neutral popover for every result. Only its first-line mark carries the state. */
+/** One glass face for every result, a menu's. Only its first-line mark carries the state. */
 const Toaster = ({ ...props }: ToasterProps) => {
   // The browser paints only the fullscreen element and its descendants.
   const fullscreen = usePortalContainer()
@@ -75,7 +75,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         },
         classNames: {
           toast: cn(
-            "group/toast grid w-full grid-cols-1 grid-rows-1 gap-y-3 rounded-xl border bg-popover px-4 py-3 text-body font-normal text-popover-foreground shadow-float focus-ring!",
+            "group/toast grid w-full grid-cols-1 grid-rows-1 gap-y-3 glass-menu px-4 py-3 text-body font-normal focus-ring!",
             // A collapsed toast takes the front one's height. Keep its hidden
             // controls from reaching below a shorter one and swallowing Save.
             "data-[front=false]:data-[expanded=false]:overflow-clip data-[front=false]:data-[expanded=false]:*:opacity-0",
@@ -89,7 +89,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           title: "font-medium",
           // Sonner's unlayered dark theme sets these colours even when unstyled.
           description: "text-muted-foreground!",
-          closeButton: `${OVERLAY_CLOSE} bg-transparent! text-muted-foreground! hover:bg-accent! hover:text-foreground! active:bg-menu-hover!`,
+          closeButton: `${OVERLAY_CLOSE} bg-transparent! text-muted-foreground! hover:bg-fill! hover:text-foreground! active:bg-fill-active!`,
           actionButton: toastAction,
           cancelButton: toastAction,
         },
