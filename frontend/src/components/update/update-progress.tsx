@@ -104,7 +104,7 @@ export function UpdateProgress({
         </div>
       ) : run.databaseCopy ? (
         <p className="text-xs text-muted-foreground">
-          Pre-update database copy <code className="break-all">{run.databaseCopy}</code>
+          Pre-update database copy <code className="wrap-anywhere">{run.databaseCopy}</code>
         </p>
       ) : null}
 

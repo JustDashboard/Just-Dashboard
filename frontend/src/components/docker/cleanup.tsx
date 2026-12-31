@@ -379,7 +379,7 @@ function CategoryExplain({
             <p>{empty ? "Nothing on this server is in this category right now." : category.cost}</p>
             {aside && <p>{aside.why}</p>}
             {category.examples.length > 0 && (
-              <p className="font-id text-hint break-all">
+              <p className="font-id text-hint wrap-anywhere">
                 {category.examples.join(", ")}
                 {category.items > category.examples.length &&
                   ` and ${category.items - category.examples.length} more`}

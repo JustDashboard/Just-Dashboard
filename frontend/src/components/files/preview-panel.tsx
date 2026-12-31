@@ -50,6 +50,7 @@ import { PlayableVideo } from "@/components/files/playable-video"
 import { ListenSection } from "@/components/files/listen-section"
 import { useHeldPlace } from "@/components/files/scope-guard"
 import { linkLeadsTo } from "@/components/files/scope"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export { rawUrl } from "@/components/files/media"
 
@@ -214,7 +215,7 @@ function LeadsOut({
         <FileIcon entry={entry} detail className="mx-auto mt-2 size-24" />
         <div className="min-w-0 space-y-1 text-center">
           <h2
-            className="line-clamp-2 text-title leading-snug font-semibold break-all"
+            className="line-clamp-2 text-title leading-snug font-semibold wrap-anywhere"
             title={entry.name}
           >
             {entry.name}
@@ -225,11 +226,11 @@ function LeadsOut({
       <Section title="Details">
         <DetailList size="body" className="gap-y-2.5">
           <Detail icon={Linked} label="Links to">
-            <span className="font-id break-all">{entry.linkTarget}</span>
+            <MonoValue value={entry.linkTarget ?? ""} />
           </Detail>
           {linkLeadsTo(entry) !== entry.linkTarget && (
             <Detail icon={FolderOpen} label="On this server">
-              <span className="font-id break-all">{linkLeadsTo(entry)}</span>
+              <MonoValue value={linkLeadsTo(entry) ?? ""} />
             </Detail>
           )}
         </DetailList>
@@ -295,7 +296,7 @@ function Hero({
       )}
       <div className="min-w-0 space-y-1 text-center">
         <h2
-          className="line-clamp-2 text-title leading-snug font-semibold break-all"
+          className="line-clamp-2 text-title leading-snug font-semibold wrap-anywhere"
           title={entry.name}
         >
           {entry.name}
@@ -653,7 +654,7 @@ function Details({ entry, preview }: { entry: FileEntry; preview: FilePreview })
         </Detail>
         {preview.isSymlink && (
           <Detail icon={Linked} label="Links to" className="numeric">
-            <span className="font-id break-all">{preview.symlinkTarget}</span>
+            <MonoValue value={preview.symlinkTarget ?? ""} />
             {preview.linkBroken && <span className="ml-1 text-destructive">broken</span>}
           </Detail>
         )}

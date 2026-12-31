@@ -173,7 +173,7 @@ function MetricsExportDialog({
                 hint="One set of series per database, labelled with its driver, name and id. Only an API key can read it."
                 trailing={<CopyButton label="Copy URL" text={`${origin}${report.endpoint}`} />}
               >
-                <Well className="break-all">{`${origin}${report.endpoint}`}</Well>
+                <Well className="wrap-anywhere">{`${origin}${report.endpoint}`}</Well>
               </Field>
               {created ? (
                 <div

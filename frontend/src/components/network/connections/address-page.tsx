@@ -46,6 +46,7 @@ import {
   parseAddress,
   type AddressTab,
 } from "@/components/network/connections/model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const BACK = { href: "/network/connections", label: "Connections" }
 
@@ -378,7 +379,7 @@ function AddressIdentity({
       }
       // An IPv6 address is longer than a phone's line: it breaks rather than
       // run under the command beside it.
-      title={<span className="min-w-0 font-id wrap-anywhere">{address}</span>}
+      title={<MonoValue value={address} className="min-w-0" />}
       facts={
         <>
           <Fact>{network.label}</Fact>

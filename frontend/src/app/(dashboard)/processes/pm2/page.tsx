@@ -85,6 +85,7 @@ import {
   savedDrift,
 } from "@/components/procs/pm2-shared"
 import { cpuTone } from "@/components/procs/shared"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** PM2 reads its list every five seconds, and so does this page. */
 const POLL = 5000
@@ -852,7 +853,7 @@ function PM2NarrowRow(props: RowProps) {
           {unsaved && <Tag tone="warning">not saved</Tag>}
         </div>
         <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-          {process.scriptPath}
+          <MonoValue value={process.scriptPath} />
         </p>
       </div>
       <WorkerActions row={props} />

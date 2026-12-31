@@ -36,7 +36,7 @@ export function ShortDigest({
   return (
     <span
       title={value}
-      className={cn("font-id text-hint", differs ? "text-warning" : "text-foreground", className)}
+      className={cn("font-id", differs ? "text-warning" : "text-foreground", className)}
     >
       {value.length > 12 ? value.slice(0, 7) : value}
     </span>

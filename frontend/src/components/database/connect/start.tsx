@@ -48,6 +48,7 @@ import { EngineMark } from "@/components/database/kit"
 import { supportWords } from "@/components/database/support"
 import { MIB, coresWord, defaultLimitsFor, sizeOf } from "@/components/database/kit/limits"
 import { useDatabases } from "@/components/database/shell/databases-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** How long a started engine is asked for before the page says it has not answered. */
 const READY_WITHIN_MS = 3 * 60_000
@@ -511,8 +512,8 @@ export function DatabaseCreation({
               )}
               {container && !failure && (
                 <Notice title="Database container already created">
-                  Retry connects to <span className="font-id wrap-anywhere">{container}</span>{" "}
-                  without starting another container.
+                  Retry connects to <MonoValue value={container} /> without starting another
+                  container.
                 </Notice>
               )}
               {failure && (

@@ -147,6 +147,7 @@ import {
 } from "@/components/proxy/site-verbs"
 import { useSiteChanges } from "@/components/proxy/site-changes"
 import { isDisabled, sharedNames } from "@/components/proxy/site-order"
+import { MonoValue } from "@/components/wire/mono-value"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { saveText } from "@/lib/download"
@@ -572,14 +573,13 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     description:
       vhost.broken === "dangling" ? (
         <p>
-          The link points at <code className="font-id wrap-anywhere">{vhost.linkTarget}</code>,
-          which is missing. Removing it is what lets nginx load its configuration again; nothing
-          else is deleted.
+          The link points at <MonoValue value={vhost.linkTarget ?? ""} />, which is missing.
+          Removing it is what lets nginx load its configuration again; nothing else is deleted.
         </p>
       ) : (
         <p>
-          nginx stops reading <code className="font-id wrap-anywhere">{vhost.linkTarget}</code> once
-          it reloads. The file itself stays where it is, but nothing on this page links it back.
+          nginx stops reading <MonoValue value={vhost.linkTarget ?? ""} /> once it reloads. The file
+          itself stays where it is, but nothing on this page links it back.
         </p>
       ),
   })
@@ -1771,7 +1771,7 @@ function Leftovers({
         </p>
         <ul className="min-w-0 divide-y divide-hairline">
           {sites.map((site) => (
-            <li key={siteKey(site)} className="flex min-h-11 flex-col gap-1 py-2 break-all">
+            <li key={siteKey(site)} className="flex min-h-11 flex-col gap-1 py-2 wrap-anywhere">
               <TextLink
                 href={sitePath(site.name)}
                 className="hit-area w-fit max-w-full font-medium"

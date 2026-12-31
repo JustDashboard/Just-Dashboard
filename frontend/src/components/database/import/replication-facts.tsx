@@ -5,6 +5,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { replicationPath } from "@/components/database/import/model"
 import type { DbImportLive } from "@/components/database/import/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const TONE = { default: "", warning: "text-warning", danger: "text-destructive" } as const
 
@@ -48,7 +49,7 @@ export function ReplicationFacts({ live }: { live: DbImportLive }) {
         )}
       </Detail>
       <Detail label="Subscription">
-        <span className="font-id wrap-anywhere">{imp.name}</span>
+        <MonoValue value={imp.name} />
         {path.subscribed ? (
           <span title={path.errors.title}>
             <Piece className={cn(!path.applying && "text-warning")}>
@@ -66,7 +67,7 @@ export function ReplicationFacts({ live }: { live: DbImportLive }) {
         )}
       </Detail>
       <Detail label="This server">
-        <span className="font-id wrap-anywhere">{imp.database}</span>
+        <MonoValue value={imp.database} />
         <Piece>{path.copied}</Piece>
       </Detail>
     </DetailList>

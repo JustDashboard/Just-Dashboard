@@ -264,13 +264,15 @@ function RecordRow({
   return (
     <li className="min-w-0 animate-rise space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex min-w-0 items-start justify-between gap-3 @max-md:flex-wrap @max-md:gap-y-1">
-        <code className="text-code min-w-0 font-mono break-all whitespace-pre-wrap">{line}</code>
+        <code className="text-code min-w-0 font-mono wrap-anywhere whitespace-pre-wrap">
+          {line}
+        </code>
         <span className="shrink-0 text-xs">{status}</span>
       </div>
       <p className="text-hint text-muted-foreground">
         {terms && <span>{terms}</span>}
         {terms && now && <span aria-hidden> · </span>}
-        {now && <span className={cn("break-all", stale && "text-warning")}>{now}</span>}
+        {now && <span className={cn("wrap-anywhere", stale && "text-warning")}>{now}</span>}
       </p>
     </li>
   )

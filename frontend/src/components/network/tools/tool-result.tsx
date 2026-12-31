@@ -12,6 +12,7 @@ import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { ProbeEvidence } from "./probe-evidence"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * One probe's answer, rendered the same on every card: verdict, target,
@@ -43,7 +44,7 @@ export function ToolResult({
     <div className="space-y-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Status tone={reading.tone} label={reading.label} />
-        <span className="min-w-0 font-id text-xs wrap-anywhere">{result.target}</span>
+        <MonoValue value={result.target} className="min-w-0 text-xs" />
         <span className="numeric text-hint text-muted-foreground">{result.duration}</span>
       </div>
       {structured && <ProbeEvidence result={result} />}

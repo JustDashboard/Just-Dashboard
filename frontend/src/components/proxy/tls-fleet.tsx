@@ -35,6 +35,7 @@ import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
 import { TLSTools } from "@/components/proxy/request-tester"
 import { TLSReportPage } from "@/components/proxy/tls-report"
 import { saveText } from "@/lib/download"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The TLS page's views, kept in the address: ?view=fleet for every site and
@@ -478,11 +479,7 @@ function FleetRow({
         </span>
       }
       wrapTitle
-      title={
-        <span className="font-id wrap-anywhere whitespace-normal" title={servedBy}>
-          {label}
-        </span>
-      }
+      title={<MonoValue title={servedBy} value={label} className="whitespace-normal" />}
       description={
         <>
           <span className="hidden @2xl/choice:inline">{servedBy}</span>

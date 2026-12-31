@@ -48,6 +48,7 @@ import {
   type DatedSocket,
   type PortChange,
 } from "@/components/proxy/ports-history"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const POLL_MS = 60_000
 
@@ -398,9 +399,10 @@ function ChangeRow({ change, intervalSeconds }: { change: PortChange; intervalSe
             />
             <span className="numeric font-id text-body font-medium">{socket.port}</span>
             <span className="text-hint text-muted-foreground">{socket.protocol.toUpperCase()}</span>
-            <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
-              {changeAddresses(change).join(", ")}
-            </span>
+            <MonoValue
+              value={changeAddresses(change).join(", ")}
+              className="min-w-0 text-hint text-muted-foreground"
+            />
             <span className="text-hint text-muted-foreground sm:ml-auto">
               {service ? `${service} · ${reachWords(socket)}` : reachWords(socket)}
             </span>

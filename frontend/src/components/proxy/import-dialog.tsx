@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Not every certificate comes from Let's Encrypt.
@@ -411,7 +412,7 @@ function ImportPreview({
             label={inspection.chainComplete ? "Reaches a root" : "Stops short of a root"}
           />
           <p className="font-id text-xs break-words text-muted-foreground">
-            {inspection.chain.join(" → ")}
+            <MonoValue value={inspection.chain.join(" → ")} />
           </p>
         </dd>
       </dl>
@@ -420,8 +421,10 @@ function ImportPreview({
           <div className="space-y-2">
             <p>
               The certificate says its issuer can be fetched from{" "}
-              <code className="font-id wrap-anywhere">{inspection.issuerURL}</code>. Fetching it
-              adds it to the chain only if it really signed this one.
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={inspection.issuerURL} />
+              </code>
+              . Fetching it adds it to the chain only if it really signed this one.
             </p>
             <Button size="xs" variant="outline" onClick={onFetchIssuer} pending={busy}>
               Fetch it
@@ -465,7 +468,7 @@ function ImportPreview({
 function PathLine({ label, path }: { label: string; path: string }) {
   return (
     <p className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 break-all">
+      <span className="min-w-0 wrap-anywhere">
         {label}: <code className="font-id">{path}</code>
       </span>
       <CopyAction text={path} label={`Copy ${label.toLowerCase()} path`} />

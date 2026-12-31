@@ -424,7 +424,7 @@ function EditPreview({ edit, root }: { edit: ProxySettingEdit; root: string }) {
         <span className="font-id text-foreground">{name}</span>
         {edit.created ? "" : `, line ${edit.line}`}
       </p>
-      <Well className="break-all whitespace-pre-wrap">
+      <Well className="wrap-anywhere whitespace-pre-wrap">
         {edit.before &&
           edit.before.split("\n").map((line, i) => (
             <div key={`b${i}`} className="text-destructive">

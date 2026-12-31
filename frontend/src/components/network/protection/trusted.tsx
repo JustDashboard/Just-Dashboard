@@ -31,6 +31,7 @@ import {
   trustedNoteWord,
   trustedState,
 } from "@/components/network/protection/reading"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The addresses no blocklist and no limit may ever refuse: this machine, the
@@ -253,7 +254,7 @@ function TrustedNoteModal({
     <Modal
       open
       onOpenChange={dismiss}
-      title={<span className="min-w-0 font-id wrap-anywhere">{entry.address}</span>}
+      title={<MonoValue value={entry.address} className="min-w-0" />}
       description="Why this address is trusted, and until when"
       footer={
         footer ?? (

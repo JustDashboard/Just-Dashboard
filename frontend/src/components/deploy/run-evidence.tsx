@@ -67,6 +67,7 @@ import {
 import { checkAttemptCount } from "@/components/deploy/check-attempts-model"
 import { rehearsalOf, rehearsalSummary } from "@/components/deploy/rehearsal-model"
 import { replayOf, replaySummary } from "@/components/deploy/replay-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a run's steps recorded, drawn as what each thing is.
@@ -523,7 +524,7 @@ function FactValue({ name, value }: { name: string; value: unknown }) {
       </>
     )
   if (PATH.test(string) || URL_TEXT.test(string))
-    return <span className="min-w-0 font-id wrap-anywhere">{string}</span>
+    return <MonoValue value={string} className="min-w-0" />
   const product = factProduct(name, string)
   return (
     <>

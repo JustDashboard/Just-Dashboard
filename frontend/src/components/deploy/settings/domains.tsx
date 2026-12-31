@@ -1725,7 +1725,9 @@ function AddDomainPanel({
             {/* The record is what gets copied into a DNS panel, so it is set
                 at the well's own 12px rather than shrunk to a hint's 11. */}
             <div className="flex min-w-0 items-center gap-1">
-              <Well className="min-w-0 flex-1 py-2 break-all whitespace-pre-wrap">{record}</Well>
+              <Well className="min-w-0 flex-1 py-2 wrap-anywhere whitespace-pre-wrap">
+                {record}
+              </Well>
               <IconAction
                 label="Copy the record"
                 onClick={() => void copyText(`${typed}. A ${suggestion?.address}`, "Record copied")}

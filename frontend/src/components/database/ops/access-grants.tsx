@@ -47,6 +47,7 @@ import type {
 } from "@/components/database/ops/access-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { SqlReview } from "@/components/database/kit/sql-review"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type ObjectLevel = Exclude<DbPrivilegeLevel["level"], "role">
 
@@ -807,7 +808,7 @@ function GrantRows({
             {currentScope && (
               <>
                 {" "}
-                in <span className="font-id wrap-anywhere">{currentScope}</span>
+                in <MonoValue value={currentScope} />
               </>
             )}{" "}
             ({objects.length})
@@ -958,7 +959,7 @@ type Previewed = { planned: Planned; statements: string[]; notes: string[]; erro
 function PlannedLabel({ planned }: { planned: Planned }) {
   return (
     <>
-      {planned.act} <span className="font-id wrap-anywhere text-foreground">{planned.on}</span>
+      {planned.act} <MonoValue value={planned.on} className="text-foreground" />
     </>
   )
 }

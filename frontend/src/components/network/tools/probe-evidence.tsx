@@ -25,6 +25,7 @@ import {
   type DiagnosticResult,
   type ProbeTable,
 } from "@/lib/network/diagnostics"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The structured half of a diagnostic: the stages it went through, what it
@@ -140,7 +141,7 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
                             key={column}
                             className="max-w-[24rem] font-id wrap-anywhere whitespace-normal"
                           >
-                            {cell}
+                            <MonoValue value={cell} />
                           </TableCell>
                         ))}
                         {table.rowLinks?.some(Boolean) && (

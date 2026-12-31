@@ -32,6 +32,7 @@ import {
 import { planFromText } from "@/components/database/query/plan-text"
 import { ResultGrid } from "@/components/database/query/result-grid"
 import { spanText, type Explained } from "@/components/database/query/run-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The three measures of a step, each in its own series colour wherever it is drawn. */
 const MEASURES = {
@@ -488,7 +489,9 @@ function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string
               className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
             >
               <dt className="max-w-full text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 font-id break-all">{value}</dd>
+              <dd className="min-w-0 font-id wrap-anywhere">
+                <MonoValue value={value} />
+              </dd>
             </div>
           ))}
         </dl>

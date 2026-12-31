@@ -84,6 +84,7 @@ import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
 import { ChannelGlyph, channelMark, hostOf, mailProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useBreakpoint } from "@/lib/breakpoints"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Where a deployment outcome is announced.
@@ -1702,7 +1703,11 @@ function ChannelFields({
               </Button>
             }
           >
-            {storedTarget && <p className="font-id text-body wrap-anywhere">{storedTarget}</p>}
+            {storedTarget && (
+              <p className="font-id text-body wrap-anywhere">
+                <MonoValue value={storedTarget} />
+              </p>
+            )}
             <FormNote>{stored.hint}</FormNote>
           </FormSection>
         )
@@ -2313,7 +2318,7 @@ function SigningSecret({ secret }: { secret: string }) {
         hint="Every request carries X-JD-Signature-256: sha256= and this digest of its raw body, with the secret exported as JD_SIGNING_SECRET."
         trailing={<CopyButton label="Copy verify command" text={verify} />}
       >
-        <Well className="break-all">{verify}</Well>
+        <Well className="wrap-anywhere">{verify}</Well>
       </Field>
     </div>
   )

@@ -77,6 +77,7 @@ import type { Workbench } from "@/components/database/mongo/workbench"
 import { OBJECT_HEAD } from "@/components/database/workbench/chrome"
 import { saveText } from "@/lib/download"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const LIMITS = ["100", "500", "1000"] as const
 type Limit = (typeof LIMITS)[number]
@@ -274,9 +275,7 @@ export function PipelineView({
       <div className={OBJECT_HEAD}>
         <h2 className="flex min-w-0 items-center gap-1.5">
           <CollectionMark kind={markKind} />
-          <span className="min-w-0 font-id text-sm leading-6 font-medium wrap-anywhere">
-            {collection}
-          </span>
+          <MonoValue value={collection} className="min-w-0 text-sm leading-6 font-medium" />
         </h2>
         <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
           {loaded ? loaded.name : stages.length > 0 ? "not saved" : ""}

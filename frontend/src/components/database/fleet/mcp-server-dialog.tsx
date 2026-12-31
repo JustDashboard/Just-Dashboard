@@ -296,7 +296,7 @@ function McpServerDialog({
                 hint="Streamable HTTP, with an MCP key as the bearer token. No other key and no browser session opens it."
                 trailing={<CopyButton label="Copy URL" text={`${origin}${MCP_PATH}`} />}
               >
-                <Well className="break-all">{`${origin}${MCP_PATH}`}</Well>
+                <Well className="wrap-anywhere">{`${origin}${MCP_PATH}`}</Well>
               </Field>
             </FormSection>
 

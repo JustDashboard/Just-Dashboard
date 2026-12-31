@@ -26,7 +26,7 @@ export function DashboardHealthNotice() {
         <Notice key={problem.key} tone={problem.tone} icon={Warning} title={problem.title}>
           <p>{problem.body}</p>
           {problem.detail && (
-            <p className="mt-1 font-id text-hint break-all text-foreground">{problem.detail}</p>
+            <p className="mt-1 font-id text-hint wrap-anywhere text-foreground">{problem.detail}</p>
           )}
         </Notice>
       ))}

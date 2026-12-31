@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ChoiceListSkeleton } from "@/components/choice-row"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The dashboard's own version, and everything it has ever been.
@@ -189,7 +190,7 @@ export default function DashboardVersionPage() {
               detail={
                 <>
                   <span className="hidden sm:inline">
-                    in <span className="font-id wrap-anywhere">{report.install.dir}</span> ·{" "}
+                    in <MonoValue value={report.install.dir ?? ""} /> ·{" "}
                   </span>
                   kept by the update
                 </>
@@ -202,7 +203,9 @@ export default function DashboardVersionPage() {
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 space-y-2 text-xs">
-                  <p className="font-id wrap-anywhere sm:hidden">{report.install.dir}</p>
+                  <p className="font-id wrap-anywhere sm:hidden">
+                    <MonoValue value={report.install.dir ?? ""} />
+                  </p>
                   <ul className="space-y-0.5 font-id text-hint">
                     {dirty.slice(0, 6).map((line) => (
                       <li key={line} className="wrap-anywhere">

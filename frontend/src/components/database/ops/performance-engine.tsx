@@ -420,7 +420,7 @@ export function FileView() {
           {(data) => (
             <PanelBody className="animate-rise space-y-5">
               <DetailList className={FILE_FACTS}>
-                <Detail label="Path" className="font-id wrap-anywhere">
+                <Detail label="Path" mono>
                   {data.path}
                 </Detail>
                 <Detail label="Size">{bytes(data.fileBytes)}</Detail>
@@ -477,7 +477,8 @@ export function FileView() {
                       <Detail
                         key={entry.name}
                         label={<span className="font-id">{entry.name}</span>}
-                        className="font-id wrap-anywhere"
+                        mono
+                        className="wrap-anywhere"
                       >
                         {entry.file || "in memory"}
                       </Detail>

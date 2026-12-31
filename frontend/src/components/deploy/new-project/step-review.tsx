@@ -120,7 +120,7 @@ export function StepReview({
                 key={`${volume.service}:${volume.target}`}
                 glyph={Archive}
                 title={
-                  <code className={cn("font-mono break-all", CODE.path)}>{volume.target}</code>
+                  <code className={cn("font-mono wrap-anywhere", CODE.path)}>{volume.target}</code>
                 }
                 detail={
                   <>
@@ -151,7 +151,7 @@ export function StepReview({
                   key={`${mount.source}:${mount.target}`}
                   glyph={Archive}
                   title={
-                    <code className={cn("font-mono break-all", CODE.path)}>{mount.target}</code>
+                    <code className={cn("font-mono wrap-anywhere", CODE.path)}>{mount.target}</code>
                   }
                   detail={[
                     config.purpose,
@@ -258,7 +258,9 @@ export function StepReview({
                 title={<code className={cn("font-mono", CODE.key)}>{variable.name}</code>}
                 detail={
                   <>
-                    <code className={cn("font-mono break-all", CODE.string)}>{variable.value}</code>
+                    <code className={cn("font-mono wrap-anywhere", CODE.string)}>
+                      {variable.value}
+                    </code>
                     {variable.domainTemplate ? " · follows the domain" : ""}
                   </>
                 }

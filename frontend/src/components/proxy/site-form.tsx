@@ -99,6 +99,7 @@ import {
   RoutesTable,
 } from "@/components/proxy/site-form/serving"
 import { DomainChecks, SiteChecks } from "@/components/proxy/site-form/review"
+import { MonoValue } from "@/components/wire/mono-value"
 
 // What other files import from the form, kept importable from here.
 export {
@@ -1879,7 +1880,7 @@ function SiteFormBody({
             {conflictNotice}
             {file?.path && (
               <FormNote>
-                Save to <span className="font-id wrap-anywhere">{file.path}</span>
+                Save to <MonoValue value={file.path} />
               </FormNote>
             )}
             {nameError && <FormNote tone="warning">{nameError}</FormNote>}

@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Who the commit is recorded as, a line of hint text that opens the identity
@@ -144,18 +145,18 @@ export function ChangesPanel({
           />
         ),
         name: file.path.split("/").pop() ?? file.path,
-        facts: <span className="font-id break-all">{file.path}</span>,
+        facts: <MonoValue value={file.path} />,
       },
       description: (
         <p>
           {untracked ? (
             <>
-              <span className="font-id break-all">{file.path}</span> has never been committed, so
-              discarding it deletes it. It is not recoverable.
+              <MonoValue value={file.path} /> has never been committed, so discarding it deletes it.
+              It is not recoverable.
             </>
           ) : (
             <>
-              Restores <span className="font-id break-all">{file.path}</span> to{" "}
+              Restores <MonoValue value={file.path} /> to{" "}
               {file.staged ? "the version you staged" : "the last committed version"}. The unstaged
               edits are not recoverable.
             </>
@@ -175,12 +176,12 @@ export function ChangesPanel({
       confirmLabel: "Discard all",
       description: (
         <p>
-          <span className="block font-id wrap-anywhere">{repoPath}</span>
+          <MonoValue value={repoPath} className="block" />
           All staged and unstaged changes to tracked files
           {status.data?.repo.branch ? (
             <>
               {" "}
-              on <span className="font-id wrap-anywhere">{status.data.repo.branch}</span>
+              on <MonoValue value={status.data.repo.branch} />
             </>
           ) : null}{" "}
           are reset to the last commit.{" "}

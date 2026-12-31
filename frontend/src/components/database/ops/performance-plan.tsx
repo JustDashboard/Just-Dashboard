@@ -132,7 +132,7 @@ export function StatementPlan({
                   placeholder="NULL"
                   autoComplete="off"
                   spellCheck={false}
-                  className="font-id sm:text-xs"
+                  className="font-id"
                   onChange={(event) =>
                     setValues((held) => ({ ...held, [field.key]: event.target.value }))
                   }

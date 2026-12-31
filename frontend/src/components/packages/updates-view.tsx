@@ -23,6 +23,7 @@ import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
 import { relativeTime } from "@/lib/format"
 import type { InstalledPackage, UpdateReport } from "@/lib/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The verdict itself opens the explanation. A long list of kernels never
  * pushes the inventory down or hides the other views. */
@@ -57,9 +58,9 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
               <li key={name}>
                 <Link
                   href={packageHref(name)}
-                  className="block rounded-sm py-2 font-id text-hint break-all focus-ring hover:underline pointer-coarse:py-3.5"
+                  className="block rounded-sm py-2 font-id text-hint wrap-anywhere focus-ring hover:underline pointer-coarse:py-3.5"
                 >
-                  {name}
+                  <MonoValue value={name} />
                 </Link>
               </li>
             ))}

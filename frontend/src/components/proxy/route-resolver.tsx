@@ -15,6 +15,7 @@ import { RoutePath } from "@/components/proxy/route-path"
 import { accessVerdict, layerVerdict, validSource } from "@/components/proxy/access-explain"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const OUTCOME: Record<RouteOutcome, { label: string; tone: DotTone }> = {
   refused: { label: "Nothing listens", tone: "danger" },
@@ -151,7 +152,7 @@ function AccessLayers({ access }: { access: AccessExplanation }) {
               </div>
               <p className="text-body break-words text-muted-foreground">{layer.detail}</p>
               {layer.rules?.map((rule) => (
-                <p key={`${rule.file}:${rule.line}`} className="font-mono text-hint break-all">
+                <p key={`${rule.file}:${rule.line}`} className="font-mono text-hint wrap-anywhere">
                   {rule.text}
                   <span className="text-muted-foreground">
                     {"  # "}
@@ -181,9 +182,7 @@ function Resolution({ result }: { result: RouteResolution }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Status tone={result.certain ? outcome.tone : "warning"} label={outcome.label} />
         {!result.certain && <Tag tone="warning">Not certain</Tag>}
-        <span className="min-w-0 font-id text-xs wrap-anywhere text-muted-foreground">
-          {result.url}
-        </span>
+        <MonoValue value={result.url} className="min-w-0 text-xs text-muted-foreground" />
         {reaches && (
           <Button asChild variant="outline" size="xs" className="ml-auto">
             <a href={result.url} target="_blank" rel="noreferrer">
@@ -226,7 +225,7 @@ function Resolution({ result }: { result: RouteResolution }) {
       {result.serves.length > 0 && (
         <Well>
           {result.serves.map((d) => (
-            <div key={`${d.file}:${d.line}:${d.text}`} className="break-all">
+            <div key={`${d.file}:${d.line}:${d.text}`} className="wrap-anywhere">
               {d.text}
               <span className="text-muted-foreground">
                 {"  # "}
@@ -254,7 +253,7 @@ function Resolution({ result }: { result: RouteResolution }) {
               </p>
               {step.file && (
                 <p className="font-id text-hint wrap-anywhere text-muted-foreground">
-                  {at(step.file, step.line)}
+                  <MonoValue value={at(step.file, step.line)} />
                 </p>
               )}
             </div>

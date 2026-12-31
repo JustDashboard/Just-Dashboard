@@ -60,6 +60,7 @@ import type {
   DbTableStats,
 } from "@/components/database/schema/types"
 import { TABLE_EDGE } from "@/components/database/workbench/table-edge"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** How many tables are asked for: the server's ceiling, so the one wanted is among them. */
 const MOST = 1000
@@ -257,11 +258,11 @@ function IndexUse({
           return (
             <li key={index.name} className="space-y-1 py-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="font-id text-body font-medium break-all">{index.name}</span>
+                <MonoValue value={index.name} className="text-body font-medium" />
                 {reading(index)}
               </div>
               <p className="font-id text-hint break-words text-muted-foreground">
-                {index.columns.join(", ")}
+                <MonoValue value={index.columns.join(", ")} />
               </p>
               {figures.length > 0 && <p className="numeric text-xs">{figures.join(" · ")}</p>}
             </li>

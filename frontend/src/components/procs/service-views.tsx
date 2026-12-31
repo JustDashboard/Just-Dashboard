@@ -68,6 +68,7 @@ import { authUnit, cpuTone, processStateTone } from "@/components/procs/shared"
 import { useUnitVerbs, type ConfirmFn } from "@/components/procs/unit-actions"
 import { unitRunsView } from "@/components/procs/unit-runs"
 import { unitBucket, unitShortName } from "@/components/procs/units"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Act = Parameters<typeof useUnitVerbs>[0]["act"]
 
@@ -357,7 +358,7 @@ export function ServiceFile({
       <EmptyState
         icon={FileText}
         title="The unit file is unavailable"
-        description={<span className="font-id wrap-anywhere">{unit.fragmentPath}</span>}
+        description={<MonoValue value={unit.fragmentPath} />}
         action={
           <Button size="sm" variant="outline" onClick={files.refresh}>
             Try again
@@ -397,7 +398,7 @@ export function ServiceFile({
             className="pb-0"
             title={
               <span className="inline-flex min-w-0 items-center gap-2">
-                <span className="font-id wrap-anywhere whitespace-normal">{file.path}</span>
+                <MonoValue value={file.path} className="whitespace-normal" />
                 {file.dropIn && <Tag>override</Tag>}
               </span>
             }
@@ -454,7 +455,7 @@ export function ServiceFile({
 function UnitFileText({ content }: { content: string }) {
   const lines = content.replace(/\n$/, "").split("\n")
   return (
-    <pre className="font-mono break-all whitespace-pre-wrap" data-testid="unit-file-text">
+    <pre className="font-mono wrap-anywhere whitespace-pre-wrap" data-testid="unit-file-text">
       {lines.map((line, i) => {
         const trimmed = line.trimStart()
         let body: React.ReactNode = line

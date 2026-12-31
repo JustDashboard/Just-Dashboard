@@ -462,7 +462,7 @@ function Entry({
 
   if (value === null || typeof value !== "object" || size === 0) {
     return (
-      <li className="break-all whitespace-pre-wrap">
+      <li className="wrap-anywhere whitespace-pre-wrap">
         {label}
         {value !== null && typeof value === "object" ? (
           <span className={CODE.punct}>{Array.isArray(value) ? "[]" : "{}"}</span>
@@ -489,7 +489,7 @@ function Entry({
             className={cn("size-3 text-muted-foreground transition-transform", open && "rotate-90")}
           />
         </span>
-        <span className="min-w-0 break-all">
+        <span className="min-w-0 wrap-anywhere">
           {label}
           <span className={CODE.punct}>{list ? "[" : "{"}</span>
           {!open && (

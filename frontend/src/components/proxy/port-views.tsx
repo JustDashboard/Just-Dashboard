@@ -29,6 +29,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { processHref } from "@/components/procs/process-facts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The backend sends a socket's busiest peers, at most this many. */
 const CLIENT_PEERS_SENT = 5
@@ -146,7 +147,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
           </p>
         ) : (
           <>
-            <Well className="px-4 break-all whitespace-pre-wrap">
+            <Well className="px-4 wrap-anywhere whitespace-pre-wrap">
               {socket.cmdline || "No command reported"}
             </Well>
             <Panel framed>
@@ -400,9 +401,7 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
               </span>
               {tls.subject && <span className="block font-id">{tls.subject}</span>}
               {tls.names && tls.names.length > 0 && (
-                <span className="block font-id wrap-anywhere text-muted-foreground">
-                  {tls.names.join(", ")}
-                </span>
+                <MonoValue value={tls.names.join(", ")} className="block text-muted-foreground" />
               )}
               <span className="block text-muted-foreground">
                 {tls.selfSigned ? "Self-signed" : `Issued by ${tls.issuer || "unknown"}`}

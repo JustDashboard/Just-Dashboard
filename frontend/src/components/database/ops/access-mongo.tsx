@@ -51,6 +51,7 @@ import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useId, useMemo, useState } from "react"
 import { Stale } from "@/components/database/kit/read"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A document database's accounts: the users, each living in a database and
@@ -473,8 +474,8 @@ function RolesView() {
                         )}
                         {role.privileges.map((privilege, index) => (
                           <div key={index} className="space-y-1">
-                            <p className="font-id text-hint break-all text-muted-foreground">
-                              {privilege.resource}
+                            <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+                              <MonoValue value={privilege.resource} />
                             </p>
                             <p className="flex flex-wrap gap-1">
                               {privilege.actions.map((action) => (

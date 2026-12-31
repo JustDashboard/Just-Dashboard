@@ -649,7 +649,7 @@ function CommandBlock({ properties: p }: { properties: Record<string, string> })
       }
     >
       <div className="space-y-3" data-testid="service-command">
-        <Well className="max-h-40 space-y-1 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-40 space-y-1 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           {start.commands.map((command, i) => (
             <div key={i}>
               <ShellWords command={command} />
@@ -661,7 +661,11 @@ function CommandBlock({ properties: p }: { properties: Record<string, string> })
             {steps
               .filter((step) => step !== start)
               .map((step) => (
-                <Detail key={step.key} label={step.label} className="font-mono text-xs break-all">
+                <Detail
+                  key={step.key}
+                  label={step.label}
+                  className="font-mono text-xs wrap-anywhere"
+                >
                   {step.commands.map((command, i) => (
                     <span key={i} className="block">
                       <ShellWords command={command} />
@@ -768,7 +772,7 @@ function HowItRuns({
         {p.WatchdogUSec && p.WatchdogUSec !== "0" && (
           <Detail label="Watchdog">must check in every {p.WatchdogUSec}</Detail>
         )}
-        <Detail label="Working directory" className="font-id break-all">
+        <Detail label="Working directory" mono className="wrap-anywhere">
           {p.WorkingDirectory ? (
             <Link
               href={`/files?path=${encodeURIComponent(p.WorkingDirectory.replace(/^[-!]/, ""))}`}
@@ -781,16 +785,16 @@ function HowItRuns({
           )}
         </Detail>
         {p.RootDirectory && (
-          <Detail label="Root directory" className="font-id break-all">
+          <Detail label="Root directory" mono>
             {p.RootDirectory}
           </Detail>
         )}
         {(p.Slice || p.ControlGroup) && (
-          <Detail label="Cgroup" className="font-id break-all">
+          <Detail label="Cgroup" mono className="wrap-anywhere">
             {p.ControlGroup || p.Slice}
           </Detail>
         )}
-        <Detail label="Unit file" className="break-all">
+        <Detail label="Unit file" className="wrap-anywhere">
           {unit.fragmentPath ? (
             <button
               type="button"

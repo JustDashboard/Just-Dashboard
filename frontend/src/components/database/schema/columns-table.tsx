@@ -23,6 +23,7 @@ import {
   columnDefault,
   columnMarks,
 } from "@/components/database/schema/columns-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const HEAD = "h-8 px-3"
 const CELL = "px-3 py-1"
@@ -120,7 +121,7 @@ export function ColumnsTable({
               <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-id text-body font-medium break-all">{column.name}</span>
+                    <MonoValue value={column.name} className="text-body font-medium" />
                     <Tag mono className="block max-w-full truncate" title={column.type}>
                       {column.type}
                     </Tag>

@@ -45,6 +45,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Named access lists: allowed and denied addresses and a password file, kept
@@ -637,8 +638,7 @@ function AccessListSheet({
         {refusing.length > 0 && verdict !== "refused" && (
           <Notice tone="warning" icon={Warning} title="Refuses you">
             <p>
-              The dashboard sees you at{" "}
-              <span className="font-id wrap-anywhere">{clientAddress}</span>, which{" "}
+              The dashboard sees you at <MonoValue value={clientAddress} />, which{" "}
               {siteNames(refusing)} {refusing.length === 1 ? "refuses" : "refuse"} with the rules
               read beside the list.
             </p>
@@ -775,8 +775,7 @@ function AccessListSheet({
         {verdict === "refused" && !empty && (
           <Notice tone="warning" icon={Warning} title="This list refuses you">
             <p>
-              The dashboard sees you at{" "}
-              <span className="font-id wrap-anywhere">{clientAddress}</span>. If you reach{" "}
+              The dashboard sees you at <MonoValue value={clientAddress} />. If you reach{" "}
               {enabledUses.length > 0 ? siteNames(enabledUses) : "the sites that include it"} the
               same way, saving locks you out of them.
             </p>
@@ -792,8 +791,8 @@ function AccessListSheet({
         )}
         {verdict === "password" && (
           <FormNote>
-            From <span className="font-id wrap-anywhere">{clientAddress}</span>, where the dashboard
-            sees you, you would sign in with a login from {authFile}.
+            From <MonoValue value={clientAddress} />, where the dashboard sees you, you would sign
+            in with a login from {authFile}.
           </FormNote>
         )}
         {refusal && (

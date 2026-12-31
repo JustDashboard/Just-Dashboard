@@ -43,6 +43,7 @@ import {
 import { usePendingReport } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { plural } from "@/lib/format"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The pooler in front of a PostgreSQL server: PgBouncer, run by the dashboard
@@ -230,9 +231,7 @@ function PoolerSection({
   const state = pooler.enabled ? (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Status tone={reading.tone} label={reading.word} />
-      <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
-        {pooler.image}
-      </span>
+      <MonoValue value={pooler.image} className="min-w-0 text-hint text-muted-foreground" />
       {pooler.state !== "running" && pooler.state !== "missing" && (
         <span>starts with its database</span>
       )}
@@ -639,7 +638,9 @@ function AddressRow({ label, caption, value }: { label: string; caption?: string
           {label}
           {caption && ` · ${caption}`}
         </p>
-        <p className="font-id text-body wrap-anywhere">{value}</p>
+        <p className="font-id text-body wrap-anywhere">
+          <MonoValue value={value} />
+        </p>
       </div>
       <CopyAction text={value} label={`Copy ${label.toLowerCase()}`} />
     </div>

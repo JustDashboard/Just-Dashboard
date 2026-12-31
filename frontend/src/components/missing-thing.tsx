@@ -225,7 +225,7 @@ function MissingStepControl({
         <Copy />
         {step.label}
       </Button>
-      <code className="min-w-0 font-mono text-hint break-all text-muted-foreground">
+      <code className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
         {step.text}
       </code>
     </span>

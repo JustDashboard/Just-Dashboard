@@ -1090,7 +1090,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                       : "unrestricted"}
                 </Detail>
                 {sec.label && (
-                  <Detail label="Security profile" className="font-id break-all">
+                  <Detail label="Security profile" mono>
                     {sec.label}
                   </Detail>
                 )}

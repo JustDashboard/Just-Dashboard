@@ -220,7 +220,7 @@ function LegacyHook() {
         >
           {/* Whole, as it is copied and as the webhook sheets show theirs; the
               path is its own element, the part the hook is known by. */}
-          <Well className="break-all select-all">
+          <Well className="wrap-anywhere select-all">
             <span className="text-muted-foreground">{origin}</span>
             <span>{record.hookUrl}</span>
           </Well>

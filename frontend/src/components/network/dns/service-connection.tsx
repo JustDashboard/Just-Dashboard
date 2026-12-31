@@ -27,6 +27,7 @@ import {
   type DNSConnectionSeed,
   type DNSFormErrors,
 } from "./service-form"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function DNSServiceConnectionForm(props: {
   connection?: DNSConnection
@@ -197,8 +198,7 @@ function ConnectionEditor({
         <FormSection title={connection ? "Replace connection settings" : "Native DNS engine"}>
           {connection ? (
             <p className="-mt-2 pb-1 text-body">
-              {dnsEngineName(connection.engine)} ·{" "}
-              <span className="font-id wrap-anywhere">{connection.endpoint}</span>
+              {dnsEngineName(connection.engine)} · <MonoValue value={connection.endpoint} />
             </p>
           ) : (
             <ChoiceGrid>

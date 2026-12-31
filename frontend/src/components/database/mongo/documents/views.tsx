@@ -296,7 +296,7 @@ const DocumentBlock = memo(function DocumentBlock({
             }
           />
         ) : (
-          <pre className="min-w-0 font-mono text-xs break-all whitespace-pre-wrap @lg:pr-32">
+          <pre className="min-w-0 font-mono text-xs wrap-anywhere whitespace-pre-wrap @lg:pr-32">
             {doc.canonical}
           </pre>
         )}
@@ -403,7 +403,7 @@ export function JsonView({
             className="group @container min-w-0 border-b border-hairline px-3 py-2 [contain-intrinsic-size:auto_14rem] [content-visibility:auto] @max-5xl:last:border-b-0 @5xl:border-r"
           >
             <div className="flex max-w-3xl min-w-0 flex-col-reverse gap-1 @lg:flex-row @lg:items-start @lg:gap-2">
-              <pre className="min-w-0 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap @lg:flex-1">
+              <pre className="min-w-0 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap @lg:flex-1">
                 {root ? <JsonText json={toReadableJson(root)} depth={0} /> : doc.canonical}
               </pre>
               <DocumentVerbs

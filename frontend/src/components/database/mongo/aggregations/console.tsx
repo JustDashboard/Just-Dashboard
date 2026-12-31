@@ -507,7 +507,7 @@ function TranscriptEntry({ entry, onAgain }: { entry: Entry; onAgain: () => void
           {entry.database}&gt;
         </span>
         <code
-          className="min-w-0 flex-1 font-mono text-xs break-all whitespace-pre-wrap"
+          className="min-w-0 flex-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap"
           title={entry.command}
         >
           {entry.verdict && word ? (
@@ -544,7 +544,9 @@ function TranscriptEntry({ entry, onAgain }: { entry: Entry; onAgain: () => void
           {tree ? (
             <BsonTree root={tree} expand={1} />
           ) : (
-            <pre className="font-mono text-hint break-all whitespace-pre-wrap">{entry.reply}</pre>
+            <pre className="font-mono text-hint wrap-anywhere whitespace-pre-wrap">
+              {entry.reply}
+            </pre>
           )}
           {entry.more && (
             <p className="pt-1.5 font-sans text-hint text-warning">

@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const METHODS = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
 
@@ -560,7 +561,7 @@ function HopDetail({
                 href={sitePath(hop.site)}
                 className="font-id wrap-anywhere underline-offset-4 hover:underline"
               >
-                {hop.site}
+                <MonoValue value={hop.site} />
               </Link>
             </Detail>
             <Detail label="Connected to">
@@ -578,12 +579,12 @@ function HopDetail({
             </Detail>
             {hop.location && (
               <Detail label="Redirects to">
-                <span className="font-id wrap-anywhere">{hop.location}</span>
+                <MonoValue value={hop.location} />
               </Detail>
             )}
             {hop.tls && (
               <Detail label="Cipher">
-                <span className="font-id wrap-anywhere">{hop.tls.cipherSuite}</span>
+                <MonoValue value={hop.tls.cipherSuite} />
               </Detail>
             )}
             {cert && (

@@ -13,6 +13,7 @@ import { duration } from "@/lib/format"
 import { driftReading, systemdInstant, type DriftReport } from "@/lib/network/drift"
 import { cn } from "@/lib/utils"
 import { ShortDigest } from "@/components/network/drift/marks"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Command = DriftReport["boot"]["execution"]["commands"][number]
 
@@ -91,7 +92,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
               className="font-id text-body font-medium wrap-anywhere sm:truncate"
               title={boot.unit}
             >
-              {boot.unit}
+              <MonoValue value={boot.unit} />
             </p>
             <p
               className="flex flex-wrap gap-x-3 text-hint text-muted-foreground sm:block sm:truncate sm:[&>*+*]:ml-3"

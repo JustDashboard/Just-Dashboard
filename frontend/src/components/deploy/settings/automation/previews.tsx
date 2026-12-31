@@ -604,7 +604,7 @@ function ReviewModal({
               </Button>
             }
           >
-            <Well className="break-all select-all">{approval.revision}</Well>
+            <Well className="wrap-anywhere select-all">{approval.revision}</Well>
           </Field>
           {url && (
             <Button size="sm" variant="outline" asChild>

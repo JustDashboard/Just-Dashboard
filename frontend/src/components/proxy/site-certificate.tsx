@@ -266,7 +266,7 @@ export function SiteCertificate({
                     <p className="truncate text-xs font-medium" title={c.path}>
                       {c.name}
                     </p>
-                    <p className="text-hint break-all text-muted-foreground">
+                    <p className="text-hint wrap-anywhere text-muted-foreground">
                       {c.domains.join(", ")} · {c.issuer}
                     </p>
                   </div>

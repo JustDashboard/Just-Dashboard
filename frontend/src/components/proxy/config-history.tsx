@@ -30,6 +30,7 @@ import { Segments } from "@/components/segments"
 import { ProxyGrid } from "@/components/proxy/route-path"
 import { relativePath } from "@/components/proxy/config-tree"
 import { refusalOf } from "@/components/proxy/engine-lifecycle"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const ACTION_LABEL: Record<string, string> = {
   write: "Saved",
@@ -114,7 +115,7 @@ export function ConfigHistoryView({
               verb={`History of ${relativePath(file.path, root)}`}
               className="min-h-0 gap-3 px-3 py-2.5"
               wrapTitle
-              title={<span className="font-id wrap-anywhere">{relativePath(file.path, root)}</span>}
+              title={<MonoValue value={relativePath(file.path, root)} />}
               description={`${plural(file.revisions, "revision")} · ${latest}`}
               trailing={state && <Status tone={state.tone} label={state.label} />}
             />
@@ -451,13 +452,12 @@ function RestoreDialog({
         <p className="text-body leading-relaxed">
           {detail.current.exists ? (
             <>
-              What changes in <span className="font-id wrap-anywhere">{name}</span>, from the file
-              now to the revision ({revisionLine(revision)}):
+              What changes in <MonoValue value={name} />, from the file now to the revision (
+              {revisionLine(revision)}):
             </>
           ) : (
             <>
-              <span className="font-id wrap-anywhere">{name}</span> is not on disk, so the whole
-              revision is written back.
+              <MonoValue value={name} /> is not on disk, so the whole revision is written back.
               {revision.path.includes("/sites-available/") &&
                 " Removing a site also removed its link in sites-enabled, so it comes back disabled until it is enabled again."}
             </>

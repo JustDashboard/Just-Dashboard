@@ -336,7 +336,7 @@ function CandidateRow({
           aria-label={`${qualified(candidate.schema, candidate.table)} (${columnsText(candidate.columns)})`}
         />
         <span className="min-w-0 flex-1 space-y-0.5">
-          <span className="block font-id text-body font-medium break-all">
+          <span className="block font-id text-body font-medium wrap-anywhere">
             {qualified(candidate.schema, candidate.table)} ({columnsText(candidate.columns)})
           </span>
           <span className="block text-hint text-muted-foreground">{usesText(candidate)}</span>
@@ -483,7 +483,7 @@ function MissingIndexesDialog({
               {report.indexes.map((index) => (
                 <li key={index.statement} className="min-w-0 space-y-1.5 py-3 first:pt-0 last:pb-0">
                   <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <p className="min-w-0 font-id text-body font-medium break-all">
+                    <p className="min-w-0 font-id text-body font-medium wrap-anywhere">
                       {index.schema}.{index.table}
                     </p>
                     <FormFacts>

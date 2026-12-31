@@ -22,6 +22,7 @@ import { FilterChip } from "@/components/chips"
 import { DiffView } from "@/components/diff-view"
 import { Modal } from "@/components/modal"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Config = {
   configured: boolean
@@ -555,7 +556,7 @@ function ForgeRequest({
                           aria-pressed={file === f.path}
                           onClick={() => setFile(file === f.path ? null : f.path)}
                         >
-                          {f.path}
+                          <MonoValue value={f.path} />
                         </button>
                       </li>
                     ))}

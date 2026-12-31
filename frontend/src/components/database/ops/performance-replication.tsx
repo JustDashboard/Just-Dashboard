@@ -408,7 +408,7 @@ function Sources({ sources }: { sources: DbReplicaSource[] }) {
               {source.user && <Detail label="Signs in as">{source.user}</Detail>}
               {source.state && <Detail label="State">{source.state}</Detail>}
               {source.position && (
-                <Detail label="Position" className="font-id wrap-anywhere">
+                <Detail label="Position" mono>
                   {source.position}
                 </Detail>
               )}

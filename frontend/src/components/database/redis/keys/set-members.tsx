@@ -13,6 +13,7 @@ import { EditorStrip, FilterBox } from "./editor-parts"
 import type { KeyEditorProps } from "./key-pane"
 import { MemberTable, type MemberColumn } from "./member-table"
 import type { useMemberEditor } from "./use-member-editor"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The two kinds of sets share member identity. A hash is keyed by its field. */
 export function SetMembers({
@@ -50,7 +51,7 @@ export function SetMembers({
       title: "Remove member",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-id wrap-anywhere">{label}</span>,
+        name: <MonoValue value={label} />,
         facts: (
           <>
             {extraFact?.(row)}

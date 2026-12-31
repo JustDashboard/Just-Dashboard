@@ -11,6 +11,7 @@ import {
   railpackNotices,
   railpackPackageLine,
 } from "@/components/deploy/railpack-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What Railpack decided for a run (`deploy/build_railpack.go`), as an
@@ -114,7 +115,7 @@ export function RailpackView({ evidence }: { evidence: RailpackEvidence }) {
           <ul className="space-y-1">
             {railpackImages(evidence).map(({ image, role, mise }) => (
               <li key={image} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-body">
-                <span className="font-id wrap-anywhere">{image}</span>
+                <MonoValue value={image} />
                 <span className="text-hint text-muted-foreground">
                   {role
                     ? `Railpack's ${role}, tagged by mise ${mise}`

@@ -64,6 +64,7 @@ import {
   type TrashItem,
   type TrashListing,
 } from "@/components/files/trash"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type TrashPane = "places" | "trash" | "details"
 
@@ -213,7 +214,7 @@ export function TrashView() {
       subject: {
         mark: <FileIcon entry={asEntry(item)} className="size-6" />,
         name: <span className="wrap-anywhere whitespace-normal">{item.name}</span>,
-        facts: <span className="font-id break-all">{item.originalPath || item.folder}</span>,
+        facts: <span className="font-id wrap-anywhere">{item.originalPath || item.folder}</span>,
       },
       description: (
         <p>
@@ -543,7 +544,7 @@ export function TrashView() {
           <DialogSubject
             mark={<FileIcon entry={asEntry(target)} className="size-6 shrink-0" />}
             name={target.name}
-            facts={<span className="font-id wrap-anywhere">{target.originalPath}</span>}
+            facts={<MonoValue value={target.originalPath} />}
           />
         </Modal>
       )}
@@ -687,7 +688,7 @@ function TrashDetails({
             {item.originalPath ? (
               <button
                 type="button"
-                className="text-left break-all focus-ring hover:underline"
+                className="text-left wrap-anywhere focus-ring hover:underline"
                 onClick={() => onShowFolder(cameFrom(item))}
               >
                 {item.originalPath}

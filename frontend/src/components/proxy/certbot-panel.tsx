@@ -67,6 +67,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Segments } from "@/components/segments"
 import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Certificates, issued and renewed from the page that says they are expiring.
@@ -203,7 +204,7 @@ export function CertbotLineages({
   if (state.error) {
     return (
       <Notice tone="danger" icon={Warning} title="certbot's lineages could not be read">
-        <span className="break-all">{state.error}</span>
+        <span className="wrap-anywhere">{state.error}</span>
       </Notice>
     )
   }
@@ -308,7 +309,7 @@ export function CertbotLineages({
                     <p
                       className={cn(
                         "text-hint text-muted-foreground",
-                        cert.error ? "break-words" : "break-all",
+                        cert.error ? "break-words" : "wrap-anywhere",
                       )}
                     >
                       {cert.error || cert.domains.join(", ")}
@@ -376,7 +377,7 @@ function RenewalMethod({ cert }: { cert: CertbotCert }) {
           past the column on a phone. */}
       {method.folders?.map((folder) => (
         <code key={folder} className="min-w-0 font-id text-hint wrap-anywhere">
-          {folder}
+          <MonoValue value={folder} />
         </code>
       ))}
       {method.detail && <Tag>{method.detail}</Tag>}
@@ -1853,7 +1854,7 @@ function IssueDialogBody({
           >
             {command && (
               <Well className="flex items-start gap-2 p-2">
-                <code className="min-w-0 flex-1 break-all">{command}</code>
+                <code className="min-w-0 flex-1 wrap-anywhere">{command}</code>
                 <IconAction
                   variant="ghost"
                   size="icon-xs"

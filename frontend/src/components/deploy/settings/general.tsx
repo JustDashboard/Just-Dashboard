@@ -46,6 +46,7 @@ import { CredentialSelect } from "@/components/deploy/credentials-page"
 import { DetectionProposalPanel } from "@/components/deploy/settings/detection-proposal"
 import { applyDetectionChanges } from "@/components/deploy/settings/detection-changes"
 import { SaveAsTemplate } from "@/components/deploy/settings/save-as-template"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the project is called, where it is built from, and — for a Git
@@ -296,8 +297,7 @@ function NameForm({
  * file where it stands, and nothing here moves it.
  */
 function Checkout({ record }: { record: DeployProject }) {
-  const literal = (value: string | undefined) =>
-    value ? <span className="font-id break-all">{value}</span> : "—"
+  const literal = (value: string | undefined) => (value ? <MonoValue value={value} /> : "—")
   return (
     <SettingSection
       id="checkout"
@@ -1268,7 +1268,7 @@ function AutomaticDeploymentForm({
                   onChange={(event) => patch({ include: event.target.value })}
                   readOnly={!canEdit}
                   placeholder={"services/api/**\npackages/shared/**"}
-                  className="min-h-20 font-id sm:text-xs"
+                  className="min-h-20 font-id"
                 />
               </Field>
               <Field
@@ -1282,7 +1282,7 @@ function AutomaticDeploymentForm({
                   onChange={(event) => patch({ exclude: event.target.value })}
                   readOnly={!canEdit}
                   placeholder={"docs/**\n**/*.md"}
-                  className="min-h-20 font-id sm:text-xs"
+                  className="min-h-20 font-id"
                 />
               </Field>
             </FieldRow>

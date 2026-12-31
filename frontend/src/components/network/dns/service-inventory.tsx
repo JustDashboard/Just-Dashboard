@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { dnsDraftLines, dnsStageProblem } from "./service-form"
 import { DNSServicePolicyForm, type DNSPolicyAction } from "./service-policy-form"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A section of the inventory: a title, its count at the far end where it
@@ -98,7 +99,7 @@ function Values({ values, empty }: { values: string[]; empty: string }) {
     <ul className="min-w-0 space-y-1 text-body">
       {values.map((value, index) => (
         <li key={`${index}-${value}`} className="font-id wrap-anywhere">
-          {value}
+          <MonoValue value={value} />
         </li>
       ))}
     </ul>
@@ -132,7 +133,9 @@ function Groups({ groups }: { groups: DNSNativeGroup[] }) {
             <dl className="min-w-0">
               {Object.entries(group.translations).map(([from, to]) => (
                 <div key={from} className="grid min-w-0 gap-1 sm:grid-cols-2">
-                  <dt className="font-id wrap-anywhere">{from}</dt>
+                  <dt className="font-id wrap-anywhere">
+                    <MonoValue value={from} />
+                  </dt>
                   <dd className="font-id wrap-anywhere">→ {to}</dd>
                 </div>
               ))}

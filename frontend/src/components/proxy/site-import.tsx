@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const SITE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
@@ -268,7 +269,9 @@ function PreviewVerdict({ preview }: { preview: SitePlacement }) {
             : `nginx refuses the configuration with ${preview.name} added`
       }
     >
-      <p className="font-id text-hint wrap-anywhere">{preview.path}</p>
+      <p className="font-id text-hint wrap-anywhere">
+        <MonoValue value={preview.path} />
+      </p>
       {preview.serverNames.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {preview.serverNames.map((host) => (
@@ -485,15 +488,13 @@ function NpmImportRow({
         />
         <label htmlFor={id} className="min-w-0 flex-1 space-y-0.5">
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-id text-body wrap-anywhere">{item.name}</span>
+            <MonoValue value={item.name} className="text-body" />
             <span className="text-hint text-muted-foreground">
               {KIND_WORD[item.kind]} · {item.source}
               {item.kind !== "access" && !item.enabled && " · off in NPM"}
             </span>
           </span>
-          <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-            {item.target}
-          </span>
+          <MonoValue value={item.target} className="block text-hint text-muted-foreground" />
         </label>
         {(item.content || item.advanced) && (
           <Button type="button" size="xs" variant="ghost" onClick={onShow}>

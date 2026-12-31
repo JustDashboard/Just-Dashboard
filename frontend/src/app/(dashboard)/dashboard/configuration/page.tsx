@@ -192,7 +192,7 @@ function Configuration() {
           {draft.site === "localhost" && !isLocalhost && (
             <div className="space-y-1">
               <p>This address stops answering. Reach it with a tunnel:</p>
-              <Well className="text-hint break-all">
+              <Well className="text-hint wrap-anywhere">
                 ssh -N -L {draft.port}:localhost:{draft.port} you@{currentHost}
               </Well>
             </div>

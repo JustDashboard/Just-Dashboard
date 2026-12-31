@@ -402,10 +402,12 @@ export function WatchedDomains({
                 className="gap-3 p-4"
               >
                 {row.probe?.error && (
-                  <p className="text-hint break-all text-destructive">{row.probe.error}</p>
+                  <p className="text-hint wrap-anywhere text-destructive">{row.probe.error}</p>
                 )}
                 {row.certificate?.error && (
-                  <p className="text-hint break-all text-destructive">{row.certificate.error}</p>
+                  <p className="text-hint wrap-anywhere text-destructive">
+                    {row.certificate.error}
+                  </p>
                 )}
                 {row.certificate && !row.certificate.error && (
                   <CertLife cert={row.certificate} className="w-full" />

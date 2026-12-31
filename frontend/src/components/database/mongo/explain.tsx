@@ -132,7 +132,7 @@ function Explain({
         )
       }
     >
-      <p className="font-mono text-xs break-all text-muted-foreground">{subject.statement}</p>
+      <p className="font-mono text-xs wrap-anywhere text-muted-foreground">{subject.statement}</p>
 
       {answer?.error && !loading ? (
         <ErrorState retryable error={answer.error} onRetry={() => setAttempt((n) => n + 1)} />

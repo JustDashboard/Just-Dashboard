@@ -312,7 +312,11 @@ function Entries({
       >
         <DetailList className="font-id">
           {(shown?.fields ?? []).map(([field, value], index) => (
-            <Detail key={index} label={bytesLabel(field)} className="break-all whitespace-pre-wrap">
+            <Detail
+              key={index}
+              label={bytesLabel(field)}
+              className="wrap-anywhere whitespace-pre-wrap"
+            >
               {bytesLabel(value)}
             </Detail>
           ))}

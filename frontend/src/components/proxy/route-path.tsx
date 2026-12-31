@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils"
 import { ChoiceList } from "@/components/choice-row"
 import { ArrowRight } from "@/components/icons"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Keep both ends visible: a route is hard to read when squeezed into one truncated sentence. */
 export function RoutePath({
@@ -21,12 +22,16 @@ export function RoutePath({
     >
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{sourceLabel}</dt>
-        <dd className="font-id text-body wrap-anywhere">{source}</dd>
+        <dd className="font-id text-body wrap-anywhere">
+          {typeof source === "string" ? <MonoValue value={source} /> : source}
+        </dd>
       </div>
       <ArrowRight aria-hidden className="mt-6 hidden size-4 text-muted-foreground sm:block" />
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{destinationLabel}</dt>
-        <dd className="font-id text-body wrap-anywhere">{destination}</dd>
+        <dd className="font-id text-body wrap-anywhere">
+          {typeof destination === "string" ? <MonoValue value={destination} /> : destination}
+        </dd>
       </div>
     </dl>
   )

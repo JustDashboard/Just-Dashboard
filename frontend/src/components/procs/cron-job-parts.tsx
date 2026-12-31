@@ -199,7 +199,7 @@ export function CronJobOverview({
           </IconAction>
         }
       >
-        <Well className="max-h-48 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-48 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           <ShellWords command={job.command} />
         </Well>
         {job.comment && cronLineName(job) !== job.comment && (

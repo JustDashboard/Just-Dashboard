@@ -22,6 +22,7 @@ import { RunActorMark } from "@/components/deploy/run-marks"
 import { ReleaseRevision } from "@/components/deploy/release-revision"
 import { runCommit, runTitle, runTriggerLine } from "@/components/deploy/vocabulary"
 import { DATA_COPY_HOURS, NOT_POINTED } from "@/components/deploy/data-rollback-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Roll back the live release to a retained one.
@@ -263,9 +264,7 @@ export function RollbackDialog({
                   {domains.map((hostname) => (
                     <li key={hostname} className="flex min-w-0 items-center gap-2">
                       <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="font-id text-body wrap-anywhere text-foreground">
-                        {hostname}
-                      </span>
+                      <MonoValue value={hostname} className="text-body text-foreground" />
                     </li>
                   ))}
                 </ul>

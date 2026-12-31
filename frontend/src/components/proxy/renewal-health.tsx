@@ -25,6 +25,7 @@ import { VerbBar, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { IssuanceProblems } from "@/components/proxy/issuance-problems"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the renewal schedule did, not only whether there is one.
@@ -323,8 +324,11 @@ export function ReloadHookOption({
       confirmLabel: "Remove the hook",
       description: (
         <p>
-          <code className="font-id wrap-anywhere">{hook.path}</code> is deleted. certbot keeps
-          renewing, but a certificate it renews reaches browsers only once something reloads nginx.
+          <code className="font-id wrap-anywhere">
+            <MonoValue value={hook.path} />
+          </code>{" "}
+          is deleted. certbot keeps renewing, but a certificate it renews reaches browsers only once
+          something reloads nginx.
         </p>
       ),
       action: async () => {

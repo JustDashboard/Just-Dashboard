@@ -44,6 +44,7 @@ import { ScanProgress } from "@/components/proxy/scan-progress"
 import { Button } from "@/components/ui/button"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { Ago } from "@/components/ago"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The TLS report's deep scan: what the quick report leaves out because it
@@ -212,7 +213,7 @@ function DeepReport({
           <PanelBody className="space-y-3">
             <p className="text-hint text-muted-foreground">
               <Ago at={deep.checkedAt} verb="Checked" /> · {deep.connections} connections to{" "}
-              <span className="font-id wrap-anywhere">{deep.address}</span>
+              <MonoValue value={deep.address ?? ""} />
               {elsewhere && ", which is not this server"}
             </p>
             <FindingList findings={findings} emptyLabel="Nothing beyond the findings above" />

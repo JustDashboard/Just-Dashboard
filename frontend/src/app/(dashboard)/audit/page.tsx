@@ -56,6 +56,7 @@ import {
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { saveText } from "@/lib/download"
 import { useBreakpoint } from "@/lib/breakpoints"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const PAGE_SIZE = 100
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -667,7 +668,7 @@ function AuditIdentity({
                       <span className="inline-flex max-w-full items-center gap-1.5">
                         from{" "}
                         <Address ip={last.ip}>
-                          <span className="min-w-0 font-id wrap-anywhere">{last.ip}</span>
+                          <MonoValue value={last.ip} className="min-w-0" />
                         </Address>
                       </span>
                     )}

@@ -17,6 +17,7 @@ import { LoadingRows } from "@/components/loading"
 import { ErrorState } from "@/components/state"
 import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function FilePreview({
   ctx,
@@ -128,8 +129,8 @@ export function FilePreview({
       title: "Discard your changes",
       description: (
         <p>
-          Your draft of <span className="font-id break-all">{path}</span> is discarded and the
-          current file is read from disk.
+          Your draft of <MonoValue value={path} /> is discarded and the current file is read from
+          disk.
         </p>
       ),
       confirmLabel: "Discard",

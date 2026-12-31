@@ -241,7 +241,7 @@ export function ConsoleView({
           },
           description: (
             <>
-              <Well className="max-h-40 break-all whitespace-pre-wrap">{command}</Well>
+              <Well className="max-h-40 wrap-anywhere whitespace-pre-wrap">{command}</Well>
               <p>
                 {verdict.name}{" "}
                 {verdict.reasons.join("; ") || "changes data in a way that cannot be undone"}.
@@ -474,7 +474,7 @@ function Entry({
     <div data-slot="redis-console-entry" className="min-w-0 animate-rise">
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="shrink-0 text-muted-foreground select-none">db{entry.db ?? ""}&gt;</span>
-        <span className="min-w-0 flex-1 font-medium break-all whitespace-pre-wrap">
+        <span className="min-w-0 flex-1 font-medium wrap-anywhere whitespace-pre-wrap">
           <CommandWord
             command={entry.command}
             color={entry.class && COMMAND_CLASS[CLASS[entry.class]].color}

@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Buying a certificate starts with a signing request, and the request starts
@@ -133,9 +134,12 @@ function CsrDialogBody({
       {request ? (
         <div className="space-y-4">
           <Notice tone="success" icon={CheckCircle} title="The key is on this server">
-            Made at <code className="font-id wrap-anywhere">{request.keyPath}</code>, readable by
-            root only, and it never leaves. Send the request below to your authority, then add the
-            certificate it signs from Signing requests on this page.
+            Made at{" "}
+            <code className="font-id wrap-anywhere">
+              <MonoValue value={request.keyPath} />
+            </code>
+            , readable by root only, and it never leaves. Send the request below to your authority,
+            then add the certificate it signs from Signing requests on this page.
           </Notice>
           <SigningRequestView request={request} />
         </div>
@@ -229,7 +233,7 @@ export function SigningRequestView({ request }: { request: SigningRequest }) {
       </FormFacts>
       <Well
         aria-label={`Signing request for ${request.name}`}
-        className="max-h-64 break-all whitespace-pre-wrap"
+        className="max-h-64 wrap-anywhere whitespace-pre-wrap"
       >
         {request.csr}
       </Well>

@@ -43,6 +43,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { Verb } from "@/components/verbs"
 import { streamHref } from "@/components/proxy/stream-facts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Where a client on this host reaches a stream: the address it binds, or
@@ -452,12 +453,10 @@ function TestReadings({ results }: { results: StreamTestResult[] }) {
             <Status {...testStatus(result)} />
           </div>
           {result.address && (
-            <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-              {result.address}
-            </span>
+            <MonoValue value={result.address} className="block text-hint text-muted-foreground" />
           )}
           {result.banner && (
-            <pre className="max-h-24 overflow-auto font-mono text-hint break-all whitespace-pre-wrap in-[[data-phone-screen]]:max-h-none">
+            <pre className="max-h-24 overflow-auto font-mono text-hint wrap-anywhere whitespace-pre-wrap in-[[data-phone-screen]]:max-h-none">
               {result.banner}
             </pre>
           )}

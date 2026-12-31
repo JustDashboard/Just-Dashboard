@@ -69,6 +69,7 @@ import {
   validStoreName,
 } from "@/components/deploy/secret-stores"
 import { useColumnWidth } from "@/hooks/use-column-width"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Draft = {
   id?: number
@@ -660,7 +661,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
               {project.uses.map((use) => (
                 <span key={`${use.environmentId}-${use.variable}`} className="block break-words">
                   {use.environmentName} as <span className="font-id">{use.variable}</span>
-                  <span className="block font-id break-all text-faint">{use.reference}</span>
+                  <MonoValue value={use.reference} className="block text-faint" />
                 </span>
               ))}
             </li>
@@ -766,9 +767,10 @@ function StoreForm({
             name && validStoreName(name) ? (
               <>
                 Reference{" "}
-                <span className="font-id wrap-anywhere text-foreground">
-                  {storeReference({ store: name, ...info.sample })}
-                </span>
+                <MonoValue
+                  value={storeReference({ store: name, ...info.sample })}
+                  className="text-foreground"
+                />
                 {info.keyOptional &&
                   (info.sample.key
                     ? " (without #KEY, the whole secret)."

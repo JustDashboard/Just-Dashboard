@@ -397,7 +397,7 @@ function PeerOverview({
             </Detail>
             {peer.address6 && (
               <Detail label="IPv6 address">
-                <span className="font-id wrap-anywhere">{peer.address6}</span>
+                <MonoValue value={peer.address6} />
               </Detail>
             )}
             <Detail label="Routes to it">

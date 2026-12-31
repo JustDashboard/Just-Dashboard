@@ -372,7 +372,7 @@ function SymlinkBody({
             placeholder="link-name"
             className="font-id"
           />
-          <p className="font-id text-hint break-all text-muted-foreground">
+          <p className="font-id text-hint wrap-anywhere text-muted-foreground">
             {joinPath(dir, name || "…")} → {target || "…"}
           </p>
         </Field>

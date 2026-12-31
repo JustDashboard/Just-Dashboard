@@ -25,6 +25,7 @@ import { ViewControl } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Pane, PaneHeader } from "@/components/panel"
 import { trackClasses, useChosenFace } from "@/components/ui/chosen-face"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Overlay = { kind: "file"; path: string } | null
 
@@ -78,7 +79,7 @@ export function WorkspaceTools({
     if (edit === undefined || !overlay) return closeFile()
     setConfirm({
       title: "Discard unsaved changes?",
-      description: <span className="font-id wrap-anywhere">{overlay.path}</span>,
+      description: <MonoValue value={overlay.path} />,
       confirmLabel: "Discard changes",
       action: async () => {
         closeFile()

@@ -566,7 +566,7 @@ function TaskEditor({
           onChange={(event) => update(index, { workingDirectory: event.target.value })}
           placeholder={workdir}
           readOnly={disabled}
-          className="font-id sm:text-xs"
+          className="font-id"
           spellCheck={false}
         />
       </Disclosure>

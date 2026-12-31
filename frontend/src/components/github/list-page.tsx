@@ -88,6 +88,7 @@ import {
 import { AccessList, ProfileDetails } from "@/components/github/home/profile"
 import { REPO_CARD_GRID, RepoCard, RepoCardSkeleton } from "@/components/github/home/repo-card"
 import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const STATES: { key: GitHubListState; label: string }[] = [
   { key: "all", label: "All" },
@@ -846,7 +847,7 @@ function ConnectHelp({
     <div data-slot="github-connect-help" className={cn("space-y-3", centred && "text-center")}>
       <p className="text-body">
         GitHub only sends a sign-in back to the addresses registered on the App, and{" "}
-        <span className="font-id wrap-anywhere">{origin}</span> is not one of them.
+        <MonoValue value={origin} /> is not one of them.
       </p>
       {registeredUrls.length > 0 && (
         <ul

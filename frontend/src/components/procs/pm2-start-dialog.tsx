@@ -409,7 +409,7 @@ export function PM2StartDialog({
               </Button>
             )}
           </div>
-          <Well className="max-h-44 text-hint leading-relaxed break-all whitespace-pre-wrap">
+          <Well className="max-h-44 text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {command ? (
               <ShellWords command={command} />
             ) : (

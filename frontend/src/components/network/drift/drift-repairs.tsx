@@ -20,6 +20,7 @@ import {
   type OwnedRepair,
 } from "@/lib/network/drift"
 import { DriftMark, ShortDigest } from "@/components/network/drift/marks"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The repair's action as words: `regenerate_owned_file` is "regenerate owned file". */
 function actionWords(action: string) {
@@ -319,7 +320,9 @@ function ReviewedRepair({ item }: { item: OwnedRepair }) {
   return (
     <section className="min-w-0 space-y-3">
       <header className="flex min-w-0 items-start justify-between gap-3">
-        <h3 className="min-w-0 font-id text-body font-medium wrap-anywhere">{item.resource}</h3>
+        <h3 className="min-w-0 font-id text-body font-medium wrap-anywhere">
+          <MonoValue value={item.resource} />
+        </h3>
         {item.after && <DiffCount {...diffCounts(lines)} />}
       </header>
       <p className="text-body text-muted-foreground">{item.reason}</p>

@@ -33,6 +33,7 @@ import { SectionFrame } from "@/components/database/kit"
 import { DatabaseQueries } from "@/components/database/ops/queries-view"
 import { queryNoun } from "@/components/database/ops/queries"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The server's own log, read on the database's page.
@@ -199,7 +200,7 @@ function ServerLogs({
           key={r.path}
           className="shrink-0 text-hint text-pretty text-muted-foreground max-lg:px-3 max-lg:py-2"
         >
-          Also writes <span className="font-id wrap-anywhere">{r.path}</span>, which is {r.reason}
+          Also writes <MonoValue value={r.path} />, which is {r.reason}
         </p>
       ))}
       <ServiceLogs

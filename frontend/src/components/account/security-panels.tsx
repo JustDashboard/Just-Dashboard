@@ -25,6 +25,7 @@ import { OneTimeCodeInput, RecoveryCodes } from "@/components/account/one-time-c
 import { TotpSecret } from "@/components/account/totp-secret"
 import type { useSessions } from "@/components/account/sessions"
 import { GUARD_WORDS, sessionGuard } from "@/components/account/access"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The password, as a section of the account's settings column.
@@ -498,11 +499,7 @@ export function SessionsSection({ sessions }: { sessions: ReturnType<typeof useS
                     <span className="flex min-w-0 basis-full text-hint text-muted-foreground @max-3xs/disclosure:[&>.inline-flex]:flex-wrap">
                       <NetworkFact
                         ip={session.ip}
-                        address={
-                          <span className="min-w-0 font-id wrap-anywhere text-faint">
-                            {session.ip}
-                          </span>
-                        }
+                        address={<MonoValue value={session.ip} className="min-w-0 text-faint" />}
                       />
                     </span>
                   )}

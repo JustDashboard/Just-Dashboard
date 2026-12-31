@@ -138,7 +138,7 @@ export function SubjectCard({
   const reading = (
     <>
       <p className="min-w-0 text-body leading-snug">
-        <span className={cn("font-medium break-all", href && "underline underline-offset-2")}>
+        <span className={cn("font-medium wrap-anywhere", href && "underline underline-offset-2")}>
           {name}
         </span>{" "}
         <span className="text-muted-foreground">· {kindLabel}</span>
@@ -200,7 +200,7 @@ export function HistoryRow({
             tone={event.test ? "notice" : firing ? "danger" : "running"}
             label={event.test ? "Test" : firing ? "Fired" : "Resolved"}
           />
-          <span className="min-w-0 font-medium break-all">{event.label || event.subject}</span>
+          <span className="min-w-0 font-medium wrap-anywhere">{event.label || event.subject}</span>
         </p>
         <p className="text-hint text-pretty text-muted-foreground">
           {kindLabel}

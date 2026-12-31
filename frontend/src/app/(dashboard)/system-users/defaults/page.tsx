@@ -33,6 +33,7 @@ import { get, put } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { AccountDefaults, AccountTemplate } from "@/lib/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** What the form holds before the host has answered: its shape, with nothing in it. */
 const WAITING: AccountDefaults = {
@@ -154,7 +155,7 @@ function FileFact({ path }: { path: string }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       <FileText aria-hidden className="size-3.5 shrink-0" />
-      <span className="font-id wrap-anywhere">{path}</span>
+      <MonoValue value={path} />
     </span>
   )
 }

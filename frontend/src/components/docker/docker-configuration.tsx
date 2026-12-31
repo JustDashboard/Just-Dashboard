@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { CODE, CodeLines } from "@/components/code"
 import { cn } from "@/lib/utils"
 import { yamlPieces } from "@/components/docker/container-settings"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Scroll container for a Docker resource's Configuration view: keeps the
@@ -139,9 +140,7 @@ export function ComposeExcerptSection({
       count={
         <span className="flex min-w-0 items-center gap-2">
           {external && <Tag>external</Tag>}
-          <span className="min-w-0 font-id wrap-anywhere" title={path}>
-            {range}
-          </span>
+          <MonoValue title={path} value={range} className="min-w-0" />
         </span>
       }
       actions={actions}

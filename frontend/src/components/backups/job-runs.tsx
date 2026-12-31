@@ -31,6 +31,7 @@ import { PickSurface } from "@/components/pick-surface"
 import { engineProduct } from "@/components/backups/marks"
 import { backupLines, runPage, runTime } from "@/components/backups/run-model"
 import { useLogSize } from "@/components/logs/use-log-size"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Deploy's path, with a segment per recorded attempt. Backups have no step
@@ -282,9 +283,10 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
                 {dump.name}
                 <span className="font-normal text-muted-foreground"> · {dump.database}</span>
               </span>
-              <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                {dump.archivePath}
-              </span>
+              <MonoValue
+                value={dump.archivePath}
+                className="block text-hint text-muted-foreground"
+              />
             </span>
             <Tag>{dump.method}</Tag>
             <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground">
@@ -296,10 +298,11 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
           <li key={source.archivePath} className="flex min-w-0 items-center gap-3 py-2">
             <ProductLogo size="sm" fallback={FolderOpen} />
             <span className="min-w-0 flex-1">
-              <span className="block font-id text-body wrap-anywhere">{source.path}</span>
-              <span className="block font-id text-hint wrap-anywhere text-muted-foreground">
-                {source.archivePath}
-              </span>
+              <MonoValue value={source.path} className="block text-body" />
+              <MonoValue
+                value={source.archivePath}
+                className="block text-hint text-muted-foreground"
+              />
             </span>
           </li>
         ))}
@@ -329,10 +332,10 @@ export function RunEncryption({ encryption }: { encryption: BackupArchiveEncrypt
         <code className="font-mono text-xs">age --decrypt</code> open it.
       </p>
       <DetailList>
-        <Detail label="Public key" className="font-id break-all">
+        <Detail label="Public key" mono>
           {encryption.recipient}
         </Detail>
-        <Detail label="Archive inside" className="font-id break-all">
+        <Detail label="Archive inside" mono className="wrap-anywhere">
           {encryption.plaintextDigest} ·{" "}
           <span className="numeric">{bytes(encryption.plaintextBytes)}</span>
         </Detail>

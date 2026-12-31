@@ -94,7 +94,7 @@ export function ConnectionString({
       <Well
         data-slot="connection-string"
         className={cn(
-          "max-h-48 break-all whitespace-pre-wrap select-all",
+          "max-h-48 wrap-anywhere whitespace-pre-wrap select-all",
           muted ? "text-muted-foreground" : "text-foreground",
         )}
       >

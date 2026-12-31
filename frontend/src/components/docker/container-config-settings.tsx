@@ -104,7 +104,7 @@ export function ContainerSettings({
       <Section title="Runs" actions={!hasComposeSection ? actions : undefined}>
         <ConfigurationGroup>
           {read.command && (
-            <Well className="my-3 max-h-40 break-all whitespace-pre-wrap">
+            <Well className="my-3 max-h-40 wrap-anywhere whitespace-pre-wrap">
               <ShellWords command={read.command} />
             </Well>
           )}
@@ -154,7 +154,7 @@ export function ContainerSettings({
               <p className="text-body text-muted-foreground">Turned off</p>
             ) : (
               <>
-                <Well className="max-h-28 break-all whitespace-pre-wrap">
+                <Well className="max-h-28 wrap-anywhere whitespace-pre-wrap">
                   <ShellWords command={read.health.command} />
                 </Well>
                 <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
@@ -187,7 +187,7 @@ function Fact({ fact, label }: { fact: SettingFact; label?: React.ReactNode }) {
     <Detail
       label={label ?? fact.label}
       mono={fact.mono}
-      className={cn("break-all", fact.tone && TONE[fact.tone])}
+      className={cn("wrap-anywhere", fact.tone && TONE[fact.tone])}
     >
       {fact.value}
     </Detail>
