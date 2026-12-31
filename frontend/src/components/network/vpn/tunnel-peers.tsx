@@ -208,8 +208,9 @@ function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
       }
       trailing={
         // The pair belongs together. Beside the address the row clipped the
-        // sent figure first, then part of the received one on a small phone.
-        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground @3xl/choice:flex-row @3xl/choice:items-center @3xl/choice:gap-4">
+        // sent figure first, then part of the received one on a small phone,
+        // where the pair takes the line under the address on every card.
+        <span className="flex flex-col items-end text-hint whitespace-nowrap text-muted-foreground @3xs/choice:@max-xs/choice:w-screen @3xs/choice:@max-xs/choice:min-w-0 @3xs/choice:@max-xs/choice:flex-row @3xs/choice:@max-xs/choice:items-center @3xs/choice:@max-xs/choice:justify-between @3xl/choice:flex-row @3xl/choice:items-center @3xl/choice:gap-4">
           <span className="@3xl/choice:order-last @3xl/choice:min-w-32 @3xl/choice:text-right">
             {peerSeen(peer)}
           </span>
