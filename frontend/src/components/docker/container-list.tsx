@@ -23,6 +23,7 @@ import {
   RUN_BLEED,
   OWNED_FACTS,
   NAME_REACH,
+  OWNER_PRESS,
   OWNER_REACH,
   RUN_NAME,
   RUN_ROW,
@@ -516,7 +517,7 @@ function Identity({
               className={cn(
                 // Where the image gives way (below), its room is the owner's.
                 "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
-                ROW_PRESS,
+                OWNER_PRESS,
                 OWNER_REACH,
                 owner.kind === "deployment" && "text-foreground",
               )}

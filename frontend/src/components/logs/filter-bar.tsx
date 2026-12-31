@@ -317,7 +317,7 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "scroll-affordance flex shrink-0 items-center gap-2 px-3 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto",
+        "scroll-affordance flex shrink-0 items-center gap-2 px-[var(--tool-inset,0.75rem)] @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto",
         short
           ? "min-w-0 flex-1 px-0"
           : phoneFilters

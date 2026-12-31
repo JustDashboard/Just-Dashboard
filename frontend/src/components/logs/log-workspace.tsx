@@ -837,7 +837,7 @@ function LogModes({
           "flex shrink-0 items-center justify-between gap-2",
           oneLine
             ? "max-w-[48%]"
-            : "scroll-affordance px-3 pt-1 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+            : "scroll-affordance px-[var(--tool-inset,0.75rem)] pt-1 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
         )}
       >
         {back}
@@ -962,7 +962,7 @@ function HistoryChart({
     )
   }
   return (
-    <Disclosure quiet summary="Timeline" className="shrink-0 px-3">
+    <Disclosure quiet summary="Timeline" className="shrink-0 px-[var(--tool-inset,0.75rem)]">
       {chart}
     </Disclosure>
   )

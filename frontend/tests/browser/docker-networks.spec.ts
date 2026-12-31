@@ -128,10 +128,10 @@ test.describe("on a phone", () => {
 
   // The line is one line, and a fact it has no room for is left off whole:
   // "11 networks, 8 made here" pushed the containers off it. On a phone each
-  // count is said short, and every fact drawn is whole and on the line.
-  test("the opening line says Docker, the networks and the containers, each whole", async ({
-    page,
-  }) => {
+  // count is said short, and every fact drawn is whole and on the line. The
+  // verdict and the two counts fill it, so Docker's version, which is on the
+  // overview, comes after them where there is room.
+  test("the opening line says the networks and the containers, each whole", async ({ page }) => {
     await mockNetworks(page)
     await page.goto("/docker/networks")
     const identity = page.locator("[data-slot=host-identity]")
@@ -153,7 +153,6 @@ test.describe("on a phone", () => {
         }),
     )
     expect(facts.filter((fact) => !fact.inert && fact.on).map((fact) => fact.text)).toEqual([
-      "Docker 29.8.0",
       "11 networks",
       "16 containers",
     ])
@@ -557,7 +556,8 @@ test.describe("network row touch targets", () => {
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
-      await expect(title).toHaveCSS("font-size", `${(14 * scale) / 100}px`)
+      // A name is body text: 15px on a phone.
+      await expect(title).toHaveCSS("font-size", `${(15 * scale) / 100}px`)
       await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expectPressBoxes(title.or(menu))
       const cut = await row.evaluate((el) =>

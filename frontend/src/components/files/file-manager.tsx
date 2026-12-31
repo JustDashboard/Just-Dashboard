@@ -223,7 +223,9 @@ function FileDetails({
     <div
       className={cn(
         "relative flex min-h-0 min-w-0 flex-col",
-        single ? "flex-1" : "w-(--jd-files-inspector) shrink-0 border-l border-hairline",
+        single
+          ? "flex-1 px-[calc(var(--tool-inset,1rem)-1rem)]"
+          : "w-(--jd-files-inspector) shrink-0 border-l border-hairline",
       )}
     >
       {!single && (
