@@ -1,4 +1,3 @@
-import { ROW_LINE } from "@/components/docker/owned-row"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SortButton, sortState } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
@@ -33,8 +32,7 @@ export function InventoryHeading({
       <div
         role="row"
         className={cn(
-          "grid h-9 items-center gap-x-3 px-3 text-hint font-medium text-muted-foreground pointer-coarse:h-12",
-          ROW_LINE,
+          "row-line grid h-9 items-center gap-x-3 px-3 text-hint font-medium text-muted-foreground pointer-coarse:h-12",
           columns,
         )}
       >

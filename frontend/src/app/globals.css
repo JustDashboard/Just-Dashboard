@@ -1420,6 +1420,24 @@
   }
 }
 
+/* The line between two rows of a list drawn without a table. A row's wash has
+ * round corners, and a border on the row would curl up with them: Apple's
+ * separators are straight and start where the words do. The transparent edge
+ * keeps the row's height, and is the line that forced colours draw. */
+@utility row-line {
+  position: relative;
+  border-bottom: 1px solid transparent;
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--row-line-inset, 0.75rem);
+    bottom: -1px;
+    height: 1px;
+    background: var(--hairline);
+    pointer-events: none;
+  }
+}
+
 /* A task replaces the page on a phone. The same mounted form can change
  * size when the keyboard opens or the phone turns. Transparent borders
  * carry the surface colour to each edge, but exclude the cutouts from the
