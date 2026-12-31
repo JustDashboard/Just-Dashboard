@@ -35,7 +35,8 @@ import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { ProductLogo } from "@/components/product-logo"
+import { ProductGlyph } from "@/components/product-logo"
+import { WireMark } from "@/components/wire/wire"
 import { lengthWords, sessionsWords, streamHref } from "@/components/proxy/stream-facts"
 
 /**
@@ -245,7 +246,11 @@ export function StreamReadings({
       </ReadingLine>
       {engine && (
         <ReadingLine
-          mark={<ProductLogo id="nginx" />}
+          mark={
+            <WireMark tone="logo" size="md" shape="round">
+              <ProductGlyph id="nginx" />
+            </WireMark>
+          }
           name="nginx"
           hint={
             <span className="font-id" title={engine.path}>

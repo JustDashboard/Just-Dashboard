@@ -795,7 +795,7 @@ function TLSReport() {
                   <ol className="ml-4 border-l border-hairline pl-6">
                     {scan.chain.map((link, index) => (
                       <li key={`${link.subject}-${index}`} className="relative py-3 first:pt-1">
-                        <span className="absolute top-3 -left-10 flex size-8 items-center justify-center bg-background">
+                        <span className="absolute top-3 -left-10 flex size-8 items-center justify-center bg-[var(--panel-ground,var(--background))]">
                           <ProductLogo
                             id={issuerProduct(link.issuer)}
                             size="sm"

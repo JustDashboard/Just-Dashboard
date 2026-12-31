@@ -472,7 +472,7 @@ function FleetRow({
             fallback={Globe}
             size="sm"
           />
-          <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-background">
+          <span className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]">
             <StatusDot tone={TONE_DOT[verdict]} />
           </span>
         </span>

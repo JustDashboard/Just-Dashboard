@@ -143,7 +143,7 @@ function StepMark({ node, product }: { node: ChainNode; product?: string }) {
         <WireMark tone="logo" size="md">
           <ProductGlyph id={product} />
         </WireMark>
-        <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background">
+        <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]">
           <StatusDot tone={DOT[node.tone]} />
         </span>
       </span>
