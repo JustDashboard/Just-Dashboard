@@ -42,8 +42,14 @@ export function SignalRow({
             {effect.word}
           </span>
         </p>
-        <p className="text-hint wrap-anywhere text-muted-foreground" title={effect.sentence}>
-          {effect.tone === "success" ? spec.usual : effect.sentence}
+        {/* What programs do with it, where this one handles it or cannot be
+            asked: the word above says which, and a sentence on why it cannot
+            would be the same one ten times. */}
+        <p
+          className="text-hint text-pretty wrap-anywhere text-muted-foreground"
+          title={effect.sentence}
+        >
+          {effect.tone === "success" || effect.assumed ? spec.usual : effect.sentence}
         </p>
       </div>
       <Button
