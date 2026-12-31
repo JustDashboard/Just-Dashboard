@@ -180,7 +180,6 @@ export function PendingStrip({
               {!pending.problem && (
                 <Button
                   size="sm"
-                  variant="outline"
                   onClick={reload}
                   pending={busy === "reload"}
                   disabled={busy !== ""}
@@ -229,7 +228,7 @@ export function PendingStrip({
 /** One file nginx has not loaded: where it is, and what happened to it when. */
 function PendingLine({ file, nginxDir }: { file: PendingFile; nginxDir: string | undefined }) {
   return (
-    <li className="min-w-0 break-all">
+    <li className="min-w-0 wrap-anywhere text-muted-foreground">
       <span className="font-id text-foreground">{configName(file.path, nginxDir)}</span>{" "}
       {changeVerb(file)}
       {file.modified && (
