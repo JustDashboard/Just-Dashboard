@@ -255,7 +255,12 @@ export function Explain(props: ExplainProps) {
     // A second explanation can open before the first has finished fading.
     const loop = (event: KeyboardEvent) => keepDialogLoop(dialog, event)
     dialog.addEventListener("keydown", loop)
-    return () => dialog.removeEventListener("keydown", loop)
+    // Radix gives Tab back to the dialog in a timer after this has gone. On a
+    // busy machine a key can come before that timer, and would leave the dialog.
+    // For the moment both hold it, whichever is second finds nothing to do.
+    return () => {
+      setTimeout(() => dialog.removeEventListener("keydown", loop), 1000)
+    }
   }, [])
 
   // A press can pin an already open tooltip without mounting a new focus scope.
