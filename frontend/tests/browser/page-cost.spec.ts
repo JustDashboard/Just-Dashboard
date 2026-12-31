@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test"
 import { mockDockerHost } from "./docker-fixture"
+import { mockHost } from "./host-fixture"
 
 /**
  * What a page costs before and beside what it shows: `scripts/page-weight.ts` prints the figures
- * for every route, these hold the three that came back unnoticed.
+ * for every route, these hold the ones that would come back unnoticed.
  */
 
 test("a page waits for its code without starting over", async ({ page }) => {
@@ -79,4 +80,32 @@ test("a link asks for its page when it is about to be pressed, not when it is in
   await images.click()
   await expect(page).toHaveURL(/\/docker\/images$/)
   expect(asked.slice(fetched).filter((path) => path === "/docker/images")).toEqual([])
+})
+
+test("a figure added to a card on a phone does not restyle the page", async ({ browser, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockHost(page)
+  await page.goto("/metrics")
+  const title = page.locator("main section header h2").first()
+  await expect(title).toBeVisible()
+  await page.waitForLoadState("networkidle")
+
+  await browser.startTracing(page, { categories: ["devtools.timeline"] })
+  const all = await title.evaluate((heading) => {
+    const mark = document.createElement("i")
+    heading.append(mark)
+    void document.body.offsetWidth
+    mark.remove()
+    void document.body.offsetWidth
+    return document.querySelectorAll("*").length
+  })
+  const trace = JSON.parse((await browser.stopTracing()).toString()) as {
+    traceEvents: { name: string; args?: { elementCount?: number } }[]
+  }
+  const restyled = trace.traceEvents
+    .filter((event) => event.name === "UpdateLayoutTree")
+    .map((event) => event.args?.elementCount ?? 0)
+  expect(restyled.length, "the browser says what it restyled").toBeGreaterThan(0)
+  // It was the page whole, and more than once over, for a `:has()` that searched all of it.
+  expect(Math.max(...restyled)).toBeLessThan(all / 2)
 })

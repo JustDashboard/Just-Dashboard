@@ -183,7 +183,7 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
  * of the screen, or the phone's own head has it (`PhoneHead`).
  */
 const PHONE_TITLE =
-  "phone-screen:[[data-slot=sidebar-inset]:not(:has([data-identity]))_[data-register=reading]:not([data-fill])_&]:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
+  "phone-screen:[[data-slot=sidebar-inset]:not([data-named])_[data-register=reading]:not([data-fill])_&]:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
 
 /** Where a page's back link leads, and the list's name it says. */
 export type Back = { href: string; label: string }

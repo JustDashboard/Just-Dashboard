@@ -54,6 +54,11 @@ const eslintConfig = defineConfig([
           message:
             "An endless animation is written in CSS (see jd-beam, jd-shimmer and animate-sweep in globals.css), not with motion's repeat: Infinity, which runs a frame loop for as long as the page is open.",
         },
+        {
+          selector: "JSXAttribute[name.name='data-identity']",
+          message:
+            "Spread NAMES_PAGE (components/names-page.ts) on the line that names a page: it also tells the pane, which is what the phone's title goes by.",
+        },
       ],
       "design-system/latency-words": "error",
       "design-system/primitives": "error",
