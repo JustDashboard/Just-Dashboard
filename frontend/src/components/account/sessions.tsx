@@ -49,7 +49,7 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
           <Fact>expires {relativeTime(session.expiresAt)}</Fact>
         </FactLine>
       }
-      aside={<Status tone="running" label="this device" />}
+      state={<Status tone="running" label="this device" />}
     />
   )
 }

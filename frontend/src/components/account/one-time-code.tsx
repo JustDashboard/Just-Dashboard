@@ -25,9 +25,8 @@ export function codeDigits(text: string): string {
 /**
  * The size of a code field in each register (§16). On the sign-in flow the
  * code is the whole step, so it is set large across the card; in a settings
- * column it is one field among others, at a field's height. One letter
- * spacing for both, and the same indent at its start, so six digits centred
- * in the box are centred and not pushed left by the space after the last.
+ * column it is one field among others, at a field's height. Six digits of one
+ * width in both, centred, so the line does not shift as they are typed.
  *
  * The heights are given at every breakpoint and pointer: `Input` sets its
  * own there, and a code field is the one place its size is not a field's.

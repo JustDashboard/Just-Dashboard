@@ -633,7 +633,7 @@ export function ApiKeysView({
             />
             <PanelBody flush>
               <ListToolbar
-                className="max-sm:*:w-full sm:pt-3"
+                className="pb-3 max-sm:*:w-full sm:pt-3"
                 search={
                   <SearchInput
                     aria-label="Search keys"

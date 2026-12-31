@@ -272,7 +272,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
       description={
         // A block each, so the line is one height whichever face it is set in.
         wide || !reach.label ? (
-          <span className="numeric block truncate font-id">gid {group.gid}</span>
+          <span className="numeric block truncate">gid {group.gid}</span>
         ) : (
           <span className={cn("block wrap-anywhere", REACH_INK[reach.tone])}>{reach.label}</span>
         )
