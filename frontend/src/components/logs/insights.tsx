@@ -406,7 +406,7 @@ function Readings({
 
   return (
     <div className={cn("shrink-0 py-1", INSET)}>
-      <ReadingLines data-testid="insights-readings">
+      <ReadingLines reflow data-testid="insights-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Logs} hue="var(--chart-2)" />}
           name="Lines"

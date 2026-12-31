@@ -120,7 +120,7 @@ export function LensReadings({
   const { tiles, window } = readings
   if (tiles.length === 0) return null
   return (
-    <ReadingLines className={className}>
+    <ReadingLines reflow className={className}>
       {tiles.map((tile) => {
         const pressed = readingPressed(tile.reading, filter)
         return (
