@@ -888,6 +888,7 @@ test("the pill check finds a coloured badge beside a name and leaves what is pre
     <button id="command" class="pill" style="background:#1573e5">Deploy</button>
     <div id="track" class="pill" style="background:#123a63"><button>One</button></div>
     <div id="card" class="pill far" style="height:90px;border-radius:20px;background:#30d158">api</div>
+    <p>api-<mark id="match" style="font-size:12px;border-radius:8px;background:#ffd60a">pro</mark>duction</p>
   `)
   expect((await colouredPills(page)).map((pill) => pill.match(/id="(\w+)"/)![1])).toEqual([
     "wash",

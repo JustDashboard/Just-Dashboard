@@ -8,7 +8,8 @@ import type { Page } from "@playwright/test"
  * A capsule is the shape of what a person presses, so an element that is a
  * control is left out, and so is one that holds controls: the track of a
  * segmented control has text inside it and is as round. A pill standing inside
- * a button or a linked row is still a pill. A neutral fill is not a colour.
+ * a button or a linked row is still a pill. A neutral fill is not a colour. A
+ * `mark` is a search's match inside a word, not a label beside one.
  *
  * Heights are layout heights, so a card on a canvas drawn at a quarter of its
  * size is not read as a small round label.
@@ -36,7 +37,7 @@ export function colouredPills(page: Page): Promise<string[]> {
       const style = getComputedStyle(el)
       if (parseFloat(style.borderTopLeftRadius) < height / 2) continue
       // A person's face stays round. An editor paints its own marks.
-      if (el.dataset.slot === "user-avatar" || el.closest(".monaco-editor")) continue
+      if (el.dataset.slot === "user-avatar" || el.closest(".monaco-editor, mark")) continue
       if (el.matches(control) || el.querySelector(control)) continue
       const fills = [
         style.backgroundColor,
