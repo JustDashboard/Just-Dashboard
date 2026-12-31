@@ -1,5 +1,6 @@
 "use client"
 
+import { useId } from "react"
 import type { Role } from "@/lib/types"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
@@ -26,11 +27,14 @@ export function RoleChoice({
   /** The roles this person may hand out; a key never outranks its owner. */
   roles?: Role[]
 }) {
+  const name = useId()
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      {/* Floated for Chromium's sake, as the kind of an API key is. */}
-      <legend className="float-left mb-1.5 w-full text-body font-medium">{label}</legend>
-      <ChoiceGrid mode="single" join="always" label={label} className="clear-both">
+    // No fieldset, as for the kind of an API key.
+    <div role="group" aria-labelledby={name} className="min-w-0 space-y-1.5">
+      <p id={name} className="text-body font-medium">
+        {label}
+      </p>
+      <ChoiceGrid mode="single" join="always" label={label}>
         {roles.map((role) => (
           <ChoiceCard
             key={role}
@@ -43,6 +47,6 @@ export function RoleChoice({
           />
         ))}
       </ChoiceGrid>
-    </fieldset>
+    </div>
   )
 }

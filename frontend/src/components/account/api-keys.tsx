@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ApiKey,
   Check,
@@ -1123,13 +1123,15 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
  * sentence, since the difference is the sentence.
  */
 function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyKind) => void }) {
+  const name = useId()
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      {/* Chromium stops drawing the cards when something beside this fieldset
-          leaves while its legend sits in the browser's own slot. Floated, the
-          legend is an ordinary line above them. */}
-      <legend className="float-left mb-1.5 w-full text-body font-medium">Kind</legend>
-      <ChoiceGrid mode="single" join="always" label="Kind" className="clear-both">
+    // A group rather than a fieldset: inside one, Chromium gives the cards no
+    // height when something beside it leaves, as the roles do for a deploy key.
+    <div role="group" aria-labelledby={name} className="min-w-0 space-y-1.5">
+      <p id={name} className="text-body font-medium">
+        Kind
+      </p>
+      <ChoiceGrid mode="single" join="always" label="Kind">
         {KINDS.map(({ value: kind, title, hint, Mark }) => (
           <ChoiceCard
             key={kind}
@@ -1142,7 +1144,7 @@ function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyK
           />
         ))}
       </ChoiceGrid>
-    </fieldset>
+    </div>
   )
 }
 
