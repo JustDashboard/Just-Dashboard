@@ -61,9 +61,11 @@ const row = (page: Page, name: string) => page.getByText(name, { exact: true }).
  */
 const slowly = expect.configure({ timeout: 25_000 })
 
+/** The page opened, and its answers old enough that a page opened again asks for new ones. */
 async function openVolumes(page: Page) {
   await page.goto("/docker/volumes")
   await slowly(row(page, VOLUMES[0].name)).toBeVisible()
+  await page.waitForTimeout(FRESH_MS)
 }
 
 test("a page opened again draws what it last said at once, and then the new answer", async ({
@@ -102,9 +104,6 @@ test("an answer that has not changed is asked for by its name, and stands", asyn
   await openVolumes(page)
   await link(page, "Networks").click()
   await slowly(page).toHaveURL(/\/docker\/networks$/)
-  // Later than an answer that has only just landed would do for a new one.
-  await page.waitForTimeout(FRESH_MS)
-
   const unchanged = page.waitForResponse((answer) => answer.status() === 304)
   await link(page, "Volumes").click()
   await unchanged
@@ -212,7 +211,9 @@ test("a skeleton takes its place at once and is seen only once the wait has last
   })
   const answer = list.hold()
   await link(page, "Volumes").click()
-  await slowly(bones(page).first()).toBeVisible()
+  await page.waitForFunction(
+    () => (window as unknown as { first: { seen?: number } }).first.seen !== undefined,
+  )
   const { stood, seen } = await page.evaluate(
     () => (window as unknown as { first: { stood: number; seen: number } }).first,
   )

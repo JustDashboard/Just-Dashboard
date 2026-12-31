@@ -33,8 +33,9 @@
 export const FRESH_MS = 2000
 
 /**
- * So is one this young that the document itself asked for (`lib/early-reads.ts`): it was asked for
- * the page that is opening and nobody has seen it, however long the page's code took to start.
+ * So is one this young that the document itself asked for (`lib/early-reads.ts`) and no page has
+ * drawn yet: it was asked for the page that is opening, however long its code took to start. From
+ * the moment it is drawn it is current for as long as any other.
  */
 export const EARLY_MS = 10_000
 
@@ -52,8 +53,10 @@ export type Kept = {
   text?: string
   /** What the server calls that text (`ETag`), to be asked only whether it still says so. */
   tag?: string
-  /** Asked for by the document, before the page that wants it was there. */
+  /** Asked for by the document, and answered before anybody was there to draw it. */
   early?: boolean
+  /** When such an answer was first taken. */
+  taken?: number
   /** What a reader made of its answers, where only running it again could make it (`recall`). */
   made?: unknown
 }
@@ -206,15 +209,15 @@ export function createAnswers({
      */
     keep(
       under: string,
-      { size: taken, reads = [under], ...answer }: Omit<Entry, "at" | "reads"> & Partial<Entry>,
+      { size: length, reads = [under], ...answer }: Omit<Entry, "at" | "reads"> & Partial<Entry>,
       mark: number,
     ) {
       if (mark !== changes) return
       const name = nameOfAddress(under, now())
       remove(name)
-      if (taken > largest) return
-      kept.set(name, { at: now(), ...answer, size: taken, reads })
-      size += taken
+      if (length > largest) return
+      kept.set(name, { at: now(), ...answer, size: length, reads })
+      size += length
       for (const oldest of kept.keys()) {
         if (size <= budget) break
         remove(oldest)
@@ -228,7 +231,8 @@ export function createAnswers({
     fresh(address: string): Kept | undefined {
       const entry = kept.get(nameOfAddress(address, now()))
       if (entry?.reads[0] !== address) return undefined
-      return now() - entry.at < (entry.early ? EARLY_MS : FRESH_MS) ? entry : undefined
+      if (entry.early && now() - entry.at < EARLY_MS) entry.taken ??= now()
+      return now() - (entry.taken ?? entry.at) < FRESH_MS ? entry : undefined
     },
 
     /** The last answer to this very address, if the server gave it a name to be asked by. */

@@ -107,7 +107,7 @@ export function createFlights<A extends { text: string; tag?: string }, Q>(
       if (text && mayKeep(address))
         kept.keep(
           address,
-          { text, tag, size: text.length, ...(at && { at, early: true }) },
+          { text, tag, size: text.length, ...(at && { at, early: flight.aboard === 0 }) },
           flight.mark,
         )
     }, land)

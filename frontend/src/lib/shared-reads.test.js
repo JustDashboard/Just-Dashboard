@@ -173,7 +173,12 @@ test("a read sent before the code ran is joined, and kept with the moment it was
   answer({ answer: { text: "[1]" }, at: 5 })
   expect((await reader).text).toBe("[1]")
   expect(asked).toEqual([])
-  expect(kept).toEqual([["/deploy/", { text: "[1]", size: 3, at: 5, early: true }, 0]])
+  // Drawn as it lands, so it is as old as any other to whoever comes next.
+  expect(kept).toEqual([["/deploy/", { text: "[1]", size: 3, at: 5, early: false }, 0]])
+  // One that lands before anybody is there waits for its page.
+  flights.adopt("/git/", Promise.resolve({ answer: { text: "[2]" }, at: 6 }))
+  await moment()
+  expect(kept[1]).toEqual(["/git/", { text: "[2]", size: 3, at: 6, early: true }, 0])
 })
 
 test("one that failed is asked again for whoever waits, and for nobody else", async () => {

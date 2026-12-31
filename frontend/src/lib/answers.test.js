@@ -30,16 +30,22 @@ test("only an answer that has just landed stands for a new one", () => {
   expect(answers.recall("/deploy/")).toBeDefined()
 })
 
-test("what the document asked for waits longer for its page, and only until it is asked again", () => {
-  const { answers, clock, keep } = store()
-  answers.keep("/deploy/", { text: "[1]", size: 3, early: true }, answers.mark())
+test("what the document asked for waits longer for its page, and is then as old as any other", () => {
+  const { answers, clock } = store()
+  const early = () =>
+    answers.keep("/deploy/", { text: "[1]", size: 3, early: true }, answers.mark())
+  early()
   clock.now += EARLY_MS - 1
+  // Its page, and a second reader on it a moment later.
   expect(answers.fresh("/deploy/")?.text).toBe("[1]")
+  clock.now += FRESH_MS - 1
+  expect(answers.fresh("/deploy/")?.text).toBe("[1]")
+  // The page left and opened again.
   clock.now += 1
   expect(answers.fresh("/deploy/")).toBeUndefined()
-  answers.keep("/deploy/", { text: "[1]", size: 3, early: true }, answers.mark())
-  keep("/deploy/")
-  clock.now += FRESH_MS
+  // One nobody came for in time.
+  early()
+  clock.now += EARLY_MS
   expect(answers.fresh("/deploy/")).toBeUndefined()
 })
 
