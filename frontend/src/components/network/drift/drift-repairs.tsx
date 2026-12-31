@@ -1,5 +1,6 @@
 "use client"
 
+import { PickSurface } from "@/components/pick-surface"
 import { Explain } from "@/components/explain"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
@@ -18,7 +19,6 @@ import {
   type DriftRow,
   type OwnedRepair,
 } from "@/lib/network/drift"
-import { cn } from "@/lib/utils"
 import { DriftMark, ShortDigest } from "@/components/network/drift/marks"
 
 /** The repair's action as words: `regenerate_owned_file` is "regenerate owned file". */
@@ -150,62 +150,61 @@ function RepairRow({
   const named = row && (row.kind === "route" || row.kind === "rule")
   const name = named ? row.label : item.resource
   return (
-    <li
-      data-slot="repair-row"
-      data-checked={checked || undefined}
-      className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-card px-3 py-2.5 transition-colors sm:min-h-14 sm:flex-nowrap",
-        checked && "border-rule-brand",
-      )}
-    >
-      <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/repairs:flex-wrap @max-3xs/repairs:gap-y-1">
-        <Checkbox
-          id={id}
-          aria-label={`Select repair for ${item.resource}`}
-          disabled={disabled}
-          checked={checked}
-          onCheckedChange={(value) => onChange(value === true)}
-        />
-        {row && <DriftMark row={row} />}
-        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer @max-3xs/repairs:basis-full">
-          <span
-            className="block font-id text-body font-medium break-all sm:truncate @max-3xs/repairs:break-normal @max-3xs/repairs:wrap-anywhere"
-            title={name}
-          >
-            {name}
-            {named && (
-              <span className="ml-2 font-sans text-hint font-normal text-muted-foreground">
-                {row.detail}
-              </span>
-            )}
-          </span>
-          <span className="block text-hint text-muted-foreground sm:truncate" title={item.reason}>
-            {item.reason}
-          </span>
-        </label>
-      </div>
-      <div className="min-w-0 max-sm:pl-7 sm:w-48 sm:shrink-0 @max-3xs/repairs:pl-0">
-        <p className="truncate text-xs font-medium first-letter:uppercase @max-3xs/repairs:whitespace-normal">
-          {actionWords(item.action)}
+    <li data-slot="repair-row" data-checked={checked || undefined}>
+      <PickSurface
+        inert
+        chosen={checked}
+        className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 sm:min-h-14 sm:flex-nowrap"
+      >
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-3 @max-3xs/repairs:flex-wrap @max-3xs/repairs:gap-y-1">
+          <Checkbox
+            id={id}
+            aria-label={`Select repair for ${item.resource}`}
+            disabled={disabled}
+            checked={checked}
+            onCheckedChange={(value) => onChange(value === true)}
+          />
+          {row && <DriftMark row={row} />}
+          <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer @max-3xs/repairs:basis-full">
+            <span
+              className="block font-id text-body font-medium break-all sm:truncate @max-3xs/repairs:break-normal @max-3xs/repairs:wrap-anywhere"
+              title={name}
+            >
+              {name}
+              {named && (
+                <span className="ml-2 font-sans text-hint font-normal text-muted-foreground">
+                  {row.detail}
+                </span>
+              )}
+            </span>
+            <span className="block text-hint text-muted-foreground sm:truncate" title={item.reason}>
+              {item.reason}
+            </span>
+          </label>
+        </div>
+        <div className="min-w-0 max-sm:pl-7 sm:w-48 sm:shrink-0 @max-3xs/repairs:pl-0">
+          <p className="truncate text-xs font-medium first-letter:uppercase @max-3xs/repairs:whitespace-normal">
+            {actionWords(item.action)}
+          </p>
+          <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+            <span className="truncate">
+              {item.effect === "boot_files"
+                ? "saved boot input"
+                : item.effect
+                  ? "rule in the kernel"
+                  : "a proposal"}
+            </span>
+            {changes && <DiffCount {...changes} />}
+          </p>
+        </div>
+        <p className="flex shrink-0 items-center gap-1.5 sm:w-28">
+          <Status
+            tone={item.executable ? "running" : "stopped"}
+            label={item.executable ? "Can apply" : "Review only"}
+          />
+          {item.blocker && <Explain label={`Why ${name} is review only`}>{item.blocker}</Explain>}
         </p>
-        <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="truncate">
-            {item.effect === "boot_files"
-              ? "saved boot input"
-              : item.effect
-                ? "rule in the kernel"
-                : "a proposal"}
-          </span>
-          {changes && <DiffCount {...changes} />}
-        </p>
-      </div>
-      <p className="flex shrink-0 items-center gap-1.5 sm:w-28">
-        <Status
-          tone={item.executable ? "running" : "stopped"}
-          label={item.executable ? "Can apply" : "Review only"}
-        />
-        {item.blocker && <Explain label={`Why ${name} is review only`}>{item.blocker}</Explain>}
-      </p>
+      </PickSurface>
     </li>
   )
 }

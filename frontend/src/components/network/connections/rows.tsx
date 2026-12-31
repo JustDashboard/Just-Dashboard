@@ -47,7 +47,7 @@ export function AddressMark({
   return (
     <span className="relative flex shrink-0">
       {tile}
-      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background @3xl/choice:hidden">
+      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-accent ring-2 ring-(--panel-ground) @3xl/choice:hidden">
         <ProductGlyph id={product} className="size-3" />
       </span>
     </span>

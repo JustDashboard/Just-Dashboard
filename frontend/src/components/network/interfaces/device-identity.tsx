@@ -18,8 +18,6 @@ import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { LinkMark, OWNER_LABEL, ROLE_LABEL, kindLabel } from "@/components/network/marks"
 import { describeDevice, deviceState } from "./device-facts"
 
-const TILE = "size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
-
 /**
  * The line a device's page opens on, laid out as a project's header: the
  * mark of what made it, its name as the kernel spells it, whether it is up,
@@ -141,7 +139,7 @@ export function DeviceIdentity({
       <IdentityHeader
         slot="device-identity"
         label={`About ${link.name}`}
-        logo={<LinkMark link={link} className={TILE} />}
+        logo={<LinkMark link={link} size="md" />}
         title={<span className="truncate font-id">{link.name}</span>}
         state={
           <>

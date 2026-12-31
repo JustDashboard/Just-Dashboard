@@ -12,6 +12,7 @@ import type {
   ProtectionException,
   ProtectionView,
 } from "@/lib/types"
+import { Tile } from "@/components/tile"
 import { Globe, ListUnordered, Pencil, RefreshClockwise, Trash } from "@/components/icons"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
@@ -64,12 +65,9 @@ function ListMark({
 }) {
   if (list.kind === "country" && list.countries[0]) {
     return (
-      <span
-        aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-base leading-none"
-      >
+      <Tile aria-hidden size="sm" className="text-base leading-none">
         {flag(list.countries[0])}
-      </span>
+      </Tile>
     )
   }
   const preset = list.kind === "feed" && presets.find((p) => p.url === list.url)
@@ -649,7 +647,7 @@ export function BlocklistModal({
                   rows={6}
                   placeholder={"198.51.100.7\n203.0.113.0/24"}
                   onChange={(event) => setEntries(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   spellCheck={false}
                 />
               </Field>
