@@ -249,6 +249,7 @@ export function FirewallHistoryPanel() {
           </span>
         )
       }
+      bare={history.data?.events.length === 0}
       bodyClassName="px-5 py-2"
     >
       {history.error && !history.data ? (
