@@ -226,7 +226,7 @@ export function ScheduleBand({
           ) : (
             <ol
               aria-label="Schedules"
-              className="@container/up-next divide-y divide-hairline"
+              className="@container/up-next"
               onMouseLeave={() => setPointed(null)}
             >
               {shown.map((lane) => (
@@ -549,7 +549,7 @@ function UpNextRow({
       data-lane={lane.key}
       onMouseEnter={onPoint}
       className={cn(
-        "group -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 transition-colors hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
+        "group row-line -mx-3 grid h-12 cursor-pointer grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 transition-colors last:after:hidden hover:bg-row-hover md:grid-cols-[5rem_1.75rem_minmax(0,1fr)_7.5rem_6.5rem] md:gap-3",
         "@max-3xs/up-next:h-auto @max-3xs/up-next:compact-toolbar @max-3xs/up-next:grid-cols-main-end @max-3xs/up-next:gap-y-1 @max-3xs/up-next:py-2",
         pointed && "bg-row-hover",
         arrived && "animate-rise",

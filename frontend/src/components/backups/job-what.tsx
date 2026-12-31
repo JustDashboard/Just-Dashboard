@@ -5,6 +5,7 @@ import { unusableReason } from "@/lib/db-connections"
 import { cn } from "@/lib/utils"
 import type { BackupResource, BackupResourceKind, Container, DbConnection } from "@/lib/types"
 import { ChoiceCard, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceMark } from "@/components/pick-surface"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Disclosure, Field, FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
@@ -204,9 +205,13 @@ export function WhatFields({
               On a wide flow page the whole question already scrolls. */}
           <div
             className={cn(
-              "-mx-1 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
+              // Every height ends in the middle of a card, so a list that goes
+              // on is seen to.
+              "-mx-1 overflow-y-auto px-1 py-1 sm:max-h-[25.5rem] xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
               // Leave a glimpse of the next source and room for Options above Continue.
-              compactFilters ? "max-h-64" : "max-h-[clamp(8rem,22svh,16rem)]",
+              compactFilters
+                ? "max-h-[14.5rem]"
+                : "max-h-[calc(round(clamp(8rem,22svh,16rem),3.875rem)-1.5rem)]",
               openList,
             )}
           >
@@ -365,12 +370,13 @@ function PickCard({
         <span
           className={cn(
             "shrink-0 text-hint text-muted-foreground",
-            !unusable && "max-w-32 truncate",
+            !unusable && "max-w-40 truncate",
           )}
         >
           {aside}
         </span>
       )}
+      {picked && <ChoiceMark className="@max-3xs/backup:hidden" />}
     </ChoiceCard>
   )
 }

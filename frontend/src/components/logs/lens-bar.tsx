@@ -191,6 +191,7 @@ export function LensBar({
   answered,
   levelCounts,
   applied,
+  arriving,
   onClear,
 }: {
   /** A phone's Filters sheet has space to wrap every choice. */
@@ -212,6 +213,8 @@ export function LensBar({
   levelCounts: Record<string, number>
   /** What Options has set, as chips that clear it. */
   applied?: React.ReactNode
+  /** The lines are still on their way, and chips may come with them. */
+  arriving?: boolean
   /** Lets every narrowing go; offered while there is one. */
   onClear?: () => void
 }) {
@@ -260,6 +263,9 @@ export function LensBar({
     predicateKeys.length > 0 ||
     Boolean(applied) ||
     presentLevels(filter, levelCounts).length > 0
+
+  // A log with no lens and no levels has nothing to narrow it by here.
+  if (!inSheet && !asks && !leads && !onClear && !arriving) return null
 
   const chips = (
     <>

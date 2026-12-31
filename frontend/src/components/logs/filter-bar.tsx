@@ -89,6 +89,7 @@ function ownsSlash(id: string) {
 export function FilterBar({
   mode,
   short,
+  joined,
   phoneFilters,
   filter,
   onFilterChange,
@@ -115,6 +116,8 @@ export function FilterBar({
   mode: LogMode
   /** Share one line with the mode and time window on a rotated phone. */
   short?: boolean
+  /** The pane's views stand at the end of the same line. */
+  joined?: boolean
   /** On the full phone workbench the lens choices and Options share one sheet. */
   phoneFilters?: React.ReactElement
   filter: LogFilterState
@@ -315,7 +318,13 @@ export function FilterBar({
     <div
       className={cn(
         "scroll-affordance flex shrink-0 items-center gap-2 px-3 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto",
-        short ? "min-w-0 flex-1 px-0" : phoneFilters ? "py-1.5" : "flex-wrap py-2",
+        short
+          ? "min-w-0 flex-1 px-0"
+          : phoneFilters
+            ? "py-1.5"
+            : joined
+              ? "min-w-0 flex-1 py-2"
+              : "flex-wrap py-2",
       )}
     >
       <form

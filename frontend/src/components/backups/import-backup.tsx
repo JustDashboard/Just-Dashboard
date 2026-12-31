@@ -12,7 +12,7 @@ import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-r
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody, FlowSteps } from "@/components/flow"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Page } from "@/components/page"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { ProductLogo } from "@/components/product-logo"
 import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -234,13 +234,11 @@ function ImportFlow() {
                           key={destination.key}
                           verb={`Read ${destination.service} ${destination.place}`}
                           leading={
-                            hasProductLogo(product) ? (
-                              <ProductGlyph id={product} className="size-5" />
-                            ) : destination.kind === "local" ? (
-                              <Servers aria-hidden className="size-5 text-muted-foreground" />
-                            ) : (
-                              <CloudUpload aria-hidden className="size-5 text-muted-foreground" />
-                            )
+                            <ProductLogo
+                              id={product}
+                              size="sm"
+                              fallback={destination.kind === "local" ? Servers : CloudUpload}
+                            />
                           }
                           title={destination.service}
                           description={
@@ -268,9 +266,7 @@ function ImportFlow() {
                     })}
                     <ChoiceRow
                       verb="Read another destination"
-                      leading={
-                        <CloudDownload aria-hidden className="size-5 text-muted-foreground" />
-                      }
+                      leading={<ProductLogo size="sm" fallback={CloudDownload} />}
                       title="Another destination"
                       description={
                         <span className="whitespace-normal">

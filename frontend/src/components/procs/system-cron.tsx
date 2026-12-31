@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { JobCell, ScheduleCell } from "@/components/procs/cron-jobs"
+import { SYSTEM_TABLE } from "@/components/procs/reading-layout"
 import { RunAt } from "@/components/procs/timers"
 
 /**
@@ -84,15 +85,10 @@ export function SystemCronPanel({
           {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
           {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
           {files.length > 0 && (
-            <Table
-              className="table-fixed @max-2xs/schedules:compact-toolbar"
-              containerClassName="@container/schedules"
-            >
+            <Table className={SYSTEM_TABLE} containerClassName="@container/schedules">
               <TableHeader className={stickyTableHeader}>
                 <TableRow>
-                  {/* The whole row on a phone: the file rows span four columns, and a
-                    fixed table gave the three hidden ones a share of the width. */}
-                  <TableHead className="@max-2xl/schedules:w-full">Job</TableHead>
+                  <TableHead>Job</TableHead>
                   <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
                     Schedule
                   </TableHead>
@@ -206,7 +202,7 @@ function SystemLine({
     <TableRow className="group" onActivate={onOpen} data-system-line={job.line}>
       <TableCell className="whitespace-normal">
         <JobCell job={job} onOpen={onOpen} dim={quiet} />
-        <div className="mt-1.5 pl-10 text-xs @2xl/schedules:hidden">{when}</div>
+        <div className="mt-1 pl-11 @2xl/schedules:hidden">{when}</div>
       </TableCell>
       <TableCell className="hidden whitespace-normal @4xl/schedules:table-cell">
         <ScheduleCell schedule={job.schedule} dim={quiet} />

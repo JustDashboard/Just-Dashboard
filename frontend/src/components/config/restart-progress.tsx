@@ -100,7 +100,8 @@ export function RestartProgress({
     </p>
   )
   const dismiss = !running && onDismiss && (
-    <Button variant="ghost" size="sm" onClick={onDismiss}>
+    // Its words end on the column's edge, which leaves a phone's headline one line.
+    <Button variant="ghost" size="sm" className="-mr-3" onClick={onDismiss}>
       Dismiss
     </Button>
   )
@@ -116,7 +117,7 @@ export function RestartProgress({
           className={cn("@container/restart min-w-0 space-y-3 pb-4", className)}
         >
           <div className="flex min-w-0 items-center gap-2 @max-3xs/restart:flex-wrap @max-3xs/restart:justify-end">
-            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover @max-3xs/restart:ml-0 @max-3xs/restart:basis-full @max-3xs/restart:px-0 sm:pointer-fine:min-h-9">
+            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover max-sm:gap-1.5 max-sm:pr-0 @max-3xs/restart:ml-0 @max-3xs/restart:basis-full @max-3xs/restart:px-0 sm:pointer-fine:min-h-9">
               <ChevronDown
                 aria-hidden
                 className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/restart:rotate-180"

@@ -7,7 +7,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { clockLabel, describeTimer, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { SystemdTimer, SystemdUnit } from "@/lib/types"
-import { SCHEDULE_SCROLL, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
+import { SCHEDULE_SCROLL, SCHEDULE_STATE, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
@@ -389,9 +389,7 @@ function TimerRow({
       >
         {timer.last ? relativeTime(timer.last) : "never"}
       </TableCell>
-      {/* On a compact row this becomes the first cell on the actions line.
-          Match the panel gutter even when toolbar spacing stays fixed. */}
-      <TableCell className="@max-lg/schedules:self-center @max-lg/schedules:pr-0 @max-lg/schedules:pl-[1.25rem]">
+      <TableCell className={SCHEDULE_STATE}>
         <div className="space-y-0.5">
           <TimerState timer={timer} busy={busy} />
           {/* Armed again at boot is what a timer is expected to be; only
@@ -417,7 +415,10 @@ export function RunAt({ at, zone }: { at: number; zone?: string }) {
   const now = useNow(1000)
   const label = clockLabel(at, now, zone)
   return (
-    <div title={longClock(at, zone)}>
+    <div
+      title={longClock(at, zone)}
+      className="@max-2xl/schedules:flex @max-2xl/schedules:flex-wrap @max-2xl/schedules:items-baseline @max-2xl/schedules:gap-x-1.5"
+    >
       <p className="numeric">
         <Countdown at={at} />
       </p>

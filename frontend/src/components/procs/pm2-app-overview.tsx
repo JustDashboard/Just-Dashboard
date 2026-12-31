@@ -297,7 +297,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
             )}
           </span>
         ),
-        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(reading.connections, "open connection")}`,
+        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(reading.connections, "connection")}`,
         href: lead.pid > 0 ? processHref(lead.pid, "network") : undefined,
         label: "Show what it listens on and its connections",
         tone: open ? "warning" : undefined,
@@ -404,7 +404,7 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
             !live
               ? undefined
               : full !== undefined && limit
-                ? `${workers > 1 ? "fullest worker at " : ""}${percent(full, 0)} of the ${bytes(limit, 0)} PM2 restarts it at`
+                ? `${workers > 1 ? "fullest at " : ""}${percent(full, 0)} of its ${bytes(limit, 0)} limit`
                 : "no restart limit"
           }
         >
