@@ -49,11 +49,12 @@ rules keep the figures where they are:
   document whose shell code is still arriving is drawn, found incomplete and started over without a
   pause, hundreds of times a second on the slowest devices. It stands around the body and not in it:
   inside, the server sends any page over 12 KB hidden, with a script to reveal it.
-- **No rule searches the whole page with `:has()`.** Where the thing that has it is the pane or an
-  ancestor of the page (`main:has(…) .title`), whatever is added to the page or taken from it has all
-  of it restyled, some 1,500 elements for one figure. Let the part that is searched for say it instead:
-  the line that names a page spreads `NAMES_PAGE` (`components/names-page.ts`), which marks the pane
-  `data-named`, and a phone's title goes by that. ESLint refuses `data-identity` written by hand.
+- **No rule searches a page or its blocks with `:has()`.** Where the thing that has it is that large
+  (`main:has(…) .title`), whatever is added to it or taken from it has all of it restyled, some 1,500
+  elements for one figure. The part that is searched for says it instead, with a ref and `mark`
+  (`lib/mark.ts`): the line that names a page spreads `NAMES_PAGE` (`components/names-page.ts`), which
+  marks the pane `data-named`, and a phone's title goes by that; `Hold` marks its block `data-holds`.
+  ESLint refuses `data-identity` written by hand. On a row, a control or a header `:has()` is fine.
 
 `tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third.
 

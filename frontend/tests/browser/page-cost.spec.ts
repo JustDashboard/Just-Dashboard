@@ -82,30 +82,40 @@ test("a link asks for its page when it is about to be pressed, not when it is in
   expect(asked.slice(fetched).filter((path) => path === "/docker/images")).toEqual([])
 })
 
-test("a figure added to a card on a phone does not restyle the page", async ({ browser, page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await mockHost(page)
-  await page.goto("/metrics")
-  const title = page.locator("main section header h2").first()
-  await expect(title).toBeVisible()
-  await page.waitForLoadState("networkidle")
+for (const width of [390, 1440]) {
+  test(`a figure added to a card restyles that card, not the page, at ${width}`, async ({
+    browser,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockHost(page)
+    await page.goto("/metrics")
+    const title = page.locator("main section header h2").first()
+    await expect(title).toBeVisible()
+    await page.waitForLoadState("networkidle")
 
-  await browser.startTracing(page, { categories: ["devtools.timeline"] })
-  const all = await title.evaluate((heading) => {
-    const mark = document.createElement("i")
-    heading.append(mark)
-    void document.body.offsetWidth
-    mark.remove()
-    void document.body.offsetWidth
-    return document.querySelectorAll("*").length
+    // The browser says itself how many elements it restyled. A live figure can land in the same
+    // moment, so the least of a few tries is what the added element cost.
+    const costs: number[] = []
+    for (let tries = 0; tries < 4; tries++) {
+      await browser.startTracing(page, { categories: ["devtools.timeline"] })
+      await title.evaluate((heading) => {
+        const added = document.createElement("i")
+        heading.append(added)
+        void document.body.offsetWidth
+        added.remove()
+        void document.body.offsetWidth
+      })
+      const trace = JSON.parse((await browser.stopTracing()).toString()) as {
+        traceEvents: { name: string; args?: { elementCount?: number } }[]
+      }
+      const restyled = trace.traceEvents
+        .filter((event) => event.name === "UpdateLayoutTree")
+        .map((event) => event.args?.elementCount ?? 0)
+      expect(restyled.length).toBeGreaterThan(0)
+      costs.push(Math.max(...restyled))
+    }
+    // It was 1,600 on a phone and 300 on a desk, for a `:has()` that searched the page or its block.
+    expect(Math.min(...costs)).toBeLessThan(40)
   })
-  const trace = JSON.parse((await browser.stopTracing()).toString()) as {
-    traceEvents: { name: string; args?: { elementCount?: number } }[]
-  }
-  const restyled = trace.traceEvents
-    .filter((event) => event.name === "UpdateLayoutTree")
-    .map((event) => event.args?.elementCount ?? 0)
-  expect(restyled.length, "the browser says what it restyled").toBeGreaterThan(0)
-  // It was the page whole, and more than once over, for a `:has()` that searched all of it.
-  expect(Math.max(...restyled)).toBeLessThan(all / 2)
-})
+}
