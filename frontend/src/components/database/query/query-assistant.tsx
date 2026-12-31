@@ -3,9 +3,9 @@
 import { ErrorState } from "@/components/state"
 import { useMemo } from "react"
 import Link from "@/components/link"
-import { Copy, Fullscreen, SettingsGear, SidebarRightClose, Sparkles } from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { Fullscreen, SettingsGear, SidebarRightClose, Sparkles } from "@/components/icons"
 import type { PollState } from "@/hooks/use-poll"
+import { CopyAction } from "@/components/copy"
 import { IconAction, PlainActions } from "@/components/icon-action"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -219,15 +219,12 @@ function AnswerStatement({
             <Button size="xs" variant="ghost" onClick={onInsert}>
               Insert
             </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label="Copy the statement"
-              onClick={() => void copyText(sql, "Statement copied")}
-            >
-              <Copy />
-              <span className="max-sm:sr-only">Copy</span>
-            </Button>
+            {/* An icon beside the two verbs: a third word wrapped onto a line of its own. */}
+            <CopyAction
+              text={sql}
+              label="Copy statement"
+              className="size-7 pointer-coarse:size-11"
+            />
           </>
         )}
       </div>

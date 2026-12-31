@@ -46,13 +46,23 @@ export async function inkContrast(target: Locator): Promise<InkReading[]> {
     height: Math.ceil(Math.max(...unknown.map((box) => box.y + box.height))) - y,
   }
   const none =
-    "color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; transition: none !important"
+    "color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important"
+  const within = (mark: string) => `[${mark}], [${mark}] *, [${mark}] ::placeholder`
   const style = await target.page().addStyleTag({
-    content: `[data-ink-hidden], [data-ink-hidden] *, [data-ink-hidden] ::placeholder { ${none} }`,
+    content: `${within("data-ink-hidden")} { ${none} } ${within("data-ink-still")} { transition: none !important }`,
   })
-  await target.evaluate((element) => element.setAttribute("data-ink-hidden", ""))
+  await target.evaluate((element) => {
+    element.setAttribute("data-ink-still", "")
+    element.setAttribute("data-ink-hidden", "")
+  })
   const picture = (await target.page().screenshot({ clip, scale: "css" })).toString("base64")
-  await target.evaluate((element) => element.removeAttribute("data-ink-hidden"))
+  // The words are back before their transitions are: a control fades its ink,
+  // and the next reading would find it on its way from nothing.
+  await target.evaluate((element) => {
+    element.removeAttribute("data-ink-hidden")
+    element.getBoundingClientRect()
+    element.removeAttribute("data-ink-still")
+  })
   await style.evaluate((element) => (element as Element).remove())
   return target.evaluate(measure, { words, picture, clip })
 }
