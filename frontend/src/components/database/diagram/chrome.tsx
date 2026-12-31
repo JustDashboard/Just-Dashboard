@@ -12,6 +12,7 @@ import {
 } from "@/components/icons"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { CANVAS_GLASS } from "@/components/canvas-zoom"
 import { IconAction } from "@/components/icon-action"
 import { KeyHint } from "@/components/keycaps"
 import { ARROW_CAPS } from "@/components/map/canvas-keys"
@@ -53,8 +54,10 @@ export function Saved({
   )
 }
 
-const HOLD =
-  "pointer-events-auto glass-bar flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11"
+const HOLD = cn(
+  CANVAS_GLASS,
+  "pointer-events-auto flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11",
+)
 
 /**
  * What the canvas is held to, said where it is and undone by pressing it:
