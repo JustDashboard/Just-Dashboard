@@ -71,7 +71,7 @@ export function RunStep({
   const replicating = imp.mode === "replication" && (imp.status === "replicating" || cutting)
 
   return (
-    <div className="relative rounded-xl">
+    <div className="relative">
       <FlowPanel aria-label={importTitle(imp)} aria-busy={running || cutting} className="min-w-0">
         <FlowPanelHeader title={importTitle(imp)} actions={<Status tone={tone} label={word} />} />
         <FlowPanelBody className="space-y-4">
@@ -138,10 +138,7 @@ export function RunStep({
 
           {replicating && subscription && (
             <>
-              <ul
-                aria-label="Tables"
-                className="max-h-72 divide-y divide-hairline overflow-y-auto border-t border-hairline"
-              >
+              <ul aria-label="Tables" className="max-h-72 divide-y divide-hairline overflow-y-auto">
                 {subscription.tables.map((table) => (
                   <li
                     key={`${table.schema}.${table.name}`}
@@ -260,7 +257,7 @@ export function RunStep({
         // lights, and on a phone it reached past the page and scrolled it.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-group"
         >
           <BorderBeam size={96} duration={4} />
         </span>

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, Copy, Route, Sparkles } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { RowPopover } from "@/components/row-popover"
 import { Segments } from "@/components/segments"
 import { Well } from "@/components/panel"
@@ -101,7 +102,7 @@ export function PlanView({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           icon={Route}
           title="No plan yet"
           description={
@@ -119,7 +120,7 @@ export function PlanView({
                     Explain and measure
                   </Button>
                 )}
-                <IndexAdvice onOpenStatement={onOpenStatement} />
+                <IndexAdvice size="sm" onOpenStatement={onOpenStatement} />
               </div>
             )
           }
@@ -320,7 +321,7 @@ function PlanLine({
       <div
         className={cn(
           "flex gap-3 px-2.5 hover:bg-row-hover @max-sm:flex-col @max-sm:gap-0",
-          open && "bg-accent",
+          open && rowChosen,
         )}
       >
         <div className="flex min-w-0 flex-1 @max-sm:flex-auto">
@@ -384,14 +385,14 @@ function PlanLine({
             {estimate?.farOff ? (
               <p
                 data-slot="plan-estimate"
-                className="numeric pb-1.5 pl-4 text-hint leading-snug text-warning pointer-fine:-mt-1.5"
+                className="numeric pb-1.5 pl-4 text-hint text-warning pointer-fine:-mt-1.5"
               >
                 <span className="sr-only">Far from the planner&apos;s estimate: </span>
                 {estimateText(estimate)}
               </p>
             ) : (
               row.never && (
-                <p className="pb-1.5 pl-4 text-hint leading-snug text-muted-foreground pointer-fine:-mt-1.5">
+                <p className="pb-1.5 pl-4 text-hint text-muted-foreground pointer-fine:-mt-1.5">
                   Never ran
                 </p>
               )
@@ -458,7 +459,7 @@ function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string
       {row.node.target && <p className="font-id">{row.node.target}</p>}
       {row.never && <p>Never ran</p>}
       {row.node.notes.map((note, index) => (
-        <p key={index} className="font-id leading-relaxed break-words text-muted-foreground">
+        <p key={index} className="font-mono leading-relaxed break-words text-muted-foreground">
           {note}
         </p>
       ))}

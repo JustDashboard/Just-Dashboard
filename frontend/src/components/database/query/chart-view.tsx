@@ -64,7 +64,7 @@ export function ChartView({ result }: { result: QueryResult | undefined }) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         <EmptyState
-          className="border-0 py-6"
+          className="py-6"
           icon={LineChart}
           title="Nothing to draw"
           description={`${read.reason} A column of dates with a count or a sum beside it draws as lines over time; a name with a number draws as a ranking.`}

@@ -128,8 +128,8 @@ export function ColumnsTable({
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                     <span>{column.nullable ? "takes NULL" : "not null"}</span>
                     {said && (
-                      <span className="max-w-full min-w-0 truncate font-id" title={said}>
-                        {column.generated ? "" : "default "}
+                      <span className="max-w-full min-w-0 truncate font-mono" title={said}>
+                        {column.generated ? "" : <span className="font-sans">default </span>}
                         {said}
                       </span>
                     )}
@@ -209,7 +209,7 @@ export function ColumnsTable({
                   <TableCell
                     className={cn(
                       CELL,
-                      "max-w-64 truncate font-id text-muted-foreground @4xl:max-w-[26rem]",
+                      "max-w-64 truncate font-mono text-muted-foreground @4xl:max-w-[26rem]",
                     )}
                     title={said}
                   >

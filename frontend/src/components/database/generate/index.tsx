@@ -685,7 +685,7 @@ function Output({
         <span
           aria-hidden
           // Clipped to the frame: the light's own box is wider than the edge it lights.
-          className="pointer-events-none absolute -inset-px overflow-hidden rounded-xl"
+          className="pointer-events-none absolute -inset-px overflow-hidden rounded-group"
         >
           <BorderBeam size={120} duration={4} />
         </span>
@@ -706,6 +706,7 @@ function Output({
         // A tab for each file, and the code is its panel.
         <ViewTabs
           label="Generated files"
+          className="border-b-0"
           views={files.map((entry, index) => ({ key: String(index), label: entry.filename }))}
           value={String(at)}
           onValueChange={(next) => setFile(Number(next))}
@@ -785,7 +786,7 @@ function GenerateSilhouette({ beside }: { beside: boolean }) {
       <div aria-hidden className="space-y-4">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-7 w-80 max-w-full" />
-        <Skeleton className="h-[calc(100svh-20rem)] min-h-80 w-full rounded-xl" />
+        <Skeleton className="h-[calc(100svh-20rem)] min-h-80 w-full rounded-group" />
       </div>
     </div>
   )

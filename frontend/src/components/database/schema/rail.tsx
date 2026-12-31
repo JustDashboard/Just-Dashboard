@@ -201,7 +201,7 @@ export function SchemaRail({
           <EmptyNote className="px-2 py-6">Nothing is listed.</EmptyNote>
         ) : !known ? (
           <EmptyState
-            className="mt-2 border-0 px-2 py-8"
+            className="mt-2 px-2 py-8"
             title={`No ${engine.nouns.container} called ${schema}`}
             description={`This connection has no such ${engine.nouns.container}. It may have been dropped since the link was made.`}
             action={

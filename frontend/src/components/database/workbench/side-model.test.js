@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test"
-import { RAIL_SIZE, WORK_BESIDE_SIDE, clamp, sideBeside, sideMax } from "./side-model"
+import { QUERY_RAIL, RAIL_SIZE, WORK_BESIDE_SIDE, clamp, sideBeside, sideMax } from "./side-model"
 
 // The frame at a window width, with the dashboard's sidebar open.
-const frameAt = (window) => window - 248 - 24
+const frameAt = (window) => window - 248
 
 test("one rule for every workbench: beside while the work keeps its floor", () => {
   expect(sideBeside(frameAt(1440), RAIL_SIZE.base, false)).toBe(true)
-  // 900 wide: the frame is 628, and 628 - 256 is short of the work's 480.
+  // 900 wide: the frame is 652, and 652 - 264 is short of the work's 480.
   expect(sideBeside(frameAt(900), RAIL_SIZE.base, true)).toBe(false)
   expect(sideBeside(frameAt(1024), RAIL_SIZE.base, true)).toBe(true)
+  // Query's wider rail still stands beside the editor on a small laptop.
+  expect(sideBeside(frameAt(1024), QUERY_RAIL.base, true)).toBe(true)
   // A phone's frame is the screen.
   expect(sideBeside(390, RAIL_SIZE.base, false)).toBe(false)
 })

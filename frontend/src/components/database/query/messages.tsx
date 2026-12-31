@@ -19,7 +19,7 @@ export function StatementLine({ sql, className }: { sql: string; className?: str
   const line = firstLine(sql, 200)
   const verb = statementVerb(line)
   return (
-    <span className={cn("min-w-0 truncate font-id text-xs", className)} title={sql}>
+    <span className={cn("min-w-0 truncate font-mono text-xs", className)} title={sql}>
       {verb ? (
         <>
           <span style={{ color: verb.color }}>{verb.word}</span>

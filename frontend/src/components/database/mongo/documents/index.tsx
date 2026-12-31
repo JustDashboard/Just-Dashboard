@@ -683,7 +683,6 @@ function Documents({
             size="xs"
             variant="ghost"
             aria-pressed={expanded}
-            className={cn(expanded && "bg-accent")}
             onClick={() => setExpanded(!expanded)}
           >
             <ChevronDoubleDown />
@@ -769,7 +768,7 @@ function Documents({
               // Stopping is the reader's own doing, not a failure: it is said plainly.
               <EmptyState
                 icon={StopCircle}
-                className="m-4 border-0"
+                className="m-4"
                 title="Stopped"
                 description="The find was stopped before the server answered."
                 action={
@@ -785,7 +784,7 @@ function Documents({
             ) : empty ? (
               <EmptyState
                 mark={<EngineMark engine={engine} />}
-                className="m-4 border-0"
+                className="m-4"
                 title={
                   filtered
                     ? "No document matches"
@@ -815,7 +814,7 @@ function Documents({
                     canWrite &&
                     !view_ && (
                       <div className="flex flex-wrap justify-center gap-2">
-                        <Button size="sm" onClick={() => setInserting({})}>
+                        <Button size="sm" variant="outline" onClick={() => setInserting({})}>
                           <Plus />
                           Insert a document
                         </Button>

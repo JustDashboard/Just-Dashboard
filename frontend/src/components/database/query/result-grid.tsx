@@ -126,7 +126,7 @@ function FindAndColumns({
     <IconAction
       label={open ? "Hide find and columns" : "Find in these rows, or choose columns"}
       aria-pressed={open}
-      className={cn("size-7 shrink-0 max-sm:size-8", (open || find) && "bg-accent")}
+      className={cn("size-7 shrink-0 max-sm:size-8", find && !open && "bg-chosen")}
       onClick={() => onOpenChange(!open)}
     >
       <MagnifyingGlass />
@@ -149,14 +149,14 @@ function FindAndColumnsBar({
   onLayout: (layout: GridLayout) => void
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5">
+    <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2.5 py-1.5">
       <SearchInput
         dense
         autoFocus
         value={find}
         placeholder="Find in these rows"
         aria-label="Find in these rows"
-        className="h-6"
+        className="sm:h-7"
         containerClassName="min-w-0 flex-1 sm:w-auto"
         onChange={(event) => onFind(event.target.value)}
       />
