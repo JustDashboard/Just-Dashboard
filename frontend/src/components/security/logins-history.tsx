@@ -271,7 +271,7 @@ function RecordMark({ record }: { record: LoginRecord }) {
   return record.kind === "login" ? (
     <InitialsMark name={record.user} className="size-6" />
   ) : (
-    <ProductLogo id="linux" size="sm" className="size-6 rounded-md [&_img]:size-4" />
+    <ProductLogo id="linux" size="sm" className="size-6 [&_img]:size-4" />
   )
 }
 

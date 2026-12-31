@@ -200,7 +200,7 @@ function JailBody() {
               label={`About ${name}`}
               slot="jail-identity"
               loading={!jail}
-              logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
+              logo={<JailMark name={name} />}
               title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
               state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
               facts={

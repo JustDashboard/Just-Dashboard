@@ -9,8 +9,8 @@ import { PanelHeader } from "@/components/panel"
 import type { LensReading } from "@/lib/log/lenses"
 import { cn } from "@/lib/utils"
 
-// One group of label and figure rather than four boxes: the counts are one
-// reading of the day, and an edge round each drew them as four controls louder
+// One group of label and figure rather than four chips: the counts are one
+// reading of the day, and a face under each drew them as four controls louder
 // than the tables they lead to. All four stay visible, on one, two or four
 // columns of a set width, so a figure landing moves no other. The wash of a
 // pressed or hovered count reaches past the words, which keep the page's edge.
@@ -49,7 +49,8 @@ export function DayCounts({ readings, pressed, onPick, actions }: Props) {
                 <FilterChip
                   className={cn(
                     size,
-                    "h-full w-full flex-wrap content-center items-baseline gap-y-0.5 border-0 py-1.5 text-left whitespace-normal pointer-coarse:justify-start",
+                    "h-full w-full flex-wrap content-center items-baseline gap-y-0.5 rounded-lg py-1.5 text-left whitespace-normal pointer-coarse:justify-start",
+                    !selected && "bg-transparent hover:bg-fill",
                   )}
                   aria-label={`${reading.label} ${count}, ${action}`}
                   title={figure ? reading.hint : "No reading yet"}

@@ -155,7 +155,7 @@ export function SettingsIndex({
                 key={section.id}
                 aria-label={said}
                 aria-current={on ? "location" : undefined}
-                className="aria-[current=location]:bg-accent"
+                className="aria-[current=location]:glass-chosen"
                 onSelect={() => {
                   held.current = section.id
                   jump.current = section.id

@@ -148,13 +148,7 @@ function EngineCard({
   onOpen: () => void
 }) {
   const absent = engine.kind === "absent"
-  const mark = (
-    <ProductLogo
-      id={engine.id === "suricata" ? undefined : engine.id}
-      fallback={Bug}
-      className="size-9 shrink-0 rounded-lg [&_img]:size-5 [&>svg]:size-4"
-    />
-  )
+  const mark = <ProductLogo id={engine.id === "suricata" ? undefined : engine.id} fallback={Bug} />
   const reads = (
     <p className="truncate text-hint leading-5 text-muted-foreground @max-3xs/open-card:whitespace-normal">
       reads {ENGINE_READS[engine.id]}
@@ -187,7 +181,7 @@ function EngineCard({
       <BlurFade delay={Math.min(index, 11) * 0.03} className="h-full">
         <div
           data-slot="closed-card"
-          className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-card bg-clip-padding"
+          className="flex h-full min-w-0 flex-col rounded-group border border-transparent bg-card"
         >
           <div className="flex min-w-0 items-start gap-3 px-3.5 pt-3.5 @max-3xs/open-card:flex-col @max-3xs/open-card:gap-1 @max-3xs/open-card:px-2 @max-3xs/open-card:pt-2">
             {mark}
@@ -237,7 +231,7 @@ function EngineFigure({ engine }: { engine: EngineStanding }) {
         <span
           data-slot="engine-figure"
           className={cn(
-            "numeric text-2xl leading-8 font-semibold tracking-tight",
+            "numeric text-2xl font-semibold",
             (engine.kind === "stopped" || engine.kind === "failing") && "text-muted-foreground",
           )}
         >
