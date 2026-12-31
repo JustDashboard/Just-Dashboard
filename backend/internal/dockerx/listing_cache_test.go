@@ -326,6 +326,53 @@ func TestReadersThatArriveTogetherShareOneListing(t *testing.T) {
 	h.expect(t, 1, "and four after them")
 }
 
+// The daemon says a container joined or left a network, was paused or
+// unpaused, before its listings do. A listing asked for right then may be from
+// before it, and no later reader is to be given it.
+func TestAListingRightAfterALateSettlingEventIsNotKept(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		msg  events.Message
+		late bool
+	}{
+		{events.Message{Type: events.NetworkEventType, Action: events.ActionConnect}, true},
+		{events.Message{Type: events.NetworkEventType, Action: events.ActionDisconnect}, true},
+		{events.Message{Type: events.ContainerEventType, Action: events.ActionPause}, true},
+		{events.Message{Type: events.ContainerEventType, Action: events.ActionUnPause}, true},
+		{events.Message{Type: events.ContainerEventType, Action: events.ActionDie}, false},
+	} {
+		var k listingCache
+		k.follow(true, now.Add(-2*followingSettles))
+		lists := 0
+		listings := func(at time.Time) int {
+			t.Helper()
+			if _, ok := k.read(t.Context(), at, func(context.Context) ([]container.Summary, error) { lists++; return nil, nil }); !ok {
+				t.Fatal("not read")
+			}
+			return lists
+		}
+		listings(now)
+		if listings(now) != 1 {
+			t.Fatalf("%s: nothing was kept before it", tc.msg.Action)
+		}
+		k.heard(tc.msg, now)
+		soon := now.Add(listingSettles - time.Millisecond)
+		if got := listings(soon); got != 2 {
+			t.Errorf("%s: the listing from before it was kept", tc.msg.Action)
+		}
+		if got := listings(soon); (got == 3) != tc.late {
+			t.Errorf("%s: %d listings right after it", tc.msg.Action, got)
+		}
+		before := lists
+		if got := listings(now.Add(listingSettles)); (got == before+1) != tc.late {
+			t.Errorf("%s: %d listings a second after it, of %d", tc.msg.Action, got, before)
+		}
+		if before = lists; listings(now.Add(listingSettles)) != before {
+			t.Errorf("%s: nothing is kept a second after it", tc.msg.Action)
+		}
+	}
+}
+
 // Whether a port is taken decides where something is published, so only a page
 // is answered from what is kept.
 func TestHostPortsAreReadAgainToDecide(t *testing.T) {

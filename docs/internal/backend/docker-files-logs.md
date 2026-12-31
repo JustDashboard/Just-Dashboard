@@ -61,7 +61,10 @@ not `exec_*`, `top` and the like; an image's, since a listing names the tag that
 network's) and by any change this client makes, once the Engine has answered it. That second rule is
 the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
 and `FollowCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
-that was out when either came answers its own readers and is not kept. Running-only and labelled listings are picked
+that was out when either came answers its own readers and is not kept. Nor is one asked for within a second
+of a network's join or leave, a pause or an unpause (`settlesLate`): the daemon reports those before it
+writes the state its listings are read from. (An inspection waits for the container's lock, which the daemon
+holds over both.) Running-only and labelled listings are picked
 from it as the Engine's filters would, and an age still said in seconds (`Up 5 seconds`) is counted on.
 **Only reads marked `ReadToShow` use it, the kept inspections below, or another reader's inventory.**
 `MarkGETs` marks every GET of the feature routes and takes the mark off every other request, and the feed

@@ -27,7 +27,7 @@ import (
 // seconds, for an answer that changes when a container does.
 //
 // So one unfiltered listing is kept, under the rules inspections are kept by
-// (inspect_cache.go) and two more:
+// (inspect_cache.go) and some of its own:
 //
 //   - nothing is kept while the event stream is not connected, or longer than
 //     listingAge whatever was heard;
@@ -37,6 +37,9 @@ import (
 //   - so does any change this client makes itself, once the Engine has
 //     answered it (engineTransport): the page drawn after a Stop shows the stop,
 //     whether or not its event has arrived yet;
+//   - a listing asked for within listingSettles of an event the daemon sends
+//     before its listings show the change (settlesLate) is answered and not
+//     kept;
 //   - it serves only reads that were marked as made to show something
 //     (ReadToShow). A deployment's checks, a mutation's preconditions and
 //     everything else unmarked ask the Engine as they always did.
@@ -49,6 +52,9 @@ type listingCache struct {
 	// connected, and when an answer may first be kept.
 	following bool
 	from      time.Time
+	// settled is when listings show what the last settlesLate event said. One
+	// asked for before that may be from before the change.
+	settled time.Time
 	// generation moves whenever what is kept may have stopped being true.
 	generation uint64
 	kept       *listingRead
@@ -73,6 +79,9 @@ const (
 	// beat and a screen of polls share one, short enough that an event Docker
 	// dropped is not missed for longer than a page would have waited anyway.
 	listingAge = 15 * time.Second
+	// listingSettles is how long after a settlesLate event a listing may still
+	// be from before it.
+	listingSettles = time.Second
 	// listingWithin bounds a listing nobody may be waiting for any more.
 	listingWithin = 30 * time.Second
 )
@@ -132,10 +141,24 @@ func (k *listingCache) dropLocked() {
 }
 
 // heard drops the listing for an event that can change one.
-func (k *listingCache) heard(msg events.Message) {
-	if changesListing(msg) {
-		k.changed()
+func (k *listingCache) heard(msg events.Message, now time.Time) {
+	if !changesListing(msg) {
+		return
 	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if settlesLate(msg) {
+		k.settled = now.Add(listingSettles)
+	}
+	k.dropLocked()
+}
+
+// settlesLate knows the events the daemon sends while it is still making the
+// change: it reports a container joining or leaving a network, pausing and
+// unpausing before it writes the state its listings are read from.
+func settlesLate(msg events.Message) bool {
+	return msg.Type == events.NetworkEventType ||
+		msg.Type == events.ContainerEventType && (msg.Action == events.ActionPause || msg.Action == events.ActionUnPause)
 }
 
 // changesListing leaves out only what cannot change a line of a listing: the
@@ -195,7 +218,7 @@ func (k *listingCache) read(ctx context.Context, now time.Time, list func(contex
 			k.mu.Lock()
 			if k.generation == generation {
 				k.flight = nil
-				if read.err == nil {
+				if read.err == nil && !read.asked.Before(k.settled) {
 					k.kept = read
 				}
 			}
@@ -247,7 +270,7 @@ func (c *Client) followed(connected bool, now time.Time) {
 
 func (c *Client) heard(msg events.Message) {
 	c.inspections.heard(msg)
-	c.listing.heard(msg)
+	c.listing.heard(msg, time.Now())
 }
 
 // pick is the part of a listing a narrower one would have been, its counts of
