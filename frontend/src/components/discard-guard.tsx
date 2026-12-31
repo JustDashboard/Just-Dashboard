@@ -5,8 +5,8 @@ import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { watchPhoneBack } from "@/hooks/use-phone-overlay"
 
-export const DIALOG_ACTION =
-  "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
+/** A dialog's button whose words may be a name of any length. The footer gives it its width. */
+export const DIALOG_ACTION = "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
 
 /** A pending destination stays with the editor. Only the last button can abandon its draft. */
 export function DiscardDialog({
