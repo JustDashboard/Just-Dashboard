@@ -398,7 +398,7 @@ export function Inspector({
                         disabled={!visible}
                         aria-label={visible ? `Focus ${name}` : `${name} is hidden`}
                         className={cn(
-                          "block min-w-0 flex-1 truncate px-0 text-left font-id text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
+                          "block min-w-0 flex-1 truncate px-0 text-left font-id text-xs font-normal focus-ring-inset hover:bg-transparent hover:underline active:bg-transparent pointer-coarse:h-11",
                           !visible && "text-muted-foreground",
                         )}
                       >
@@ -461,8 +461,9 @@ function RelationList({
   outside: (e: DbGraphEdge) => string
   onFocus: (id: string) => void
 }) {
+  // Out by its own padding, so the wash has room round words that keep the list's edge.
   const row =
-    "flex h-auto w-full items-center gap-2 px-0 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
+    "-mx-2 flex h-auto w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
   return (
     <div className="space-y-1.5">
       <p className="eyebrow">

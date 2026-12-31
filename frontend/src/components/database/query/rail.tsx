@@ -385,6 +385,7 @@ function RenameField({
       <Button
         type="submit"
         size="xs"
+        variant="outline"
         className="pointer-coarse:min-h-11"
         pending={busy}
         disabled={!typed}

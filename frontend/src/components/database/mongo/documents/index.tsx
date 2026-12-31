@@ -814,7 +814,7 @@ function Documents({
                     canWrite &&
                     !view_ && (
                       <div className="flex flex-wrap justify-center gap-2">
-                        <Button size="sm" onClick={() => setInserting({})}>
+                        <Button size="sm" variant="outline" onClick={() => setInserting({})}>
                           <Plus />
                           Insert a document
                         </Button>

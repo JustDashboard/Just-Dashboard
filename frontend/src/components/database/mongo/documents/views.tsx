@@ -345,6 +345,7 @@ const DocumentBlock = memo(function DocumentBlock({
             </Button>
             <Button
               size="xs"
+              variant="outline"
               className="pointer-coarse:h-11"
               pending={busy}
               disabled={!update}

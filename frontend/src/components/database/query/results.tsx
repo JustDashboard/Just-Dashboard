@@ -316,7 +316,7 @@ export function Results({
             </Refusal>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto p-4">
-              <p className="numeric text-2xl font-semibold">
+              <p className="numeric text-title font-semibold">
                 {step.result && step.result.rowsAffected > 0
                   ? grouped(step.result.rowsAffected)
                   : "Done"}

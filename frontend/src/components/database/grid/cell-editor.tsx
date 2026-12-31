@@ -341,7 +341,7 @@ function InlineEditor({
           aria-invalid={error ? true : undefined}
           aria-describedby={hintId}
           className={cn(
-            "absolute inset-0 z-raised w-full min-w-0 bg-popover px-2 font-id text-xs text-foreground focus-ring-inset placeholder:text-faint max-sm:text-base",
+            "absolute inset-0 z-raised w-full min-w-0 bg-popover px-2 font-id text-xs text-foreground focus-ring-inset placeholder:text-faint max-sm:text-sm",
             column.kind === "number" && "text-right",
           )}
           onChange={(event) => setText(event.target.value)}
@@ -506,7 +506,7 @@ function AreaEditor({
           aria-label={`Edit ${column.name}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={hintId}
-          className="mx-2 block h-56 min-h-24 w-[calc(100%-1rem)] resize-y rounded-lg bg-surface-sunken p-3 font-mono text-xs leading-relaxed whitespace-pre focus-ring-inset max-sm:text-base"
+          className="mx-2 block h-56 min-h-24 w-[calc(100%-1rem)] resize-y rounded-lg bg-surface-sunken p-3 font-mono text-xs leading-relaxed whitespace-pre focus-ring-inset max-sm:text-sm"
           onChange={(event) => setText(event.target.value)}
         />
         <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
