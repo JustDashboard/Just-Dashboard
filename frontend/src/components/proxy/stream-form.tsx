@@ -557,6 +557,7 @@ function StreamFields({
         </Field>
         <Field label="Protocol">
           <Segments
+            size="field"
             label="Protocol"
             fill
             value={spec.protocol}

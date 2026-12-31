@@ -260,6 +260,7 @@ export function RequestTester() {
             </Field>
             <Field label="Scheme">
               <Segments
+                size="field"
                 className="pointer-coarse:min-h-11"
                 label="Scheme"
                 value={fields.scheme}
@@ -273,6 +274,7 @@ export function RequestTester() {
             </Field>
             <Field label="Connect to" info="nginx on this machine; DNS is not asked.">
               <Segments
+                size="field"
                 label="Connect to"
                 value={fields.connectTo}
                 onChange={(connectTo) => edit({ connectTo })}

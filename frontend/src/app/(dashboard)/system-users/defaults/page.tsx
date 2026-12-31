@@ -397,6 +397,7 @@ function DefaultsForm({
             >
               <Segments
                 label="Kinds of character a password has to use"
+                size="field"
                 scrollable
                 value={draft.minClasses}
                 onChange={(minClasses) => set({ minClasses })}

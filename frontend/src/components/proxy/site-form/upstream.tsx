@@ -217,6 +217,7 @@ export function PoolField({
         </SiteField>
         <SiteField label="Spoken to over" htmlFor="site-pool-scheme">
           <Segments
+            size="field"
             id="site-pool-scheme"
             fill
             value={pool.scheme || "http"}
