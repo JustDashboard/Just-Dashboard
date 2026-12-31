@@ -34,7 +34,6 @@ import { PendingStatus } from "@/components/pending-status"
 import { Status } from "@/components/status-dot"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -442,7 +441,7 @@ export function LiveProcesses() {
           loading={!known}
           mark={host && platformProduct(host.platform)}
           fallback={ListOrdered}
-          title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
+          title={host?.hostname ?? "Processes"}
           facts={known ? hostFacts(host, snapshot, data) : undefined}
           command={controls}
           oneLine

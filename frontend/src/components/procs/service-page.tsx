@@ -242,13 +242,7 @@ export function ServicePage() {
         ) : (
           // The line's final shape while the unit is read, its verbs' place
           // held, so nothing under it moves when it lands (D11).
-          <IdentityHeader
-            loading
-            title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state
-            command
-            menu={false}
-          />
+          <IdentityHeader loading title={unitShortName(name)} state command menu={false} />
         )
       }
     >

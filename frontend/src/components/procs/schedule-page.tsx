@@ -24,7 +24,6 @@ import { PageViewsWaiting } from "@/components/page-views"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { Verb } from "@/components/verbs"
 import { CronJobOverview, CronJobRuns } from "@/components/procs/cron-job-parts"
 import {
@@ -100,17 +99,8 @@ function ScheduleFrame({
 }
 
 /** The line a schedule's page opens on before its schedule is read: its final shape (D11). */
-function ReadingLine({ what }: { what: string }) {
-  return (
-    <IdentityHeader
-      loading
-      fallback={Clock}
-      title={<TextShimmer>{`Reading ${what}…`}</TextShimmer>}
-      state
-      command
-      menu={false}
-    />
-  )
+function ReadingLine({ title }: { title: string }) {
+  return <IdentityHeader loading fallback={Clock} title={title} state command menu={false} />
 }
 
 /** Keep the ticking clock inside the fact so the line owns its separator. */
@@ -179,7 +169,7 @@ export function CronJobPage() {
         refresh={refresh}
         name="Cron job"
         title="Cron job"
-        identity={read.error ? undefined : <ReadingLine what="the cron line" />}
+        identity={read.error ? undefined : <ReadingLine title="Cron job" />}
       >
         {read.error ? (
           <ErrorState error={read.error} onRetry={read.refresh} />
@@ -323,7 +313,9 @@ export function TimerPage() {
         refresh={refresh}
         name="Timer"
         title={unit}
-        identity={data.timers.error ? undefined : <ReadingLine what={unit} />}
+        identity={
+          data.timers.error ? undefined : <ReadingLine title={unit.replace(/\.timer$/, "")} />
+        }
       >
         {data.timers.error ? (
           <ErrorState error={data.timers.error} onRetry={data.timers.refresh} />

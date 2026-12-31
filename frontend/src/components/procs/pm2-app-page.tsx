@@ -26,7 +26,6 @@ import { ViewTabList, type TabView } from "@/components/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useDaemonVerbs, usePM2Control } from "@/components/procs/pm2-actions"
 import { usePM2AppControl, usePM2AppVerbs } from "@/components/procs/pm2-app-actions"
 import { PM2AppOverview } from "@/components/procs/pm2-app-overview"
@@ -198,7 +197,7 @@ function AppAbsent({
             slot="pm2-app-identity"
             mark="pm2"
             fallback={ChartActivity}
-            title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+            title={name}
             state
             command
             menu={false}

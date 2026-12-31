@@ -370,17 +370,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
                 loading={!data}
                 mark={product}
                 fallback={Puzzle}
-                title={
-                  data ? (
-                    host?.platform ? (
-                      platformName(host)
-                    ) : (
-                      "Packages"
-                    )
-                  ) : (
-                    <TextShimmer>Reading the package database…</TextShimmer>
-                  )
-                }
+                // The name the line lands on, from the start: a sentence in
+                // the title's size took two lines on a phone and moved the
+                // views when the packages arrived.
+                title={host?.platform ? platformName(host) : "Packages"}
                 state={
                   !data ? (
                     true
@@ -416,7 +409,9 @@ function PackagesPage({ asked }: { asked: string | null }) {
                   </>
                 }
                 facts={
-                  data && (
+                  !data ? (
+                    <TextShimmer>Reading the package database…</TextShimmer>
+                  ) : (
                     <>
                       {indexStale && <Fact className="text-warning">Index out of date</Fact>}
                       {report?.rebootRequired && failed && (

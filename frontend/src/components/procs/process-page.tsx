@@ -34,7 +34,6 @@ import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useProcessInspect, useProcessReading } from "@/components/procs/process-detail"
 import { processHref } from "@/components/procs/process-facts"
 import { ProcessOverview } from "@/components/procs/process-overview"
@@ -186,13 +185,7 @@ export function ProcessPage() {
         ) : (
           // The line's final shape while the process is read, its verbs'
           // place held, so nothing under it moves when it lands (D11).
-          <IdentityHeader
-            loading
-            title={<TextShimmer>{`Reading PID ${pid}…`}</TextShimmer>}
-            state
-            command
-            menu={false}
-          />
+          <IdentityHeader loading title={`PID ${pid}`} state command menu={false} />
         )
       }
     >
