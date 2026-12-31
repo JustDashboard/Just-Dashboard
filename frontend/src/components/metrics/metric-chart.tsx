@@ -722,7 +722,7 @@ function MetricTooltip({
           the longest: a fixed column broke "↑2.4 MB/s" over two lines. */}
       <div
         className={cn(
-          "grid gap-x-2 gap-y-1",
+          "grid items-center gap-x-2 gap-y-1 text-hint whitespace-nowrap",
           peaks
             ? "grid-cols-[auto_minmax(0,1fr)_auto_auto]"
             : "grid-cols-[auto_minmax(0,1fr)_auto]",
@@ -734,10 +734,7 @@ function MetricTooltip({
           const peak = peakOf(s, value)
           const render = seriesFormat(s.format, format, unit)
           return (
-            <div
-              key={s.key}
-              className="col-span-full grid grid-cols-subgrid items-center text-hint whitespace-nowrap"
-            >
+            <div key={s.key} className="contents">
               <span
                 aria-hidden
                 className="size-2 shrink-0 rounded-xs"
@@ -745,8 +742,11 @@ function MetricTooltip({
               />
               <span className="truncate text-muted-foreground">{s.label}</span>
               <span className="numeric text-right font-medium">{render(value)}</span>
-              {peak !== undefined && (
-                <span className="numeric text-right text-muted-foreground">↑{render(peak)}</span>
+              {/* An empty cell keeps the next line's mark in its own column. */}
+              {peaks && (
+                <span className="numeric text-right text-muted-foreground">
+                  {peak !== undefined && `↑${render(peak)}`}
+                </span>
               )}
             </div>
           )

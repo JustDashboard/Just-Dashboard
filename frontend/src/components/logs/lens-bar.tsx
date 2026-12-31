@@ -410,7 +410,9 @@ export function LensBar({
         <ChipStrip
           bleed={false}
           oneLine
-          className="scroll-affordance flex-1 px-3 py-1.5 [--strip-edge:0.75rem]"
+          // The chips fade out at the ends. The shaded edge of a wide table
+          // showed as a dark block in the padding after the last chip.
+          className="flex-1 scroll-pr-6 [mask-image:linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-1.25rem),transparent)] py-1.5 pr-6 pl-3 [--strip-edge:0.75rem]"
         >
           {chips}
         </ChipStrip>

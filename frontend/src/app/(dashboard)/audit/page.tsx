@@ -322,6 +322,7 @@ export default function AuditPage() {
               {held.pending > 0 && (
                 <Button
                   size="xs"
+                  variant="outline"
                   aria-label={`Show ${held.pending} new audit ${held.pending === 1 ? "entry" : "entries"}`}
                   onClick={held.reveal}
                 >

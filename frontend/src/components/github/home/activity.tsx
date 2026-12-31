@@ -167,7 +167,14 @@ export function ActivityFeed({
               />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="flex min-w-0 items-baseline gap-1 text-body @max-3xs/activity:flex-col @max-3xs/activity:gap-0.5">
+              <p
+                className={cn(
+                  "flex min-w-0 items-baseline gap-1 text-body @max-3xs/activity:flex-col @max-3xs/activity:gap-0.5",
+                  // With nothing to press, the words still stand at the foot
+                  // of a press box, on the icon's centre with the line under.
+                  !(object && event.htmlUrl) && "max-sm:pointer-coarse:pt-6",
+                )}
+              >
                 <span className="shrink-0 text-muted-foreground @max-3xs/activity:max-w-full">
                   {verb}
                 </span>{" "}

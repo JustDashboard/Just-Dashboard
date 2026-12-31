@@ -1029,7 +1029,7 @@ function RepositoryList({
                 value={filters.owner || ANY}
                 onValueChange={(value) => set({ owner: value === ANY ? "" : value })}
                 size="sm"
-                className="w-36 max-w-full"
+                className="max-w-full max-sm:flex-1 sm:w-36"
                 aria-label="Owner"
               >
                 <SelectItem value={ANY}>Every owner</SelectItem>
@@ -1045,7 +1045,7 @@ function RepositoryList({
                 value={filters.language || ANY}
                 onValueChange={(value) => set({ language: value === ANY ? "" : value })}
                 size="sm"
-                className="w-36 max-w-full"
+                className="max-w-full max-sm:flex-1 sm:w-36"
                 aria-label="Language"
               >
                 <SelectItem value={ANY}>Every language</SelectItem>
@@ -1060,7 +1060,7 @@ function RepositoryList({
               value={filters.sort}
               onValueChange={(value) => set({ sort: value as GitHubListSort })}
               size="sm"
-              className="w-40 max-w-full"
+              className="max-w-full max-sm:flex-1 sm:w-40"
               aria-label="Sort repositories"
             >
               {(Object.keys(GITHUB_SORT_LABEL) as GitHubListSort[]).map((key) => (

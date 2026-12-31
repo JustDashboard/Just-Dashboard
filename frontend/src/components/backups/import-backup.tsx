@@ -428,7 +428,8 @@ function ImportComplete({ result }: { result: ImportResult }) {
       {result.jobs.map((job) => {
         const run = result.runs.findLast((item) => item.jobId === job.id)
         return (
-          <Button key={job.id} asChild>
+          // One job's runs are the next step; among several, none is ahead.
+          <Button key={job.id} variant={result.jobs.length > 1 ? "outline" : "default"} asChild>
             <Link href={`/backups/${job.id}${run ? `?run=${run.id}` : ""}`}>
               View imported runs
             </Link>

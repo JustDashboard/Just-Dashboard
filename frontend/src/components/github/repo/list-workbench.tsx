@@ -433,9 +433,9 @@ export function RepoDetailHead({
   children?: React.ReactNode
 }) {
   return (
-    <PaneHeader className="min-h-11 gap-2 px-3 @max-md/detail:flex-wrap @max-md/detail:gap-y-0 @md/detail:h-11">
+    <PaneHeader className="min-h-11 gap-2 px-3 @max-md/detail:flex-wrap @max-md/detail:gap-y-0 @max-md/detail:pl-4 @md/detail:h-11">
       <div className="contents @max-md/detail:flex @max-md/detail:min-h-11 @max-md/detail:w-full @max-md/detail:items-center @max-md/detail:gap-2">
-        <PaneBack until="tool" label={backLabel} onClick={back} />
+        <PaneBack until="tool" label={backLabel} onClick={back} className="@max-md/detail:-ml-2" />
         <h2
           className="min-w-0 flex-1 text-body font-semibold @max-md/detail:line-clamp-2 @max-md/detail:wrap-anywhere @md/detail:order-1 @md/detail:truncate"
           title={title ? `#${number} ${title}` : undefined}

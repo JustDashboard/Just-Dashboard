@@ -38,6 +38,10 @@ const HEADINGS: Record<Step, string> = {
   password: "Change your password",
 }
 
+// A note's mark stands in its first line, so the lines under it have the whole
+// width of the card.
+const NOTE_MARK = "mr-1.5 inline size-3.5 align-[-0.18em]"
+
 /**
  * Signing in.
  *
@@ -349,8 +353,8 @@ export default function LoginPage() {
                       ) : (
                         place &&
                         place.reason && (
-                          <p className="flex items-start gap-2 text-hint text-muted-foreground">
-                            <Fingerprint aria-hidden className="mt-px size-3.5 shrink-0" />
+                          <p className="text-hint text-muted-foreground">
+                            <Fingerprint aria-hidden className={NOTE_MARK} />
                             {place.reason}
                           </p>
                         )
@@ -475,8 +479,8 @@ export default function LoginPage() {
               )}
             </div>
 
-            <p className="flex items-start gap-1.5 text-hint text-muted-foreground">
-              <ShieldCheck aria-hidden className="mt-px size-3.5 shrink-0" />
+            <p className="text-hint text-muted-foreground">
+              <ShieldCheck aria-hidden className={NOTE_MARK} />
               Only addresses on this server&apos;s allowlist reach this page, and every sign-in
               attempt is recorded.
             </p>

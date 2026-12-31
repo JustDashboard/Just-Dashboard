@@ -7,14 +7,23 @@ import { ProductLogo } from "@/components/product-logo"
 
 type Purpose = (typeof PURPOSES)[number]
 
+/** The word an experimental purpose opens its line with. Stable is the rule and carries none. */
+export function ExperimentalMark() {
+  return (
+    <>
+      <span className="text-warning">Experimental</span>
+      <span aria-hidden> · </span>
+    </>
+  )
+}
+
 /**
  * A shortcut for the sidebar sections the purpose uses. Keep the check
  * clear of the words. When the type leaves little room, give both the
  * title and the affected sections the full width under the marks.
  *
- * Stable is the rule and carries no mark. The one purpose still being tested
- * says so first in its own line, where it is chosen. Every card has the height
- * of a title and two lines, so a grid of them is even.
+ * The one purpose still being tested says so where it is chosen. Every card
+ * has the height of a title and two lines, so a grid of them is even.
  */
 export function PurposeCard({
   purpose,
@@ -53,12 +62,7 @@ export function PurposeCard({
             title={experimental ? "Working, still being tested" : undefined}
             className="line-clamp-2 text-hint text-muted-foreground @max-3xs/purpose:line-clamp-none @max-3xs/purpose:wrap-anywhere"
           >
-            {experimental && (
-              <>
-                <span className="text-warning">Experimental</span>
-                <span aria-hidden> · </span>
-              </>
-            )}
+            {experimental && <ExperimentalMark />}
             {detail}
           </span>
         </span>

@@ -837,8 +837,15 @@ function LogModes({
       ) : (
         props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
       )}
-      {/* Keep Export with the scrollable strip when the source takes a line. */}
-      <div className={cn("flex max-w-full min-w-0 items-stretch", named ? "ml-auto" : "flex-1")}>
+      {/* Keep Export with the scrollable strip when the source takes a line.
+          In a narrow pane the strip has the next line to itself and starts on
+          the pane's edge, as the search under it does. */}
+      <div
+        className={cn(
+          "flex max-w-full min-w-0 items-stretch",
+          named ? "ml-auto @max-lg/logs:w-full @max-3xs/logs:w-auto" : "flex-1",
+        )}
+      >
         <ViewTabs
           mode="navigation"
           size="md"
