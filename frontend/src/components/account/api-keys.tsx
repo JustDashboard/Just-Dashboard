@@ -1125,8 +1125,11 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
 function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyKind) => void }) {
   return (
     <fieldset className="min-w-0 space-y-1.5">
-      <legend className="mb-1.5 text-body font-medium">Kind</legend>
-      <ChoiceGrid mode="single" join="always" label="Kind">
+      {/* Chromium stops drawing the cards when something beside this fieldset
+          leaves while its legend sits in the browser's own slot. Floated, the
+          legend is an ordinary line above them. */}
+      <legend className="float-left mb-1.5 w-full text-body font-medium">Kind</legend>
+      <ChoiceGrid mode="single" join="always" label="Kind" className="clear-both">
         {KINDS.map(({ value: kind, title, hint, Mark }) => (
           <ChoiceCard
             key={kind}

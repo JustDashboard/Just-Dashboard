@@ -28,8 +28,9 @@ export function RoleChoice({
 }) {
   return (
     <fieldset className="min-w-0 space-y-1.5">
-      <legend className="mb-1.5 text-body font-medium">{label}</legend>
-      <ChoiceGrid mode="single" join="always" label={label}>
+      {/* Floated for Chromium's sake, as the kind of an API key is. */}
+      <legend className="float-left mb-1.5 w-full text-body font-medium">{label}</legend>
+      <ChoiceGrid mode="single" join="always" label={label} className="clear-both">
         {roles.map((role) => (
           <ChoiceCard
             key={role}

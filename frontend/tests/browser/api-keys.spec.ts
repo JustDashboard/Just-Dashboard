@@ -284,6 +284,9 @@ test("an administrator makes a deploy key for chosen deployments and is shown ho
   await dialog.getByRole("radio", { name: /^Deploy key/ }).click()
   // The role cards give way to what the key reaches, and what it never does.
   await expect(dialog.getByRole("radio", { name: /^Administrator/ })).toHaveCount(0)
+  // Both kinds stay on screen, so the reader can still go back to the other one.
+  await expect(dialog.getByRole("radio", { name: /^API key/ })).toBeVisible()
+  await expect(dialog.getByRole("radio", { name: /^Deploy key/ })).toBeChecked()
   await expect(dialog.getByRole("region", { name: /It can.t/ })).toContainText("never a value")
   await expect(dialog.getByRole("region", { name: /It can.t/ })).toContainText("credentials")
   await expect(dialog).toContainText("change only in the dashboard")
