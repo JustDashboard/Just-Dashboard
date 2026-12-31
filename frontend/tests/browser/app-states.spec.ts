@@ -311,7 +311,7 @@ test.describe("an answer that is not a failure", () => {
     await expect(box).not.toHaveClass(/border-rule-|bg-wash-/)
     await expect(box.locator("p svg.message-mark.text-muted-foreground")).toHaveCount(1)
     await expect(
-      page.getByRole("main").getByRole("link", { name: "Deployments", exact: true }),
+      page.getByRole("main").getByRole("link", { name: "Projects", exact: true }),
     ).toBeVisible()
   })
 

@@ -86,10 +86,10 @@ const FAMILIES = [
   {
     part: "Colour",
     name: "Danger face",
-    match: /^--destructive-(face|active|foreground)$/,
+    match: /^--destructive-(face|active|foreground|on-fill)$/,
     use: "bg",
     page: "colour.md",
-    for: "The danger button at rest and pressed, and its label.",
+    for: "The danger button at rest and pressed, and its label; and the red words of a grey button.",
   },
   {
     part: "Colour",
@@ -295,7 +295,7 @@ const NAMESPACES = [
 
 // The prefix a colour is written with: its family's, unless the name says what it paints.
 function colourPrefix(key, family) {
-  if (key.endsWith("foreground")) return "text"
+  if (key.endsWith("foreground") || key.endsWith("on-fill")) return "text"
   if (key.endsWith("border") || key.startsWith("rule-")) return "border"
   if (key === "ring") return "ring"
   return family?.use ?? "bg"

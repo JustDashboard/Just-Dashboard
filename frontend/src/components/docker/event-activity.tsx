@@ -449,7 +449,7 @@ export function listed(row: ContainerActivity, containers?: Container[]) {
 /**
  * The container as its product, with its last outcome in the corner, its
  * name — the way onto its own page while it exists — and its project and
- * service in the project's lane hue over its image.
+ * service before its image.
  */
 function Identity({ row, container }: { row: ContainerActivity; container?: Container }) {
   return (

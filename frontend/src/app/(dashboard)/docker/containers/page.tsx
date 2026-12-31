@@ -534,7 +534,7 @@ export default function ContainersPage() {
                 ) : (
                   can("service.control") && (
                     <Button size="sm" asChild>
-                      <Link href="/deploy">Open Deployments</Link>
+                      <Link href="/deploy">Open Projects</Link>
                     </Button>
                   )
                 )

@@ -347,7 +347,7 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
             </span>
           ) : (
             <span className="shrink-0 text-muted-foreground">
-              {image.containers > 0 ? plural(image.containers, "container") : "not in use"}
+              {image.containers > 0 ? plural(image.containers, "container") : "Not in use"}
             </span>
           )}
           {state !== "unused" && state !== "untagged" && (
@@ -533,7 +533,7 @@ function Registry({
     state === "untagged" ? (
       <span className="text-xs text-muted-foreground">—</span>
     ) : state === "unused" ? (
-      <span className="text-xs font-medium text-muted-foreground">not asked</span>
+      <span className="text-xs font-medium text-muted-foreground">Not asked</span>
     ) : (
       <RegistryState state={state} pulling={pulling} />
     )

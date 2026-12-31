@@ -219,7 +219,13 @@ export default function HubLinkPage() {
           ) : (
             <Status
               tone={reading.tone}
-              label={pending ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
+              label={
+                pending ? (
+                  <TextShimmer className="first-letter:uppercase">{reading.label}</TextShimmer>
+                ) : (
+                  reading.label
+                )
+              }
             />
           )
         }

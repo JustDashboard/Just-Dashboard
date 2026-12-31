@@ -291,11 +291,7 @@ export function NoteDialog({
         />
       </Field>
       {initial && !asking && (
-        <Button
-          variant="ghost"
-          className="justify-self-start text-destructive"
-          onClick={() => onSave("")}
-        >
+        <Button variant="danger" className="justify-self-start" onClick={() => onSave("")}>
           <Trash />
           Remove note
         </Button>

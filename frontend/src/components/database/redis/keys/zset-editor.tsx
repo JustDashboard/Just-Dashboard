@@ -4,7 +4,7 @@ import { useId, useState } from "react"
 import { Pencil } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
-import { FilterChip } from "@/components/chips"
+import { Segments } from "@/components/segments"
 import { Input } from "@/components/ui/input"
 import { redisDelete, redisWrite } from "@/components/database/redis/api"
 import { bytesLabel, lineSafe, sameBytes } from "@/components/database/redis/bytes"
@@ -156,24 +156,17 @@ export function ZsetEditor(context: KeyEditorProps) {
             : undefined
         }
       >
-        <div role="group" aria-label="Order by score" className="flex gap-0.5">
-          <FilterChip
-            className="pointer-coarse:min-h-11"
-            selected={order === "asc" && !ranged}
-            disabled={ranged}
-            onClick={() => setOrder("asc")}
-          >
-            Lowest first
-          </FilterChip>
-          <FilterChip
-            className="pointer-coarse:min-h-11"
-            selected={order === "desc" && !ranged}
-            disabled={ranged}
-            onClick={() => setOrder("desc")}
-          >
-            Highest first
-          </FilterChip>
-        </div>
+        <Segments
+          label="Order by score"
+          size="inline"
+          value={ranged ? "" : order}
+          disabled={ranged}
+          onChange={setOrder}
+          options={[
+            { value: "asc", label: "Lowest first" },
+            { value: "desc", label: "Highest first" },
+          ]}
+        />
         <form
           className="flex max-w-full min-w-0 flex-wrap items-center gap-1 text-hint text-muted-foreground"
           onSubmit={(event) => {

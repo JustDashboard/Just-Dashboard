@@ -683,7 +683,7 @@ function SiteOriginLine({
       </span>
       {origin.link && <TextLink href={origin.link.href}>{origin.link.label}</TextLink>}
       {onRemove && (
-        <Button size="xs" variant="outline" disabled={busy} onClick={onRemove}>
+        <Button size="xs" variant="danger" disabled={busy} onClick={onRemove}>
           Remove
         </Button>
       )}

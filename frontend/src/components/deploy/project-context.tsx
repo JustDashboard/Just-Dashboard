@@ -455,10 +455,7 @@ export function ProjectProvider({
   if (!valid || missingEnvironment || (detail.error && !detail.data)) {
     return (
       <Page>
-        <PageContext
-          back={{ href: "/deploy", label: "Deployments" }}
-          title="Deployment unavailable"
-        />
+        <PageContext back={{ href: "/deploy", label: "Projects" }} title="Deployment unavailable" />
         {!valid && <Notice title="This address names no project" />}
         {missingEnvironment ? (
           <ErrorState

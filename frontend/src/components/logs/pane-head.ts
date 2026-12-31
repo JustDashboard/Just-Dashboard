@@ -23,10 +23,10 @@ export const STRIP_END = "pr-[calc(var(--tool-inset,0.75rem)-0.5rem)]"
 export const PICKER_PAD = "has-[>svg]:px-2"
 
 /**
- * The views' strip on a line of its own, as a narrow pane has it. The strip
- * paints its track 2px inside its box, so the box starts 2px before the edge
- * the pane's other lines have.
+ * The views' strip on a line of its own, as a narrow pane has it: its track
+ * starts on the edge the pane's other lines have, 8px in from where a
+ * picker's box starts.
  */
 export function stripInset(picker: boolean) {
-  return picker ? "@max-lg/logs:ml-1.5" : "@max-lg/logs:-ml-0.5"
+  return picker && "@max-lg/logs:ml-2"
 }

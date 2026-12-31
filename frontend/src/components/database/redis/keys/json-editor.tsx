@@ -270,31 +270,34 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
             </Button>
           )}
         </form>
-        <span className="min-w-0 flex-1" />
-        {dirty && (
-          <>
-            <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
-            <Button size="xs" variant="ghost" disabled={busy} onClick={discardText}>
-              Revert
+        {/* One group, as over a string: what does not fit beside the path wraps
+            together and stays against the right edge. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
+          {dirty && (
+            <>
+              <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
+              <Button size="xs" variant="ghost" disabled={busy} onClick={discardText}>
+                Revert
+              </Button>
+            </>
+          )}
+          {root && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => void copyText(shownText, "Document copied")}
+            >
+              <Copy />
+              Copy
             </Button>
-          </>
-        )}
-        {root && (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => void copyText(shownText, "Document copied")}
-          >
-            <Copy />
-            Copy
-          </Button>
-        )}
-        {view === "text" && editable && (
-          <Button size="xs" pending={busy} disabled={!dirty} onClick={saveText}>
-            <FloppyDisk />
-            Save
-          </Button>
-        )}
+          )}
+          {view === "text" && editable && (
+            <Button size="xs" pending={busy} disabled={!dirty} onClick={saveText}>
+              <FloppyDisk />
+              Save
+            </Button>
+          )}
+        </div>
       </EditorStrip>
 
       {read.error && !read.data ? (
@@ -356,7 +359,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
         </div>
       )}
 
-      <PaneFooter className="gap-x-4 text-hint text-muted-foreground">
+      <PaneFooter className="gap-x-4 px-3 text-hint text-muted-foreground">
         <span className="numeric">{json ? bytes(json.bytes) : ""}</span>
         <span className="min-w-0 flex-1 truncate">
           {matches && !single && matches.length > 0

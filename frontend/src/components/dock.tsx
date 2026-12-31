@@ -150,11 +150,27 @@ export function useBottomStack() {
 function extentOf(element: HTMLElement, layer: StackLayer, nested: boolean) {
   const { height, top } = element.getBoundingClientRect()
   if (!height || layer === "dock") return height
+  const style = getComputedStyle(element)
+  const sticky = style.position === "sticky"
   // An absolute bar inside a pane has a local bottom offset. The pane can
   // itself end above a phone's tabs or the gutters of an embedding page.
-  if (nested) return Math.max(0, window.innerHeight - top)
-  const bottom = Number.parseFloat(getComputedStyle(element).bottom)
-  return height + (Number.isFinite(bottom) ? bottom : 0)
+  if (nested && !sticky) return Math.max(0, window.innerHeight - top)
+  // A sticky bar under a short column stands where the column ends, with empty
+  // room below it. Counted as the bar's, that room lengthens the page and lifts
+  // the bar over what it stands under, so its reach is the one it has at rest.
+  const bottom = Number.parseFloat(style.bottom)
+  return height + (Number.isFinite(bottom) ? bottom : 0) + (sticky ? roomUnder(element) : 0)
+}
+
+/** How far above the window's edge the column a sticky bar holds to ends. */
+function roomUnder(element: HTMLElement) {
+  for (let box = element.parentElement; box; box = box.parentElement) {
+    const { overflowY, borderBottomWidth } = getComputedStyle(box)
+    if (overflowY !== "auto" && overflowY !== "scroll") continue
+    const foot = box.getBoundingClientRect().bottom - Number.parseFloat(borderBottomWidth)
+    return Math.max(0, window.innerHeight - foot)
+  }
+  return 0
 }
 
 /**

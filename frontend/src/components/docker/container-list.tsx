@@ -450,7 +450,7 @@ function NarrowRow({ container, arrived, maxPorts, ...rest }: RowProps & { maxPo
 /**
  * The container as what it is (its project's mark, or its image's product),
  * its name, and under them who it belongs to: a deployment by its project's
- * name and the release it runs, a compose project in its lane hue, each a
+ * name and the release it runs, a compose project after its dot, each a
  * press from being the only one listed, then the image where the image says
  * something.
  */

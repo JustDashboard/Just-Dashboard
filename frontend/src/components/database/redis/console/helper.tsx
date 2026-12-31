@@ -49,7 +49,7 @@ export function CommandHelper({
 
   return (
     <Pane flush data-slot="redis-command-helper" className="min-w-0 flex-1">
-      <PaneHeader className="gap-1.5 pointer-coarse:py-0">
+      <PaneHeader className="gap-1.5 max-sm:px-3 pointer-coarse:py-0">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">Commands</span>
         {reference && (
           <span className="numeric text-hint text-muted-foreground">
@@ -64,7 +64,7 @@ export function CommandHelper({
           <SidebarRightClose />
         </IconAction>
       </PaneHeader>
-      <div className="shrink-0 border-b border-hairline p-2">
+      <div className="shrink-0 border-b border-hairline p-2 max-sm:px-3">
         <SearchInput
           dense
           aria-label="Find a command"
@@ -126,7 +126,7 @@ export function CommandHelper({
         />
       )}
       {reference && !reference.documented && (
-        <p className="shrink-0 border-t border-hairline px-2.5 py-2 text-hint text-pretty text-muted-foreground">
+        <p className="shrink-0 border-t border-hairline px-2.5 py-2 text-hint text-pretty text-muted-foreground max-sm:px-3">
           This server lists its commands without describing them, so there is no summary or syntax
           to show.
         </p>
@@ -185,7 +185,7 @@ function CommandDetail({
     <section
       id={DETAIL_ID}
       aria-label={command.name}
-      className="max-h-[45%] shrink-0 space-y-2 overflow-auto border-t border-hairline px-2.5 pt-2 pb-3"
+      className="max-h-[45%] shrink-0 space-y-2 overflow-auto border-t border-hairline px-2.5 pt-2 pb-3 max-sm:px-3"
     >
       <p className="font-mono text-xs font-medium">{command.name}</p>
       {command.summary && <p className="text-xs leading-relaxed text-pretty">{command.summary}</p>}

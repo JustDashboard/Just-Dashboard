@@ -121,6 +121,9 @@
   --destructive-foreground: oklch(1 0 0);
   --destructive-face: oklch(0.561 0.1964 28.08); /* #cf3029 */
   --destructive-active: oklch(0.4793 0.1691 28.21); /* #a8241e */
+  /* The red words of a grey button. The red ink is 4.3:1 on that fill over a
+     phone's group and 3.9:1 over a menu's ground, so on a fill it is lighter. */
+  --destructive-on-fill: oklch(0.74 0.15 25); /* #fb817a */
 
   /* ---- Blue ---------------------------------------------------------------
    *
@@ -628,6 +631,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-face: var(--destructive-face);
   --color-destructive-active: var(--destructive-active);
+  --color-destructive-on-fill: var(--destructive-on-fill);
   /* The blue as ink, as the face of the command, and lit: see the note above. */
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
@@ -1173,6 +1177,18 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+  /* A field with suggestions shows the chevron a select has. Chromium draws a
+     solid black or white triangle of its own there. */
+  input[list]::-webkit-calendar-picker-indicator {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    padding: 0;
+    background: var(--muted-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
 }
 
 @layer base {
@@ -1460,9 +1476,9 @@
  * words to 55%: a red "Sign out" measured 2.3:1 at rest. The glyphs keep the
  * fade and the words take the faint ink, so a resting verb still reads at
  * 4.5:1 and gets its own colour back with the row's hover, its focus, or an
- * open menu. A filled button is left as it is: faint words on a filled face
- * would be the unreadable thing. Without a pointer to hover with, nothing is
- * dimmed. */
+ * open menu. A filled button is left as it is, and so are red words on grey:
+ * faint words on a filled face would be the unreadable thing. Without a
+ * pointer to hover with, nothing is dimmed. */
 @utility row-dim {
   &:is(svg),
   & svg {
@@ -1478,6 +1494,7 @@
         :is(button, a):not(
           [data-variant="default"],
           [data-variant="destructive"],
+          [data-variant="danger"],
           [aria-pressed="true"]
         ) {
         color: var(--faint);

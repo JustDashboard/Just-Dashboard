@@ -468,9 +468,15 @@ function PinnedReading({
       {series
         .filter((series) => typeof row[series.key] === "number")
         .map((series) => (
-          <p key={series.key} className="flex justify-between gap-3">
-            <span>{series.label}</span>
-            <span className="numeric">
+          <p key={series.key} className="flex items-center gap-2">
+            {/* The hovered readout's own marks: a pin holds that readout still. */}
+            <span
+              aria-hidden
+              className="size-2 shrink-0 rounded-xs"
+              style={{ background: series.color }}
+            />
+            <span className="text-muted-foreground">{series.label}</span>
+            <span className="numeric ml-auto pl-3 font-medium">
               {seriesFormat(series.format, format, unit)(row[series.key] as number)}
             </span>
           </p>

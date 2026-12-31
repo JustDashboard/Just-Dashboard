@@ -120,8 +120,8 @@ export function RecordColumn({
 }) {
   return (
     <Pane flush className={cn("min-h-0 flex-1", className)}>
-      <div className="flex min-h-10 shrink-0 items-stretch pr-1 pl-2">
-        <div className="flex shrink-0 items-center pr-1">{leading}</div>
+      <div className="flex min-h-10 shrink-0 items-stretch px-3">
+        <div className="flex shrink-0 items-center">{leading}</div>
         <ViewTabs
           mode="navigation"
           size="md"

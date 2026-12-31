@@ -180,9 +180,9 @@ export function LineDetail({
         {inline && (
           <Button
             size="xs"
-            variant="outline"
+            variant={inline.danger ? "danger" : "outline"}
             disabled={inline.disabled}
-            className={cn(action, inline.danger && "text-destructive")}
+            className={action}
             onClick={inline.run}
           >
             <inline.icon className="size-3" />

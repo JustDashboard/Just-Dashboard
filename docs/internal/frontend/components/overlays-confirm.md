@@ -384,7 +384,9 @@ fade is over.
   changing its size (`watchOccupant`, `lib/stack-occupant.ts`).
   A bar anchored inside a pane, such as the Files selection and clipboard controls, passes
   `{ nested: true }`. Its reach runs from the top of the bar to the bottom of the viewport.
-  This includes the tab bar and any space below an embedded file manager. Nested bars
+  This includes the tab bar and any space below an embedded file manager. A sticky bar (an inline
+  save bar) counts its height and the distance it is held at instead: under a short column it stands
+  where the column ends, and the empty room below it is not its own. Nested bars
   also measure on a visual viewport resize or pan. The keyboard can lift the Terminal editor's
   actions without changing the size of the strip.
 - **Docks** sit in the bottom-right corner above every bar, and on each other in `order`, each

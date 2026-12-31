@@ -96,13 +96,13 @@ const PLACES: { title: string; detail: string; href: string; icon: Icon }[] = [
     icon: Question,
   },
   {
-    title: "Deployments",
+    title: "Projects",
     detail: "Read logs, change settings or back up",
     href: "/deploy",
     icon: Rocket,
   },
   {
-    title: "New deployments",
+    title: "New project",
     detail: "Import a repository and choose settings",
     href: "/deploy/new",
     icon: Layers,

@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Route, Warning } from "@/components/icons"
@@ -317,8 +318,16 @@ export function NetworksTable({
                   href={networkHref(row.name)}
                   title={row.name}
                 >
-                  {/* Beside the address and its gateway a narrow name has two lines to stand on. */}
-                  <span className="block wrap-anywhere @xl/networks:truncate">{row.name}</span>
+                  {/* Beside the address and its gateway a narrow name has two lines to stand
+                      on, and breaks after a separator where it has one. */}
+                  <span className="block wrap-anywhere whitespace-normal @xl/networks:truncate">
+                    {row.name.split(/(?<=[_-])/).map((part, index) => (
+                      <Fragment key={index}>
+                        {index > 0 && <wbr />}
+                        {part}
+                      </Fragment>
+                    ))}
+                  </span>
                 </Link>
               </TableCell>
               <TableCell className="px-2 py-3">

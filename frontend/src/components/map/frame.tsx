@@ -4,7 +4,6 @@ import { createContext, memo, useContext } from "react"
 import { useStore, type Node, type NodeProps } from "@xyflow/react"
 import { ChevronDown, ChevronRight, Layers, Terminal } from "@/components/icons"
 import { DimActions, IconAction } from "@/components/icon-action"
-import { Status } from "@/components/status-dot"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   SECTION_SHAPES,
@@ -17,7 +16,7 @@ import { FRAME, SYSTEM_LABEL, SYSTEM_LOOK, lookOf, type SystemKind } from "@/lib
 import type { MapItem } from "@/lib/types"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
-import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { ItemMark, ItemState } from "@/components/map/marks"
 import { Tile } from "@/components/tile"
 
 /**
@@ -325,9 +324,8 @@ function Head({
           </span>
         </div>
         {!loose && (
-          <Status
-            tone={TONE_DOT[data.anchor.tone]}
-            label={data.anchor.state}
+          <ItemState
+            item={data.anchor}
             className="max-w-[40%] min-w-0 text-hint [&>span:last-child]:truncate"
           />
         )}

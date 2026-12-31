@@ -1171,8 +1171,7 @@ function DomainRow({
                 {onRemove && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="text-destructive"
+                    variant="danger"
                     onClick={() => {
                       setExplaining(false)
                       onRemove()

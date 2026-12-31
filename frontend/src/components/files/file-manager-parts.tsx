@@ -204,7 +204,7 @@ export function SelectionBar({
         </a>
       </Button>
       {canDestruct && (
-        <Button variant="outline" size="xs" className="text-destructive" onClick={onDelete}>
+        <Button variant="danger" size="xs" onClick={onDelete}>
           <Trash className="size-3.5 @2xs/actions:@max-xl/actions:pointer-coarse:hidden" />
           <span className="@max-2xs/actions:sr-only">Delete</span>
         </Button>

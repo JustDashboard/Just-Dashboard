@@ -87,7 +87,7 @@ export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
         data-slot="leftover-copies"
         title={`${list.length} leftover certificate ${list.length === 1 ? "copy" : "copies"}`}
       >
-        <Button size="xs" variant="outline" onClick={prune}>
+        <Button size="xs" variant="danger" onClick={prune}>
           <Trash className="size-3.5" />
           Remove
         </Button>

@@ -148,7 +148,7 @@ export function OverviewLogs({
             <ViewTabs
               label="Log views"
               size="sm"
-              className="px-2 pt-1.5"
+              className="px-3 pt-1.5"
               rootClassName="min-h-0 flex-1"
               value={view}
               onValueChange={setView}
@@ -186,7 +186,7 @@ export function OverviewLogs({
                 />
               </TabsContent>
               <TabsContent value="errors" className={VIEW_BOX}>
-                <div className="min-h-0 flex-1 overflow-auto p-4">
+                <div className="min-h-0 flex-1 overflow-auto px-3 py-4">
                   {errors.error ? (
                     <ErrorState error={errors.error} onRetry={errors.refresh} />
                   ) : !errors.data ? (

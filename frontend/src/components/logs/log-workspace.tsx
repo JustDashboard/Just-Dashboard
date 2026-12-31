@@ -865,11 +865,7 @@ function LogModes({
     <div
       className={cn(
         "scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11",
-        joined
-          ? cn("flex-nowrap", STRIP_END)
-          : named
-            ? paneHeadInset(Boolean(props.name))
-            : "pr-1 pl-2.5",
+        joined ? cn("flex-nowrap", STRIP_END) : paneHeadInset(Boolean(props.name)),
       )}
     >
       {back}
@@ -885,7 +881,7 @@ function LogModes({
           {props.facts}
         </div>
       ) : (
-        props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
+        props.leading && <div className="flex shrink-0 items-center">{props.leading}</div>
       )}
       {/* Keep Export with the scrollable strip when the source takes a line.
           In a narrow pane the strip has the next line to itself and starts on
@@ -955,7 +951,7 @@ function HistoryChart({
     return (
       <Popover phoneTitle="Timeline">
         <PopoverTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-11">
+          <Button size="sm" variant="ghost" className="h-11 first:pr-2 first:pl-1">
             Timeline
           </Button>
         </PopoverTrigger>

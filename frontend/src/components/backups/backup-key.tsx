@@ -337,7 +337,7 @@ export function KeyImport({
         type="file"
         accept=".txt,text/plain"
         aria-label="Open a saved key"
-        className="w-full min-w-0 text-hint text-muted-foreground file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-control file:px-4 file:text-foreground pointer-coarse:file:min-h-11"
+        className="w-full min-w-0 text-hint text-muted-foreground file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-fill file:px-4 file:text-foreground hover:file:bg-fill-hover pointer-coarse:file:min-h-11"
         onChange={(event) => {
           const file = event.target.files?.[0]
           if (file) void read(file)

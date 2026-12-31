@@ -489,12 +489,7 @@ function ApprovalCard({
       actions={
         approval.state === "pending" &&
         canReview && (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="text-destructive hover:text-destructive"
-            onClick={onReject}
-          >
+          <Button size="xs" variant="danger" onClick={onReject}>
             Reject
           </Button>
         )

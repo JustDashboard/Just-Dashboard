@@ -54,9 +54,8 @@ export function SignalRow({
       </div>
       <Button
         size="xs"
-        variant="outline"
+        variant={spec.danger ? "danger" : "outline"}
         disabled={disabled}
-        className={cn(spec.danger && "text-destructive")}
         aria-label={`Send ${spec.signal} to ${target}`}
         onClick={onSend}
       >

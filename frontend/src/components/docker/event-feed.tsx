@@ -201,8 +201,8 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
 
 /**
  * What it happened to, past the sentence: a container's compose project and
- * service in the project's lane hue, a button that narrows the page to it;
- * an image, a network or a volume by its own name.
+ * service, a button that narrows the page to it; an image, a network or a
+ * volume by its own name.
  */
 function Subject({
   event,

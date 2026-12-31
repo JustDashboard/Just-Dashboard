@@ -824,7 +824,11 @@ function PendingSettings({
         <Status
           tone="warning"
           className="whitespace-normal"
-          label=".env differs from what is running"
+          label={
+            <>
+              <span className="font-id">.env</span> differs from what is running
+            </>
+          }
         />
       }
       detail={

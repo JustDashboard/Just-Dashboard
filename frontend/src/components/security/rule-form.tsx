@@ -463,7 +463,7 @@ function RuleForm({
                 Application profile
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="service" className="space-y-4 pt-3">
+            <TabsContent value="service" className="space-y-5 pt-3">
               <Field label="Service" htmlFor="rule-service" hint={chosen?.detail}>
                 <Select
                   value={preset}
@@ -521,19 +521,6 @@ function RuleForm({
                 </Field>
               </FieldRow>
             </TabsContent>
-            <Field
-              label="Destination address"
-              htmlFor="rule-destination"
-              hint="Optional: only traffic to this address or network of the host"
-            >
-              <Input
-                id="rule-destination"
-                value={destination}
-                onChange={(event) => setDestination(event.target.value)}
-                placeholder="Any address of this host"
-                className="font-id"
-              />
-            </Field>
             <TabsContent value="profile" className="pt-3">
               <Field
                 label="Application profile"
@@ -546,6 +533,20 @@ function RuleForm({
                 />
               </Field>
             </TabsContent>
+            <Field
+              label="Destination address"
+              htmlFor="rule-destination"
+              hint="Optional: only traffic to this address or network of the host"
+              className="mt-3"
+            >
+              <Input
+                id="rule-destination"
+                value={destination}
+                onChange={(event) => setDestination(event.target.value)}
+                placeholder="Any address of this host"
+                className="font-id"
+              />
+            </Field>
           </Tabs>
         </FormSection>
 

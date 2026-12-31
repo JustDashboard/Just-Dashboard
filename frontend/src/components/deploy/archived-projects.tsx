@@ -256,7 +256,7 @@ function ArchivedHead({ count, failed = false }: { count?: number; failed?: bool
   const loading = count === undefined && !failed
   return (
     <>
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Archived" />
+      <PageContext back={{ href: "/deploy", label: "Projects" }} title="Archived" />
       <IdentityHeader
         label="About archived projects"
         title="Archived"

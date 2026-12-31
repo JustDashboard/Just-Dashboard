@@ -103,7 +103,10 @@ export function DetailPage({
         fill="xl"
         className="xl:pb-0 xl:[--detail-foot:calc(var(--page-foot)+var(--page-extra))]"
       >
-        <div className="flex min-w-0 shrink-0 flex-col gap-4">
+        {/* The body holds its scrollbar's room from xl, in the page's own gutter. The head
+            holds the same, whatever a browser gives a scrollbar, so both end on one edge;
+            the 4px around it is what a focus ring needs of a box that clips. */}
+        <div className="flex min-w-0 shrink-0 flex-col gap-4 xl:-my-1 xl:-mr-3.5 xl:-ml-1 xl:[scrollbar-gutter:stable] xl:overflow-hidden xl:p-1">
           {head ?? (
             <PageContext
               back={back}
@@ -123,7 +126,7 @@ export function DetailPage({
         <div
           data-detail-scroll
           data-workspace-scroll={rememberScroll || undefined}
-          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto xl:pb-(--detail-foot)"
+          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:-mr-2.5 xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto xl:pb-(--detail-foot) xl:*:shrink-0"
         >
           {children}
         </div>

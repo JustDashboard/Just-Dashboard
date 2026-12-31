@@ -206,7 +206,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       actions={
         admin &&
         data?.installed && (
-          <Button variant="outline" size="xs" onClick={remove}>
+          <Button variant="danger" size="xs" onClick={remove}>
             Remove
           </Button>
         )

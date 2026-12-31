@@ -31,7 +31,7 @@ import { Page } from "@/components/page"
 import { PaneSection } from "@/components/panel"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { SidePanel } from "@/components/side-panel"
-import { DANGER_AT_REST, VerbMenu, type VerbSpec } from "@/components/verbs"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { WorkbenchHeader } from "@/components/workbench-header"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -293,8 +293,8 @@ export function TrashView() {
       {chosen && canDestruct && (
         <Button
           size="sm"
-          variant="ghost"
-          className="mr-auto text-destructive"
+          variant="danger"
+          className="mr-auto"
           disabled={!!restoring}
           onClick={() => deleteForGood(chosen)}
         >
@@ -341,9 +341,8 @@ export function TrashView() {
                 <Button
                   key={verb.key}
                   size="sm"
-                  variant="outline"
+                  variant={verb.danger ? "danger" : "outline"}
                   disabled={verb.disabled}
-                  className={cn(verb.danger && DANGER_AT_REST)}
                   onClick={verb.run}
                 >
                   <verb.icon className="size-3.5" />

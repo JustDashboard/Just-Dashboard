@@ -6,7 +6,6 @@ import { IconAction } from "@/components/icon-action"
 import { KeyHint } from "@/components/keycaps"
 import { MoveBar } from "@/components/move-bar"
 import { ARROW_CAPS, type Direction } from "@/components/map/canvas-keys"
-import { Status } from "@/components/status-dot"
 import { PaneSection } from "@/components/panel"
 import { rowChosen } from "@/components/row-list"
 import { Tile } from "@/components/tile"
@@ -20,7 +19,7 @@ import { SYSTEM_LABEL, systemTitle, type System, type SystemNode } from "@/lib/s
 import { cn } from "@/lib/utils"
 import type { MapBoard } from "@/components/map/board"
 import { VIA_LABEL, wireLabel } from "@/components/map/edges"
-import { ItemMark, KIND_GLYPH, TONE_DOT } from "@/components/map/marks"
+import { ItemMark, ItemState, KIND_GLYPH } from "@/components/map/marks"
 import type { UnreadNotice } from "@/components/map/unread"
 import { MissingLine } from "@/components/missing-thing"
 import { Spinner } from "@/components/loading"
@@ -296,7 +295,7 @@ function NodeView({
         title={item.name}
         line={
           <>
-            <Status tone={TONE_DOT[item.tone]} label={item.state} />
+            <ItemState item={item} />
             <span aria-hidden>·</span>
             <span>in {systemTitle(system)}</span>
           </>
@@ -350,7 +349,7 @@ function NodeView({
                 title={other.item.name}
                 line={
                   <>
-                    <Status tone={TONE_DOT[other.item.tone]} label={other.item.state} />
+                    <ItemState item={other.item} />
                     {edge.sessions ? (
                       <span className="numeric shrink-0">· {plural(edge.sessions, "session")}</span>
                     ) : null}
@@ -457,7 +456,7 @@ function SystemView({
             <span>What no system above takes</span>
           ) : (
             <>
-              <Status tone={TONE_DOT[system.anchor.tone]} label={system.anchor.state} />
+              <ItemState item={system.anchor} />
               <span aria-hidden>·</span>
               <span>{SYSTEM_LABEL[system.kind]}</span>
             </>
@@ -488,7 +487,7 @@ function SystemView({
               title={n.item.name}
               line={
                 <>
-                  <Status tone={TONE_DOT[n.item.tone]} label={n.item.state} />
+                  <ItemState item={n.item} />
                   <span aria-hidden>·</span>
                   <span className="truncate">{nodeKindLabel(n)}</span>
                 </>
