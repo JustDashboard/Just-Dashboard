@@ -201,6 +201,9 @@ const SAVE_MODES: Record<SaveMode, { reload: boolean; enable?: boolean }> = {
   enable: { reload: true, enable: true },
 }
 
+/** A phone gives the glyph's room to the last tab, so all four are read. */
+const TAB_GLYPH = "size-3.5 max-sm:hidden"
+
 function SiteFormBody({
   view = "general",
   guardRef,
@@ -1490,8 +1493,7 @@ function SiteFormBody({
     >
       <TabsList>
         <TabsTrigger value="preview">
-          {/* A phone gives the glyph's room to the last tab, so all four are read. */}
-          <Code className="size-3.5 max-sm:hidden" />
+          <Code className={TAB_GLYPH} />
           nginx config
         </TabsTrigger>
         {editing && (
