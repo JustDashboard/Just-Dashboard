@@ -524,12 +524,7 @@ function ConnectSheet({
           <span className="mr-auto text-hint text-muted-foreground">
             Tested with nginx&rsquo;s own parser first, and put back as it was if the test fails.
           </span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button
