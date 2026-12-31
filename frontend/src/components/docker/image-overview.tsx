@@ -7,6 +7,7 @@ import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail, ImageUpdateStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Detail, DetailList } from "@/components/detail-list"
+import { ConfigurationGroup } from "@/components/docker/docker-configuration"
 import { Definition } from "@/components/docker/explain"
 import {
   imageVersion,
@@ -139,61 +140,63 @@ function Source({
         )
       }
     >
-      <DetailList
-        ruled
-        labelWidth="fixed"
-        size="body"
-        className="grid-cols-[6rem_minmax(0,1fr)] wrap-anywhere"
-      >
-        <Detail label="Registry">
-          <Origin detail={detail} tag={tag} origin={reading.origin} />
-        </Detail>
-        {(pulling || checking || reading.answer || checkedAt) && (
-          <Detail label="Checked">
-            {pulling ? (
-              <TextShimmer>Pulling…</TextShimmer>
-            ) : checking ? (
-              <TextShimmer>Asking…</TextShimmer>
-            ) : (
-              <span className="numeric text-muted-foreground">
-                {reading.answer && (
-                  <span
-                    className={cn(reading.answer.tone === "success" && "text-success")}
-                    title={reading.answer.reason}
-                  >
-                    {reading.answer.words}
-                  </span>
-                )}
-                {checkedAt && (
-                  <>
-                    {reading.answer && " · "}
-                    <time dateTime={checkedAt} title={timestamp(checkedAt)}>
-                      {relativeTime(checkedAt)}
-                    </time>
-                  </>
-                )}
-              </span>
-            )}
+      <ConfigurationGroup>
+        <DetailList
+          ruled
+          labelWidth="fixed"
+          size="body"
+          className="grid-cols-[6rem_minmax(0,1fr)] wrap-anywhere"
+        >
+          <Detail label="Registry">
+            <Origin detail={detail} tag={tag} origin={reading.origin} />
           </Detail>
-        )}
-        {detail.movingTag && tag && (
-          <Detail
-            label={
-              <Definition name="movingTag" className="text-left pointer-coarse:min-w-11">
-                Tag
-              </Definition>
-            }
-          >
-            <span className="font-id">{splitReference(tag).tag ?? "latest"}</span>
-            <span className="text-muted-foreground"> moves</span>
-          </Detail>
-        )}
-        {version && (
-          <Detail label="Version" mono>
-            {version}
-          </Detail>
-        )}
-      </DetailList>
+          {(pulling || checking || reading.answer || checkedAt) && (
+            <Detail label="Checked">
+              {pulling ? (
+                <TextShimmer>Pulling…</TextShimmer>
+              ) : checking ? (
+                <TextShimmer>Asking…</TextShimmer>
+              ) : (
+                <span className="numeric text-muted-foreground">
+                  {reading.answer && (
+                    <span
+                      className={cn(reading.answer.tone === "success" && "text-success")}
+                      title={reading.answer.reason}
+                    >
+                      {reading.answer.words}
+                    </span>
+                  )}
+                  {checkedAt && (
+                    <>
+                      {reading.answer && " · "}
+                      <time dateTime={checkedAt} title={timestamp(checkedAt)}>
+                        {relativeTime(checkedAt)}
+                      </time>
+                    </>
+                  )}
+                </span>
+              )}
+            </Detail>
+          )}
+          {detail.movingTag && tag && (
+            <Detail
+              label={
+                <Definition name="movingTag" className="text-left pointer-coarse:min-w-11">
+                  Tag
+                </Definition>
+              }
+            >
+              <span className="font-id">{splitReference(tag).tag ?? "latest"}</span>
+              <span className="text-muted-foreground"> moves</span>
+            </Detail>
+          )}
+          {version && (
+            <Detail label="Version" mono>
+              {version}
+            </Detail>
+          )}
+        </DetailList>
+      </ConfigurationGroup>
     </Section>
   )
 }
