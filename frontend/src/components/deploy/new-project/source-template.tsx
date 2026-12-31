@@ -672,7 +672,7 @@ export function SourceTemplate({
 
 function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
   return (
-    <div className="space-y-1 border-t border-hairline pt-3 text-hint text-muted-foreground">
+    <div className="space-y-1 text-hint text-muted-foreground">
       <p>{templateProvenance(definition)}</p>
       <p>Licence · {definition.provenance.license}</p>
       {definition.update.notes && <p>{definition.update.notes}</p>}
@@ -814,7 +814,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
   return (
     <div className="min-w-0 space-y-2">
       <p className="eyebrow">Services</p>
-      <ul className="min-w-0 divide-y divide-border/60" aria-label="Services this template runs">
+      <ul className="min-w-0 divide-y divide-hairline" aria-label="Services this template runs">
         {services.map((service) => {
           const owner = service === publicService
           return (

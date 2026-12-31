@@ -241,8 +241,7 @@ export function PublicAddress({
               drifted next to the field. In an `InputGroup` they are one box
               with one border, one height and one focus ring, and the scheme
               is a `Toggle` the size of the field it belongs to, lit with the
-              same `bg-accent` every other chosen thing in the product wears
-              (§3). */}
+              same fill every other chosen thing in the product wears (§3). */}
           <Field
             label="Hostname"
             htmlFor="public-hostname"
