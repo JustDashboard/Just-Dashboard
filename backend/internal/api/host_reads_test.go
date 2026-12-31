@@ -21,19 +21,25 @@ func TestOnlyAPlainReadSharesHostCommands(t *testing.T) {
 		{http.MethodPut, "", false},
 		{http.MethodDelete, "", false},
 	} {
-		r := httptest.NewRequest(c.method, "/api/v1/firewall/", nil)
-		if c.upgrade != "" {
-			r.Header.Set("Upgrade", c.upgrade)
-		}
-		called := false
-		shareHostReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			called = true
-			if got := hostexec.SharesReads(r.Context()); got != c.shares {
-				t.Errorf("%s %s: shares %t", c.method, c.upgrade, got)
+		// With the mark on it already, as one handler calling another gives it.
+		for _, marked := range []bool{false, true} {
+			r := httptest.NewRequest(c.method, "/api/v1/firewall/", nil)
+			if c.upgrade != "" {
+				r.Header.Set("Upgrade", c.upgrade)
 			}
-		})).ServeHTTP(httptest.NewRecorder(), r)
-		if !called {
-			t.Errorf("%s %s: not handled", c.method, c.upgrade)
+			if marked {
+				r = r.WithContext(hostexec.WithSharedReads(r.Context()))
+			}
+			called := false
+			shareHostReads(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				called = true
+				if got := hostexec.SharesReads(r.Context()); got != c.shares {
+					t.Errorf("%s %s, marked %t: shares %t", c.method, c.upgrade, marked, got)
+				}
+			})).ServeHTTP(httptest.NewRecorder(), r)
+			if !called {
+				t.Errorf("%s %s: not handled", c.method, c.upgrade)
+			}
 		}
 	}
 }

@@ -16,7 +16,8 @@ import (
 // Each request still passes its own capability check first and is answered by
 // its own handler: what is shared is what the server's tools print, never an
 // answer. A stream takes no part, because its every reading is of its own
-// moment.
+// moment. Neither that nor a change is trusted to come unmarked: a handler
+// called by another one is given that one's context.
 func shareHostReads(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -24,7 +25,10 @@ func shareHostReads(next http.Handler) http.Handler {
 			hostexec.ForgetReads()
 			defer hostexec.ForgetReads()
 			httpx.BeforeAnswer(w, hostexec.ForgetReads)
-		case r.Header.Get("Upgrade") == "":
+			r = r.WithContext(hostexec.WithoutSharedReads(r.Context()))
+		case r.Header.Get("Upgrade") != "":
+			r = r.WithContext(hostexec.WithoutSharedReads(r.Context()))
+		default:
 			r = r.WithContext(hostexec.WithSharedReads(r.Context()))
 		}
 		next.ServeHTTP(w, r)
